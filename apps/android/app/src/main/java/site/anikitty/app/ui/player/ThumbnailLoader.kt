@@ -70,12 +70,19 @@ internal class ThumbnailLoader(
     /**
      * Prefetch the cue under [positionMs] (or the first cue) so a mid-episode
      * scrub does not wait on a cold sprite when the finger lands.
+     *
+     * @return true only when a cue plate was cropped after a settled index.
+     * VTT backoff / empty cues / sprite miss return false so callers keep the
+     * playhead/drag warm stamp pending and retry.
      */
-    suspend fun warmAround(positionMs: Long) = withContext(Dispatchers.IO) {
+    suspend fun warmAround(positionMs: Long): Boolean = withContext(Dispatchers.IO) {
         ensureIndex()
-        val cue = cueAt(cues, positionMs.coerceAtLeast(0L)) ?: cues.firstOrNull() ?: return@withContext
-        crop(cue)
+        val cue = cueAt(cues, positionMs.coerceAtLeast(0L))
+            ?: cues.firstOrNull()
+            ?: return@withContext false
+        if (crop(cue) == null) return@withContext false
         warmNeighborsAsync(positionMs.coerceAtLeast(cue.startMs))
+        true
     }
 
     /** Live cue span for adaptive scrub buckets, or null when cold. */

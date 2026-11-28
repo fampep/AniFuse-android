@@ -138,8 +138,11 @@ internal fun LiveTimeline(
                 delay(200)
                 continue
             }
-            loader.warmAround(target)
-            lastPlayheadWarmMs = target
+            // Cold VTT / empty cues must not stamp the target — that locks out
+            // rewarm for 15s while mid-episode scrub stays plate-dark.
+            if (scrubPreviewShouldCommitWarm(loader.warmAround(target))) {
+                lastPlayheadWarmMs = target
+            }
             delay(200)
         }
     }
@@ -186,14 +189,16 @@ internal fun LiveTimeline(
         }
         if (start) {
             val pos = (latestScrubValue.coerceIn(0f, 1f) * durationMs).toLong()
-            loader.warmAround(pos)
-            lastDragWarmMs = pos
+            if (scrubPreviewShouldCommitWarm(loader.warmAround(pos))) {
+                lastDragWarmMs = pos
+            }
         }
         while (isActive && latestScrubbing) {
             val pos = (latestScrubValue.coerceIn(0f, 1f) * durationMs).toLong()
             if (scrubPreviewShouldRewarmDrag(lastDragWarmMs, pos)) {
-                loader.warmAround(pos)
-                lastDragWarmMs = pos
+                if (scrubPreviewShouldCommitWarm(loader.warmAround(pos))) {
+                    lastDragWarmMs = pos
+                }
             }
             delay(48)
         }
