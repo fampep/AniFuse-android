@@ -522,6 +522,31 @@ internal fun mySpaceOverlayLocalMarks(
 }
 
 /**
+ * Title-page My List → Done may queue [AniListSync.pushProgress] only when a
+ * real series total is known. Airing titles leave episodes null — inventing
+ * total from lastWatchedEp would complete AniList at episode 1 and rewind
+ * a higher remote count. Those stay status-only saveList.
+ */
+internal fun titleCompletedMayPushProgress(knownEpisodes: Int?): Boolean =
+    knownEpisodes != null && knownEpisodes > 0
+
+/**
+ * Offline pushProgress args for title Done when [titleCompletedMayPushProgress].
+ */
+internal data class CompletedListPush(val episode: Int, val totalEpisodes: Int)
+
+internal fun completedListPushPlan(knownEpisodes: Int): CompletedListPush {
+    val total = knownEpisodes.coerceAtLeast(1)
+    return CompletedListPush(episode = total, totalEpisodes = total)
+}
+
+/** Episode count stored locally when marking a title COMPLETED. */
+internal fun titleCompletedLocalProgress(
+    knownEpisodes: Int?,
+    lastWatchedEpisode: Int,
+): Int = (knownEpisodes?.takeIf { it > 0 } ?: lastWatchedEpisode).coerceAtLeast(1)
+
+/**
  * A push that started before the queued row was written may delete it.
  * A newer failure / episode that lands while that attempt is in flight stays
  * queued — either by updatedAt or by a mismatched episode count.

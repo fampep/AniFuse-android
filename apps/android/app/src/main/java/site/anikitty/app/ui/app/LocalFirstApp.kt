@@ -2643,19 +2643,76 @@ private fun TitleDetailScreen(
         listStatus = next
         listBadge = listStatusBadge(next)
         scope.launch {
-            val total = detail.episodes
-            val ok = if (next == "COMPLETED" && total != null && total > 0) {
-                aniList.saveProgress(token, detail.id, total, "COMPLETED")
+            // Resolve a real series total before inventing COMPLETED progress —
+            // airing titles leave episodes null; lastWatchedEp as total would
+            // complete AniList at 1 and rewind a higher remote count.
+            val known = detail.episodes?.takeIf { it > 0 }
+                ?: if (next == "COMPLETED") {
+                    runCatching {
+                        aniList.media(detail.id)?.episodes?.takeIf { it > 0 }
+                    }.getOrNull()
+                } else {
+                    null
+                }
+            val localProgress = if (next == "COMPLETED") {
+                site.anikitty.app.data.anilist.titleCompletedLocalProgress(known, lastWatchedEp)
             } else {
-                aniList.saveList(token, detail.id, status = next)
+                lastWatchedEp
             }
-            listBusy = false
-            if (ok) {
-                rememberListLocally(next, if (next == "COMPLETED") total ?: lastWatchedEp else lastWatchedEp)
+            // Local-first — Room owns the chip before AniList answers.
+            val existing = historyDao.get(detail.id)
+            val now = System.currentTimeMillis()
+            suspend fun writeLocal(status: String?) {
+                val row = historyDao.get(detail.id) ?: existing
+                if (row != null) {
+                    historyDao.upsert(
+                        row.copy(
+                            listStatus = status,
+                            title = detail.title,
+                            coverImageUrl = detail.coverImageUrl ?: row.coverImageUrl,
+                            episode = if (status == "COMPLETED") {
+                                localProgress
+                            } else {
+                                row.episode
+                            },
+                            updatedAtEpochMs = System.currentTimeMillis(),
+                        ),
+                    )
+                } else if (status != null) {
+                    historyDao.upsert(
+                        WatchHistoryEntity(
+                            anilistId = detail.id,
+                            title = detail.title,
+                            coverImageUrl = detail.coverImageUrl,
+                            episode = localProgress.coerceAtLeast(1),
+                            positionMs = 0L,
+                            durationMs = 0L,
+                            updatedAtEpochMs = now,
+                            listStatus = status,
+                            malId = detail.malId,
+                        ),
+                    )
+                }
+            }
+            writeLocal(next)
+            if (next == "COMPLETED" &&
+                site.anikitty.app.data.anilist.titleCompletedMayPushProgress(known)
+            ) {
+                val plan = site.anikitty.app.data.anilist.completedListPushPlan(known!!)
+                // Pending after drain is offline success — SYNC · N owns it.
+                aniListSync.pushProgress(detail.id, plan.episode, plan.totalEpisodes)
+                listBusy = false
             } else {
-                listStatus = previous
-                listBadge = listStatusBadge(previous)
-                status = "Could not update your list"
+                val ok = aniList.saveList(token, detail.id, status = next)
+                listBusy = false
+                if (!ok) {
+                    listStatus = previous
+                    listBadge = listStatusBadge(previous)
+                    // Roll Room back with the chip — Continue/shelves must not
+                    // keep a failed PAUSED/DROPPED/PLANNING mark.
+                    writeLocal(previous)
+                    status = "Could not update your list"
+                }
             }
         }
     }

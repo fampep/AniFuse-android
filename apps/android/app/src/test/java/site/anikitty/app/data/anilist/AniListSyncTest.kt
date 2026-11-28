@@ -145,6 +145,23 @@ class AniListSyncTest {
     }
 
     @Test
+    fun titleCompletedQueuesOfflineCompletedPushOnlyWithKnownTotal() {
+        assertEquals(12, titleCompletedLocalProgress(knownEpisodes = 12, lastWatchedEpisode = 3))
+        assertEquals(3, titleCompletedLocalProgress(knownEpisodes = null, lastWatchedEpisode = 3))
+        assertEquals(1, titleCompletedLocalProgress(knownEpisodes = null, lastWatchedEpisode = 0))
+        assertTrue(titleCompletedMayPushProgress(12))
+        assertFalse(titleCompletedMayPushProgress(null))
+        assertFalse(titleCompletedMayPushProgress(0))
+        val known = completedListPushPlan(knownEpisodes = 12)
+        assertEquals(12, known.episode)
+        assertEquals(12, known.totalEpisodes)
+        assertEquals(
+            AniListPushPlan(12, "COMPLETED"),
+            aniListPushPlan(known.episode, known.totalEpisodes),
+        )
+    }
+
+    @Test
     fun mySpaceOverlayKeepsOfflineCompletedAndRemovals() {
         val remote = listOf(
             AniListMediaListEntry(
