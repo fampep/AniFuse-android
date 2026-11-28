@@ -926,9 +926,10 @@ fun PlayerScreen(
     var bitrateCappedForHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var abrPhase by remember(anilistId, episode) { mutableStateOf(AbrFailoverPhase.Idle) }
 
-    // Mid-episode Wi‑Fi ↔ metered/cell — reseed + maxVideoBitrate without
-    // rebuilding ExoPlayer. Skip while AbrFailover Cap/Soft/Climb owns the
-    // ladder; when Idle again, re-apply from the live class.
+    // Mid-episode Wi‑Fi ↔ metered/cell — maxVideoBitrate without rebuilding
+    // ExoPlayer. Ceiling only (no estimate reseed) so LTE can still downswitch.
+    // Skip while AbrFailover Cap/Soft/Climb owns the ladder; when Idle again,
+    // re-apply from the live class.
     DisposableEffect(playerBundle) {
         if (playerBundle == null) return@DisposableEffect onDispose {}
         val cm = context.getSystemService(ConnectivityManager::class.java)
@@ -959,19 +960,13 @@ fun PlayerScreen(
         val selector = trackSelector ?: return@LaunchedEffect
         val meter = bandwidthMeter ?: return@LaunchedEffect
         if (!abrNetworkLiveRebindAllowed(abrPhase)) return@LaunchedEffect
+        // Drop any Cap/Soft leftover force; live path never pins the estimate.
+        meter.clearReseed()
         val prefsSeed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
-        if (abrNetworkLiveShouldCap(liveAbrNetwork)) {
-            val ceiling = abrNetworkLiveCeilingBps(prefsSeed, liveAbrNetwork)
-            meter.reseed(ceiling.toLong())
-            selector.parameters = selector.parameters.buildUpon()
-                .setMaxVideoBitrate(ceiling)
-                .build()
-        } else {
-            meter.clearReseed()
-            selector.parameters = selector.parameters.buildUpon()
-                .setMaxVideoBitrate(Int.MAX_VALUE)
-                .build()
-        }
+        val ceiling = abrNetworkLiveMaxVideoBitrate(prefsSeed, liveAbrNetwork)
+        selector.parameters = selector.parameters.buildUpon()
+            .setMaxVideoBitrate(ceiling)
+            .build()
     }
 
     val playbackHost = playableHost(playbackSource?.url.orEmpty())
@@ -986,10 +981,14 @@ fun PlayerScreen(
         try {
             if (!abrFailoverShouldReseed(previousHost, playbackHost)) {
                 // Selector/meter rebuild on the same host cancelled any in-flight
-                // soft-cap delay — clear stuck forced estimate + ceiling.
+                // soft-cap delay — clear stuck Cap estimate, but keep the live
+                // network ceiling. Blind MAX would wipe cell/metered for the
+                // rest of the episode while abrPhase stays Idle (no rebind).
                 meter?.clearReseed()
+                val prefsSeed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
+                val ceiling = abrNetworkLiveMaxVideoBitrate(prefsSeed, liveAbrNetwork)
                 selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(Int.MAX_VALUE)
+                    .setMaxVideoBitrate(ceiling)
                     .build()
                 return@LaunchedEffect
             }

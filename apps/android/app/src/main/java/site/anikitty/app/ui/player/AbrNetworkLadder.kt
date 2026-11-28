@@ -182,9 +182,23 @@ internal fun abrNetworkShouldRebind(
 internal fun abrNetworkLiveCeilingBps(prefsSeed: Int, network: AbrNetworkClass): Int =
     abrSeedBitrate(prefsSeed, network)
 
-/** Cap maxVideoBitrate / force estimate off Wi‑Fi; Wi‑Fi clears the live cap. */
+/** Cap maxVideoBitrate off Wi‑Fi; Wi‑Fi clears the live cap. */
 internal fun abrNetworkLiveShouldCap(network: AbrNetworkClass): Boolean =
     network != AbrNetworkClass.Wifi
+
+/**
+ * Live [DefaultTrackSelector] ceiling. Cap bps off Wi‑Fi; uncapped on Wi‑Fi.
+ * Does not touch [ReseedableBandwidthMeter] — forcing the estimate would pin
+ * AdaptiveTrackSelection and block LTE downswitches.
+ */
+internal fun abrNetworkLiveMaxVideoBitrate(
+    prefsSeed: Int,
+    network: AbrNetworkClass,
+): Int = if (abrNetworkLiveShouldCap(network)) {
+    abrNetworkLiveCeilingBps(prefsSeed, network)
+} else {
+    Int.MAX_VALUE
+}
 
 /**
  * Do not fight AbrFailover Cap/Soft/Climb. Live network rebind only while Idle.

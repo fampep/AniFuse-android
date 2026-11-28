@@ -166,6 +166,18 @@ class AbrNetworkLadderTest {
         assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.UnmeteredCellular))
         assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.Metered))
         assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.Offline))
+        assertEquals(
+            Int.MAX_VALUE,
+            abrNetworkLiveMaxVideoBitrate(4_000_000, AbrNetworkClass.Wifi),
+        )
+        assertEquals(
+            1_200_000,
+            abrNetworkLiveMaxVideoBitrate(4_000_000, AbrNetworkClass.Metered),
+        )
+        assertEquals(
+            2_400_000,
+            abrNetworkLiveMaxVideoBitrate(4_000_000, AbrNetworkClass.UnmeteredCellular),
+        )
     }
 
     @Test
