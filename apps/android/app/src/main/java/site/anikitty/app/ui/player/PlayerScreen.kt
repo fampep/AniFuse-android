@@ -143,6 +143,8 @@ import site.anikitty.app.cast.castReceiverNeedsSeek
 import site.anikitty.app.cast.castTransportOwnsPlayer
 import site.anikitty.app.cast.releaseCastHandoff
 import site.anikitty.app.cast.castClientRetryDelayMs
+import site.anikitty.app.cast.castNextEpisodePrefetchAllowed
+import site.anikitty.app.cast.castNextEpisodeWarmLead
 import site.anikitty.app.cast.castStandbyPrefetchAllowed
 import site.anikitty.app.cast.castTheaterSwitchHint
 import site.anikitty.app.cast.castTheaterWarmHint
@@ -2284,6 +2286,52 @@ fun PlayerScreen(
         val ceiling = castMaxHeight()
         withContext(Dispatchers.IO) {
             helper.prefetchForCastSwitch(standby, ceiling)
+        }
+    }
+
+    // Phone raced episode N+1 into PlayableWarmCache — also warm that master
+    // into the cast playlist cache so credits autoplay skips a cold CDN trip.
+    // warmedNext flips true before warm() finishes, so poll peek until filled.
+    LaunchedEffect(
+        isCasting,
+        castHelper,
+        warmedNext,
+        anilistId,
+        episode,
+        audio,
+        source?.url,
+        selectedVideoId,
+    ) {
+        if (!isCasting || !warmedNext || anilistId <= 0) return@LaunchedEffect
+        val helper = castHelper ?: return@LaunchedEffect
+        var lead = castNextEpisodeWarmLead(
+            peeked = PlayableWarmCache.peek(anilistId, episode + 1, audio),
+            settledUrl = source?.url,
+        )
+        if (lead == null) {
+            repeat(40) {
+                delay(250)
+                if (!isCasting) return@LaunchedEffect
+                lead = castNextEpisodeWarmLead(
+                    peeked = PlayableWarmCache.peek(anilistId, episode + 1, audio),
+                    settledUrl = source?.url,
+                )
+                if (lead != null) return@repeat
+            }
+        }
+        val next = lead ?: return@LaunchedEffect
+        if (!castNextEpisodePrefetchAllowed(
+                casting = true,
+                settledUrl = source?.url,
+                nextUrl = next.url,
+                loadInFlight = helper.isLoadInFlight(),
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        val ceiling = castMaxHeight()
+        withContext(Dispatchers.IO) {
+            helper.prefetchForCastSwitch(next, ceiling)
         }
     }
 
