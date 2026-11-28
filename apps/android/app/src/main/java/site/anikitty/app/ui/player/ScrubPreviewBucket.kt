@@ -105,6 +105,22 @@ internal fun scrubPreviewShouldRewarmPlayhead(
 }
 
 /**
+ * Mid-scrub long jumps cross sprite sheets — rewarm when the finger has
+ * travelled far enough from the last warmAround. Same threshold family as
+ * playhead rewarm so Skip and drag share one cadence.
+ */
+internal fun scrubPreviewShouldRewarmDrag(
+    previousWarmMs: Long,
+    scrubMs: Long,
+    thresholdMs: Long = 20_000L,
+): Boolean {
+    if (scrubMs < 0L) return false
+    if (previousWarmMs < 0L) return true
+    val delta = kotlin.math.abs(scrubMs - previousWarmMs)
+    return delta >= thresholdMs.coerceAtLeast(1L)
+}
+
+/**
  * Whether a cancelled playhead warm must still be treated as cold.
  * True when no successful warm has been committed yet.
  */

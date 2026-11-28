@@ -172,15 +172,31 @@ internal fun LiveTimeline(
     } else {
         -1L
     }
-    // Mid-episode scrub: warm once on finger-down — spriteGates dedupe any
-    // overlap with frame(); never re-warm on every cue tick.
+    // Mid-episode scrub: warm on finger-down, then rewarm when the drag
+    // crosses sprite sheets (~20s). spriteGates dedupe overlap with frame().
     var wasScrubbing by remember { mutableStateOf(false) }
+    var lastDragWarmMs by remember(loader) { mutableLongStateOf(-1L) }
+    val latestScrubValue by rememberUpdatedState(scrubValue)
     LaunchedEffect(scrubbing, loader, durationMs) {
         val start = scrubPreviewWarmOnScrubStartOnly(scrubbing, wasScrubbing)
         wasScrubbing = scrubbing
-        if (!start || durationMs <= 0L) return@LaunchedEffect
-        val pos = (scrubValue.coerceIn(0f, 1f) * durationMs).toLong()
-        loader.warmAround(pos)
+        if (!scrubbing || durationMs <= 0L) {
+            if (!scrubbing) lastDragWarmMs = -1L
+            return@LaunchedEffect
+        }
+        if (start) {
+            val pos = (latestScrubValue.coerceIn(0f, 1f) * durationMs).toLong()
+            loader.warmAround(pos)
+            lastDragWarmMs = pos
+        }
+        while (isActive && latestScrubbing) {
+            val pos = (latestScrubValue.coerceIn(0f, 1f) * durationMs).toLong()
+            if (scrubPreviewShouldRewarmDrag(lastDragWarmMs, pos)) {
+                loader.warmAround(pos)
+                lastDragWarmMs = pos
+            }
+            delay(48)
+        }
     }
     // Key on the cue, not every scrub pixel — long drags stay zero-jank.
     // Decode at the live scrub time so cueAt never lands in the previous plate.

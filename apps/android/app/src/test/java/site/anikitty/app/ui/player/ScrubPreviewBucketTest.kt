@@ -110,6 +110,24 @@ class ScrubPreviewBucketTest {
     }
 
     @Test
+    fun dragRewarmOnlyAfterLongJump() {
+        assertFalse(scrubPreviewShouldRewarmDrag(previousWarmMs = -1L, scrubMs = -1L))
+        assertTrue(scrubPreviewShouldRewarmDrag(previousWarmMs = -1L, scrubMs = 1_000L))
+        // Cue-to-cue drag inside one sprite sheet stays quiet.
+        assertFalse(scrubPreviewShouldRewarmDrag(previousWarmMs = 60_000L, scrubMs = 70_000L))
+        // Long jump across sheets — prefetch neighbors under the finger.
+        assertTrue(scrubPreviewShouldRewarmDrag(previousWarmMs = 60_000L, scrubMs = 81_000L))
+        assertTrue(scrubPreviewShouldRewarmDrag(previousWarmMs = 90_000L, scrubMs = 10_000L))
+        assertTrue(
+            scrubPreviewShouldRewarmDrag(
+                previousWarmMs = 0L,
+                scrubMs = 15_000L,
+                thresholdMs = 10_000L,
+            ),
+        )
+    }
+
+    @Test
     fun indexPollOnlyWhileScrubbingCold() {
         assertTrue(scrubPreviewShouldPollIndex(scrubbing = true, indexSettled = false))
         assertFalse(scrubPreviewShouldPollIndex(scrubbing = true, indexSettled = true))
