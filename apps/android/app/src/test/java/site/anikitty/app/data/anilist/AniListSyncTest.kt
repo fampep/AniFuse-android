@@ -330,6 +330,18 @@ class AniListSyncTest {
         )
     }
 
+    @Test
+    fun supersededWarmPullMustNotCommit() {
+        assertTrue(anilistPullStillCurrent(flightEpoch = 3L, currentEpoch = 3L))
+        assertFalse(anilistPullStillCurrent(flightEpoch = 3L, currentEpoch = 4L))
+        try {
+            anilistEnsurePullCurrent(flightEpoch = 3L, currentEpoch = 4L)
+            throw AssertionError("expected CancellationException")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // Force Sync bumped the epoch — warm import must abort before upsert.
+        }
+    }
+
     private fun merge(local: WatchHistoryEntity?, remoteProgress: Int, pending: Int?) = mergedPullEntry(
         existing = local,
         anilistId = 7,

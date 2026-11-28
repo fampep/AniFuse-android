@@ -16,6 +16,7 @@ import org.json.JSONObject
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.plainSynopsis
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * AniList GraphQL — public catalog + optional authenticated MediaList sync.
@@ -31,6 +32,14 @@ class AniListClient(
     private val cache = context?.let { AniListCache(it) }
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val pacer = AniListPacer()
+    /**
+     * Bumped on interactive MediaList forceRefresh so a late warm pull cannot
+     * [AniListCache.put] a pre-Sync body over the Sync result.
+     */
+    private val mediaListWriteEpoch = AtomicLong(0L)
+
+    /** Invalidate in-flight warm MediaList cache writes (force Sync / coalesce). */
+    fun bumpMediaListWriteEpoch(): Long = mediaListWriteEpoch.incrementAndGet()
 
     private val mediaFields = """
         id
@@ -184,10 +193,13 @@ class AniListClient(
         interactive: Boolean = false,
     ): List<AniListMediaListEntry> = withContext(Dispatchers.IO) {
         val cacheKey = mediaListCacheKey(userId)
+        val writeEpochAtStart = mediaListWriteEpoch.get()
         if (forceRefresh) {
             // Interactive Sync must not import a 2-minute-stale MediaList after
             // another device moved progress.
             cache?.invalidate(cacheKey)
+            // Retire in-flight warm puts before this force body is written.
+            mediaListWriteEpoch.incrementAndGet()
         } else {
             cache?.get(cacheKey, AniListCache.TTL_LIST_MS)?.let { cached ->
                 return@withContext parseMediaListBody(cached)
@@ -222,6 +234,11 @@ class AniListClient(
             accessToken,
             background = aniListMediaListUsesBackgroundPace(interactive),
         )
+        // Warm pull superseded by force Sync — parse for the caller but do not
+        // stamp the cache over the interactive body.
+        if (!forceRefresh && mediaListWriteEpoch.get() != writeEpochAtStart) {
+            return@withContext parseMediaListBody(body)
+        }
         cache?.put(cacheKey, body)
         parseMediaListBody(body)
     }
