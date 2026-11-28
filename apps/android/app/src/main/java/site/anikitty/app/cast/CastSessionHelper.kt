@@ -461,9 +461,9 @@ class CastSessionHelper private constructor(
     }
 
     /**
-     * Mid-cast Sources / Quality switch: cache the next HLS master without
-     * leaving unwrap factories on that URL. Restores the settled episode's
-     * transport after the download so the live TV stream keeps playing.
+     * Mid-cast Sources / Quality switch: cache the next HLS master on an
+     * ephemeral OkHttp stack. Live unwrap factories, Quality ceiling,
+     * segmentPack, and late-attached captions stay on the settled episode.
      */
     fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
@@ -500,12 +500,7 @@ class CastSessionHelper private constructor(
                 return warmForCast(source, maxVideoHeight)
             }
             val ok = runCatching {
-                relay.prefetchUpstream(
-                    next = source,
-                    maxHeight = maxVideoHeight,
-                    restore = live,
-                    restoreHeight = null,
-                )
+                relay.prefetchUpstream(source, maxVideoHeight)
             }.getOrDefault(false)
             warmUrl = source.url
             warmHeightKey = heightKey

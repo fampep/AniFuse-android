@@ -162,23 +162,33 @@ class CastRelay(context: Context) {
 
     /**
      * Mid-cast Sources / Quality switch: download [next]'s master into the warm
-     * cache, then restore [restore]'s unwrap factories so the settled TV stream
-     * is not stomped while prepare is still in flight for the previous item.
+     * cache with an ephemeral OkHttp stack. Never touches live unwrap factories,
+     * [source], [maxVideoHeight], or [segmentPack] — the settled TV stream keeps
+     * playing with its own transport until [prepare] binds the next item.
      */
-    fun prefetchUpstream(
-        next: PlayableSource,
-        maxHeight: Int? = null,
-        restore: PlayableSource?,
-        restoreHeight: Int? = null,
-    ): Boolean {
-        return try {
-            bindTransport(next, maxHeight)
-            cacheUpstreamPlaylist(next, maxHeight)
-        } finally {
-            if (restore != null) {
-                bindTransport(restore, restoreHeight)
+    fun prefetchUpstream(next: PlayableSource, maxHeight: Int? = null): Boolean {
+        // Wrapped providers need the live unwrap chain — defer to prepare.
+        if (next.gotakuObf != null || next.flix != null || next.pngXor) return false
+        val heightKey = castWarmHeightKey(maxHeight)
+        val existing = warmRaw
+        if (existing != null &&
+            castWarmMatches(existing.sourceUrl, next.url) &&
+            existing.text.isNotBlank()
+        ) {
+            if (existing.heightKey != heightKey) {
+                warmRaw = existing.copy(heightKey = heightKey)
             }
+            return true
         }
+        val fetched = fetchPlaylistRawEphemeral(next) ?: return false
+        warmRaw = WarmPlaylistCache(
+            sourceUrl = next.url,
+            heightKey = heightKey,
+            text = fetched.text,
+            baseUrl = fetched.baseUrl,
+            pack = fetched.pack,
+        )
+        return true
     }
 
     private fun cacheUpstreamPlaylist(next: PlayableSource, maxHeight: Int?): Boolean {
@@ -206,6 +216,62 @@ class CastRelay(context: Context) {
         )
         segmentPack = fetched.pack
         return true
+    }
+
+    /**
+     * Plain-HLS master fetch that never uses the live unwrap factories.
+     * Sole-variant follow stays on the ephemeral stack; pack is name-based only.
+     */
+    private fun fetchPlaylistRawEphemeral(next: PlayableSource): RawPlaylist? {
+        val ua = next.headers.entries
+            .firstOrNull { it.key.equals("User-Agent", true) }?.value
+            ?: DEFAULT_UA
+        val ephemeral = PlaybackHttp.factory(
+            site.anikitty.app.data.servers.playbackHeaders(next.headers),
+            ua,
+        )
+        val upstream = ephemeral.createDataSource()
+        return try {
+            upstream.open(DataSpec(Uri.parse(next.url)))
+            val hinted = looksLikePlaylist(next.url, upstream.responseHeaders)
+            val peek = ByteArray(16)
+            val n = readInto(upstream, peek)
+            val head = if (n > 0) String(peek, 0, n, Charsets.UTF_8) else ""
+            val gzip = n >= 2 && peek[0] == 0x1f.toByte() && peek[1] == 0x8b.toByte()
+            if (!hinted && !head.startsWith("#EXTM3U") && !head.startsWith("\uFEFF#EXT") && !gzip) {
+                return null
+            }
+            val rest = readFully(upstream, C.LENGTH_UNSET.toLong())
+            val body = ByteArray(n + rest.size)
+            if (n > 0) System.arraycopy(peek, 0, body, 0, n)
+            System.arraycopy(rest, 0, body, n, rest.size)
+            val text = castRelayPlaylistText(body) ?: return null
+            var playlist = text
+            var base = upstream.uri?.toString() ?: next.url
+            val sole = castRelaySoleVariant(playlist)
+            if (sole != null) {
+                val abs = resolve(runCatching { URI(base) }.getOrNull(), sole)
+                val nestedUpstream = ephemeral.createDataSource()
+                val nested = try {
+                    nestedUpstream.open(DataSpec(Uri.parse(abs)))
+                    castRelayPlaylistText(readFully(nestedUpstream, C.LENGTH_UNSET.toLong()))
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    runCatching { nestedUpstream.close() }
+                }
+                if (nested != null && !nested.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
+                    playlist = nested
+                    base = abs
+                }
+            }
+            // Name-based pack only — never peek segments on the live factory.
+            RawPlaylist(text = playlist, baseUrl = base, pack = certainHlsPack(playlist))
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { upstream.close() }
+        }
     }
 
     fun prepare(next: PlayableSource, maxHeight: Int? = null): RelayPlayback {

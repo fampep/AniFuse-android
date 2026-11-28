@@ -301,6 +301,17 @@ class HostHealthProbeTest {
         assertTrue(plan.hosts.contains("cdn.sib"))
         assertTrue(plan.hosts.contains("cdn.hold"))
         assertFalse(plan.hosts.contains("seed.b"))
+        // Seed already pinned via healthy must not duplicate when rotatePool empty.
+        val deduped = hostsForProbeWave(
+            healthyHostsNewestFirst = listOf("cdn.affinity"),
+            preferredHost = "cdn.live",
+            playlistHosts = emptyList(),
+            seedHosts = listOf("cdn.affinity", "seed.fresh"),
+            limit = 3,
+            rotateOffset = 0,
+        )
+        assertEquals(listOf("cdn.live", "cdn.affinity", "seed.fresh"), deduped)
+        assertEquals(1, deduped.count { it == "cdn.affinity" })
     }
 
     @Test

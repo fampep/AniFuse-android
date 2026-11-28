@@ -361,7 +361,7 @@ class CastLifetimeTest {
 
     @Test
     fun castWarmMayPrefetchDifferentUrlWhileSettled() {
-        // Mid-cast Sources switch — prefetch next master, do not bind permanently.
+        // Mid-cast Sources switch — ephemeral master fetch, never bind live factories.
         assertTrue(
             castWarmMayPrefetch(
                 settledUrl = "https://cdn/settled.m3u8",

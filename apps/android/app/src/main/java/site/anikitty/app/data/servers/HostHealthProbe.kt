@@ -191,7 +191,8 @@ internal fun planProbeWave(
         return ProbeWavePlan(pinned, 0)
     }
     if (rotatePool.isEmpty()) {
-        return ProbeWavePlan(pinned + seedOverflow.take(room), 0)
+        val seedFill = seedOverflow.filter { it !in pinned }.take(room)
+        return ProbeWavePlan(pinned + seedFill, 0)
     }
     if (rotatePool.size <= room) {
         val leftovers = room - rotatePool.size
