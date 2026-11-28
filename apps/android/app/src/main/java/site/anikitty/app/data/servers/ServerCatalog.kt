@@ -69,7 +69,10 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
         KaaServer(cache = resolveCache),
         AnimexServer(cache = resolveCache),
         XanimeServer(cache = resolveCache),
-        AniPmServer(cache = resolveCache),
+        AniPmServer(
+            cache = resolveCache,
+            cfClearance = AnipmWebCfBridge(context.applicationContext),
+        ),
         GogoAnimeServer(cache = resolveCache),
         AnizoneServer(cache = resolveCache),
         AniwavesServer(cache = resolveCache, crypto = megaPlayCrypto),

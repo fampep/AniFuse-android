@@ -7,6 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cookie
@@ -35,19 +38,25 @@ import java.util.concurrent.atomic.AtomicReference
  * 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…` on the same origin
  *
  * Brand mirrors (`anipm.pk` / `ani.pm` / `ani.nz` / `ani.vg`) race in parallel
- * first and the highest-scoring hit wins. AnimePapa is a **different** product
- * (separate SDK / CF zone) — kept only as a last-resort fallback when every
- * brand edge CF-challenges OkHttp, so the Race card still plays. One card —
- * never a second site. Media3 needs [AnipmXorDataSource] for PNG XOR trailers.
+ * first and the highest-scoring hit wins. When a brand edge CF-challenges
+ * OkHttp, [cfClearance] loads the apex in a hidden WebView, harvests
+ * `cf_clearance`, and seeds [jar] so the next lookup/session hits the real
+ * Player API. AnimePapa stays a last-resort fallback when clearance fails.
+ * One card — never a second site. Media3 needs [AnipmXorDataSource] for PNG
+ * XOR trailers.
  */
 class AniPmServer(
     private val cache: ResolveCache? = null,
-    private val http: OkHttpClient = defaultClient(),
+    private val jar: MemoryCookieJar = MemoryCookieJar(),
+    http: OkHttpClient? = null,
+    private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
 ) : StreamResolver {
+    private val http: OkHttpClient = http ?: defaultClient(jar)
+
     override val server = StreamServer(
         id = ID,
         name = "ani.pm",
-        description = "On-device ani.pm resolve (brand mirrors; Papa when CF blocks). One card.",
+        description = "On-device ani.pm resolve (brand CF clearance; Papa fallback). One card.",
         iconUrl = "https://www.google.com/s2/favicons?domain=ani.pm&sz=128",
         siteUrl = SITE,
     )
@@ -173,14 +182,23 @@ class AniPmServer(
         malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return it }
 
         var reachable = false
-        // Skip HTML warm — JSON lookup / session-first open do not need it, and
-        // brand edges that CF-challenge the document waste a full RTT per origin.
+        // Skip HTML warm — JSON lookup / session-first open do not need it.
+        // On CF, clear once via WebView then retry before demoting the origin.
         for (origin in origins) {
             if (!AnipmOriginHealth.shouldTry(origin)) continue
-            val lookup = get(
+            var lookup = get(
                 "$origin/api/v1/lookup?anilist=$anilistId",
                 jsonHeaders(origin),
             )
+            if (anipmChallenged(lookup.code, lookup.text)) {
+                lastBlocked = true
+                if (clearCloudflare(origin)) {
+                    lookup = get(
+                        "$origin/api/v1/lookup?anilist=$anilistId",
+                        jsonHeaders(origin),
+                    )
+                }
+            }
             when {
                 anipmChallenged(lookup.code, lookup.text) -> {
                     lastBlocked = true
@@ -203,10 +221,19 @@ class AniPmServer(
         for (origin in origins) {
             if (!AnipmOriginHealth.shouldTry(origin)) continue
             for (title in titles) {
-                val body = get(
+                var body = get(
                     "$origin/api/v1/titles?q=${enc(title)}&limit=10",
                     jsonHeaders(origin),
                 )
+                if (anipmChallenged(body.code, body.text)) {
+                    lastBlocked = true
+                    if (clearCloudflare(origin)) {
+                        body = get(
+                            "$origin/api/v1/titles?q=${enc(title)}&limit=10",
+                            jsonHeaders(origin),
+                        )
+                    }
+                }
                 if (anipmChallenged(body.code, body.text)) {
                     lastBlocked = true
                     AnipmOriginHealth.markChallenged(origin)
@@ -227,16 +254,51 @@ class AniPmServer(
     @Volatile
     private var lastBlocked: Boolean = false
 
-    private fun openOnOrigin(origin: String, malId: Int, episode: Int, lang: String): PlayableSource {
+    /** One WebView clearance at a time per origin — parallel brand opens share it. */
+    private val clearanceLocks = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * Run the WebView CF bridge and seed [jar]. Returns true when OkHttp can
+     * retry the brand edge with a fresh `cf_clearance` cookie.
+     */
+    private fun clearCloudflare(origin: String): Boolean {
+        if (cfClearance === AnipmCfClearance.Noop) return false
+        val key = origin.trimEnd('/').lowercase()
+        val lock = clearanceLocks.getOrPut(key) { Mutex() }
+        return runBlocking {
+            lock.withLock {
+                withTimeoutOrNull(CF_CLEAR_BUDGET_MS) {
+                    val cleared = cfClearance.clear(origin) ?: return@withTimeoutOrNull false
+                    jar.seed(cleared.origin, cleared.cookies)
+                    AnipmOriginHealth.markOk(origin)
+                    true
+                } ?: false
+            }
+        }
+    }
+
+    private fun openOnOrigin(
+        origin: String,
+        malId: Int,
+        episode: Int,
+        lang: String,
+        clearanceAttempted: Boolean = false,
+    ): PlayableSource {
         val embedRef = "$origin/embed/mal/$malId/$episode/$lang"
         // Session-first: Papa answers /api/session without an HTML warm. Brand
-        // edges that CF-challenge the document still fail on the POST — we only
-        // pay the embed RTT when the first session attempt needs host cookies.
+        // edges that CF-challenge get one WebView clearance then a single retry.
         val session = runCatching {
             postSession(origin, malId, episode, lang, embedRef)
         }.getOrElse { first ->
+            val blocked = first.message == BLOCKED || isHardProviderFailure(first.message)
+            if (blocked && !clearanceAttempted && clearCloudflare(origin)) {
+                return openOnOrigin(origin, malId, episode, lang, clearanceAttempted = true)
+            }
             val page = get(embedRef, htmlHeaders(origin, "$origin/"))
-            if (anipmChallenged(page.code, page.text)) error(BLOCKED)
+            if (anipmChallenged(page.code, page.text)) {
+                if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
+                return openOnOrigin(origin, malId, episode, lang, clearanceAttempted = true)
+            }
             if (page.code == 404) error(MISSING)
             if (page.code !in 200..299) error(BLOCKED)
             runCatching {
@@ -245,7 +307,11 @@ class AniPmServer(
         }
         val token = session.token
         val mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, token)
-        val playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
+        var playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
+        if (anipmChallenged(playlist.code, playlist.text)) {
+            if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
+            playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
+        }
         if (anipmChallenged(playlist.code, playlist.text)) error(BLOCKED)
         if (playlist.code == 404) error(MISSING)
         if (playlist.code !in 200..299) error(BLOCKED)
@@ -418,21 +484,45 @@ class AniPmServer(
          * `ani.nz` / `ani.vg` stay mirrors only — never a second Race card.
          */
         val ORIGINS = BRAND_ORIGINS + FALLBACK_ORIGINS
-        /** Cap each parallel brand open so CF hangs cannot starve Papa fallback. */
-        const val BRAND_OPEN_TIMEOUT_MS = 4_500L
+        /**
+         * Cap each parallel brand open. Sized so one WebView CF clear
+         * ([CF_CLEAR_BUDGET_MS]) + session still fits inside the Race
+         * [RESOLVE_TIMEOUT_MS] window before Papa fallback.
+         */
+        const val BRAND_OPEN_TIMEOUT_MS = 7_000L
+        /** WebView clearance budget — must finish before [BRAND_OPEN_TIMEOUT_MS]. */
+        const val CF_CLEAR_BUDGET_MS = 4_000L
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-        private fun defaultClient(): OkHttpClient =
+        private fun defaultClient(jar: MemoryCookieJar): OkHttpClient =
             OkHttpClient.Builder()
                 .connectTimeout(6, TimeUnit.SECONDS)
                 .readTimeout(12, TimeUnit.SECONDS)
                 .callTimeout(20, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .retryOnConnectionFailure(true)
-                .cookieJar(MemoryCookieJar())
+                .cookieJar(jar)
                 .build()
+    }
+}
+
+/** Cookies harvested after a WebView Cloudflare / Turnstile clear. */
+data class AnipmCfCookies(
+    val origin: String,
+    val cookies: Map<String, String>,
+)
+
+/**
+ * Clears Cloudflare on an ani.pm brand apex so OkHttp can talk to the Player
+ * API. App wires [AnipmWebCfBridge]; tests use [Noop].
+ */
+fun interface AnipmCfClearance {
+    suspend fun clear(origin: String): AnipmCfCookies?
+
+    object Noop : AnipmCfClearance {
+        override suspend fun clear(origin: String): AnipmCfCookies? = null
     }
 }
 
@@ -564,7 +654,7 @@ internal object AnipmSessionCache {
 }
 
 /** In-memory cookies so ani.pm / anipm.pk share a warm same-origin session. */
-internal class MemoryCookieJar : CookieJar {
+class MemoryCookieJar : CookieJar {
     private val store = ConcurrentHashMap<String, ConcurrentHashMap<String, Cookie>>()
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -591,6 +681,32 @@ internal class MemoryCookieJar : CookieJar {
             }
         }
         return out
+    }
+
+    /**
+     * Inject WebView-harvested CF cookies so the next OkHttp call to [origin]
+     * carries `cf_clearance` / `__cf_bm` without another HTML warm.
+     */
+    fun seed(origin: String, cookies: Map<String, String>) {
+        val parsed = origin.trim().trimEnd('/').toHttpUrlOrNull() ?: return
+        val host = parsed.host.lowercase()
+        if (host.isBlank() || cookies.isEmpty()) return
+        val bucket = store.getOrPut(host) { ConcurrentHashMap() }
+        val expires = System.currentTimeMillis() + 55 * 60_000L
+        cookies.forEach { (name, value) ->
+            if (name.isBlank() || value.isBlank()) return@forEach
+            val built = runCatching {
+                Cookie.Builder()
+                    .name(name)
+                    .value(value)
+                    .domain(host)
+                    .path("/")
+                    .expiresAt(expires)
+                    .secure()
+                    .build()
+            }.getOrNull() ?: return@forEach
+            bucket[name] = built
+        }
     }
 
     private fun hostEndsWith(host: String, cookieHost: String): Boolean =

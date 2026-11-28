@@ -3,6 +3,7 @@
 
 package site.anikitty.app.data.servers
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -105,6 +106,25 @@ class AniPmPlaybackTest {
         AnipmOriginHealth.markOk("https://ani.pm")
         assertTrue(AnipmOriginHealth.shouldTry("https://ani.pm", nowMs = 2_500L))
         AnipmOriginHealth.clear()
+    }
+
+    @Test
+    fun memoryJarSeedsCfClearanceForBrandOrigin() {
+        val jar = MemoryCookieJar()
+        jar.seed(
+            "https://anipm.pk",
+            mapOf(
+                "cf_clearance" to "cleared-token",
+                "__cf_bm" to "bot-manage",
+            ),
+        )
+        val url = "https://anipm.pk/api/v1/lookup?anilist=1".toHttpUrl()
+        val names = jar.loadForRequest(url).map { it.name }.toSet()
+        assertTrue(names.contains("cf_clearance"))
+        assertTrue(names.contains("__cf_bm"))
+        assertTrue(anipmCfCookiesUsable(mapOf("cf_clearance" to "x")))
+        assertFalse(anipmCfCookiesUsable(mapOf("__cf_bm" to "only-bm")))
+        assertFalse(anipmCfCookiesUsable(emptyMap()))
     }
 
     @Test
