@@ -360,6 +360,55 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castWarmSlotsKeepSwitchAndStandbyTogether() {
+        data class Slot(val url: String, val body: String)
+        var slots = emptyList<Slot>()
+        fun put(url: String, body: String) {
+            slots = castWarmSlotPut(slots, Slot(url, body), urlOf = { it.url })
+        }
+        put("https://cdn/lead.m3u8", "LEAD")
+        put("https://cdn/switch.m3u8", "SWITCH")
+        put("https://cdn/standby.m3u8", "STANDBY")
+        // Cap is 3 — all three coexist; standby must not evict switch.
+        assertEquals(
+            "SWITCH",
+            castWarmSlotFind(slots, "https://cdn/switch.m3u8", urlOf = { it.url })?.body,
+        )
+        assertEquals(
+            "STANDBY",
+            castWarmSlotFind(slots, "https://cdn/standby.m3u8", urlOf = { it.url })?.body,
+        )
+        // Fourth insert drops the oldest (lead).
+        put("https://cdn/next.m3u8", "NEXT")
+        assertNull(castWarmSlotFind(slots, "https://cdn/lead.m3u8", urlOf = { it.url }))
+        assertEquals(
+            "SWITCH",
+            castWarmSlotFind(slots, "https://cdn/switch.m3u8", urlOf = { it.url })?.body,
+        )
+        // Same URL replace + MRU touch keeps switch hot over a later standby.
+        put("https://cdn/switch.m3u8", "SWITCH2")
+        put("https://cdn/standby.m3u8", "STANDBY2")
+        put("https://cdn/extra.m3u8", "EXTRA")
+        assertEquals(
+            "SWITCH2",
+            castWarmSlotFind(slots, "https://cdn/switch.m3u8", urlOf = { it.url })?.body,
+        )
+
+        var keys = emptyMap<String, Int>()
+        keys = castWarmKeyPut(keys, "https://cdn/switch.m3u8", 720)
+        keys = castWarmKeyPut(keys, "https://cdn/standby.m3u8", 0)
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/switch.m3u8", 720))
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        // Height mismatch must not report a hit.
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/switch.m3u8", null))
+        keys = castWarmKeyPut(keys, "https://cdn/a.m3u8", 0)
+        keys = castWarmKeyPut(keys, "https://cdn/b.m3u8", 0)
+        // Cap drops the oldest key (switch) after two more inserts.
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/switch.m3u8", 720))
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+    }
+
+    @Test
     fun castStandbyPrefetchOnlyWhileCastingDifferentUrl() {
         assertTrue(
             castStandbyPrefetchAllowed(

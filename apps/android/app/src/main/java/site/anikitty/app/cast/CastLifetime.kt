@@ -182,6 +182,60 @@ internal fun castWarmMatches(warmUrl: String?, nextUrl: String): Boolean {
     return warmUrl == nextUrl
 }
 
+/**
+ * Connecting warm + mid-cast Sources/Quality switch + Race STANDBY must
+ * coexist — a one-slot cache lets standby overwrite the switch master (TV
+ * blackout) or the reverse (stall still cold-prepares). Cap keeps memory
+ * bounded across rapid glass taps.
+ */
+internal const val CAST_WARM_SLOT_CAP = 3
+
+/** MRU insert by URL — same URL replaces in place; cap drops the oldest. */
+internal fun <T> castWarmSlotPut(
+    slots: List<T>,
+    entry: T,
+    urlOf: (T) -> String,
+    cap: Int = CAST_WARM_SLOT_CAP,
+): List<T> {
+    val url = urlOf(entry).trim()
+    if (url.isEmpty()) return slots
+    val without = slots.filterNot { castWarmMatches(urlOf(it), url) }
+    return (listOf(entry) + without).take(cap.coerceAtLeast(1))
+}
+
+internal fun <T> castWarmSlotFind(
+    slots: List<T>,
+    url: String,
+    urlOf: (T) -> String,
+    usable: (T) -> Boolean = { true },
+): T? = slots.firstOrNull { castWarmMatches(urlOf(it), url) && usable(it) }
+
+/** Helper-side warm identity map (URL → heightKey) with the same MRU/cap rules. */
+internal fun castWarmKeyPut(
+    keys: Map<String, Int>,
+    url: String,
+    heightKey: Int,
+    cap: Int = CAST_WARM_SLOT_CAP,
+): Map<String, Int> {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return keys
+    val without = keys.filterKeys { !castWarmMatches(it, trimmed) }
+    return (linkedMapOf(trimmed to heightKey) + without)
+        .entries
+        .take(cap.coerceAtLeast(1))
+        .associate { it.key to it.value }
+}
+
+internal fun castWarmKeyMatches(
+    keys: Map<String, Int>,
+    url: String,
+    maxHeight: Int?,
+): Boolean {
+    val height = castWarmHeightKey(maxHeight)
+    val hit = keys.entries.firstOrNull { castWarmMatches(it.key, url) } ?: return false
+    return hit.value == height
+}
+
 /** Quality ceiling key — 0 means Auto / uncapped. */
 internal fun castWarmHeightKey(maxHeight: Int?): Int =
     maxHeight?.takeIf { it > 0 } ?: 0

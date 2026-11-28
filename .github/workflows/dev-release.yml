@@ -239,9 +239,10 @@ jobs:
               --jq .body > notes.md
           fi
           # Body order matches the README system:
-          #   1) shared README WARNING disclaimer
+          #   1) shared README WARNING disclaimer (GitHub admonition)
           #   2) Stable / Dev channel line
-          #   3) curated install WARNING + genre sections (docs/release-notes/)
+          #   3) curated notes in docs/release-notes/ — admonitions + headings,
+          #      no emoji section headers (badges live on the README)
           #   4) GitHub auto-generated Full Changelog
           header=""
           if [ -f "docs/release-notes/${version}.md" ]; then

@@ -140,6 +140,8 @@ After stable `1.2.12`, next dev builds are `1.2.13b0`, `1.2.13b1`, … Cutting s
 
 Older builds used `1.2.12-dev.28` and a `v` on the tag. Those still install. Each numbered release attaches `AniFuse_<version>.apk`, signed with the same key so it installs over previous builds. Version name and code live in [`VERSION`](VERSION).
 
+Release bodies use GitHub admonitions (`WARNING` / `IMPORTANT` / `NOTE`) and the README shields above — not emoji section headers. Curated copy lives in [`docs/release-notes/`](docs/release-notes/).
+
 The floating `dev` tag is only a moving download — not a version number.
 
 ---

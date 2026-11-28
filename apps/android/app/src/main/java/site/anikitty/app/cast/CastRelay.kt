@@ -106,10 +106,12 @@ class CastRelay(context: Context) {
     @Volatile private var maxVideoHeight: Int? = null
     @Volatile private var cachedPlaylist: ByteArray? = null
     /**
-     * Upstream master (post sole-variant) cached during Connecting warm so
-     * [prepare] can [presentPlaylist] without a second CDN round-trip.
+     * Upstream masters cached for Connecting warm, mid-cast Sources/Quality
+     * switch, and Race STANDBY — MRU list capped at [CAST_WARM_SLOT_CAP] so
+     * standby prefetch cannot evict a pending switch (or the reverse).
      */
-    @Volatile private var warmRaw: WarmPlaylistCache? = null
+    private val warmLock = Any()
+    private var warmSlots: List<WarmPlaylistCache> = emptyList()
     /** "ts" or "fmp4" only when the playlist proves it. Null lets the receiver sniff. */
     @Volatile var segmentPack: String? = null
         private set
@@ -182,49 +184,72 @@ class CastRelay(context: Context) {
         // Wrapped providers need the live unwrap chain — defer to prepare.
         if (next.gotakuObf != null || next.flix != null || next.pngXor) return false
         val heightKey = castWarmHeightKey(maxHeight)
-        val existing = warmRaw
-        if (existing != null &&
-            castWarmMatches(existing.sourceUrl, next.url) &&
-            existing.text.isNotBlank()
-        ) {
+        val existing = findWarm(next.url)
+        if (existing != null) {
             if (existing.heightKey != heightKey) {
-                warmRaw = existing.copy(heightKey = heightKey)
+                putWarm(existing.copy(heightKey = heightKey))
+            } else {
+                // Touch MRU so a later STANDBY insert cannot age out a hot switch.
+                putWarm(existing)
             }
             return true
         }
         val fetched = fetchPlaylistRawEphemeral(next) ?: return false
-        warmRaw = WarmPlaylistCache(
-            sourceUrl = next.url,
-            heightKey = heightKey,
-            text = fetched.text,
-            baseUrl = fetched.baseUrl,
-            pack = fetched.pack,
+        putWarm(
+            WarmPlaylistCache(
+                sourceUrl = next.url,
+                heightKey = heightKey,
+                text = fetched.text,
+                baseUrl = fetched.baseUrl,
+                pack = fetched.pack,
+            ),
         )
         return true
     }
 
+    private fun findWarm(url: String): WarmPlaylistCache? =
+        synchronized(warmLock) {
+            castWarmSlotFind(
+                slots = warmSlots,
+                url = url,
+                urlOf = { it.sourceUrl },
+                usable = { it.text.isNotBlank() },
+            )
+        }
+
+    private fun putWarm(entry: WarmPlaylistCache) {
+        synchronized(warmLock) {
+            warmSlots = castWarmSlotPut(
+                slots = warmSlots,
+                entry = entry,
+                urlOf = { it.sourceUrl },
+            )
+        }
+    }
+
     private fun cacheUpstreamPlaylist(next: PlayableSource, maxHeight: Int?): Boolean {
         val heightKey = castWarmHeightKey(maxHeight)
-        val existing = warmRaw
+        val existing = findWarm(next.url)
         // Raw master is uncapped — height only tags which Quality chip this warm
         // is for. Same URL reuses the CDN body; presentPlaylist caps at prepare.
-        if (existing != null &&
-            castWarmMatches(existing.sourceUrl, next.url) &&
-            existing.text.isNotBlank()
-        ) {
+        if (existing != null) {
             if (existing.heightKey != heightKey) {
-                warmRaw = existing.copy(heightKey = heightKey)
+                putWarm(existing.copy(heightKey = heightKey))
+            } else {
+                putWarm(existing)
             }
             segmentPack = existing.pack
             return true
         }
         val fetched = fetchPlaylistRaw(next.url) ?: return false
-        warmRaw = WarmPlaylistCache(
-            sourceUrl = next.url,
-            heightKey = heightKey,
-            text = fetched.text,
-            baseUrl = fetched.baseUrl,
-            pack = fetched.pack,
+        putWarm(
+            WarmPlaylistCache(
+                sourceUrl = next.url,
+                heightKey = heightKey,
+                text = fetched.text,
+                baseUrl = fetched.baseUrl,
+                pack = fetched.pack,
+            ),
         )
         segmentPack = fetched.pack
         return true
@@ -364,7 +389,7 @@ class CastRelay(context: Context) {
         server = null
         acceptThread = null
         cachedPlaylist = null
-        warmRaw = null
+        synchronized(warmLock) { warmSlots = emptyList() }
         synchronized(allowLock) {
             liveAllowed = emptySet()
             priorAllowed = emptySet()
@@ -624,9 +649,12 @@ class CastRelay(context: Context) {
     }
 
     private fun readPlaylist(url: String): ByteArray? {
-        val warm = warmRaw
-        // Reuse Connecting warm by URL — presentPlaylist applies the live ceiling.
-        if (warm != null && castWarmMatches(warm.sourceUrl, url) && warm.text.isNotBlank()) {
+        val warm = findWarm(url)
+        // Reuse Connecting / switch / STANDBY warm by URL — presentPlaylist caps.
+        if (warm != null) {
+            // Touch MRU so a concurrent STANDBY prefetch does not age this out
+            // before the receiver's next playlist GET.
+            putWarm(warm)
             segmentPack = warm.pack ?: classifyPack(warm.text, warm.baseUrl)
             return presentPlaylist(warm.text, warm.baseUrl).toByteArray(Charsets.UTF_8)
         }

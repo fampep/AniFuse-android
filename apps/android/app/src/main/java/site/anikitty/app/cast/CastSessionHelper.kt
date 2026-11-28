@@ -114,13 +114,14 @@ class CastSessionHelper private constructor(
     /** Cancels an in-flight keep-path relay restore when a newer load starts. */
     private val restoreEpoch = AtomicInteger(0)
 
-    /** Last URL [warmForCast] primed — reused when [load] hits the same stream. */
-    @Volatile private var warmUrl: String? = null
+    /**
+     * URLs primed by [warmForCast] / [prefetchForCastSwitch] → heightKey.
+     * Multi-slot so Race STANDBY and mid-cast Sources/Quality coexist —
+     * matching [CastRelay] warm slots.
+     */
+    @Volatile private var warmKeys: Map<String, Int> = emptyMap()
 
-    /** Quality ceiling key paired with [warmUrl] (0 = Auto). */
-    @Volatile private var warmHeightKey: Int = 0
-
-    /** True after a successful upstream playlist cache while Cast was still Connecting. */
+    /** True after any successful upstream playlist cache for this cast session. */
     @Volatile var upstreamWarmed: Boolean = false
         private set
 
@@ -422,9 +423,9 @@ class CastSessionHelper private constructor(
     fun warmForCast(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
         val heightKey = castWarmHeightKey(maxVideoHeight)
-        if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
-            upstreamWarmed
-        ) {
+        if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
+            // Touch MRU so a later STANDBY remember cannot age out this URL.
+            rememberWarm(source.url, heightKey)
             return true
         }
         if (!castWarmMayBind(
@@ -447,15 +448,12 @@ class CastSessionHelper private constructor(
             ) {
                 return false
             }
-            if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
-                upstreamWarmed
-            ) {
+            if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
+                rememberWarm(source.url, heightKey)
                 return true
             }
             val ok = runCatching { relay.warmUpstream(source, maxVideoHeight) }.getOrDefault(false)
-            warmUrl = source.url
-            warmHeightKey = heightKey
-            upstreamWarmed = ok
+            if (ok) rememberWarm(source.url, heightKey)
             return ok
         }
     }
@@ -468,9 +466,8 @@ class CastSessionHelper private constructor(
     fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
         val heightKey = castWarmHeightKey(maxVideoHeight)
-        if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
-            upstreamWarmed
-        ) {
+        if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
+            rememberWarm(source.url, heightKey)
             return true
         }
         val settled = settledSource
@@ -485,9 +482,8 @@ class CastSessionHelper private constructor(
         }
         synchronized(prepareGate) {
             if (closed.get()) return false
-            if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
-                upstreamWarmed
-            ) {
+            if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
+                rememberWarm(source.url, heightKey)
                 return true
             }
             val live = settledSource
@@ -502,11 +498,14 @@ class CastSessionHelper private constructor(
             val ok = runCatching {
                 relay.prefetchUpstream(source, maxVideoHeight)
             }.getOrDefault(false)
-            warmUrl = source.url
-            warmHeightKey = heightKey
-            upstreamWarmed = ok
+            if (ok) rememberWarm(source.url, heightKey)
             return ok
         }
+    }
+
+    private fun rememberWarm(url: String, heightKey: Int) {
+        warmKeys = castWarmKeyPut(warmKeys, url, heightKey)
+        upstreamWarmed = warmKeys.isNotEmpty()
     }
 
     internal fun load(
@@ -1037,8 +1036,7 @@ class CastSessionHelper private constructor(
         mediaCommittedTicket.set(0)
         ticketItem.set(null)
         ticketSource.set(null)
-        warmUrl = null
-        warmHeightKey = 0
+        warmKeys = emptyMap()
         upstreamWarmed = false
         clearProgress()
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
