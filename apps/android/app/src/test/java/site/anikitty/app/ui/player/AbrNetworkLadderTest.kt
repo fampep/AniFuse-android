@@ -4,6 +4,7 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -121,6 +122,67 @@ class AbrNetworkLadderTest {
         val offline = abrAdaptiveWindows(AbrNetworkClass.Offline)
         assertTrue(offline.minDurationToRetainAfterDiscardMs >= offline.minDurationForQualityIncreaseMs)
         assertEquals(7_000, offline.minDurationToRetainAfterDiscardMs)
+    }
+
+    @Test
+    fun liveCeilingUsesFixedNetworkCapsNotPrefs() {
+        // Fixed caps — must not follow last_video_bitrate or rebinds ratchet down.
+        assertEquals(Int.MAX_VALUE, abrNetworkLiveCeilingBps(AbrNetworkClass.Wifi))
+        assertEquals(2_400_000, abrNetworkLiveCeilingBps(AbrNetworkClass.UnmeteredCellular))
+        assertEquals(1_200_000, abrNetworkLiveCeilingBps(AbrNetworkClass.Metered))
+        assertEquals(800_000, abrNetworkLiveCeilingBps(AbrNetworkClass.Offline))
+        // Cold abrSeedBitrate still clamps prefs; live path stays class-fixed.
+        assertEquals(500_000, abrSeedBitrate(500_000, AbrNetworkClass.Metered))
+        assertEquals(1_200_000, abrNetworkLiveCeilingBps(AbrNetworkClass.Metered))
+    }
+
+    @Test
+    fun networkShouldRebindOnlyOnClassChange() {
+        assertTrue(
+            abrNetworkShouldRebind(AbrNetworkClass.Wifi, AbrNetworkClass.Metered),
+        )
+        assertFalse(
+            abrNetworkShouldRebind(AbrNetworkClass.Wifi, AbrNetworkClass.Wifi),
+        )
+        assertTrue(
+            abrNetworkShouldRebind(
+                AbrNetworkClass.Metered,
+                AbrNetworkClass.UnmeteredCellular,
+            ),
+        )
+    }
+
+    @Test
+    fun liveCapAppliesOnlyOffWifi() {
+        assertFalse(abrNetworkLiveShouldCap(AbrNetworkClass.Wifi))
+        assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.UnmeteredCellular))
+        assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.Metered))
+        assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.Offline))
+        assertEquals(Int.MAX_VALUE, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Wifi))
+        assertEquals(1_200_000, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Metered))
+        assertEquals(
+            2_400_000,
+            abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.UnmeteredCellular),
+        )
+        assertEquals(800_000, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Offline))
+    }
+
+    @Test
+    fun wifiClearsLiveCapWhenIdle() {
+        assertTrue(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Idle))
+        assertFalse(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Cap))
+        assertFalse(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Soft))
+        assertFalse(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Climb))
+        // Idle + Wi‑Fi → clear path (no live cap).
+        assertTrue(
+            abrNetworkLiveRebindAllowed(AbrFailoverPhase.Idle) &&
+                !abrNetworkLiveShouldCap(AbrNetworkClass.Wifi),
+        )
+        // Idle + metered → apply ceiling.
+        assertTrue(
+            abrNetworkLiveRebindAllowed(AbrFailoverPhase.Idle) &&
+                abrNetworkLiveShouldCap(AbrNetworkClass.Metered),
+        )
     }
 
     @Test

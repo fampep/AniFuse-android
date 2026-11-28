@@ -168,6 +168,48 @@ internal fun abrSeedBitrate(prefsSeed: Int, network: AbrNetworkClass): Int {
     }
 }
 
+/** Mid-episode network-class change — rebind only when the ladder class moves. */
+internal fun abrNetworkShouldRebind(
+    previous: AbrNetworkClass,
+    next: AbrNetworkClass,
+): Boolean = previous != next
+
+/**
+ * Fixed live ceiling after Wi‑Fi → cell/metered mid-episode.
+ *
+ * Do **not** seed from `last_video_bitrate` — that pref tracks the currently
+ * rendered rung (already ≤ ceiling), so each rebind would ratchet the cap
+ * down forever (Offline dip → LTE never climbs back).
+ */
+internal fun abrNetworkLiveCeilingBps(network: AbrNetworkClass): Int = when (network) {
+    AbrNetworkClass.Wifi -> Int.MAX_VALUE
+    AbrNetworkClass.UnmeteredCellular -> 2_400_000
+    AbrNetworkClass.Metered -> 1_200_000
+    AbrNetworkClass.Offline -> 800_000
+}
+
+/** Cap maxVideoBitrate off Wi‑Fi; Wi‑Fi clears the live cap. */
+internal fun abrNetworkLiveShouldCap(network: AbrNetworkClass): Boolean =
+    network != AbrNetworkClass.Wifi
+
+/**
+ * Live [DefaultTrackSelector] ceiling. Cap bps off Wi‑Fi; uncapped on Wi‑Fi.
+ * Does not touch [ReseedableBandwidthMeter] — forcing the estimate would pin
+ * AdaptiveTrackSelection and block LTE downswitches.
+ */
+internal fun abrNetworkLiveMaxVideoBitrate(network: AbrNetworkClass): Int =
+    if (abrNetworkLiveShouldCap(network)) {
+        abrNetworkLiveCeilingBps(network)
+    } else {
+        Int.MAX_VALUE
+    }
+
+/**
+ * Do not fight AbrFailover Cap/Soft/Climb. Live network rebind only while Idle.
+ */
+internal fun abrNetworkLiveRebindAllowed(phase: AbrFailoverPhase): Boolean =
+    phase == AbrFailoverPhase.Idle
+
 /** Media3 crashes if minBufferMs is below either playback threshold. */
 internal fun requireAbrLoadControlValid(profile: AbrLoadControlMs) {
     require(profile.minBufferMs >= profile.bufferForPlaybackMs) {
