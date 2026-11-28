@@ -46,6 +46,7 @@ internal object EpisodeDownloads {
             headersJson = encodeHeaders(source.headers),
             hls = isHlsSource(source),
             stripBytes = resolvedStripBytes(source),
+            pngXor = source.pngXor,
             phase = DownloadPhase.QUEUED.name,
             progressPercent = 0,
             localPath = null,

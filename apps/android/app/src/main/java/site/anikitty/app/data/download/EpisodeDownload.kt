@@ -100,6 +100,7 @@ internal fun playableFromDownload(row: EpisodeDownloadEntity): PlayableSource {
         audioLanguage = parts.getOrNull(3)?.takeIf { it.isNotBlank() },
         hls = row.hls,
         stripBytes = row.stripBytes,
+        pngXor = row.pngXor,
     )
 }
 

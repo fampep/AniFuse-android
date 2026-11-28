@@ -96,6 +96,13 @@ internal fun downloadUsesPngXor(url: String): Boolean {
         lower.endsWith(".png")
 }
 
+/**
+ * Prefer the flag the resolve stored on the download row. Fall back to URL
+ * heuristics so rows migrated without [EpisodeDownloadEntity.pngXor] still unwrap.
+ */
+internal fun downloadNeedsPngXor(url: String, stored: Boolean): Boolean =
+    stored || downloadUsesPngXor(url)
+
 @UnstableApi
 internal fun hlsDownloader(
     context: Context,
@@ -106,9 +113,10 @@ internal fun hlsDownloader(
     userAgent: String,
     stripBytes: Int,
     streamKeys: List<StreamKey> = emptyList(),
+    pngXor: Boolean = false,
 ): HlsDownloader {
-    val pngXor = downloadUsesPngXor(url)
-    val upstream = upstreamFactory(headers, userAgent, stripBytes, pngXor = pngXor)
+    val xor = downloadNeedsPngXor(url, pngXor)
+    val upstream = upstreamFactory(headers, userAgent, stripBytes, pngXor = xor)
     val item = MediaItem.Builder()
         .setUri(url)
         .setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -173,6 +181,7 @@ internal fun removeSavedBytes(context: Context, row: EpisodeDownloadEntity, keep
             headers,
             userAgent,
             row.stripBytes,
+            pngXor = row.pngXor,
         ).remove()
     } catch (_: Exception) {
         // The playlist may already be gone. The prefix sweep still drops segments.

@@ -23,6 +23,8 @@ data class EpisodeDownloadEntity(
     val headersJson: String,
     val hls: Boolean,
     val stripBytes: Int,
+    /** Papa / ani.pm segment bodies need XOR unwrap even when the leaf URL looks ordinary. */
+    val pngXor: Boolean = false,
     val phase: String,
     val progressPercent: Int,
     val localPath: String?,
@@ -65,6 +67,7 @@ interface EpisodeDownloadDao {
             sourceKey = :sourceKey,
             hls = :hls,
             stripBytes = :stripBytes,
+            pngXor = :pngXor,
             hlsStreams = NULL,
             phase = 'QUEUED',
             progressPercent = 0,
@@ -87,6 +90,7 @@ interface EpisodeDownloadDao {
         sourceKey: String,
         hls: Boolean,
         stripBytes: Int,
+        pngXor: Boolean,
         updatedAtEpochMs: Long,
     ): Int
 
