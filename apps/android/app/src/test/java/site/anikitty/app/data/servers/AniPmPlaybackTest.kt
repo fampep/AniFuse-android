@@ -4,6 +4,7 @@
 package site.anikitty.app.data.servers
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -285,6 +286,66 @@ class AniPmPlaybackTest {
     }
 
     @Test
+    fun partnerEmbedPinsBrandAffinityWhenPapaWins() {
+        val papa = AnipmOriginHit(
+            origin = AniPmServer.PAPA,
+            source = PlayableSource(url = "${AniPmServer.PAPA}/p.m3u8", headers = emptyMap()),
+            brand = false,
+            height = 1080,
+            latencyMs = 40L,
+        )
+        val brand = AnipmOriginHit(
+            origin = "https://ani.nz",
+            source = PlayableSource(url = "https://ani.nz/p.m3u8", headers = emptyMap()),
+            brand = true,
+            height = 1080,
+            latencyMs = 80L,
+        )
+        val partnerEmbed = "https://ani.nz/embed/ani/21/1/sub"
+        // Papa HLS — still keep Partner brand embed for next-Play catalogue affinity.
+        assertEquals(
+            partnerEmbed,
+            anipmResolveWatchUrl(papa, malId = 21, partnerEmbed = partnerEmbed),
+        )
+        // Brand winner keeps native mal embed path.
+        assertEquals(
+            "https://ani.nz/embed/mal/21",
+            anipmResolveWatchUrl(brand, malId = 21, partnerEmbed = partnerEmbed),
+        )
+        // No Partner embed — fall back to winner origin.
+        assertEquals(
+            "${AniPmServer.PAPA}/embed/mal/21",
+            anipmResolveWatchUrl(papa, malId = 21, partnerEmbed = null),
+        )
+        assertNull(anipmCatalogueEmbed(JSONObject("""{"malId":1}"""), null))
+        assertEquals(
+            partnerEmbed,
+            anipmCatalogueEmbed(JSONObject("""{"embed":"$partnerEmbed"}"""), null),
+        )
+        // ResolveCache short-circuit only when watchUrl is already brand embed.
+        assertTrue(anipmIsBrandEmbedUrl(partnerEmbed))
+        assertTrue(anipmIsBrandEmbedUrl("https://ani.nz/embed/mal/21"))
+        assertFalse(anipmIsBrandEmbedUrl("${AniPmServer.PAPA}/embed/mal/21"))
+        assertFalse(anipmIsBrandEmbedUrl("${AniPmServer.PAPA}/p.m3u8"))
+        assertFalse(anipmIsBrandEmbedUrl(null))
+        assertFalse(anipmIsBrandEmbedUrl(""))
+        // Known MAL (cache / mal: hint) must skip fuzzy /titles.
+        assertFalse(anipmShouldFuzzyTitles(knownMal = 21))
+        assertFalse(anipmShouldFuzzyTitles(knownMal = 52991))
+        assertTrue(anipmShouldFuzzyTitles(knownMal = 0))
+        assertTrue(anipmShouldFuzzyTitles(knownMal = -1))
+        // Stale Papa pin must not masquerade as Partner embed for affinity.
+        assertEquals(
+            "${AniPmServer.PAPA}/embed/mal/21",
+            anipmResolveWatchUrl(
+                papa,
+                malId = 21,
+                partnerEmbed = "${AniPmServer.PAPA}/embed/mal/21",
+            ),
+        )
+    }
+
+    @Test
     fun playerApiLookupAndSessionBuildPlaylist() {
         // Legacy Papa nested title object.
         val lookup = """
@@ -299,6 +360,10 @@ class AniPmPlaybackTest {
               "malId":21,"title":"One Piece","embed":"https://ani.nz/embed/ani/21/1/sub"}]}
         """.trimIndent()
         assertEquals(21, anipmMalFromLookup(partner, 21))
+        assertEquals(
+            "https://ani.nz/embed/ani/21/1/sub",
+            anipmCatalogueFromLookup(partner, 21)?.embedUrl,
+        )
         assertNull(
             anipmMalFromLookup(
                 """{"data":[{"available":false,"anilistId":21,"malId":21,"title":"One Piece"}]}""",
