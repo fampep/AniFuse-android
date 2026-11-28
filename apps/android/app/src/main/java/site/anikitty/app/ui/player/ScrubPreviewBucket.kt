@@ -128,6 +128,15 @@ internal fun scrubPreviewPlayheadWarmPending(committedWarmMs: Long): Boolean =
     committedWarmMs < 0L
 
 /**
+ * Commit [lastPlayheadWarmMs] / [lastDragWarmMs] only when [warmAround]
+ * cropped a real plate. A VTT backoff or empty-cue no-op must leave the
+ * stamp pending (`-1`) so the 200ms / 48ms loops retry instead of locking
+ * out rewarm for 15s / 20s.
+ */
+internal fun scrubPreviewShouldCommitWarm(warmAroundSucceeded: Boolean): Boolean =
+    warmAroundSucceeded
+
+/**
  * True while scrubbing and the VTT index has not settled — poll
  * [ThumbnailLoader.indexGeneration] so cold→warm cue keys recompose.
  */

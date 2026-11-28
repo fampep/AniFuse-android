@@ -107,6 +107,19 @@ class ScrubPreviewBucketTest {
         // Cancelled warm must stay pending so the next loop retries.
         assertTrue(scrubPreviewPlayheadWarmPending(committedWarmMs = -1L))
         assertFalse(scrubPreviewPlayheadWarmPending(committedWarmMs = 5_000L))
+        // Cold warmAround no-op must not commit — keep pending for retry.
+        assertFalse(scrubPreviewShouldCommitWarm(warmAroundSucceeded = false))
+        assertTrue(scrubPreviewShouldCommitWarm(warmAroundSucceeded = true))
+        assertTrue(
+            scrubPreviewPlayheadWarmPending(
+                committedWarmMs = if (scrubPreviewShouldCommitWarm(false)) 1_000L else -1L,
+            ),
+        )
+        assertFalse(
+            scrubPreviewPlayheadWarmPending(
+                committedWarmMs = if (scrubPreviewShouldCommitWarm(true)) 1_000L else -1L,
+            ),
+        )
     }
 
     @Test

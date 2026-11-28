@@ -4,7 +4,9 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import site.anikitty.app.data.servers.ThumbnailTrack
 import site.anikitty.app.data.servers.spriteTrack
@@ -109,5 +111,16 @@ class ThumbnailVttTest {
         assertEquals(5_000L, cueSpanMs(cues, 1_000L))
         assertEquals(1_500L, cueSpanMs(cues, 5_500L))
         assertNull(cueSpanMs(emptyList(), 0L))
+    }
+
+    @Test
+    fun spriteMissBackoffStopsWarmAroundHammering() {
+        assertTrue(thumbnailSpriteMissStillCooling(nowMs = 1_000L, retryAtMs = 3_000L))
+        assertFalse(thumbnailSpriteMissStillCooling(nowMs = 3_000L, retryAtMs = 3_000L))
+        assertFalse(thumbnailSpriteMissStillCooling(nowMs = 4_000L, retryAtMs = 3_000L))
+        assertEquals(4_000L, thumbnailSpriteMissBackoffMs(2_000L))
+        assertEquals(8_000L, thumbnailSpriteMissBackoffMs(4_000L))
+        assertEquals(8_000L, thumbnailSpriteMissBackoffMs(8_000L))
+        assertEquals(8_000L, thumbnailSpriteMissBackoffMs(16_000L))
     }
 }
