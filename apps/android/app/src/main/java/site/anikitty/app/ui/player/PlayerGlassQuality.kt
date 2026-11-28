@@ -59,6 +59,40 @@ internal fun glassResolutionChipLabel(raw: String): String {
     }
 }
 
+/**
+ * Live ABR rung for the selected Auto chip — matches the theater dock's
+ * `Auto · Np` so the Quality sheet does not stay bare "Auto" while ceiling
+ * climbs mid-episode.
+ */
+internal fun glassAutoResolutionLabel(renderedHeight: Int): String {
+    val h = renderedHeight.coerceAtLeast(0)
+    return when {
+        h >= 2160 -> "Auto · 2160p"
+        h >= 1440 -> "Auto · 1440p"
+        h >= 1080 -> "Auto · 1080p"
+        h >= 720 -> "Auto · 720p"
+        h > 0 -> "Auto · ${h}p"
+        else -> "Auto"
+    }
+}
+
+/**
+ * Quality-sheet option label. Only the selected Auto chip injects live
+ * [renderedHeight]; locked height chips and unselected Auto keep [rawLabel]
+ * (plus optional Cast suffix already baked into raw).
+ */
+internal fun glassResolutionOptionLabel(
+    id: String,
+    rawLabel: String,
+    selectedId: String,
+    renderedHeight: Int,
+): String {
+    val selectedAuto = id.equals("auto", ignoreCase = true) &&
+        selectedId.equals("auto", ignoreCase = true)
+    if (selectedAuto) return glassAutoResolutionLabel(renderedHeight)
+    return rawLabel
+}
+
 /** TalkBack string for a resolution chip. */
 internal fun glassResolutionChipDescription(label: String, selected: Boolean): String =
     if (selected) "$label, selected" else label

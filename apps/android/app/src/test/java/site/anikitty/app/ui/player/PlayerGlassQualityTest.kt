@@ -19,6 +19,53 @@ class PlayerGlassQualityTest {
     }
 
     @Test
+    fun autoLabelUsesLiveRenderedHeight() {
+        assertEquals("Auto", glassAutoResolutionLabel(0))
+        assertEquals("Auto · 720p", glassAutoResolutionLabel(720))
+        assertEquals("Auto · 1080p", glassAutoResolutionLabel(1080))
+        assertEquals("Auto · 1440p", glassAutoResolutionLabel(1440))
+        assertEquals("Auto · 2160p", glassAutoResolutionLabel(2160))
+        assertEquals("Auto · 480p", glassAutoResolutionLabel(480))
+        // Only selected Auto rewrites; locked chips ignore live height.
+        assertEquals(
+            "Auto · 1080p",
+            glassResolutionOptionLabel(
+                id = "auto",
+                rawLabel = "Auto (best available)",
+                selectedId = "auto",
+                renderedHeight = 1080,
+            ),
+        )
+        assertEquals(
+            "Auto (best available)",
+            glassResolutionOptionLabel(
+                id = "auto",
+                rawLabel = "Auto (best available)",
+                selectedId = "720p",
+                renderedHeight = 1080,
+            ),
+        )
+        assertEquals(
+            "720p · Cast",
+            glassResolutionOptionLabel(
+                id = "720p",
+                rawLabel = "720p · Cast",
+                selectedId = "auto",
+                renderedHeight = 1080,
+            ),
+        )
+        assertEquals(
+            "1080p",
+            glassResolutionOptionLabel(
+                id = "1080p",
+                rawLabel = "1080p",
+                selectedId = "1080p",
+                renderedHeight = 720,
+            ),
+        )
+    }
+
+    @Test
     fun sourceMetaAndRttStayReadable() {
         assertEquals(
             "AniPM · 1080p · SUB",

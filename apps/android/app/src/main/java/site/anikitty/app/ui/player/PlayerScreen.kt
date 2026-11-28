@@ -3693,12 +3693,19 @@ fun PlayerScreen(
                     )
                     GlassResolutionChipRow(
                         options = resolutions.map { opt ->
-                            val label = if (isCasting && opt.id != "auto") {
+                            val raw = if (isCasting && opt.id != "auto") {
                                 "${opt.label} · Cast"
                             } else {
                                 opt.label
                             }
-                            opt.id to label
+                            // Selected Auto shows live ABR rung (Auto · 1080p)
+                            // so the sheet matches the theater dock mid-episode.
+                            opt.id to glassResolutionOptionLabel(
+                                id = opt.id,
+                                rawLabel = raw,
+                                selectedId = selectedVideoId,
+                                renderedHeight = renderedHeight,
+                            )
                         },
                         selectedId = selectedVideoId,
                         onSelect = { selectedVideoId = it },
