@@ -109,6 +109,8 @@ import site.anikitty.app.data.anilist.AniListMediaListEntry
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.anilist.AniListViewer
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.anilist.mySpaceBulkCompletedProgress
+import site.anikitty.app.data.anilist.mySpaceCompletedPushPlan
 import site.anikitty.app.data.local.ContinueHidden
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
@@ -195,7 +197,8 @@ fun MySpaceFeed(
         bulkNote = null
         scope.launch {
             val token = accessToken?.takeIf { aniListLinked && it.isNotBlank() }
-            var failed = 0
+            val sync = (context.applicationContext as AnikittyApp).aniListSync
+            var remoteFailed = 0
             val updated = cloudLists.toMutableList()
             for (id in ids) {
                 val fromList = updated.firstOrNull { it.media.id == id }
@@ -216,28 +219,15 @@ fun MySpaceFeed(
                 val cover = anime?.coverImageUrl ?: fromHistory?.coverImageUrl
                 val knownEpisodes = anime?.episodes?.takeIf { it > 0 }
                 val movie = anime?.format.equals("MOVIE", ignoreCase = true)
-                val progress = when {
-                    movie -> 1
-                    knownEpisodes != null -> knownEpisodes
-                    else -> (fromList?.progress ?: fromHistory?.episode ?: 1).coerceAtLeast(1)
-                }
-                val remoteOk = if (token == null) {
-                    true
-                } else if (watched) {
-                    if (knownEpisodes != null || movie) {
-                        aniList.saveProgress(token, id, progress, "COMPLETED")
-                    } else {
-                        aniList.saveList(token, id, status = "COMPLETED")
-                    }
-                } else {
-                    val entryId = fromList?.id?.takeIf { it > 0 } ?: aniList.listEntryId(token, id)
-                    if (entryId == null) true else aniList.deleteListEntry(token, entryId)
-                }
-                if (!remoteOk) {
-                    failed++
-                    continue
-                }
+                val progress = mySpaceBulkCompletedProgress(
+                    movie = movie,
+                    knownEpisodes = knownEpisodes,
+                    listProgress = fromList?.progress,
+                    historyEpisode = fromHistory?.episode,
+                )
                 val now = System.currentTimeMillis()
+                // Local-first — Room + glass shelves commit before AniList.
+                // Episode marks already use pushProgress; bulk COMPLETED must too.
                 if (watched) {
                     val existing = historyDao.get(id)
                     historyDao.upsert(
@@ -277,19 +267,30 @@ fun MySpaceFeed(
                     )
                     val index = updated.indexOfFirst { it.media.id == id }
                     if (index >= 0) updated[index] = completed else updated += completed
+                    if (token != null) {
+                        val plan = mySpaceCompletedPushPlan(progress, knownEpisodes)
+                        // Pending after drain is offline success — SYNC · N owns it.
+                        sync.pushProgress(id, plan.episode, plan.totalEpisodes)
+                    }
                 } else {
                     historyDao.delete(id)
                     updated.removeAll { it.media.id == id }
+                    if (token != null) {
+                        val entryId = fromList?.id?.takeIf { it > 0 } ?: aniList.listEntryId(token, id)
+                        if (entryId != null && !aniList.deleteListEntry(token, entryId)) {
+                            remoteFailed++
+                        }
+                    }
                 }
             }
             cloudLists = updated
             bulkBusy = false
-            bulkNote = if (failed == 0) {
+            bulkNote = if (remoteFailed == 0) {
                 null
             } else {
-                "Could not update $failed"
+                "Could not update $remoteFailed on AniList"
             }
-            if (failed == 0) leaveSelection()
+            leaveSelection()
         }
     }
 

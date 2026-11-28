@@ -81,6 +81,70 @@ class AniListSyncTest {
     }
 
     @Test
+    fun mySpaceBulkCompletedQueuesOfflineCompletedPush() {
+        assertEquals(
+            1,
+            mySpaceBulkCompletedProgress(
+                movie = true,
+                knownEpisodes = 24,
+                listProgress = 3,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            24,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = 24,
+                listProgress = 3,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            7,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = null,
+                listProgress = 7,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            5,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = null,
+                listProgress = null,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            1,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = null,
+                listProgress = null,
+                historyEpisode = null,
+            ),
+        )
+        val known = mySpaceCompletedPushPlan(progress = 24, knownEpisodes = 24)
+        assertEquals(24, known.episode)
+        assertEquals(24, known.totalEpisodes)
+        assertEquals(
+            AniListPushPlan(24, "COMPLETED"),
+            aniListPushPlan(known.episode, known.totalEpisodes),
+        )
+        // Unknown total — progress doubles as total so COMPLETED still queues.
+        val unknown = mySpaceCompletedPushPlan(progress = 5, knownEpisodes = null)
+        assertEquals(5, unknown.episode)
+        assertEquals(5, unknown.totalEpisodes)
+        assertEquals(
+            AniListPushPlan(5, "COMPLETED"),
+            aniListPushPlan(unknown.episode, unknown.totalEpisodes),
+        )
+    }
+
+    @Test
     fun aSuccessfulPushDoesNotRewindALaterFrontierOrALivePlayhead() {
         val later = history(episode = 8, positionMs = 0L, durationMs = 0L)
         val kept = historyAfterAniListPush(later, progress = 5, status = "CURRENT")

@@ -334,6 +334,37 @@ internal fun aniListPushPlan(episode: Int, totalEpisodes: Int?): AniListPushPlan
 }
 
 /**
+ * Bulk MySpace "Watched" progress before Room + offline queue.
+ * Movies and known totals finish the series; unknown totals keep the best
+ * local count so [mySpaceCompletedPushPlan] can still force COMPLETED.
+ */
+internal fun mySpaceBulkCompletedProgress(
+    movie: Boolean,
+    knownEpisodes: Int?,
+    listProgress: Int?,
+    historyEpisode: Int?,
+): Int = when {
+    movie -> 1
+    knownEpisodes != null && knownEpisodes > 0 -> knownEpisodes
+    else -> (listProgress ?: historyEpisode ?: 1).coerceAtLeast(1)
+}
+
+/**
+ * Offline [AniListSync.pushProgress] args for a MySpace COMPLETED mark.
+ * Unknown series totals reuse [progress] as total so aniListPushPlan lands
+ * COMPLETED instead of a live saveList-only hop that blocked Room.
+ */
+internal data class MySpaceCompletedPush(val episode: Int, val totalEpisodes: Int)
+
+internal fun mySpaceCompletedPushPlan(
+    progress: Int,
+    knownEpisodes: Int?,
+): MySpaceCompletedPush {
+    val total = (knownEpisodes?.takeIf { it > 0 } ?: progress).coerceAtLeast(1)
+    return MySpaceCompletedPush(episode = total, totalEpisodes = total)
+}
+
+/**
  * A push that started before the queued row was written may delete it.
  * A newer failure / episode that lands while that attempt is in flight stays
  * queued — either by updatedAt or by a mismatched episode count.
