@@ -40,6 +40,35 @@ internal fun hostProbeUrl(host: String): String? {
 }
 
 /**
+ * Preferred host for the Home / cold-open probe wave. Mapped CDN for the
+ * selected provider wins; otherwise the newest affinity seed still bound to
+ * that provider; otherwise the newest affinity host. Without a preferred pin
+ * the wave can burn its budget on unrelated remembered edges while Race dock
+ * LEAD · ms for the selected site stays blank.
+ */
+internal fun homeProbePreferredHost(
+    mappedCdn: String?,
+    selectedProviderId: String?,
+    seedProviders: Map<String, String>,
+    affinityHosts: List<String>,
+): String? {
+    val mapped = mappedCdn?.trim()?.lowercase().orEmpty()
+    if (mapped.isNotEmpty()) return mapped
+    val want = selectedProviderId?.trim()?.lowercase().orEmpty()
+    if (want.isNotEmpty()) {
+        for ((host, provider) in seedProviders) {
+            val key = host.trim().lowercase()
+            if (key.isEmpty()) continue
+            if (provider.trim().lowercase() == want) return key
+        }
+    }
+    return affinityHosts
+        .asSequence()
+        .map { it.trim().lowercase() }
+        .firstOrNull { it.isNotEmpty() }
+}
+
+/**
  * Any HTTP answer means the edge is up — 403/404 still count.
  * Connection/DNS failure is the only soft-miss signal.
  */

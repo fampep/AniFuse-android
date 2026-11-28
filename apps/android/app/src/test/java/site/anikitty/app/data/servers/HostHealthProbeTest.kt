@@ -440,4 +440,46 @@ class HostHealthProbeTest {
             ),
         )
     }
+
+    @Test
+    fun homeProbePreferredHostMappedThenSelectedAffinity() {
+        assertEquals(
+            "cdn.mapped",
+            homeProbePreferredHost(
+                mappedCdn = "CDN.mapped",
+                selectedProviderId = "anipm",
+                seedProviders = mapOf("cdn.affinity" to "anipm"),
+                affinityHosts = listOf("cdn.affinity", "cdn.other"),
+            ),
+        )
+        assertEquals(
+            "cdn.affinity",
+            homeProbePreferredHost(
+                mappedCdn = null,
+                selectedProviderId = "anipm",
+                seedProviders = mapOf(
+                    "cdn.other" to "mmani",
+                    "cdn.affinity" to "anipm",
+                ),
+                affinityHosts = listOf("cdn.other", "cdn.affinity"),
+            ),
+        )
+        assertEquals(
+            "cdn.other",
+            homeProbePreferredHost(
+                mappedCdn = "  ",
+                selectedProviderId = "missing",
+                seedProviders = mapOf("cdn.affinity" to "anipm"),
+                affinityHosts = listOf("cdn.other", "cdn.affinity"),
+            ),
+        )
+        assertNull(
+            homeProbePreferredHost(
+                mappedCdn = null,
+                selectedProviderId = "anipm",
+                seedProviders = emptyMap(),
+                affinityHosts = emptyList(),
+            ),
+        )
+    }
 }

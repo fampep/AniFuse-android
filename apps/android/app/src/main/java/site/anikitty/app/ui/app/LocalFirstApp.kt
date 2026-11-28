@@ -363,13 +363,26 @@ fun LocalFirstApp(
     }
 
     // Warm Race dock / resolve ranking from remembered + affinity CDN hosts.
+    // Prefer the selected provider's mapped CDN (or its affinity seed) so
+    // LEAD · ms is hot before Store opens — not a generic remembered wave.
     LaunchedEffect(Unit) {
         delay(400)
         while (true) {
             runCatching {
+                val selected = streamServers.selectedId.value
+                val seedHosts = streamServers.affinitySeedHosts()
+                val seedProviders = streamServers.affinitySeedProviders()
+                val preferred = site.anikitty.app.data.servers.homeProbePreferredHost(
+                    mappedCdn = site.anikitty.app.data.servers.PlaybackHostHealth
+                        .providerCdnHost(selected),
+                    selectedProviderId = selected,
+                    seedProviders = seedProviders,
+                    affinityHosts = seedHosts,
+                )
                 site.anikitty.app.data.servers.HostHealthProbe.refreshRemembered(
-                    seedHosts = streamServers.affinitySeedHosts(),
-                    seedProviders = streamServers.affinitySeedProviders(),
+                    preferredHost = preferred,
+                    seedHosts = seedHosts,
+                    seedProviders = seedProviders,
                 )
             }
             delay(45_000L)
