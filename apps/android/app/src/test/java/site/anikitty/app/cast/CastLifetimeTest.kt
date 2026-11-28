@@ -554,14 +554,15 @@ class CastLifetimeTest {
                 loadInFlight = false,
             ),
         )
-        // Same URL is Connecting/load territory — not a switch prefetch.
-        assertFalse(
+        // Same URL while settled — Quality ceiling / audio retag stays ephemeral.
+        assertTrue(
             castWarmMayPrefetch(
                 settledUrl = "https://cdn/a.m3u8",
                 nextUrl = "https://cdn/a.m3u8",
                 loadInFlight = false,
             ),
         )
+        // Connecting — no settled URL — still warmForCast / bind path.
         assertFalse(
             castWarmMayPrefetch(
                 settledUrl = null,

@@ -455,9 +455,10 @@ class CastSessionHelper private constructor(
     }
 
     /**
-     * Mid-cast Sources / Quality switch: cache the next HLS master on an
-     * ephemeral OkHttp stack. Live unwrap factories, Quality ceiling,
-     * segmentPack, and late-attached captions stay on the settled episode.
+     * Mid-cast Sources / Quality / Sub·Dub switch: cache (or height-retag) the
+     * next HLS master on an ephemeral OkHttp stack. Live unwrap factories,
+     * Quality ceiling, segmentPack, and late-attached captions stay on the
+     * settled episode until [load] → prepare binds the next item.
      */
     fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
@@ -470,7 +471,7 @@ class CastSessionHelper private constructor(
                 loadInFlight = activeLoadTicket.get() != 0,
             )
         ) {
-            // Connecting / same-URL — fall through to bind-safe warm.
+            // Connecting only — fall through to bind-safe warmForCast.
             return warmForCast(source, maxVideoHeight)
         }
         synchronized(prepareGate) {
@@ -485,6 +486,8 @@ class CastSessionHelper private constructor(
             ) {
                 return warmForCast(source, maxVideoHeight)
             }
+            // Settled same-URL Quality ceiling or different-URL Sources —
+            // ephemeral retag/fetch; never bindTransport mid-cast.
             val ok = runCatching {
                 relay.prefetchUpstream(source, maxVideoHeight)
             }.getOrDefault(false)
