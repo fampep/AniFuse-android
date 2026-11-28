@@ -231,6 +231,144 @@ class HostHealthProbeTest {
     }
 
     @Test
+    fun probeWaveRotateCyclesOverflowPlaylist() {
+        val healthy = listOf("cdn.a", "cdn.b", "cdn.c", "cdn.d")
+        val playlist = listOf("cdn.sib1", "cdn.sib2", "cdn.sib3", "cdn.sib4")
+        // Reserve 2 rotating slots so healthy stamps cannot fill all six.
+        // Pin: live + a,b,c. Pool: sib1..sib4,d. Offset 0 takes sib1,sib2.
+        val offset0 = hostsForProbeWave(
+            healthyHostsNewestFirst = healthy,
+            preferredHost = "cdn.live",
+            playlistHosts = playlist,
+            seedHosts = emptyList(),
+            limit = 6,
+            rotateOffset = 0,
+        )
+        assertEquals(
+            listOf("cdn.live", "cdn.a", "cdn.b", "cdn.c", "cdn.sib1", "cdn.sib2"),
+            offset0,
+        )
+        val offset1 = hostsForProbeWave(
+            healthyHostsNewestFirst = healthy,
+            preferredHost = "cdn.live",
+            playlistHosts = playlist,
+            seedHosts = emptyList(),
+            limit = 6,
+            rotateOffset = 1,
+        )
+        assertEquals(
+            listOf("cdn.live", "cdn.a", "cdn.b", "cdn.c", "cdn.sib2", "cdn.sib3"),
+            offset1,
+        )
+        val plan = planProbeWave(
+            healthyHostsNewestFirst = healthy,
+            preferredHost = "cdn.live",
+            playlistHosts = playlist,
+            limit = 6,
+            rotateOffset = 0,
+        )
+        assertEquals(2, plan.rotateAdvance)
+        assertEquals(2, probeWaveNextRotateOffset(0, plan.rotateAdvance))
+    }
+
+    @Test
+    fun probeWaveSeedsNeverRotateAheadOfHealthy() {
+        val healthy = listOf("cdn.hold", "cdn.tail")
+        // Even at a high rotate offset, affinity seeds stay behind healthy pins
+        // and only fill leftover slots — never eject LEAD marks.
+        val wave = hostsForProbeWave(
+            healthyHostsNewestFirst = healthy,
+            preferredHost = "cdn.lead",
+            playlistHosts = emptyList(),
+            seedHosts = listOf("seed.a", "seed.b", "seed.c", "seed.d"),
+            limit = 4,
+            rotateOffset = 99,
+        )
+        assertEquals(
+            listOf("cdn.lead", "cdn.hold", "cdn.tail", "seed.a"),
+            wave,
+        )
+        // Playlist already in healthy must not reserve pins away from LEAD.
+        val plan = planProbeWave(
+            healthyHostsNewestFirst = listOf("cdn.sib", "cdn.hold"),
+            preferredHost = "cdn.live",
+            playlistHosts = listOf("cdn.sib", "cdn.hold"),
+            seedHosts = listOf("seed.a", "seed.b"),
+            limit = 4,
+            rotateOffset = 0,
+        )
+        assertEquals(0, plan.rotateAdvance)
+        assertTrue(plan.hosts.contains("cdn.sib"))
+        assertTrue(plan.hosts.contains("cdn.hold"))
+        assertFalse(plan.hosts.contains("seed.b"))
+    }
+
+    @Test
+    fun probeWaveReservesRotationWhenHealthyWouldFillCap() {
+        // Six healthy stamps used to pin the whole wave forever — overflow
+        // playlist CDNs must still rotate in after the first kick.
+        val healthy = listOf(
+            "cdn.h1", "cdn.h2", "cdn.h3", "cdn.h4", "cdn.h5", "cdn.h6",
+        )
+        val playlist = listOf("cdn.sib1", "cdn.sib2", "cdn.sib3")
+        assertEquals(2, probeWaveOverflowReserve(cap = 6, overflowCount = 3))
+        assertEquals(0, probeWaveOverflowReserve(cap = 6, overflowCount = 0))
+        val offset0 = planProbeWave(
+            healthyHostsNewestFirst = healthy,
+            preferredHost = "cdn.live",
+            playlistHosts = playlist,
+            limit = 6,
+            rotateOffset = 0,
+        )
+        assertEquals("cdn.live", offset0.hosts.first())
+        assertTrue(offset0.hosts.contains("cdn.sib1"))
+        assertEquals(2, offset0.rotateAdvance)
+        val offset2 = hostsForProbeWave(
+            healthyHostsNewestFirst = healthy,
+            preferredHost = "cdn.live",
+            playlistHosts = playlist,
+            limit = 6,
+            rotateOffset = 2,
+        )
+        assertTrue(offset2.contains("cdn.sib2") || offset2.contains("cdn.sib3"))
+        assertFalse(offset2.containsAll(listOf("cdn.h1", "cdn.h2", "cdn.h3", "cdn.h4", "cdn.h5", "cdn.h6")))
+    }
+
+    @Test
+    fun probeWavePinnedPreferredNeverRotatedOut() {
+        val wave = hostsForProbeWave(
+            healthyHostsNewestFirst = listOf("cdn.hold"),
+            preferredHost = "cdn.live",
+            playlistHosts = listOf("cdn.sib1", "cdn.sib2", "cdn.sib3"),
+            seedHosts = listOf("seed.a", "seed.b"),
+            limit = 3,
+            rotateOffset = 99,
+        )
+        assertEquals("cdn.live", wave.first())
+        assertTrue(wave.contains("cdn.hold"))
+        // Room for one rotating host — offset 99 wraps into the pool.
+        assertEquals(3, wave.size)
+    }
+
+    @Test
+    fun probeWaveRotateIgnoredWhenUnderLimit() {
+        val plan = planProbeWave(
+            healthyHostsNewestFirst = listOf("cdn.hold"),
+            preferredHost = "cdn.live",
+            playlistHosts = listOf("cdn.sib"),
+            seedHosts = listOf("seed.a"),
+            limit = 6,
+            rotateOffset = 3,
+        )
+        assertEquals(
+            listOf("cdn.live", "cdn.hold", "cdn.sib", "seed.a"),
+            plan.hosts,
+        )
+        assertEquals(0, plan.rotateAdvance)
+        assertEquals(7, probeWaveNextRotateOffset(7, 0))
+    }
+
+    @Test
     fun playlistKickDoesNotJoinAWaveMissingOnSheetHosts() {
         // Post-resolve wave (preferred only) must restart for Quality siblings
         // that fit the capped six.

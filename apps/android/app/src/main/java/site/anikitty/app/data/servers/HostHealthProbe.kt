@@ -75,19 +75,54 @@ internal data class HostProbeHit(
 )
 
 /**
- * Probe budget: preferred CDN first (even when not yet in the healthy ledger),
- * then freshest healthy marks (live Sources / Race-dock LEAD), then
- * On-sheet playlist CDNs fill next; affinity/warm seeds fill leftovers.
- * Seeds ahead of playlist used to starve sibling Sources rows after a binge
- * night. Sunk marks must not steal slots — callers pass healthyOnly hosts.
+ * Probe budget: preferred CDN always pinned. Freshest healthy marks pin next
+ * but never fill the whole wave when on-sheet playlist/seed overflow exists —
+ * those siblings (plus excess healthy) rotate through reserved slots so the
+ * Quality sheet's 2.4s kick cycle reaches LEAD/ms rows past the first six.
+ * Sunk marks must not steal slots — callers pass healthyOnly hosts.
  */
+internal data class ProbeWavePlan(
+    val hosts: List<String>,
+    /** Add to [HostHealthProbe] rotate offset after this wave completes. */
+    val rotateAdvance: Int,
+)
+
+/**
+ * Slots reserved for overflow rotation when playlist/seed siblings exist.
+ * Keeps healthy probe stamps from permanently filling all [cap] pins.
+ */
+internal fun probeWaveOverflowReserve(cap: Int, overflowCount: Int): Int {
+    if (cap <= 0 || overflowCount <= 0) return 0
+    // At least one rotating slot; at most ~1/3 of the wave (~2 of 6).
+    return minOf(overflowCount, maxOf(1, cap / 3))
+}
+
 internal fun hostsForProbeWave(
     healthyHostsNewestFirst: List<String>,
     preferredHost: String?,
     playlistHosts: List<String> = emptyList(),
     seedHosts: List<String> = emptyList(),
     limit: Int = HOST_PROBE_LIMIT,
-): List<String> {
+    rotateOffset: Int = 0,
+): List<String> = planProbeWave(
+    healthyHostsNewestFirst = healthyHostsNewestFirst,
+    preferredHost = preferredHost,
+    playlistHosts = playlistHosts,
+    seedHosts = seedHosts,
+    limit = limit,
+    rotateOffset = rotateOffset,
+).hosts
+
+internal fun planProbeWave(
+    healthyHostsNewestFirst: List<String>,
+    preferredHost: String?,
+    playlistHosts: List<String> = emptyList(),
+    seedHosts: List<String> = emptyList(),
+    limit: Int = HOST_PROBE_LIMIT,
+    rotateOffset: Int = 0,
+): ProbeWavePlan {
+    val cap = limit.coerceAtLeast(0)
+    if (cap == 0) return ProbeWavePlan(emptyList(), 0)
     val preferred = preferredHost?.trim()?.lowercase()
         ?.takeIf { hostProbeUrl(it) != null }
     val playlist = playlistHosts.mapNotNull { raw ->
@@ -99,18 +134,88 @@ internal fun hostsForProbeWave(
     val healthy = healthyHostsNewestFirst.mapNotNull { raw ->
         raw.trim().lowercase().takeIf { it.isNotEmpty() }
     }
-    return buildList {
+    val preferredPinned = buildList {
         if (preferred != null) add(preferred)
-        for (host in healthy) {
-            if (host !in this) add(host)
-        }
+    }
+    val healthySet = buildSet {
+        addAll(preferredPinned)
+        for (host in healthy) add(host)
+    }
+    // Reserve only for on-sheet playlist CDNs that are not already healthy —
+    // already-stamped playlist hosts do not need to eject LEAD pins.
+    val playlistNeedReserve = buildList {
         for (host in playlist) {
-            if (host !in this) add(host)
+            if (host !in healthySet && host !in this) add(host)
         }
+    }
+    val playlistOverflow = buildList {
+        for (host in playlist) {
+            if (host !in preferredPinned && host !in this) add(host)
+        }
+    }
+    val seedOverflow = buildList {
         for (seed in seeds) {
-            if (seed !in this) add(seed)
+            if (seed !in preferredPinned && seed !in playlistOverflow && seed !in this) {
+                add(seed)
+            }
         }
-    }.take(limit.coerceAtLeast(0))
+    }
+    val reserve = probeWaveOverflowReserve(cap, playlistNeedReserve.size)
+    val healthyPinBudget = (cap - preferredPinned.size - reserve).coerceAtLeast(0)
+    val healthyPinned = ArrayList<String>(healthyPinBudget)
+    val healthyOverflow = ArrayList<String>()
+    for (host in healthy) {
+        if (host in preferredPinned || host in healthyPinned || host in healthyOverflow) continue
+        if (healthyPinned.size < healthyPinBudget) {
+            healthyPinned.add(host)
+        } else {
+            healthyOverflow.add(host)
+        }
+    }
+    val pinned = preferredPinned + healthyPinned
+    // Rotate playlist siblings + excess healthy only. Affinity seeds fill
+    // leftover slots after rotation — never jump ahead of LEAD marks (#67).
+    val rotatePool = buildList {
+        for (host in playlistOverflow) {
+            if (host !in pinned && host !in this) add(host)
+        }
+        for (host in healthyOverflow) {
+            if (host !in pinned && host !in this) add(host)
+        }
+    }
+    if (pinned.size >= cap) {
+        return ProbeWavePlan(pinned.take(cap), 0)
+    }
+    val room = cap - pinned.size
+    if (rotatePool.isEmpty() && seedOverflow.isEmpty()) {
+        return ProbeWavePlan(pinned, 0)
+    }
+    if (rotatePool.isEmpty()) {
+        return ProbeWavePlan(pinned + seedOverflow.take(room), 0)
+    }
+    if (rotatePool.size <= room) {
+        val leftovers = room - rotatePool.size
+        val seedFill = seedOverflow
+            .filter { it !in pinned && it !in rotatePool }
+            .take(leftovers)
+        return ProbeWavePlan(pinned + rotatePool + seedFill, 0)
+    }
+    val start = Math.floorMod(rotateOffset, rotatePool.size)
+    val rotated = buildList(room) {
+        for (i in 0 until room) {
+            add(rotatePool[(start + i) % rotatePool.size])
+        }
+    }
+    // Full rotate window — no leftover room for seeds this kick.
+    return ProbeWavePlan(pinned + rotated, rotateAdvance = room)
+}
+
+/** Next rotate cursor after a completed overflow wave. */
+internal fun probeWaveNextRotateOffset(current: Int, advance: Int): Int {
+    if (advance <= 0) return current
+    val next = current + advance
+    // Keep the cursor bounded so long binge sessions do not grow forever.
+    return if (next < 0) 0 else next % 10_000
 }
 
 internal const val HOST_PROBE_LIMIT = 6
@@ -197,6 +302,11 @@ internal object HostHealthProbe {
     private var refreshFlightPreferred: String? = null
     @Volatile
     private var refreshFlightHosts: Set<String> = emptySet()
+    /** Cursor into overflow playlist/seed pool across Quality-sheet kicks. */
+    @Volatile
+    private var probeRotateOffset: Int = 0
+    @Volatile
+    private var refreshFlightRotateAdvance: Int = 0
 
     /**
      * Home, Extension Store, and cold Play used to stamp three parallel probe
@@ -205,7 +315,8 @@ internal object HostHealthProbe {
      * of joining an empty/stale wave. A preferred CDN kick also starts fresh
      * when the active wave does not already lead with that host. A Quality
      * sheet playlist kick restarts when on-sheet CDNs are missing from the
-     * active six.
+     * active six. Completed overflow waves advance [probeRotateOffset] so the
+     * next kick probes a different slice of sibling Sources rows.
      */
     suspend fun refreshRemembered(
         limit: Int = HOST_PROBE_LIMIT,
@@ -226,8 +337,8 @@ internal object HostHealthProbe {
         val work = refreshGate.withLock {
             val active = refreshFlight?.takeIf { it.isActive }
             val ledgerGen = PlaybackHostHealth.ledgerGeneration()
-            // Cap the wave before coalesce so playlist overflow cannot thrash.
-            val hosts = hostsForProbeWave(
+            // Cap + rotate before coalesce so playlist overflow cycles slots.
+            val plan = planProbeWave(
                 healthyHostsNewestFirst = PlaybackHostHealth.rememberedHosts(
                     nowMs = nowMs,
                     healthyOnly = true,
@@ -236,7 +347,9 @@ internal object HostHealthProbe {
                 playlistHosts = playlist,
                 seedHosts = seeds,
                 limit = limit,
+                rotateOffset = probeRotateOffset,
             )
+            val hosts = plan.hosts
             if (active != null &&
                 !shouldInvalidateProbeFlight(true, refreshFlightGeneration, ledgerGen) &&
                 !shouldInvalidateProbeFlightForPreferred(
@@ -266,6 +379,7 @@ internal object HostHealthProbe {
                 refreshFlightGeneration = ledgerGen
                 refreshFlightPreferred = preferred
                 refreshFlightHosts = hosts.toSet()
+                refreshFlightRotateAdvance = plan.rotateAdvance
             }
         }
         return try {
@@ -273,10 +387,17 @@ internal object HostHealthProbe {
         } finally {
             refreshGate.withLock {
                 if (refreshFlight === work) {
+                    // Advance only for the flight we owned — joined waiters
+                    // must not double-step the overflow cursor.
+                    probeRotateOffset = probeWaveNextRotateOffset(
+                        probeRotateOffset,
+                        refreshFlightRotateAdvance,
+                    )
                     refreshFlight = null
                     refreshFlightGeneration = -1L
                     refreshFlightPreferred = null
                     refreshFlightHosts = emptySet()
+                    refreshFlightRotateAdvance = 0
                 }
             }
         }
