@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,18 +114,20 @@ internal fun LiveTimeline(
         loader.warm()
     }
     // Prefetch the plate under the live playhead so mid-episode scrub is warm
-    // before the finger lands. Poll liveMs inside the effect — do not key on it,
-    // or every 200ms tick cancels warmAround mid-VTT and never retries.
-    // Commit lastPlayheadWarmMs only after warmAround returns.
+    // before the finger lands. Poll liveMs / scrubbing via rememberUpdatedState —
+    // do not key the effect on them, or every 200ms tick cancels warmAround
+    // mid-VTT and never retries. Commit lastPlayheadWarmMs only after warmAround.
     var lastPlayheadWarmMs by remember(loader) { mutableLongStateOf(-1L) }
+    val latestLiveMs by rememberUpdatedState(liveMs)
+    val latestScrubbing by rememberUpdatedState(scrubbing)
     LaunchedEffect(loader, durationMs) {
         if (durationMs <= 0L) return@LaunchedEffect
         while (isActive) {
-            if (scrubbing) {
+            if (latestScrubbing) {
                 delay(200)
                 continue
             }
-            val target = scrubPreviewPlayheadWarmMs(liveMs, durationMs)
+            val target = scrubPreviewPlayheadWarmMs(latestLiveMs, durationMs)
             if (target == null) {
                 delay(200)
                 continue
