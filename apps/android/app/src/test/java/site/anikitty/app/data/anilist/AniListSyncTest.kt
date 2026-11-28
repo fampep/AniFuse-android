@@ -145,6 +145,55 @@ class AniListSyncTest {
     }
 
     @Test
+    fun mySpaceOverlayKeepsOfflineCompletedAndRemovals() {
+        val remote = listOf(
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 3,
+                media = AnimeSummary(
+                    id = 1,
+                    title = "A",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 10,
+            ),
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 1,
+                media = AnimeSummary(
+                    id = 2,
+                    title = "B",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 20,
+            ),
+        )
+        val history = mapOf(
+            1 to history(episode = 12, positionMs = 0L, durationMs = 0L, status = "COMPLETED")
+                .copy(anilistId = 1, title = "A"),
+            3 to history(episode = 8, positionMs = 0L, durationMs = 0L, status = "COMPLETED")
+                .copy(anilistId = 3, title = "C"),
+        )
+        val merged = mySpaceOverlayLocalMarks(
+            remote = remote,
+            historyById = history,
+            removedIds = setOf(2),
+        )
+        assertEquals(2, merged.size)
+        assertEquals("COMPLETED", merged.first { it.media.id == 1 }.status)
+        assertEquals(12, merged.first { it.media.id == 1 }.progress)
+        assertTrue(merged.none { it.media.id == 2 })
+        assertEquals("COMPLETED", merged.first { it.media.id == 3 }.status)
+        assertEquals(8, merged.first { it.media.id == 3 }.progress)
+    }
+
+    @Test
     fun aSuccessfulPushDoesNotRewindALaterFrontierOrALivePlayhead() {
         val later = history(episode = 8, positionMs = 0L, durationMs = 0L)
         val kept = historyAfterAniListPush(later, progress = 5, status = "CURRENT")

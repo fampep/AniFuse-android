@@ -365,6 +365,58 @@ internal fun mySpaceCompletedPushPlan(
 }
 
 /**
+ * Keep MySpace glass shelves honest after offline bulk marks. A MediaList
+ * refetch can return a cached pre-push body — overlay Room COMPLETED and drop
+ * ids the user just removed so Watching/Completed tabs match history.
+ */
+internal fun mySpaceOverlayLocalMarks(
+    remote: List<AniListMediaListEntry>,
+    historyById: Map<Int, WatchHistoryEntity>,
+    removedIds: Set<Int> = emptySet(),
+): List<AniListMediaListEntry> {
+    if (remote.isEmpty() && historyById.isEmpty() && removedIds.isEmpty()) return remote
+    val out = ArrayList<AniListMediaListEntry>(remote.size + 4)
+    val seen = HashSet<Int>(remote.size + 4)
+    for (entry in remote) {
+        val id = entry.media.id
+        if (id in removedIds) continue
+        seen += id
+        val local = historyById[id]
+        if (
+            local != null &&
+            local.listStatus.equals("COMPLETED", ignoreCase = true) &&
+            !entry.status.equals("COMPLETED", ignoreCase = true)
+        ) {
+            out += entry.copy(
+                status = "COMPLETED",
+                progress = maxOf(entry.progress, local.episode).coerceAtLeast(1),
+            )
+        } else {
+            out += entry
+        }
+    }
+    for ((id, local) in historyById) {
+        if (id in seen || id in removedIds) continue
+        if (!local.listStatus.equals("COMPLETED", ignoreCase = true)) continue
+        out += AniListMediaListEntry(
+            status = "COMPLETED",
+            progress = local.episode.coerceAtLeast(1),
+            media = AnimeSummary(
+                id = id,
+                title = local.title,
+                coverImageUrl = local.coverImageUrl,
+                episodes = null,
+                format = null,
+                averageScore = null,
+                malId = local.malId,
+            ),
+            id = 0,
+        )
+    }
+    return out
+}
+
+/**
  * A push that started before the queued row was written may delete it.
  * A newer failure / episode that lands while that attempt is in flight stays
  * queued — either by updatedAt or by a mismatched episode count.
