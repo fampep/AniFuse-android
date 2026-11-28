@@ -121,6 +121,7 @@ import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.anilist.AniListSync
 import site.anikitty.app.data.anilist.AniListSyncPhase
 import site.anikitty.app.data.anilist.aniListSyncResultLabel
+import site.anikitty.app.data.anilist.anilistShouldStampSyncFailure
 import site.anikitty.app.data.anilist.AnimeEpisodeItem
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.local.ContinueHidden
@@ -356,7 +357,10 @@ fun LocalFirstApp(
                     )
                 }
             }.onFailure { e ->
-                syncLabel = friendlyFailure(e.message)
+                // Superseded by interactive Sync — leave the force phase chip.
+                if (anilistShouldStampSyncFailure(e)) {
+                    syncLabel = friendlyFailure(e.message)
+                }
             }
             delay(5 * 60_000L)
         }
@@ -695,7 +699,7 @@ fun LocalFirstApp(
                     onSync = {
                         scope.launch {
                             syncLabel = cloudSyncPhaseLabel(AniListSyncPhase.Pushing)
-                            syncLabel = runCatching {
+                            runCatching {
                                 val result = aniListSync.pull(
                                     forceRefresh = true,
                                     onPhase = { syncLabel = cloudSyncPhaseLabel(it) },
@@ -712,8 +716,12 @@ fun LocalFirstApp(
                                         appContext = context.applicationContext,
                                     )
                                 }
-                                aniListSyncResultLabel(result)
-                            }.getOrElse { e -> friendlyFailure(e.message) }
+                                syncLabel = aniListSyncResultLabel(result)
+                            }.onFailure { e ->
+                                if (anilistShouldStampSyncFailure(e)) {
+                                    syncLabel = friendlyFailure(e.message)
+                                }
+                            }
                         }
                     },
                     onOpen = { openDetail(it) },

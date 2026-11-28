@@ -342,6 +342,18 @@ class AniListSyncTest {
         }
     }
 
+    @Test
+    fun drainedWarmPutSkipsWhenWriteEpochMoves() {
+        assertTrue(anilistMediaListShouldPutCache(putEpoch = 7L, writeEpochNow = 7L))
+        assertFalse(anilistMediaListShouldPutCache(putEpoch = 7L, writeEpochNow = 8L))
+        assertFalse(
+            anilistShouldStampSyncFailure(
+                kotlinx.coroutines.CancellationException("superseded"),
+            ),
+        )
+        assertTrue(anilistShouldStampSyncFailure(IllegalStateException("network")))
+    }
+
     private fun merge(local: WatchHistoryEntity?, remoteProgress: Int, pending: Int?) = mergedPullEntry(
         existing = local,
         anilistId = 7,

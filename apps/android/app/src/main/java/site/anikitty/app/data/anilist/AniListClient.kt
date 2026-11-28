@@ -193,7 +193,6 @@ class AniListClient(
         interactive: Boolean = false,
     ): List<AniListMediaListEntry> = withContext(Dispatchers.IO) {
         val cacheKey = mediaListCacheKey(userId)
-        val writeEpochAtStart = mediaListWriteEpoch.get()
         if (forceRefresh) {
             // Interactive Sync must not import a 2-minute-stale MediaList after
             // another device moved progress.
@@ -205,6 +204,9 @@ class AniListClient(
                 return@withContext parseMediaListBody(cached)
             }
         }
+        // Capture after the force bump so this flight's own increment does not
+        // self-skip the put — only a later Sync bump retires the write.
+        val putEpoch = mediaListWriteEpoch.get()
         val graphql = """
             query (${'$'}userId: Int, ${'$'}type: MediaType) {
               MediaListCollection(userId: ${'$'}userId, type: ${'$'}type) {
@@ -234,9 +236,9 @@ class AniListClient(
             accessToken,
             background = aniListMediaListUsesBackgroundPace(interactive),
         )
-        // Warm pull superseded by force Sync — parse for the caller but do not
-        // stamp the cache over the interactive body.
-        if (!forceRefresh && mediaListWriteEpoch.get() != writeEpochAtStart) {
+        // Warm (or drained forceRefresh) superseded by Sync — parse for the
+        // caller but do not stamp the cache over the interactive body.
+        if (!anilistMediaListShouldPutCache(putEpoch, mediaListWriteEpoch.get())) {
             return@withContext parseMediaListBody(body)
         }
         cache?.put(cacheKey, body)

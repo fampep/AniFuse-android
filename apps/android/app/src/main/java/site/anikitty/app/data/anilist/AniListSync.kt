@@ -648,6 +648,23 @@ internal fun anilistEnsurePullCurrent(flightEpoch: Long, currentEpoch: Long) {
     }
 }
 
+/**
+ * MediaList cache put is allowed only while the write epoch still matches the
+ * value captured after this flight's own force bump. A later Sync bump retires
+ * drained-warm puts that used forceRefresh=true.
+ */
+internal fun anilistMediaListShouldPutCache(
+    putEpoch: Long,
+    writeEpochNow: Long,
+): Boolean = putEpoch == writeEpochNow
+
+/**
+ * Cancellation means a warm flight was superseded by Sync (or the waiter left
+ * while NonCancellable owns the label). Never clear the Sync phase chip.
+ */
+internal fun anilistShouldStampSyncFailure(error: Throwable): Boolean =
+    error !is CancellationException
+
 /** Result line after Sync finishes — surfaces drain + frontier wins. */
 internal fun aniListSyncResultLabel(result: AniListSync.Result): String {
     val extras = buildList {
