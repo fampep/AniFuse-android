@@ -152,8 +152,13 @@ import site.anikitty.app.cast.castClientRetryDelayMs
 import site.anikitty.app.cast.castNextEpisodePrefetchAllowed
 import site.anikitty.app.cast.castNextEpisodeWarmLead
 import site.anikitty.app.cast.castStandbyPrefetchAllowed
+import site.anikitty.app.cast.castSiblingWarmAllowed
+import site.anikitty.app.cast.castSiblingWarmIndices
+import site.anikitty.app.cast.castSiblingWarmSlotsFree
+import site.anikitty.app.cast.castSiblingWarmStandbyReserve
 import site.anikitty.app.cast.castTheaterSwitchHint
 import site.anikitty.app.cast.castTheaterWarmHint
+import site.anikitty.app.cast.castWarmMatches
 import site.anikitty.app.cast.reduceCastAttach
 import site.anikitty.app.cast.reduceCastGiveUp
 import site.anikitty.app.cast.safeSeekTarget
@@ -2535,6 +2540,80 @@ fun PlayerScreen(
                 },
             ),
         )
+    }
+
+    // Fill leftover cast warm slots with Race-ordered Sources siblings so a
+    // glass mirror tap mid-cast hits prepare without a cold CDN master trip.
+    // Composed AFTER the mid-cast load LE. Keys omit source?.url / selectedVideoId
+    // so Quality taps do not restart sibling fill; a short settle delay +
+    // loadInFlight abort lets the tapped switch own prepareGate first. Reserve
+    // one slot for Race STANDBY that has not rememberWarm'd yet.
+    LaunchedEffect(
+        isCasting,
+        castHelper,
+        playlist,
+        sourceIndex,
+        hostHealthTick,
+        shadowHost,
+        shadowList.firstOrNull()?.url,
+    ) {
+        if (!isCasting) return@LaunchedEffect
+        val helper = castHelper ?: return@LaunchedEffect
+        // Yield so a concurrent Sources/Quality mid-cast LE acquires prepareGate
+        // before speculative sibling masters contend on the same lock.
+        delay(350)
+        if (!isCasting || helper.isLoadInFlight()) return@LaunchedEffect
+        val settled = source?.url
+        val standbyUrl = shadowList.firstOrNull()?.url?.takeIf { shadowReadyNow() }
+        val warmUrls = helper.warmUrls()
+        val standbyWarm = standbyUrl != null &&
+            warmUrls.any { castWarmMatches(it, standbyUrl) }
+        val reserved = castSiblingWarmStandbyReserve(
+            standbyUrl = standbyUrl,
+            settledUrl = settled,
+            standbyAlreadyWarm = standbyWarm,
+        )
+        val free = castSiblingWarmSlotsFree(helper.warmKeyCount(), reserved = reserved)
+        if (!castSiblingWarmAllowed(
+                casting = true,
+                settledUrl = settled,
+                loadInFlight = helper.isLoadInFlight(),
+                freeSlots = free,
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        val indices = castSiblingWarmIndices(
+            count = playlist.size,
+            playingIndex = sourceIndex,
+            settledUrl = settled,
+            urlOf = { playlist[it].url },
+            alreadyWarm = { url ->
+                warmUrls.any { castWarmMatches(it, url) } ||
+                    castWarmMatches(standbyUrl, url)
+            },
+            scoreOf = { PlaybackHostHealth.score(playableHost(playlist[it].url)) },
+            limit = free,
+        )
+        if (indices.isEmpty()) return@LaunchedEffect
+        val ceiling = castMaxHeight()
+        withContext(Dispatchers.IO) {
+            for (index in indices) {
+                if (helper.isLoadInFlight()) break
+                val freeNow = castSiblingWarmSlotsFree(
+                    warmKeyCount = helper.warmKeyCount(),
+                    reserved = castSiblingWarmStandbyReserve(
+                        standbyUrl = standbyUrl,
+                        settledUrl = settled,
+                        standbyAlreadyWarm = standbyUrl != null &&
+                            helper.warmUrls().any { castWarmMatches(it, standbyUrl) },
+                    ),
+                )
+                if (freeNow <= 0) break
+                val sibling = playlist.getOrNull(index) ?: continue
+                helper.prefetchForCastSwitch(sibling, ceiling)
+            }
+        }
     }
 
     // Captions often arrive after the receiver is already playing. Push the

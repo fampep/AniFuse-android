@@ -468,6 +468,122 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castSiblingWarmFillsFreeSlotsRaceOrdered() {
+        assertEquals(3, castSiblingWarmSlotsFree(warmKeyCount = 0))
+        assertEquals(1, castSiblingWarmSlotsFree(warmKeyCount = 2))
+        assertEquals(0, castSiblingWarmSlotsFree(warmKeyCount = 3))
+        assertEquals(0, castSiblingWarmSlotsFree(warmKeyCount = 5))
+        // Armed STANDBY not yet rememberWarm'd — reserve one seat so siblings
+        // cannot age the standby master out of the 3-slot MRU.
+        assertEquals(1, castSiblingWarmStandbyReserve(
+            standbyUrl = "https://cdn/standby.m3u8",
+            settledUrl = "https://cdn/lead.m3u8",
+            standbyAlreadyWarm = false,
+        ))
+        assertEquals(0, castSiblingWarmStandbyReserve(
+            standbyUrl = "https://cdn/standby.m3u8",
+            settledUrl = "https://cdn/lead.m3u8",
+            standbyAlreadyWarm = true,
+        ))
+        assertEquals(0, castSiblingWarmStandbyReserve(
+            standbyUrl = "https://cdn/lead.m3u8",
+            settledUrl = "https://cdn/lead.m3u8",
+            standbyAlreadyWarm = false,
+        ))
+        assertEquals(0, castSiblingWarmStandbyReserve(
+            standbyUrl = null,
+            settledUrl = "https://cdn/lead.m3u8",
+            standbyAlreadyWarm = false,
+        ))
+        // LEAD only + STANDBY reserved → one sibling seat, not two.
+        assertEquals(
+            1,
+            castSiblingWarmSlotsFree(warmKeyCount = 1, reserved = 1),
+        )
+        assertEquals(
+            0,
+            castSiblingWarmSlotsFree(warmKeyCount = 2, reserved = 1),
+        )
+        assertTrue(
+            castSiblingWarmAllowed(
+                casting = true,
+                settledUrl = "https://cdn/lead.m3u8",
+                loadInFlight = false,
+                freeSlots = 2,
+            ),
+        )
+        assertFalse(
+            castSiblingWarmAllowed(
+                casting = true,
+                settledUrl = "https://cdn/lead.m3u8",
+                loadInFlight = false,
+                freeSlots = 0,
+            ),
+        )
+        assertFalse(
+            castSiblingWarmAllowed(
+                casting = false,
+                settledUrl = "https://cdn/lead.m3u8",
+                loadInFlight = false,
+                freeSlots = 2,
+            ),
+        )
+        assertFalse(
+            castSiblingWarmAllowed(
+                casting = true,
+                settledUrl = null,
+                loadInFlight = false,
+                freeSlots = 2,
+            ),
+        )
+        val urls = listOf(
+            "https://cdn/lead.m3u8",
+            "https://cdn/hot.m3u8",
+            "https://cdn/cold.m3u8",
+            "https://cdn/warm.m3u8",
+        )
+        val scores = mapOf(0 to 10, 1 to 900, 2 to 50, 3 to 400)
+        // Free 2 slots — skip playing (0) and already-warm hot; take warm then cold by score.
+        assertEquals(
+            listOf(3, 2),
+            castSiblingWarmIndices(
+                count = 4,
+                playingIndex = 0,
+                settledUrl = urls[0],
+                urlOf = { urls[it] },
+                alreadyWarm = { it == "https://cdn/hot.m3u8" },
+                scoreOf = { scores[it] ?: 0 },
+                limit = 2,
+            ),
+        )
+        // Settled URL duplicate in another index is skipped.
+        assertEquals(
+            listOf(1),
+            castSiblingWarmIndices(
+                count = 3,
+                playingIndex = 0,
+                settledUrl = "https://cdn/a.m3u8",
+                urlOf = { listOf("https://cdn/a.m3u8", "https://cdn/b.m3u8", "https://cdn/a.m3u8")[it] },
+                alreadyWarm = { false },
+                scoreOf = { 1 },
+                limit = 3,
+            ),
+        )
+        assertEquals(
+            emptyList<Int>(),
+            castSiblingWarmIndices(
+                count = 2,
+                playingIndex = 0,
+                settledUrl = "https://cdn/a.m3u8",
+                urlOf = { listOf("https://cdn/a.m3u8", "https://cdn/b.m3u8")[it] },
+                alreadyWarm = { true },
+                scoreOf = { 1 },
+                limit = 2,
+            ),
+        )
+    }
+
+    @Test
     fun castStandbyPrefetchOnlyWhileCastingDifferentUrl() {
         assertTrue(
             castStandbyPrefetchAllowed(

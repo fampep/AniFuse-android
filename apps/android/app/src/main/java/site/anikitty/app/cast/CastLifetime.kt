@@ -366,6 +366,82 @@ internal fun castStandbyPrefetchAllowed(
 }
 
 /**
+ * Free MRU slots left under [CAST_WARM_SLOT_CAP] for sibling Sources warms.
+ * [reserved] holds a seat for Race STANDBY that has not [rememberWarm]'d yet
+ * so sibling fill cannot age the standby master out of the 3-slot MRU.
+ */
+internal fun castSiblingWarmSlotsFree(
+    warmKeyCount: Int,
+    reserved: Int = 0,
+    cap: Int = CAST_WARM_SLOT_CAP,
+): Int = (
+    cap.coerceAtLeast(0) -
+        warmKeyCount.coerceAtLeast(0) -
+        reserved.coerceAtLeast(0)
+    ).coerceAtLeast(0)
+
+/**
+ * Reserve one warm slot when Race STANDBY is armed but not yet in the helper
+ * keys — LEAD + STANDBY must coexist; siblings only take leftovers.
+ */
+internal fun castSiblingWarmStandbyReserve(
+    standbyUrl: String?,
+    settledUrl: String?,
+    standbyAlreadyWarm: Boolean,
+): Int {
+    if (standbyUrl.isNullOrBlank()) return 0
+    if (castWarmMatches(settledUrl, standbyUrl)) return 0
+    if (standbyAlreadyWarm) return 0
+    return 1
+}
+
+/**
+ * Mid-cast sibling warm may fill free slots when a settled episode is on the
+ * TV and no load is in flight. Connecting / in-flight leave slots alone.
+ */
+internal fun castSiblingWarmAllowed(
+    casting: Boolean,
+    settledUrl: String?,
+    loadInFlight: Boolean,
+    freeSlots: Int,
+): Boolean {
+    if (!casting) return false
+    if (loadInFlight) return false
+    if (settledUrl.isNullOrBlank()) return false
+    return freeSlots > 0
+}
+
+/**
+ * Race-ordered playlist indices to ephemeral-warm into free cast slots.
+ * Playing index and [settledUrl] are skipped; [alreadyWarm] URLs are skipped.
+ * Higher [scoreOf] rises first so Sources LEAD mirrors land before cold ones.
+ */
+internal fun castSiblingWarmIndices(
+    count: Int,
+    playingIndex: Int,
+    settledUrl: String?,
+    urlOf: (Int) -> String,
+    alreadyWarm: (String) -> Boolean,
+    scoreOf: (Int) -> Int,
+    limit: Int,
+): List<Int> {
+    if (limit <= 0 || count <= 0) return emptyList()
+    val candidates = (0 until count)
+        .filter { it != playingIndex }
+        .sortedByDescending(scoreOf)
+    val out = ArrayList<Int>(limit.coerceAtMost(count))
+    for (index in candidates) {
+        if (out.size >= limit) break
+        val url = urlOf(index).trim()
+        if (url.isEmpty()) continue
+        if (castWarmMatches(settledUrl, url)) continue
+        if (alreadyWarm(url)) continue
+        out += index
+    }
+    return out
+}
+
+/**
  * Phone already raced episode N+1 into [PlayableWarmCache] at ~42% — also warm
  * that master into the cast playlist cache so credits autoplay does not
  * cold-prepare on the TV critical path.

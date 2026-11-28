@@ -251,6 +251,12 @@ class CastSessionHelper private constructor(
     /** True from the moment a load is requested until that load settles or a newer one replaces it. */
     fun isLoadInFlight(): Boolean = activeLoadTicket.get() != 0
 
+    /** Helper warm-key count — sibling Sources fill free [CAST_WARM_SLOT_CAP] slots. */
+    fun warmKeyCount(): Int = synchronized(warmKeysLock) { warmKeys.size }
+
+    /** URLs currently keyed in the warm map (relay body may still be absent). */
+    fun warmUrls(): Set<String> = synchronized(warmKeysLock) { warmKeys.keys.toSet() }
+
     /** True after [start] handed a MediaItem to CastPlayer for the active ticket. */
     fun hasMediaCommitted(): Boolean = mediaCommittedTicket.get() != 0
 
