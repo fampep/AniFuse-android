@@ -117,7 +117,10 @@ class CastSessionHelper private constructor(
     /** Last URL [warmForCast] primed — reused when [load] hits the same stream. */
     @Volatile private var warmUrl: String? = null
 
-    /** True after a successful upstream peek while Cast was still Connecting. */
+    /** Quality ceiling key paired with [warmUrl] (0 = Auto). */
+    @Volatile private var warmHeightKey: Int = 0
+
+    /** True after a successful upstream playlist cache while Cast was still Connecting. */
     @Volatile var upstreamWarmed: Boolean = false
         private set
 
@@ -410,14 +413,20 @@ class CastSessionHelper private constructor(
     }
 
     /**
-     * Bind transport + peek the upstream playlist while Cast is Connecting so
-     * [load] → [CastRelay.prepare] does not pay cold DNS/TLS/CDN on handoff.
-     * Serialized on [prepareGate] with prepare/restore. Never rewrites factories
-     * for a different URL while a settled episode is still on the TV.
+     * Bind transport + download the upstream HLS master while Cast is Connecting
+     * so [load] → [CastRelay.prepare] reuses the Quality-capped playlist cache
+     * instead of a second CDN round-trip. Serialized on [prepareGate] with
+     * prepare/restore. Never rewrites factories for a different URL while a
+     * settled episode is still on the TV.
      */
-    fun warmForCast(source: PlayableSource): Boolean {
+    fun warmForCast(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
-        if (castWarmMatches(warmUrl, source.url) && upstreamWarmed) return true
+        val heightKey = castWarmHeightKey(maxVideoHeight)
+        if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
+            upstreamWarmed
+        ) {
+            return true
+        }
         if (!castWarmMayBind(
                 casting = casting,
                 settledUrl = settledSource?.url,
@@ -438,9 +447,14 @@ class CastSessionHelper private constructor(
             ) {
                 return false
             }
-            if (castWarmMatches(warmUrl, source.url) && upstreamWarmed) return true
-            val ok = runCatching { relay.warmUpstream(source) }.getOrDefault(false)
+            if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
+                upstreamWarmed
+            ) {
+                return true
+            }
+            val ok = runCatching { relay.warmUpstream(source, maxVideoHeight) }.getOrDefault(false)
             warmUrl = source.url
+            warmHeightKey = heightKey
             upstreamWarmed = ok
             return ok
         }
@@ -975,6 +989,7 @@ class CastSessionHelper private constructor(
         ticketItem.set(null)
         ticketSource.set(null)
         warmUrl = null
+        warmHeightKey = 0
         upstreamWarmed = false
         clearProgress()
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)

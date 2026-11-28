@@ -55,6 +55,21 @@ data class RelayPlayback(
     val allowed: Set<String>,
 )
 
+/** Upstream HLS body cached during Connecting warm — before LAN rewrite. */
+internal data class WarmPlaylistCache(
+    val sourceUrl: String,
+    val heightKey: Int,
+    val text: String,
+    val baseUrl: String,
+    val pack: String?,
+)
+
+private data class RawPlaylist(
+    val text: String,
+    val baseUrl: String,
+    val pack: String?,
+)
+
 /**
  * The Chromecast fetches the stream itself and cannot send Referer headers or
  * unwrap Gotaku / disguised segments. This serves a clean copy from the phone
@@ -88,6 +103,11 @@ class CastRelay(context: Context) {
     /** Picture height ceiling from the glass Quality chip. Null / 0 = Auto. */
     @Volatile private var maxVideoHeight: Int? = null
     @Volatile private var cachedPlaylist: ByteArray? = null
+    /**
+     * Upstream master (post sole-variant) cached during Connecting warm so
+     * [prepare] can [presentPlaylist] without a second CDN round-trip.
+     */
+    @Volatile private var warmRaw: WarmPlaylistCache? = null
     /** "ts" or "fmp4" only when the playlist proves it. Null lets the receiver sniff. */
     @Volatile var segmentPack: String? = null
         private set
@@ -130,22 +150,37 @@ class CastRelay(context: Context) {
     }
 
     /**
-     * Touch the upstream playlist URL while Cast is still Connecting —
-     * primes DNS/TLS/CDN auth with the bound headers. Does not start the
-     * LAN relay (rewrite needs a live port).
+     * Download the upstream HLS master while Cast is still Connecting —
+     * primes DNS/TLS/CDN auth and caches the Quality-capped playlist body so
+     * [prepare] skips a second CDN round-trip. Does not start the LAN relay
+     * (rewrite needs a live port).
      */
-    fun warmUpstream(next: PlayableSource): Boolean {
-        bindTransport(next)
-        val upstream = factory.createDataSource()
-        return try {
-            upstream.open(DataSpec(Uri.parse(next.url)))
-            val peek = ByteArray(1)
-            readInto(upstream, peek) >= 0
-        } catch (_: Exception) {
-            false
-        } finally {
-            runCatching { upstream.close() }
+    fun warmUpstream(next: PlayableSource, maxHeight: Int? = null): Boolean {
+        bindTransport(next, maxHeight)
+        val heightKey = castWarmHeightKey(maxHeight)
+        val existing = warmRaw
+        // Raw master is uncapped — height only tags which Quality chip this warm
+        // is for. Same URL reuses the CDN body; presentPlaylist caps at prepare.
+        if (existing != null &&
+            castWarmMatches(existing.sourceUrl, next.url) &&
+            existing.text.isNotBlank()
+        ) {
+            if (existing.heightKey != heightKey) {
+                warmRaw = existing.copy(heightKey = heightKey)
+            }
+            segmentPack = existing.pack
+            return true
         }
+        val fetched = fetchPlaylistRaw(next.url) ?: return false
+        warmRaw = WarmPlaylistCache(
+            sourceUrl = next.url,
+            heightKey = heightKey,
+            text = fetched.text,
+            baseUrl = fetched.baseUrl,
+            pack = fetched.pack,
+        )
+        segmentPack = fetched.pack
+        return true
     }
 
     fun prepare(next: PlayableSource, maxHeight: Int? = null): RelayPlayback {
@@ -226,6 +261,7 @@ class CastRelay(context: Context) {
         server = null
         acceptThread = null
         cachedPlaylist = null
+        warmRaw = null
         synchronized(allowLock) {
             liveAllowed = emptySet()
             priorAllowed = emptySet()
@@ -484,6 +520,22 @@ class CastRelay(context: Context) {
     }
 
     private fun readPlaylist(url: String): ByteArray? {
+        val warm = warmRaw
+        // Reuse Connecting warm by URL — presentPlaylist applies the live ceiling.
+        if (warm != null && castWarmMatches(warm.sourceUrl, url) && warm.text.isNotBlank()) {
+            segmentPack = warm.pack ?: classifyPack(warm.text, warm.baseUrl)
+            return presentPlaylist(warm.text, warm.baseUrl).toByteArray(Charsets.UTF_8)
+        }
+        val fetched = fetchPlaylistRaw(url) ?: return null
+        segmentPack = fetched.pack
+        return presentPlaylist(fetched.text, fetched.baseUrl).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * CDN fetch + sole-variant follow. No LAN rewrite — safe during Connecting
+     * warm before the relay socket is up.
+     */
+    private fun fetchPlaylistRaw(url: String): RawPlaylist? {
         val upstream = factory.createDataSource()
         return try {
             upstream.open(DataSpec(Uri.parse(url)))
@@ -512,8 +564,8 @@ class CastRelay(context: Context) {
                     base = abs
                 }
             }
-            segmentPack = classifyPack(playlist, base)
-            presentPlaylist(playlist, base).toByteArray(Charsets.UTF_8)
+            val pack = classifyPack(playlist, base)
+            RawPlaylist(text = playlist, baseUrl = base, pack = pack)
         } catch (_: Exception) {
             null
         } finally {

@@ -182,6 +182,30 @@ internal fun castWarmMatches(warmUrl: String?, nextUrl: String): Boolean {
     return warmUrl == nextUrl
 }
 
+/** Quality ceiling key — 0 means Auto / uncapped. */
+internal fun castWarmHeightKey(maxHeight: Int?): Int =
+    maxHeight?.takeIf { it > 0 } ?: 0
+
+/**
+ * Warm playlist cache identity — URL + Quality chip ceiling. A 720p warm
+ * must not be reused for Auto (and the reverse).
+ */
+internal fun castWarmPlaylistKey(url: String, maxHeight: Int?): String {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return ""
+    return "$trimmed#${castWarmHeightKey(maxHeight)}"
+}
+
+internal fun castWarmPlaylistMatches(
+    cachedUrl: String?,
+    cachedHeightKey: Int,
+    nextUrl: String,
+    nextHeight: Int?,
+): Boolean {
+    if (!castWarmMatches(cachedUrl, nextUrl)) return false
+    return cachedHeightKey == castWarmHeightKey(nextHeight)
+}
+
 /**
  * Warm may [CastRelay.bindTransport] only when it cannot stomp a live settled
  * episode's unwrap factories. A pending switch after a failed follow-up must

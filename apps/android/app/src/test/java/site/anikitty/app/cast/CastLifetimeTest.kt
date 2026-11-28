@@ -309,6 +309,57 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castWarmPlaylistKeyPinsUrlAndQualityCeiling() {
+        assertEquals(0, castWarmHeightKey(null))
+        assertEquals(0, castWarmHeightKey(0))
+        assertEquals(720, castWarmHeightKey(720))
+        assertEquals(
+            "https://cdn/a.m3u8#0",
+            castWarmPlaylistKey("https://cdn/a.m3u8", null),
+        )
+        assertEquals(
+            "https://cdn/a.m3u8#720",
+            castWarmPlaylistKey("https://cdn/a.m3u8", 720),
+        )
+        assertEquals("", castWarmPlaylistKey("  ", 720))
+        // Same URL + same ceiling → reuse warm cache.
+        assertTrue(
+            castWarmPlaylistMatches(
+                cachedUrl = "https://cdn/a.m3u8",
+                cachedHeightKey = 720,
+                nextUrl = "https://cdn/a.m3u8",
+                nextHeight = 720,
+            ),
+        )
+        // 720p warm must not satisfy Auto handoff.
+        assertFalse(
+            castWarmPlaylistMatches(
+                cachedUrl = "https://cdn/a.m3u8",
+                cachedHeightKey = 720,
+                nextUrl = "https://cdn/a.m3u8",
+                nextHeight = null,
+            ),
+        )
+        // Auto warm must not satisfy a locked ceiling.
+        assertFalse(
+            castWarmPlaylistMatches(
+                cachedUrl = "https://cdn/a.m3u8",
+                cachedHeightKey = 0,
+                nextUrl = "https://cdn/a.m3u8",
+                nextHeight = 1080,
+            ),
+        )
+        assertFalse(
+            castWarmPlaylistMatches(
+                cachedUrl = "https://cdn/a.m3u8",
+                cachedHeightKey = 720,
+                nextUrl = "https://cdn/b.m3u8",
+                nextHeight = 720,
+            ),
+        )
+    }
+
+    @Test
     fun castWarmMustNotStompSettledFactories() {
         // Connecting — warm is free.
         assertTrue(

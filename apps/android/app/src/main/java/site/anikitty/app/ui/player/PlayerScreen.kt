@@ -2162,22 +2162,30 @@ fun PlayerScreen(
         applyCastAttach(sessionUp = true)
     }
 
-    // While Cast is Connecting, bind headers and peek the playlist so prepare
-    // does not pay cold CDN TLS on the handoff critical path.
-    LaunchedEffect(castHelper, castPending, source?.url, isCasting, castClientGaveUp) {
+    // While Cast is Connecting, download + cache the Quality-capped master so
+    // prepare skips a second CDN round-trip on the handoff critical path.
+    LaunchedEffect(
+        castHelper,
+        castPending,
+        source?.url,
+        selectedVideoId,
+        isCasting,
+        castClientGaveUp,
+    ) {
         if (castClientGaveUp || isCasting || !castPending) {
             if (isCasting) castWarmReady = false
             return@LaunchedEffect
         }
         val helper = castHelper ?: return@LaunchedEffect
         val src = source ?: return@LaunchedEffect
+        val ceiling = castMaxHeight()
         castWarmReady = false
         castHint = castTheaterWarmHint(
             pending = true,
             connecting = helper.isSessionConnecting() || castPending,
             warmReady = false,
         )
-        val ok = withContext(Dispatchers.IO) { helper.warmForCast(src) }
+        val ok = withContext(Dispatchers.IO) { helper.warmForCast(src, ceiling) }
         if (!castAlive.get() || isCasting || !castPending) return@LaunchedEffect
         castWarmReady = ok
         castHint = castTheaterWarmHint(
