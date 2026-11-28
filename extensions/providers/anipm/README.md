@@ -4,16 +4,15 @@ Bundled resolver. **One** Store / Race card (`anipm`) — `ani.pm` / `ani.vg`
 / `anipm.pk` are only mirror domains on the brand Partner API, not a second
 site. Public docs: https://ani.nz/developers.
 
-The phone uses the official Partner catalogue + AnimePapa Player API for
-Media3 (brand `POST /api/session` is 405 — brand playback is Settlar embed
-only):
+The phone uses the official Partner catalogue, a soft brand native session
+race, then AnimePapa Player API for Media3:
 
 1. Resolve MAL from `mal:` on the title hint,
    `/api/partner/v1/lookup?anilist=`, or `/api/partner/v1/titles?q=`
    on brand mirrors (`ani.nz` first). Papa keeps `/api/v1/*` as catalogue
    backup when every brand edge CF-challenges OkHttp.
-2. `POST /api/session` with `{ malId, episode }` on AnimePapa → short-lived
-   token (session-first; embed HTML only when the POST needs host cookies)
+2. Soft brand `POST /api/session` race after CF clearance — 405/501 means
+   Settlar-only (no demote). AnimePapa session is the reliable HLS path.
 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…` on this phone
 4. [AnipmXorDataSource] honors `#EXT-X-BYTERANGE` (stream-XOR on read) and
    falls back to full PNG + IEND cut so Media3 sees clear MPEG-TS

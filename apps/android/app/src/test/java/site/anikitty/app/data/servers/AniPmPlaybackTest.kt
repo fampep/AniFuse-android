@@ -229,6 +229,40 @@ class AniPmPlaybackTest {
     }
 
     @Test
+    fun noNativeSessionIsSoftMissNotDemotion() {
+        assertTrue(anipmNoNativeSession(405))
+        assertTrue(anipmNoNativeSession(501))
+        assertFalse(anipmNoNativeSession(403))
+        assertFalse(anipmNoNativeSession(404))
+        assertFalse(anipmNoNativeSession(200))
+        assertFalse(AniPmServer.NO_NATIVE.contains("403"))
+        assertFalse(isHardProviderFailure(AniPmServer.NO_NATIVE))
+        assertTrue(isHardProviderFailure(AniPmServer.BLOCKED))
+
+        AnipmOriginHealth.clear()
+        val now = 20_000L
+        // Soft 405 path never calls markChallenged — Partner catalogue stays tryable.
+        AnipmOriginHealth.markOk("https://ani.nz")
+        assertTrue(AnipmOriginHealth.shouldTry("https://ani.nz", nowMs = now + 1L))
+        // CF challenge still demotes; soft miss must not share that path.
+        AnipmOriginHealth.markChallenged("https://ani.pm", nowMs = now)
+        assertFalse(AnipmOriginHealth.shouldTry("https://ani.pm", nowMs = now + 1L))
+        assertTrue(AnipmOriginHealth.shouldTry("https://ani.nz", nowMs = now + 1L))
+        AnipmOriginHealth.clear()
+    }
+
+    @Test
+    fun softBrandOpenLeavesRaceBudgetForPapa() {
+        // Soft probe must be far below Race resolve + full brand open so Papa
+        // still runs after resolveMal + soft awaitAll.
+        assertTrue(AniPmServer.BRAND_SOFT_OPEN_TIMEOUT_MS < AniPmServer.BRAND_OPEN_TIMEOUT_MS)
+        assertTrue(AniPmServer.BRAND_SOFT_OPEN_TIMEOUT_MS <= 1_500L)
+        assertTrue(
+            AniPmServer.BRAND_SOFT_OPEN_TIMEOUT_MS + 2_000L < RESOLVE_TIMEOUT_MS,
+        )
+    }
+
+    @Test
     fun playerApiLookupAndSessionBuildPlaylist() {
         // Legacy Papa nested title object.
         val lookup = """

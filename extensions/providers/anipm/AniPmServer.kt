@@ -37,8 +37,8 @@ import java.util.concurrent.atomic.AtomicReference
  * 1. Resolve MAL (`mal:` hint, `/api/partner/v1/lookup?anilist=`, or
  *    `/api/partner/v1/titles?q=`)
  *
- * Native Media3 HLS (AnimePapa Player API — brand `POST /api/session` is
- * 405 on the Partner surface; brand playback is Settlar embed only):
+ * Native Media3 HLS — soft brand `/api/session` race first (405/501 = Settlar
+ * only, no demote), then AnimePapa Player API:
  * 2. `POST /api/session` `{ malId, episode }` → short-lived token
  * 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…`
  *
@@ -82,12 +82,31 @@ class AniPmServer(
             watchUrl,
         )
         // Partner catalogue on brand (CF-cleared) + Papa /api/v1 as backup.
+        // resolveMal may have cleared CF — re-filter so brand open races only
+        // usable mirrors (405 no-native stays soft and does not demote).
         val malId = resolveMal(anilistId, titleHint, brand + fallback)
         val lastError = AtomicReference(MISSING)
+        val brandLive = anipmUsableOrigins(brand)
 
-        // Brand hosts no longer mint native /api/session tokens (405 on the
-        // Partner surface — developers docs expose Settlar embed only). Media3
-        // plays Papa Player API playlists (same PNG-XOR wire as HinataTV).
+        // Soft brand native open: short budget so Papa still fits inside Race
+        // RESOLVE_TIMEOUT_MS after resolveMal. 405/501 / soft-budget timeout
+        // do not demote — Partner catalogue stays warm.
+        val brandHit = openBestOnOrigins(
+            origins = brandLive,
+            malId = malId,
+            episode = episode,
+            lang = lang,
+            brandLane = true,
+            lastError = lastError,
+            openTimeoutMs = BRAND_SOFT_OPEN_TIMEOUT_MS,
+            softMissOnTimeout = true,
+        )
+        if (brandHit != null) {
+            cache?.putShow(ID, anilistId, malId.toString(), "${brandHit.origin}/embed/mal/$malId")
+            return@withContext namedByServer(listOf(brandHit.source), server.name)
+        }
+
+        // Papa — native PNG-XOR HLS when brand edges are Settlar-only or CF-dead.
         val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
         for (origin in fallbackLive) {
             val opened = runCatching {
@@ -112,20 +131,27 @@ class AniPmServer(
         lang: String,
         brandLane: Boolean,
         lastError: AtomicReference<String>,
+        openTimeoutMs: Long = BRAND_OPEN_TIMEOUT_MS,
+        softMissOnTimeout: Boolean = false,
     ): AnipmOriginHit? {
         if (origins.isEmpty()) return null
         val hits = coroutineScope {
             origins.map { origin ->
                 async {
                     val started = System.nanoTime()
-                    val opened = withTimeoutOrNull(BRAND_OPEN_TIMEOUT_MS) {
+                    val opened = withTimeoutOrNull(openTimeoutMs) {
                         runCatching { openOnOrigin(origin, malId, episode, lang) }
                     }
                     when {
                         opened == null -> {
-                            // Hung edge — demote so the next Play skips it.
-                            AnipmOriginHealth.markChallenged(origin)
-                            if (lastError.get() != BLOCKED) lastError.set(BLOCKED)
+                            if (softMissOnTimeout) {
+                                // Soft brand budget — leave Partner catalogue healthy for Papa.
+                                if (lastError.get() != BLOCKED) lastError.set(MISSING)
+                            } else {
+                                // Hung edge — demote so the next Play skips it.
+                                AnipmOriginHealth.markChallenged(origin)
+                                if (lastError.get() != BLOCKED) lastError.set(BLOCKED)
+                            }
                             null
                         }
                         opened.isSuccess -> {
@@ -156,6 +182,11 @@ class AniPmServer(
         lastError: AtomicReference<String>,
     ) {
         val msg = err.message?.takeIf { it.isNotBlank() } ?: MISSING
+        // Settlar-only brand edges (405) — soft miss, keep Partner catalogue healthy.
+        if (msg == NO_NATIVE) {
+            if (lastError.get() != BLOCKED) lastError.set(MISSING)
+            return
+        }
         if (msg == BLOCKED || isHardProviderFailure(msg)) {
             AnipmOriginHealth.markChallenged(origin)
             lastError.set(BLOCKED)
@@ -267,6 +298,9 @@ class AniPmServer(
         val session = runCatching {
             postSession(origin, malId, episode, lang, embedRef)
         }.getOrElse { first ->
+            // Brand Partner surface rejects native session — do not burn a
+            // WebView clearance or HTML warm chasing a Settlar-only edge.
+            if (first.message == NO_NATIVE) throw first
             val blocked = first.message == BLOCKED || isHardProviderFailure(first.message)
             if (blocked && !clearanceAttempted && clearCloudflare(origin)) {
                 return openOnOrigin(origin, malId, episode, lang, clearanceAttempted = true)
@@ -280,7 +314,10 @@ class AniPmServer(
             if (page.code !in 200..299) error(BLOCKED)
             runCatching {
                 postSession(origin, malId, episode, lang, embedRef)
-            }.getOrElse { throw first }
+            }.getOrElse { second ->
+                if (second.message == NO_NATIVE) throw second
+                throw first
+            }
         }
         val token = session.token
         val mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, token)
@@ -337,6 +374,8 @@ class AniPmServer(
             val text = it.body?.string().orEmpty()
             if (anipmChallenged(it.code, text)) error(BLOCKED)
             if (it.code == 404) error(MISSING)
+            // Partner / Settlar-only brand edges reject native Player sessions.
+            if (anipmNoNativeSession(it.code)) error(NO_NATIVE)
             if (it.code !in 200..299) {
                 val code = runCatching { JSONObject(text).optJSONObject("error")?.optString("code") }
                     .getOrNull()
@@ -437,6 +476,11 @@ class AniPmServer(
         const val MISSING = "ani.pm does not have this episode."
         const val BLOCKED = "ani.pm could not be reached."
         /**
+         * Soft miss — brand Partner surface has no native `/api/session`
+         * (405/501). Must not demote the origin; Partner catalogue stays warm.
+         */
+        const val NO_NATIVE = "ani.pm has no native session on this mirror."
+        /**
          * Canonical brand / docs URL — Partner catalogue lives here
          * (https://ani.nz/developers).
          */
@@ -470,6 +514,12 @@ class AniPmServer(
          * [RESOLVE_TIMEOUT_MS] window before Papa fallback.
          */
         const val BRAND_OPEN_TIMEOUT_MS = 7_000L
+        /**
+         * Soft brand `/api/session` probe after Partner catalogue. Must leave
+         * headroom inside Race [RESOLVE_TIMEOUT_MS] (7.5s) for Papa HLS —
+         * a full [BRAND_OPEN_TIMEOUT_MS] awaitAll starves the fallback.
+         */
+        const val BRAND_SOFT_OPEN_TIMEOUT_MS = 1_200L
         /** WebView clearance budget — must finish before [BRAND_OPEN_TIMEOUT_MS]. */
         const val CF_CLEAR_BUDGET_MS = 4_000L
         const val USER_AGENT =
@@ -710,6 +760,10 @@ internal fun anipmTitles(titleHint: String?): List<String> =
         }
         .filter { it.length >= 2 }
         .distinct()
+
+/** HTTP statuses that mean "this origin has no native Player session". */
+internal fun anipmNoNativeSession(code: Int): Boolean =
+    code == 405 || code == 501
 
 /**
  * Brand Partner catalogue (`/api/partner/v1/…` on ani.nz / mirrors).
