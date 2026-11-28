@@ -148,6 +148,10 @@ class EpisodeDownloadTest {
         assertTrue(downloadUsesPngXor("https://anipm.pk/playlists/1_ep1/sub.direct.pls?t=1"))
         assertTrue(downloadUsesPngXor("https://cf-stage.animepapa.cyou/png/v1-seg.png"))
         assertFalse(downloadUsesPngXor("https://cdn.example/seg.ts"))
+        // A re-signed Papa leaf can look like a normal segment; the stored flag wins.
+        assertTrue(downloadNeedsPngXor("https://cdn.example/seg.ts", stored = true))
+        assertFalse(downloadNeedsPngXor("https://cdn.example/seg.ts", stored = false))
+        assertTrue(downloadNeedsPngXor("https://anipm.pk/playlists/1_ep1/sub.direct.pls", stored = false))
         assertEquals("The source refused the download", httpFailure(403))
         assertEquals("Couldn't save this episode", httpFailure(500))
         assertEquals("Couldn't save this episode", downloadErrorMessage(java.io.IOException("https://secret")))
@@ -264,6 +268,7 @@ class EpisodeDownloadTest {
             audioLanguage = "ja",
             hls = true,
             stripBytes = 252,
+            pngXor = true,
         )
         val row = EpisodeDownloadEntity(
             anilistId = 9,
@@ -274,6 +279,7 @@ class EpisodeDownloadTest {
             headersJson = encodeHeaders(original.headers),
             hls = true,
             stripBytes = 252,
+            pngXor = true,
             phase = "FAILED",
             progressPercent = 0,
             localPath = null,
@@ -286,6 +292,7 @@ class EpisodeDownloadTest {
         assertEquals("AniVault · HD", rebuilt.label)
         assertEquals("1080p", rebuilt.quality)
         assertEquals("ja", rebuilt.audioLanguage)
+        assertTrue(rebuilt.pngXor)
     }
 
     private fun source(

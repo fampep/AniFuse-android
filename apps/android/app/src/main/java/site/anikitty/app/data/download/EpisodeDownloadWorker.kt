@@ -255,6 +255,7 @@ class EpisodeDownloadWorker(
             userAgent,
             row.stripBytes,
             hlsStreamKeys(streams),
+            pngXor = row.pngXor,
         )
         var lastPercent = -1
         var lastAt = 0L
@@ -418,6 +419,7 @@ class EpisodeDownloadWorker(
             sourceKey = sourceKey(chosen),
             hls = isHlsSource(chosen),
             stripBytes = resolvedStripBytes(chosen),
+            pngXor = chosen.pngXor,
             updatedAtEpochMs = now,
         )
         if (wrote == 0) return null
