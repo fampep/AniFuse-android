@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.theme.PlayerChrome
@@ -111,13 +113,60 @@ internal fun LiveTimeline(
     LaunchedEffect(loader) {
         loader.warm()
     }
+    // Prefetch the plate under the live playhead so mid-episode scrub is warm
+    // before the finger lands. Poll liveMs / scrubbing via rememberUpdatedState —
+    // do not key the effect on them, or every 200ms tick cancels warmAround
+    // mid-VTT and never retries. Commit lastPlayheadWarmMs only after warmAround.
+    var lastPlayheadWarmMs by remember(loader) { mutableLongStateOf(-1L) }
+    val latestLiveMs by rememberUpdatedState(liveMs)
+    val latestScrubbing by rememberUpdatedState(scrubbing)
+    LaunchedEffect(loader, durationMs) {
+        if (durationMs <= 0L) return@LaunchedEffect
+        while (isActive) {
+            if (latestScrubbing) {
+                delay(200)
+                continue
+            }
+            val target = scrubPreviewPlayheadWarmMs(latestLiveMs, durationMs)
+            if (target == null) {
+                delay(200)
+                continue
+            }
+            if (lastPlayheadWarmMs >= 0L &&
+                !scrubPreviewShouldRewarmPlayhead(lastPlayheadWarmMs, target)
+            ) {
+                delay(200)
+                continue
+            }
+            loader.warmAround(target)
+            lastPlayheadWarmMs = target
+            delay(200)
+        }
+    }
     var frame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val scrubMs = if (scrubbing && durationMs > 0L) {
         (scrubValue.coerceIn(0f, 1f) * durationMs).toLong()
     } else {
         -1L
     }
-    val cueStart = if (scrubMs >= 0L) loader.activeCueStartMs(scrubMs) else null
+    // Poll index generation while scrubbing cold so cue-key upgrades off the
+    // 1s grid as soon as the VTT settles — without waiting for a large drag.
+    var indexGen by remember(loader) { mutableLongStateOf(loader.indexGeneration()) }
+    LaunchedEffect(scrubbing, loader) {
+        if (!scrubPreviewShouldPollIndex(scrubbing, loader.isIndexed())) return@LaunchedEffect
+        while (isActive && !loader.isIndexed()) {
+            val g = loader.indexGeneration()
+            if (g != indexGen) indexGen = g
+            delay(32)
+        }
+        indexGen = loader.indexGeneration()
+    }
+    // Read indexGen before cueStart so composition depends on the settle bump.
+    val cueStart = if (scrubMs >= 0L && indexGen >= 0L) {
+        loader.activeCueStartMs(scrubMs)
+    } else {
+        null
+    }
     val scrubKey = if (scrubMs >= 0L) {
         scrubPreviewCueKey(scrubMs, cueStart)
     } else {

@@ -87,4 +87,33 @@ class ScrubPreviewBucketTest {
         assertFalse(scrubPreviewWarmOnScrubStartOnly(scrubbing = true, previousScrubbing = true))
         assertFalse(scrubPreviewWarmOnScrubStartOnly(scrubbing = false, previousScrubbing = true))
     }
+
+    @Test
+    fun playheadWarmTargetRequiresDuration() {
+        assertNull(scrubPreviewPlayheadWarmMs(1_000L, durationMs = 0L))
+        assertNull(scrubPreviewPlayheadWarmMs(1_000L, durationMs = -1L))
+        assertNull(scrubPreviewPlayheadWarmMs(-1L, durationMs = 10_000L))
+        assertEquals(0L, scrubPreviewPlayheadWarmMs(0L, durationMs = 10_000L))
+        assertEquals(5_000L, scrubPreviewPlayheadWarmMs(5_000L, durationMs = 10_000L))
+        assertEquals(10_000L, scrubPreviewPlayheadWarmMs(99_000L, durationMs = 10_000L))
+    }
+
+    @Test
+    fun playheadRewarmIgnoresClockTicks() {
+        assertTrue(scrubPreviewShouldRewarmPlayhead(previousWarmMs = -1L, nextWarmMs = 1_000L))
+        assertFalse(scrubPreviewShouldRewarmPlayhead(previousWarmMs = 1_000L, nextWarmMs = 1_200L))
+        assertTrue(scrubPreviewShouldRewarmPlayhead(previousWarmMs = 1_000L, nextWarmMs = 16_001L))
+        assertTrue(scrubPreviewShouldRewarmPlayhead(previousWarmMs = 20_000L, nextWarmMs = 1_000L))
+        // Cancelled warm must stay pending so the next loop retries.
+        assertTrue(scrubPreviewPlayheadWarmPending(committedWarmMs = -1L))
+        assertFalse(scrubPreviewPlayheadWarmPending(committedWarmMs = 5_000L))
+    }
+
+    @Test
+    fun indexPollOnlyWhileScrubbingCold() {
+        assertTrue(scrubPreviewShouldPollIndex(scrubbing = true, indexSettled = false))
+        assertFalse(scrubPreviewShouldPollIndex(scrubbing = true, indexSettled = true))
+        assertFalse(scrubPreviewShouldPollIndex(scrubbing = false, indexSettled = false))
+        assertFalse(scrubPreviewShouldPollIndex(scrubbing = false, indexSettled = true))
+    }
 }
