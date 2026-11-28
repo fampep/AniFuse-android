@@ -122,14 +122,28 @@ class PlayerGlassQualityTest {
                 if (id == "anipm") "cdn.anipm.example" else null
             },
         )
-        // Mapped CDN wins over a cold brand-page host.
+        // Mapped CDN with live RTT wins over a cold brand-page host.
         assertEquals(
             "cdn.mapped",
             glassSourcesPreferredHost(
                 playingHost = "ani.pm",
                 playingLatencyMs = null,
                 mappedCdn = "cdn.mapped",
+                mappedLatencyMs = 55L,
                 playlistHosts = listOf("cdn.playlist"),
+                affinityHosts = listOf("cdn.affinity"),
+                shadowHost = "cdn.shadow",
+            ),
+        )
+        // Brand-page mapped binding (no RTT) must not beat STANDBY / playlist.
+        assertEquals(
+            "cdn.shadow",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                mappedCdn = "ani.pm",
+                mappedLatencyMs = null,
+                playlistHosts = listOf("ani.pm", "cdn.playlist"),
                 affinityHosts = listOf("cdn.affinity"),
                 shadowHost = "cdn.shadow",
             ),
@@ -173,6 +187,19 @@ class PlayerGlassQualityTest {
                 playingLatencyMs = null,
                 playlistHosts = listOf("ani.pm"),
                 affinityHosts = listOf("cdn.affinity"),
+                shadowHost = null,
+            ),
+        )
+        // Cold mapped that differs from playing still beats cold site last.
+        assertEquals(
+            "cdn.mapped",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                mappedCdn = "cdn.mapped",
+                mappedLatencyMs = null,
+                playlistHosts = emptyList(),
+                affinityHosts = emptyList(),
                 shadowHost = null,
             ),
         )

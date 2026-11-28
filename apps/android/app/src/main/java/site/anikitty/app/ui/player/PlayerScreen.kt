@@ -571,12 +571,14 @@ fun PlayerScreen(
                 extraHost = shadowHost,
             )
             val playingHost = playableHost(source?.url.orEmpty())
+            val mappedCdn = glassSourcesMappedCdn(source?.serverName) {
+                PlaybackHostHealth.providerCdnHost(it)
+            }
             val preferred = glassSourcesPreferredHost(
                 playingHost = playingHost,
                 playingLatencyMs = PlaybackHostHealth.latencyMs(playingHost),
-                mappedCdn = glassSourcesMappedCdn(source?.serverName) {
-                    PlaybackHostHealth.providerCdnHost(it)
-                },
+                mappedCdn = mappedCdn,
+                mappedLatencyMs = mappedCdn?.let { PlaybackHostHealth.latencyMs(it) },
                 playlistHosts = playlistHosts,
                 affinityHosts = affinitySeedHosts(),
                 shadowHost = shadowHost,

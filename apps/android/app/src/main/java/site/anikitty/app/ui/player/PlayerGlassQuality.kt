@@ -140,14 +140,16 @@ internal fun glassSourcesMappedCdn(
 
 /**
  * Preferred host for Sources-sheet [HostHealthProbe.kickRemembered].
- * A site hostname (ani.pm brand page) with no live RTT must not win over a
- * mapped CDN, STANDBY, sibling playlist edge, or binge affinity seed — those
- * are what paint LEAD · ms.
+ * A site hostname (ani.pm brand page) with no live RTT must not win over
+ * STANDBY, sibling playlist edges, or binge affinity seeds — those paint
+ * LEAD · ms. Mapped CDN only wins when it itself has a live RTT sample;
+ * a brand-page [noteProviderCdn] binding is treated as cold.
  */
 internal fun glassSourcesPreferredHost(
     playingHost: String?,
     playingLatencyMs: Long?,
     mappedCdn: String? = null,
+    mappedLatencyMs: Long? = null,
     playlistHosts: List<String> = emptyList(),
     affinityHosts: List<String> = emptyList(),
     shadowHost: String? = null,
@@ -156,7 +158,9 @@ internal fun glassSourcesPreferredHost(
         raw?.trim()?.lowercase().orEmpty()
 
     val mapped = clean(mappedCdn)
-    if (mapped.isNotEmpty()) return mapped
+    if (mapped.isNotEmpty() && mappedLatencyMs != null && mappedLatencyMs > 0L) {
+        return mapped
+    }
 
     val playing = clean(playingHost)
     if (playing.isNotEmpty() && (playingLatencyMs != null && playingLatencyMs > 0L)) {
@@ -168,12 +172,15 @@ internal fun glassSourcesPreferredHost(
 
     for (host in playlistHosts) {
         val key = clean(host)
-        if (key.isNotEmpty() && key != playing) return key
+        if (key.isNotEmpty() && key != playing && key != mapped) return key
     }
     for (host in affinityHosts) {
         val key = clean(host)
-        if (key.isNotEmpty() && key != playing) return key
+        if (key.isNotEmpty() && key != playing && key != mapped) return key
     }
+    // Cold mapped (no RTT) still beats a cold brand page as a probe target
+    // when nothing else is armed — but only when it differs from playing.
+    if (mapped.isNotEmpty() && mapped != playing) return mapped
     return playing.takeIf { it.isNotEmpty() }
 }
 
