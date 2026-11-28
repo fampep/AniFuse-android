@@ -961,9 +961,9 @@ fun PlayerScreen(
         val meter = bandwidthMeter ?: return@LaunchedEffect
         if (!abrNetworkLiveRebindAllowed(abrPhase)) return@LaunchedEffect
         // Drop any Cap/Soft leftover force; live path never pins the estimate.
+        // Ceiling is a fixed network-class cap — not last_video_bitrate (ratchet).
         meter.clearReseed()
-        val prefsSeed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
-        val ceiling = abrNetworkLiveMaxVideoBitrate(prefsSeed, liveAbrNetwork)
+        val ceiling = abrNetworkLiveMaxVideoBitrate(liveAbrNetwork)
         selector.parameters = selector.parameters.buildUpon()
             .setMaxVideoBitrate(ceiling)
             .build()
@@ -985,8 +985,7 @@ fun PlayerScreen(
                 // network ceiling. Blind MAX would wipe cell/metered for the
                 // rest of the episode while abrPhase stays Idle (no rebind).
                 meter?.clearReseed()
-                val prefsSeed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
-                val ceiling = abrNetworkLiveMaxVideoBitrate(prefsSeed, liveAbrNetwork)
+                val ceiling = abrNetworkLiveMaxVideoBitrate(liveAbrNetwork)
                 selector.parameters = selector.parameters.buildUpon()
                     .setMaxVideoBitrate(ceiling)
                     .build()

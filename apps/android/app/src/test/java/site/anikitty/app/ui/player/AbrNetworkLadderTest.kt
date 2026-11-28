@@ -125,23 +125,15 @@ class AbrNetworkLadderTest {
     }
 
     @Test
-    fun liveCeilingClampsMeteredAndCellularToSeed() {
-        assertEquals(
-            4_000_000,
-            abrNetworkLiveCeilingBps(4_000_000, AbrNetworkClass.Wifi),
-        )
-        assertEquals(
-            2_400_000,
-            abrNetworkLiveCeilingBps(4_000_000, AbrNetworkClass.UnmeteredCellular),
-        )
-        assertEquals(
-            1_200_000,
-            abrNetworkLiveCeilingBps(4_000_000, AbrNetworkClass.Metered),
-        )
-        assertEquals(
-            800_000,
-            abrNetworkLiveCeilingBps(4_000_000, AbrNetworkClass.Offline),
-        )
+    fun liveCeilingUsesFixedNetworkCapsNotPrefs() {
+        // Fixed caps — must not follow last_video_bitrate or rebinds ratchet down.
+        assertEquals(Int.MAX_VALUE, abrNetworkLiveCeilingBps(AbrNetworkClass.Wifi))
+        assertEquals(2_400_000, abrNetworkLiveCeilingBps(AbrNetworkClass.UnmeteredCellular))
+        assertEquals(1_200_000, abrNetworkLiveCeilingBps(AbrNetworkClass.Metered))
+        assertEquals(800_000, abrNetworkLiveCeilingBps(AbrNetworkClass.Offline))
+        // Cold abrSeedBitrate still clamps prefs; live path stays class-fixed.
+        assertEquals(500_000, abrSeedBitrate(500_000, AbrNetworkClass.Metered))
+        assertEquals(1_200_000, abrNetworkLiveCeilingBps(AbrNetworkClass.Metered))
     }
 
     @Test
@@ -166,18 +158,13 @@ class AbrNetworkLadderTest {
         assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.UnmeteredCellular))
         assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.Metered))
         assertTrue(abrNetworkLiveShouldCap(AbrNetworkClass.Offline))
-        assertEquals(
-            Int.MAX_VALUE,
-            abrNetworkLiveMaxVideoBitrate(4_000_000, AbrNetworkClass.Wifi),
-        )
-        assertEquals(
-            1_200_000,
-            abrNetworkLiveMaxVideoBitrate(4_000_000, AbrNetworkClass.Metered),
-        )
+        assertEquals(Int.MAX_VALUE, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Wifi))
+        assertEquals(1_200_000, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Metered))
         assertEquals(
             2_400_000,
-            abrNetworkLiveMaxVideoBitrate(4_000_000, AbrNetworkClass.UnmeteredCellular),
+            abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.UnmeteredCellular),
         )
+        assertEquals(800_000, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Offline))
     }
 
     @Test
