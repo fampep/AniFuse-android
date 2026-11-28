@@ -3,6 +3,7 @@
 
 package site.anikitty.app.data.anilist
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import site.anikitty.app.data.local.PendingAniListPush
@@ -24,6 +25,11 @@ class AniListSync(
 ) {
     /** One drain at a time — live marks and NetworkCallback must not double-push. */
     private val drainLock = Mutex()
+    /** One MediaList import flight — background 5m pull must not race Sync. */
+    private val pullLock = Mutex()
+    private var pullFlight: CompletableDeferred<Result>? = null
+    private var pullFlightForceRefresh: Boolean = false
+
     data class Result(
         val imported: Int,
         val username: String?,
@@ -40,10 +46,62 @@ class AniListSync(
      * cache so another device's progress lands immediately. Periodic background
      * pulls keep the warm body.
      * @param onPhase glass Sync subtitle — Pushing marks, then Importing list.
+     * Only the flight owner receives phase callbacks; joiners await [Result].
      */
     suspend fun pull(
         forceRefresh: Boolean = false,
         onPhase: (AniListSyncPhase) -> Unit = {},
+    ): Result {
+        val (deferred, owner) = pullLock.withLock {
+            val active = pullFlight?.takeIf { it.isActive }
+            if (active != null &&
+                anilistShouldReusePullFlight(
+                    flightActive = true,
+                    flightForceRefresh = pullFlightForceRefresh,
+                    requestForceRefresh = forceRefresh,
+                )
+            ) {
+                return@withLock active to false
+            }
+            // Force Sync must not join a warm-only background body — detach and
+            // cancel so a late warm upsert cannot stamp over interactive import.
+            if (active != null &&
+                anilistShouldInvalidatePullFlightForForceRefresh(
+                    flightActive = true,
+                    flightForceRefresh = pullFlightForceRefresh,
+                    requestForceRefresh = forceRefresh,
+                )
+            ) {
+                pullFlight = null
+                pullFlightForceRefresh = false
+                active.cancel()
+            }
+            val next = CompletableDeferred<Result>()
+            pullFlight = next
+            pullFlightForceRefresh = forceRefresh
+            next to true
+        }
+        if (!owner) return deferred.await()
+        return try {
+            val result = pullUnlocked(forceRefresh = forceRefresh, onPhase = onPhase)
+            deferred.complete(result)
+            result
+        } catch (t: Throwable) {
+            deferred.completeExceptionally(t)
+            throw t
+        } finally {
+            pullLock.withLock {
+                if (pullFlight === deferred) {
+                    pullFlight = null
+                    pullFlightForceRefresh = false
+                }
+            }
+        }
+    }
+
+    private suspend fun pullUnlocked(
+        forceRefresh: Boolean,
+        onPhase: (AniListSyncPhase) -> Unit,
     ): Result {
         val token = auth.accessToken ?: error("AniList not linked")
         // Drain before import so AniList reflects our queue and pending rows
@@ -503,6 +561,33 @@ internal fun frontierWarmEpisode(row: WatchHistoryEntity): Int? =
 enum class AniListSyncPhase {
     Pushing,
     Importing,
+}
+
+/**
+ * Join an in-flight pull when the active flight is at least as strong as the
+ * request. Warm joins warm or force; force only joins force.
+ */
+internal fun anilistShouldReusePullFlight(
+    flightActive: Boolean,
+    flightForceRefresh: Boolean,
+    requestForceRefresh: Boolean,
+): Boolean {
+    if (!flightActive) return false
+    if (requestForceRefresh && !flightForceRefresh) return false
+    return true
+}
+
+/**
+ * Interactive Sync must not await a warm-only background MediaList body —
+ * that body can stamp a pre-Sync cache over the Sync result.
+ */
+internal fun anilistShouldInvalidatePullFlightForForceRefresh(
+    flightActive: Boolean,
+    flightForceRefresh: Boolean,
+    requestForceRefresh: Boolean,
+): Boolean {
+    if (!flightActive || !requestForceRefresh) return false
+    return !flightForceRefresh
 }
 
 /** Result line after Sync finishes — surfaces drain + frontier wins. */

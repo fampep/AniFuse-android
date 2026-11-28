@@ -258,6 +258,78 @@ class AniListSyncTest {
         assertEquals("CURRENT", writes[0].listStatus)
     }
 
+    @Test
+    fun concurrentWarmPullJoinsActiveFlight() {
+        assertTrue(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = false,
+                requestForceRefresh = false,
+            ),
+        )
+        assertFalse(
+            anilistShouldReusePullFlight(
+                flightActive = false,
+                flightForceRefresh = false,
+                requestForceRefresh = false,
+            ),
+        )
+    }
+
+    @Test
+    fun forceRefreshDoesNotJoinBackgroundPull() {
+        assertFalse(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = false,
+                requestForceRefresh = true,
+            ),
+        )
+        assertTrue(
+            anilistShouldInvalidatePullFlightForForceRefresh(
+                flightActive = true,
+                flightForceRefresh = false,
+                requestForceRefresh = true,
+            ),
+        )
+    }
+
+    @Test
+    fun sameForceRefreshJoinsActiveFlight() {
+        assertTrue(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = true,
+            ),
+        )
+        assertFalse(
+            anilistShouldInvalidatePullFlightForForceRefresh(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = true,
+            ),
+        )
+    }
+
+    @Test
+    fun backgroundPullJoinsInFlightForceRefresh() {
+        assertTrue(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = false,
+            ),
+        )
+        assertFalse(
+            anilistShouldInvalidatePullFlightForForceRefresh(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = false,
+            ),
+        )
+    }
+
     private fun merge(local: WatchHistoryEntity?, remoteProgress: Int, pending: Int?) = mergedPullEntry(
         existing = local,
         anilistId = 7,
