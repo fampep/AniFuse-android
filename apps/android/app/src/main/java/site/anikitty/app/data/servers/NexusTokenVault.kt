@@ -31,6 +31,8 @@ data class NexusTokenState(
     val challenge: String = "",
     val encryptedSecret: String = "",
     val accessToken: String = "",
+    val watchUrl: String = "",
+    val hlsUrl: String = "",
     @Volatile var updatedAtMs: Long = System.currentTimeMillis(),
 )
 
@@ -102,6 +104,8 @@ internal fun NexusPlayback.toTokenState(): NexusTokenState = NexusTokenState(
     challenge = challenge,
     encryptedSecret = encryptedSecret,
     accessToken = accessToken,
+    watchUrl = watchUrl,
+    hlsUrl = hlsUrl,
 )
 
 /** Rebuild a playback bag from a still-signed master URL (warm cache / restore). */
@@ -117,6 +121,13 @@ internal fun nexusPlaybackFromSignedUrl(
     val type = parsed.queryParameter("requestType").orEmpty()
     if (token.isBlank() || sessionId.isBlank()) return null
     if (type.isNotBlank() && !type.equals("master", ignoreCase = true)) return null
+    val hlsBase = parsed.newBuilder()
+        .removeAllQueryParameters("token")
+        .removeAllQueryParameters("requestType")
+        .removeAllQueryParameters("sessionId")
+        .removeAllQueryParameters("segmentPath")
+        .build()
+        .toString()
     return NexusPlayback(
         episodeId = episodeId,
         videoId = nexusVideoId(url).orEmpty(),
@@ -125,5 +136,6 @@ internal fun nexusPlaybackFromSignedUrl(
         masterToken = token,
         manifestToken = token,
         accessToken = accessToken,
+        hlsUrl = hlsBase,
     )
 }

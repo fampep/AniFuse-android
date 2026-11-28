@@ -241,6 +241,8 @@ class AnimeNexusPlaybackTest {
                 challenge = "ch",
                 encryptedSecret = "sec",
                 accessToken = "at",
+                watchUrl = "https://anime.nexus/watch/ep-9/slug",
+                hlsUrl = "https://api.anime.nexus/api/anime/video/vid/stream/video.m3u8",
             ),
         )
         val round = LiveSourceStore.decode(LiveSourceStore.encode(listOf(source))).single()
@@ -253,6 +255,11 @@ class AnimeNexusPlaybackTest {
         assertEquals("ch", round.nexus?.challenge)
         assertEquals("sec", round.nexus?.encryptedSecret)
         assertEquals("at", round.nexus?.accessToken)
+        assertEquals("https://anime.nexus/watch/ep-9/slug", round.nexus?.watchUrl)
+        assertEquals(
+            "https://api.anime.nexus/api/anime/video/vid/stream/video.m3u8",
+            round.nexus?.hlsUrl,
+        )
     }
 
     @Test
@@ -283,5 +290,77 @@ class AnimeNexusPlaybackTest {
                 "Something Else Entirely",
             ),
         )
+    }
+
+    @Test
+    fun midEpisodeRefreshSwapsTokensPerLane() = kotlinx.coroutines.runBlocking {
+        NexusTokenVault.clear(NexusVaultLane.PHONE)
+        NexusTokenVault.clear(NexusVaultLane.CAST)
+        NexusTokenRefresh.clearBinding()
+
+        val phoneBag = NexusPlayback(
+            episodeId = "ep-phone",
+            videoId = "vid-phone",
+            fingerprint = "fp-phone",
+            sessionId = "sid-old",
+            masterToken = "master-old",
+            manifestToken = "manifest-old",
+            watchUrl = "https://anime.nexus/watch/ep-phone/slug",
+            hlsUrl = "https://api.anime.nexus/api/anime/video/vid-phone/stream/video.m3u8",
+        )
+        val castBag = NexusPlayback(
+            episodeId = "ep-cast",
+            videoId = "vid-cast",
+            fingerprint = "fp-cast",
+            sessionId = "cast-old",
+            masterToken = "cast-master-old",
+            manifestToken = "cast-manifest-old",
+            watchUrl = "https://anime.nexus/watch/ep-cast/slug",
+            hlsUrl = "https://api.anime.nexus/api/anime/video/vid-cast/stream/video.m3u8",
+        )
+        NexusTokenVault.install(phoneBag, NexusVaultLane.PHONE)
+        NexusTokenVault.install(castBag, NexusVaultLane.CAST)
+
+        var phoneHarvests = 0
+        NexusTokenRefresh.bind(
+            NexusTokenHarvester { req ->
+                phoneHarvests++
+                assertEquals("ep-phone", req.episodeId)
+                NexusHarvestedTokens(
+                    sessionId = "sid-new",
+                    masterToken = "master-new",
+                    manifestToken = "manifest-new",
+                    fingerprint = "fp-phone",
+                )
+            },
+        )
+        assertTrue(NexusTokenRefresh.refresh(NexusVaultLane.PHONE))
+        assertEquals(1, phoneHarvests)
+        assertEquals("sid-new", NexusTokenVault.current(NexusVaultLane.PHONE)?.sessionId)
+        assertEquals("master-new", NexusTokenVault.current(NexusVaultLane.PHONE)?.masterToken)
+        // CAST lane untouched by phone refresh.
+        assertEquals("cast-old", NexusTokenVault.current(NexusVaultLane.CAST)?.sessionId)
+        assertEquals("cast-master-old", NexusTokenVault.current(NexusVaultLane.CAST)?.masterToken)
+
+        assertTrue(nexusAuthFailure(401))
+        assertTrue(nexusAuthFailure(403))
+        assertFalse(nexusAuthFailure(404))
+        assertFalse(nexusAuthFailure(200))
+
+        val fresh = NexusTokenState(
+            episodeId = "e",
+            videoId = "v",
+            fingerprint = "f",
+            sessionId = "s",
+            masterToken = "m",
+            manifestToken = "m",
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        assertFalse(fresh.isSoftExpired())
+        assertTrue(fresh.copy(updatedAtMs = System.currentTimeMillis() - NexusTokenRefresh.SOFT_TTL_MS - 1).isSoftExpired())
+
+        NexusTokenRefresh.clearBinding()
+        NexusTokenVault.clear(NexusVaultLane.PHONE)
+        NexusTokenVault.clear(NexusVaultLane.CAST)
     }
 }

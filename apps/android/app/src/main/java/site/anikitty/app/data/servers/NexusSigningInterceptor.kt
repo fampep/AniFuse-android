@@ -5,6 +5,7 @@ package site.anikitty.app.data.servers
 
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 
 /**
@@ -13,7 +14,8 @@ import okhttp3.Response
  * + vault slot so leaving the player cannot stomp a live Chromecast session.
  *
  * Harvested master / manifest tokens are reused for segments for a short
- * window so playback works without owning the Socket.IO client on day one.
+ * window. On 401/403, [NexusTokenRefresh] re-harvests the watch page once and
+ * retries with the new tokens — mid-episode without tearing Media3 down.
  */
 class NexusSigningInterceptor(
     private val lane: NexusVaultLane = NexusVaultLane.PHONE,
@@ -24,10 +26,30 @@ class NexusSigningInterceptor(
         val url = request.url
         if (!nexusNeedsSign(url)) return chain.proceed(request)
 
+        val signedRequest = signRequest(request, state)
+        val response = chain.proceed(signedRequest)
+        if (!nexusAuthFailure(response.code)) return response
+        // Already retried once — do not loop the WebView harvest.
+        if (request.header(NEXUS_REFRESH_HDR) != null) return response
+
+        response.close()
+        if (!NexusTokenRefresh.refreshBlocking(lane)) {
+            return chain.proceed(signedRequest)
+        }
+        val refreshed = NexusTokenVault.current(lane) ?: return chain.proceed(signedRequest)
+        val retry = signRequest(
+            request.newBuilder().header(NEXUS_REFRESH_HDR, "1").build(),
+            refreshed,
+        )
+        return chain.proceed(retry)
+    }
+
+    private fun signRequest(request: Request, state: NexusTokenState): Request {
+        val url = request.url
         val existingType = url.queryParameter("requestType")
         if (!existingType.isNullOrBlank() && !url.queryParameter("token").isNullOrBlank()) {
             // Already signed (resolve returned a master URL with tokens).
-            return chain.proceed(attachHeaders(request, state))
+            return attachHeaders(request, state)
         }
 
         val path = url.encodedPath
@@ -43,7 +65,7 @@ class NexusSigningInterceptor(
                 state.manifestToken.ifBlank { state.masterToken } to "manifest"
         }
         if (token.isBlank() || state.sessionId.isBlank()) {
-            return chain.proceed(request)
+            return request
         }
         val signed = url.newBuilder()
             .setQueryParameter("token", token)
@@ -51,15 +73,14 @@ class NexusSigningInterceptor(
             .setQueryParameter("sessionId", state.sessionId)
             .apply {
                 if (type == "segment") {
-                    val segmentPath = url.encodedPath
-                    setQueryParameter("segmentPath", segmentPath)
+                    setQueryParameter("segmentPath", url.encodedPath)
                 }
             }
             .build()
-        return chain.proceed(attachHeaders(request.newBuilder().url(signed).build(), state))
+        return attachHeaders(request.newBuilder().url(signed).build(), state)
     }
 
-    private fun attachHeaders(request: okhttp3.Request, state: NexusTokenState): okhttp3.Request {
+    private fun attachHeaders(request: Request, state: NexusTokenState): Request {
         val builder = request.newBuilder()
         if (request.header("X-Client-Fingerprint").isNullOrBlank()) {
             builder.header("X-Client-Fingerprint", state.fingerprint)
@@ -76,6 +97,11 @@ class NexusSigningInterceptor(
             builder.header("encryptedSecret", state.encryptedSecret)
         }
         return builder.build()
+    }
+
+    companion object {
+        /** Marks a single interceptor retry after a re-harvest — never loop. */
+        internal const val NEXUS_REFRESH_HDR = "X-AniFuse-Nexus-Refreshed"
     }
 }
 

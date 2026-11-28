@@ -87,6 +87,8 @@ class AnimeNexusServer(
             challenge = tokens.challenge,
             encryptedSecret = tokens.encryptedSecret,
             accessToken = tokens.accessToken,
+            watchUrl = watchUrl,
+            hlsUrl = meta.hls,
         )
         val headers = nexusMediaHeaders(resolvedFp, tokens.sessionId, tokens.accessToken)
         val caps = nexusPickSubtitles(meta.subtitles, preferEnglish = true)

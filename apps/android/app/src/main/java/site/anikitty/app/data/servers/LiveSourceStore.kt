@@ -244,6 +244,8 @@ class LiveSourceStore(context: Context) {
                 .put("challenge", nexus.challenge)
                 .put("encryptedSecret", nexus.encryptedSecret)
                 .put("accessToken", nexus.accessToken)
+                .put("watchUrl", nexus.watchUrl)
+                .put("hlsUrl", nexus.hlsUrl)
 
         private fun decodeNexus(obj: JSONObject?): NexusPlayback? {
             if (obj == null) return null
@@ -261,6 +263,8 @@ class LiveSourceStore(context: Context) {
                 challenge = obj.optString("challenge").trim(),
                 encryptedSecret = obj.optString("encryptedSecret").trim(),
                 accessToken = obj.optString("accessToken").trim(),
+                watchUrl = obj.optString("watchUrl").trim(),
+                hlsUrl = obj.optString("hlsUrl").trim(),
             )
         }
 

@@ -56,6 +56,11 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
     val installer = ExtensionInstaller(extensions)
     val storeClient = ExtensionStoreClient()
 
+    /** Shared with [AnimeNexusServer] resolve and mid-episode [NexusTokenRefresh]. */
+    private val nexusHarvester = NexusWebTokenHarvester(context.applicationContext).also {
+        NexusTokenRefresh.bind(it)
+    }
+
     private val siteResolvers: List<StreamResolver> = listOf(
         AnikotoServer(cache = resolveCache, crypto = megaPlayCrypto),
         GotakuServer(cache = resolveCache),
@@ -79,7 +84,7 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
         MmaniServer(cache = resolveCache),
         AnimeNexusServer(
             cache = resolveCache,
-            tokenHarvester = NexusWebTokenHarvester(context.applicationContext),
+            tokenHarvester = nexusHarvester,
         ),
     )
     private val bundled: List<StreamResolver> = siteResolvers

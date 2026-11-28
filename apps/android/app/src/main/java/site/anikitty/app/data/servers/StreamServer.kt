@@ -216,6 +216,10 @@ data class NexusPlayback(
     val challenge: String = "",
     val encryptedSecret: String = "",
     val accessToken: String = "",
+    /** Watch page used to re-harvest tokens mid-episode (401/403). */
+    val watchUrl: String = "",
+    /** Unsigned HLS master URL paired with [watchUrl] for refresh. */
+    val hlsUrl: String = "",
 )
 
 interface StreamResolver {
