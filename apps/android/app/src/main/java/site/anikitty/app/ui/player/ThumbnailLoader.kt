@@ -45,6 +45,12 @@ internal class ThumbnailLoader(
     private val localFrames = object : android.util.LruCache<Long, Bitmap>(6) {}
     /** Per-URL locks so warmAround + frame never double-fetch the same sheet. */
     private val spriteGates = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    /**
+     * 404 / expired signed sheets must not be refetched every 200ms playhead
+     * poll after [warmAround] returns false. Mirror VTT [retryAtMs] per URL.
+     */
+    private val spriteMissUntilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val spriteMissDelayMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val ledgerGen = AtomicLong(0L)
 
     suspend fun frame(positionMs: Long): Bitmap? = withContext(Dispatchers.IO) {
@@ -113,9 +119,30 @@ internal class ThumbnailLoader(
         warmScope.launch {
             for (url in urls) {
                 if (sprites.get(url) != null) continue
+                if (spriteMissCooling(url)) continue
                 loadSprite(url)
             }
         }
+    }
+
+    private fun spriteMissCooling(url: String): Boolean {
+        val until = spriteMissUntilMs[url] ?: return false
+        return thumbnailSpriteMissStillCooling(
+            nowMs = android.os.SystemClock.elapsedRealtime(),
+            retryAtMs = until,
+        )
+    }
+
+    private fun markSpriteMiss(url: String) {
+        val previous = spriteMissDelayMs[url] ?: 2_000L
+        val delay = thumbnailSpriteMissBackoffMs(previous)
+        spriteMissUntilMs[url] = android.os.SystemClock.elapsedRealtime() + previous
+        spriteMissDelayMs[url] = delay
+    }
+
+    private fun clearSpriteMiss(url: String) {
+        spriteMissUntilMs.remove(url)
+        spriteMissDelayMs.remove(url)
     }
 
     private suspend fun ensureIndex() {
@@ -162,17 +189,31 @@ internal class ThumbnailLoader(
 
     private fun loadSprite(url: String): Sprite? {
         sprites.get(url)?.let { return it }
+        if (spriteMissCooling(url)) return null
         val lock = spriteGates.getOrPut(url) { Any() }
         synchronized(lock) {
             sprites.get(url)?.let { return it }
-            val bytes = fetchBytes(url, track?.headers.orEmpty()) ?: return null
+            if (spriteMissCooling(url)) return null
+            val bytes = fetchBytes(url, track?.headers.orEmpty())
+            if (bytes == null) {
+                markSpriteMiss(url)
+                return null
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                markSpriteMiss(url)
+                return null
+            }
             var sample = 1
             while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            if (bitmap == null) {
+                markSpriteMiss(url)
+                return null
+            }
+            clearSpriteMiss(url)
             val sprite = Sprite(bitmap, sample)
             sprites.put(url, sprite)
             return sprite
@@ -255,3 +296,16 @@ internal class ThumbnailLoader(
             .build()
     }
 }
+
+/** True while a sprite miss is still inside its backoff window. */
+internal fun thumbnailSpriteMissStillCooling(nowMs: Long, retryAtMs: Long): Boolean =
+    nowMs < retryAtMs
+
+/**
+ * Next sprite-miss delay after [previousDelayMs]. Caps at 8s so a dead sheet
+ * is not hammered by the 200ms playhead / 48ms drag warm loops.
+ */
+internal fun thumbnailSpriteMissBackoffMs(
+    previousDelayMs: Long,
+    maxDelayMs: Long = 8_000L,
+): Long = (previousDelayMs.coerceAtLeast(1L) * 2L).coerceAtMost(maxDelayMs.coerceAtLeast(1L))
