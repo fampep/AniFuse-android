@@ -113,18 +113,32 @@ internal fun LiveTimeline(
         loader.warm()
     }
     // Prefetch the plate under the live playhead so mid-episode scrub is warm
-    // before the finger lands. Finger-down still owns warmAround while scrubbing.
+    // before the finger lands. Poll liveMs inside the effect — do not key on it,
+    // or every 200ms tick cancels warmAround mid-VTT and never retries.
+    // Commit lastPlayheadWarmMs only after warmAround returns.
     var lastPlayheadWarmMs by remember(loader) { mutableLongStateOf(-1L) }
-    LaunchedEffect(loader, liveMs, durationMs, scrubbing) {
-        if (scrubbing) return@LaunchedEffect
-        val target = scrubPreviewPlayheadWarmMs(liveMs, durationMs) ?: return@LaunchedEffect
-        if (lastPlayheadWarmMs >= 0L &&
-            !scrubPreviewShouldRewarmPlayhead(lastPlayheadWarmMs, target)
-        ) {
-            return@LaunchedEffect
+    LaunchedEffect(loader, durationMs) {
+        if (durationMs <= 0L) return@LaunchedEffect
+        while (isActive) {
+            if (scrubbing) {
+                delay(200)
+                continue
+            }
+            val target = scrubPreviewPlayheadWarmMs(liveMs, durationMs)
+            if (target == null) {
+                delay(200)
+                continue
+            }
+            if (lastPlayheadWarmMs >= 0L &&
+                !scrubPreviewShouldRewarmPlayhead(lastPlayheadWarmMs, target)
+            ) {
+                delay(200)
+                continue
+            }
+            loader.warmAround(target)
+            lastPlayheadWarmMs = target
+            delay(200)
         }
-        lastPlayheadWarmMs = target
-        loader.warmAround(target)
     }
     var frame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val scrubMs = if (scrubbing && durationMs > 0L) {

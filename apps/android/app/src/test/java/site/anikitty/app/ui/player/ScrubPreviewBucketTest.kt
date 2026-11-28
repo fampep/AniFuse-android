@@ -104,6 +104,9 @@ class ScrubPreviewBucketTest {
         assertFalse(scrubPreviewShouldRewarmPlayhead(previousWarmMs = 1_000L, nextWarmMs = 1_200L))
         assertTrue(scrubPreviewShouldRewarmPlayhead(previousWarmMs = 1_000L, nextWarmMs = 16_001L))
         assertTrue(scrubPreviewShouldRewarmPlayhead(previousWarmMs = 20_000L, nextWarmMs = 1_000L))
+        // Cancelled warm must stay pending so the next loop retries.
+        assertTrue(scrubPreviewPlayheadWarmPending(committedWarmMs = -1L))
+        assertFalse(scrubPreviewPlayheadWarmPending(committedWarmMs = 5_000L))
     }
 
     @Test

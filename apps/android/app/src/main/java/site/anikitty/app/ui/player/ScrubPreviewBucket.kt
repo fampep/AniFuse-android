@@ -91,6 +91,8 @@ internal fun scrubPreviewPlayheadWarmMs(playheadMs: Long, durationMs: Long): Lon
 /**
  * Rewarm after Skip / seek jumps; ignore 200ms clock ticks. Default
  * threshold keeps continuous playback from thrashing sprite downloads.
+ * Callers must commit [previousWarmMs] only after warmAround completes —
+ * a cancelled prefetch must not stick and block retries.
  */
 internal fun scrubPreviewShouldRewarmPlayhead(
     previousWarmMs: Long,
@@ -101,6 +103,13 @@ internal fun scrubPreviewShouldRewarmPlayhead(
     val delta = kotlin.math.abs(nextWarmMs - previousWarmMs)
     return delta >= thresholdMs.coerceAtLeast(1L)
 }
+
+/**
+ * Whether a cancelled playhead warm must still be treated as cold.
+ * True when no successful warm has been committed yet.
+ */
+internal fun scrubPreviewPlayheadWarmPending(committedWarmMs: Long): Boolean =
+    committedWarmMs < 0L
 
 /**
  * True while scrubbing and the VTT index has not settled — poll
