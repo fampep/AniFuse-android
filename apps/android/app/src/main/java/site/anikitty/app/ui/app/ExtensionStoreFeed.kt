@@ -89,6 +89,7 @@ import site.anikitty.app.data.servers.HostHealthProbe
 import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.data.servers.StreamServer
+import site.anikitty.app.data.servers.raceDockPreferredHost
 import site.anikitty.app.ui.components.AnimatedSearchIcon
 import site.anikitty.app.ui.components.ExtensionIcon
 import site.anikitty.app.ui.components.KittyEmptyState
@@ -180,7 +181,37 @@ fun ExtensionStoreFeed(
         while (true) {
             delay(2_400)
             healthTick++
-            if (healthTick % 12 == 0) {
+            val selected = selectedId
+            val selectedServer = resolvers.firstOrNull { it.server.id == selected }?.server
+            val selectedLeadCold = selectedServer != null &&
+                PlaybackHostHealth.providerLatencyMs(
+                    selectedServer.id,
+                    selectedServer.siteUrl,
+                ) == null
+            val dockSeedLimit = ServerCatalog.RACE_DOCK_AFFINITY_SEED_LIMIT
+            val preferred = if (selectedLeadCold) {
+                raceDockPreferredHost(
+                    mappedCdn = PlaybackHostHealth.providerCdnHost(selectedServer.id),
+                    affinityHost = catalog.affinityPreferredHost(
+                        selectedServer.id,
+                        limit = dockSeedLimit,
+                    ),
+                )
+            } else {
+                null
+            }
+            if (selectedLeadCold && preferred != null) {
+                // Selected LEAD with no · ms + affinity/CDN preferred — kick
+                // every UI tick until · ms lands; do not wait for ~30s wave.
+                // Preferred + seedProviders share [dockSeedLimit] so HEAD rebinds.
+                runCatching {
+                    HostHealthProbe.kickRemembered(
+                        preferredHost = preferred,
+                        seedHosts = catalog.affinitySeedHosts(dockSeedLimit),
+                        seedProviders = catalog.affinitySeedProviders(dockSeedLimit),
+                    )
+                }
+            } else if (healthTick % 12 == 0) {
                 // ~30s — refresh latency without hammering edges.
                 runCatching {
                     site.anikitty.app.data.servers.HostHealthProbe.refreshRemembered(
@@ -419,11 +450,20 @@ fun ExtensionStoreFeed(
                                     )
                                     .clickable {
                                         catalog.select(server.id)
-                                        // Prefer this provider's CDN so LEAD · ms is a live HEAD.
+                                        // Prefer mapped CDN; fall back to episode affinity so a
+                                        // cold CDN map still invalidates a generic probe wave.
+                                        // Preferred + seedProviders share the dock seed limit.
+                                        val dockSeedLimit = ServerCatalog.RACE_DOCK_AFFINITY_SEED_LIMIT
                                         HostHealthProbe.kickRemembered(
-                                            preferredHost = PlaybackHostHealth.providerCdnHost(server.id),
-                                            seedHosts = catalog.affinitySeedHosts(),
-                                            seedProviders = catalog.affinitySeedProviders(),
+                                            preferredHost = raceDockPreferredHost(
+                                                mappedCdn = PlaybackHostHealth.providerCdnHost(server.id),
+                                                affinityHost = catalog.affinityPreferredHost(
+                                                    server.id,
+                                                    limit = dockSeedLimit,
+                                                ),
+                                            ),
+                                            seedHosts = catalog.affinitySeedHosts(dockSeedLimit),
+                                            seedProviders = catalog.affinitySeedProviders(dockSeedLimit),
                                         )
                                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                                     }

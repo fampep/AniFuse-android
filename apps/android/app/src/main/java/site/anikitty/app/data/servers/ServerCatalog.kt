@@ -511,6 +511,21 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
     fun affinitySeedProviders(limit: Int = 6): Map<String, String> =
         affinitySeedProviderMap(episodeAffinity.recentSeeds(limit = limit))
 
+    /**
+     * Last-good CDN for [providerId] from episode affinity — Race dock kick
+     * fallback when [PlaybackHostHealth.providerCdnHost] is still cold.
+     * Default [limit] matches [RACE_DOCK_AFFINITY_SEED_LIMIT] so the preferred
+     * host is always present in [affinitySeedProviders] for CDN rebind.
+     */
+    fun affinityPreferredHost(
+        providerId: String,
+        limit: Int = RACE_DOCK_AFFINITY_SEED_LIMIT,
+    ): String? =
+        affinityPreferredHostForProvider(
+            seeds = episodeAffinity.recentSeeds(limit = limit),
+            providerId = providerId,
+        )
+
     private fun downProviderNames(): Set<String> =
         providerHealth.downNames() + providerHealth.pulseDownKeys()
 
@@ -535,13 +550,20 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
         if (cleared.size != down.size) providerHealth.writeDown(cleared)
     }
 
-    private companion object {
-        const val KEY_SELECTED = "selected_server_id"
+    companion object {
+        /**
+         * Seed / preferred / provider-map size for Race dock kicks. Preferred
+         * host and seedProviders must share this limit or a successful HEAD
+         * never calls [PlaybackHostHealth.noteProviderCdn].
+         */
+        const val RACE_DOCK_AFFINITY_SEED_LIMIT = 12
+
+        private const val KEY_SELECTED = "selected_server_id"
 
         /** Default live site when nothing else is selected. */
-        const val DEFAULT_SITE_ID = "anikoto"
+        private const val DEFAULT_SITE_ID = "anikoto"
 
         /** Legacy hosted API id — migrated away from selection. */
-        const val ANIFUSE_EXTENSION_ID = "site.anikitty.anifuse"
+        private const val ANIFUSE_EXTENSION_ID = "site.anikitty.anifuse"
     }
 }
