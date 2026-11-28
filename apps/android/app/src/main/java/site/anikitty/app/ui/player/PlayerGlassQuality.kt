@@ -114,6 +114,77 @@ internal fun glassSourceProbeHosts(
 }
 
 /**
+ * Provider id keys derived from a Sources card [PlayableSource.serverName].
+ * Display names like "ani.pm" / "AniPM" must still hit [PlaybackHostHealth]
+ * bindings stored under the catalog id `anipm`.
+ */
+internal fun glassSourcesProviderKeys(serverName: String?): List<String> {
+    val raw = serverName?.trim().orEmpty()
+    if (raw.isEmpty()) return emptyList()
+    val lower = raw.lowercase()
+    val compact = lower.replace(Regex("[^a-z0-9]"), "")
+    return listOf(lower, compact).distinct().filter { it.isNotEmpty() }
+}
+
+/** First CDN still bound for any [glassSourcesProviderKeys] of [serverName]. */
+internal fun glassSourcesMappedCdn(
+    serverName: String?,
+    lookup: (providerId: String) -> String?,
+): String? {
+    for (key in glassSourcesProviderKeys(serverName)) {
+        val host = lookup(key)?.trim()?.lowercase().orEmpty()
+        if (host.isNotEmpty()) return host
+    }
+    return null
+}
+
+/**
+ * Preferred host for Sources-sheet [HostHealthProbe.kickRemembered].
+ * A site hostname (ani.pm brand page) with no live RTT must not win over
+ * STANDBY, sibling playlist edges, or binge affinity seeds — those paint
+ * LEAD · ms. Mapped CDN only wins when it itself has a live RTT sample;
+ * a brand-page [noteProviderCdn] binding is treated as cold.
+ */
+internal fun glassSourcesPreferredHost(
+    playingHost: String?,
+    playingLatencyMs: Long?,
+    mappedCdn: String? = null,
+    mappedLatencyMs: Long? = null,
+    playlistHosts: List<String> = emptyList(),
+    affinityHosts: List<String> = emptyList(),
+    shadowHost: String? = null,
+): String? {
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase().orEmpty()
+
+    val mapped = clean(mappedCdn)
+    if (mapped.isNotEmpty() && mappedLatencyMs != null && mappedLatencyMs > 0L) {
+        return mapped
+    }
+
+    val playing = clean(playingHost)
+    if (playing.isNotEmpty() && (playingLatencyMs != null && playingLatencyMs > 0L)) {
+        return playing
+    }
+
+    val shadow = clean(shadowHost)
+    if (shadow.isNotEmpty()) return shadow
+
+    for (host in playlistHosts) {
+        val key = clean(host)
+        if (key.isNotEmpty() && key != playing && key != mapped) return key
+    }
+    for (host in affinityHosts) {
+        val key = clean(host)
+        if (key.isNotEmpty() && key != playing && key != mapped) return key
+    }
+    // Cold mapped (no RTT) still beats a cold brand page as a probe target
+    // when nothing else is armed — but only when it differs from playing.
+    if (mapped.isNotEmpty() && mapped != playing) return mapped
+    return playing.takeIf { it.isNotEmpty() }
+}
+
+/**
  * Sources section title — Live race when this episode's playlist is probing;
  * Affinity race only when binge seeds alone are warming the wave.
  */
