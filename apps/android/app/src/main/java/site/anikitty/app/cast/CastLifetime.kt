@@ -232,10 +232,9 @@ internal fun castWarmMayBind(
 }
 
 /**
- * Mid-cast Sources / Quality switch may download the next master into the
- * warm cache without [CastRelay.bindTransport] permanence — factories must
- * be restored to the settled episode after the prefetch. Same-URL is a no-op
- * for the switch path (Connecting warm / load already covers it).
+ * Mid-cast Sources / Quality / STANDBY prefetch may download the next master
+ * into the warm cache on an ephemeral OkHttp stack — never [CastRelay.bindTransport].
+ * Same-URL is a no-op (Connecting warm / load already covers it).
  */
 internal fun castWarmMayPrefetch(
     settledUrl: String?,
@@ -248,6 +247,24 @@ internal fun castWarmMayPrefetch(
     // Identical URL — warmForCast / prepare reuse; no switch prefetch.
     if (castWarmMatches(settledUrl, nextUrl)) return false
     return true
+}
+
+/**
+ * Race-dock STANDBY · ms is armed for the phone — also warm the cast playlist
+ * cache so a TV stall swap does not cold-prepare the standby master.
+ */
+internal fun castStandbyPrefetchAllowed(
+    casting: Boolean,
+    settledUrl: String?,
+    standbyUrl: String?,
+    loadInFlight: Boolean,
+): Boolean {
+    if (!casting) return false
+    return castWarmMayPrefetch(
+        settledUrl = settledUrl,
+        nextUrl = standbyUrl.orEmpty(),
+        loadInFlight = loadInFlight,
+    )
 }
 
 /**

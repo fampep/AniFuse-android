@@ -143,6 +143,7 @@ import site.anikitty.app.cast.castReceiverNeedsSeek
 import site.anikitty.app.cast.castTransportOwnsPlayer
 import site.anikitty.app.cast.releaseCastHandoff
 import site.anikitty.app.cast.castClientRetryDelayMs
+import site.anikitty.app.cast.castStandbyPrefetchAllowed
 import site.anikitty.app.cast.castTheaterSwitchHint
 import site.anikitty.app.cast.castTheaterWarmHint
 import site.anikitty.app.cast.reduceCastAttach
@@ -2255,6 +2256,35 @@ fun PlayerScreen(
     var castLoadedEpisode by remember { mutableIntStateOf(episode) }
     LaunchedEffect(episode, isCasting) {
         if (!isCasting) castLoadedEpisode = episode
+    }
+
+    // Race-dock STANDBY is armed for the phone — also warm the cast playlist
+    // cache so a TV stall swap hits prepare without a cold CDN master trip.
+    LaunchedEffect(
+        isCasting,
+        castHelper,
+        shadowHost,
+        shadowList.firstOrNull()?.url,
+        source?.url,
+        selectedVideoId,
+    ) {
+        if (!isCasting) return@LaunchedEffect
+        val helper = castHelper ?: return@LaunchedEffect
+        if (!shadowReadyNow()) return@LaunchedEffect
+        val standby = shadowList.firstOrNull() ?: return@LaunchedEffect
+        if (!castStandbyPrefetchAllowed(
+                casting = true,
+                settledUrl = source?.url,
+                standbyUrl = standby.url,
+                loadInFlight = helper.isLoadInFlight(),
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        val ceiling = castMaxHeight()
+        withContext(Dispatchers.IO) {
+            helper.prefetchForCastSwitch(standby, ceiling)
+        }
     }
 
     // When quality, episode, audio language, or the resolution ceiling changes

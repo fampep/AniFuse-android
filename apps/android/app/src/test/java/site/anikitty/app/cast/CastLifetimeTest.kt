@@ -360,6 +360,42 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castStandbyPrefetchOnlyWhileCastingDifferentUrl() {
+        assertTrue(
+            castStandbyPrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/lead.m3u8",
+                standbyUrl = "https://cdn/standby.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castStandbyPrefetchAllowed(
+                casting = false,
+                settledUrl = "https://cdn/lead.m3u8",
+                standbyUrl = "https://cdn/standby.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castStandbyPrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/lead.m3u8",
+                standbyUrl = "https://cdn/lead.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castStandbyPrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/lead.m3u8",
+                standbyUrl = "https://cdn/standby.m3u8",
+                loadInFlight = true,
+            ),
+        )
+    }
+
+    @Test
     fun castWarmMayPrefetchDifferentUrlWhileSettled() {
         // Mid-cast Sources switch — ephemeral master fetch, never bind live factories.
         assertTrue(
