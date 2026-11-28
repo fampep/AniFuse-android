@@ -258,6 +258,102 @@ class AniListSyncTest {
         assertEquals("CURRENT", writes[0].listStatus)
     }
 
+    @Test
+    fun concurrentWarmPullJoinsActiveFlight() {
+        assertTrue(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = false,
+                requestForceRefresh = false,
+            ),
+        )
+        assertFalse(
+            anilistShouldReusePullFlight(
+                flightActive = false,
+                flightForceRefresh = false,
+                requestForceRefresh = false,
+            ),
+        )
+    }
+
+    @Test
+    fun forceRefreshDoesNotJoinBackgroundPull() {
+        assertFalse(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = false,
+                requestForceRefresh = true,
+            ),
+        )
+        assertTrue(
+            anilistShouldInvalidatePullFlightForForceRefresh(
+                flightActive = true,
+                flightForceRefresh = false,
+                requestForceRefresh = true,
+            ),
+        )
+    }
+
+    @Test
+    fun sameForceRefreshJoinsActiveFlight() {
+        assertTrue(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = true,
+            ),
+        )
+        assertFalse(
+            anilistShouldInvalidatePullFlightForForceRefresh(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = true,
+            ),
+        )
+    }
+
+    @Test
+    fun backgroundPullJoinsInFlightForceRefresh() {
+        assertTrue(
+            anilistShouldReusePullFlight(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = false,
+            ),
+        )
+        assertFalse(
+            anilistShouldInvalidatePullFlightForForceRefresh(
+                flightActive = true,
+                flightForceRefresh = true,
+                requestForceRefresh = false,
+            ),
+        )
+    }
+
+    @Test
+    fun supersededWarmPullMustNotCommit() {
+        assertTrue(anilistPullStillCurrent(flightEpoch = 3L, currentEpoch = 3L))
+        assertFalse(anilistPullStillCurrent(flightEpoch = 3L, currentEpoch = 4L))
+        try {
+            anilistEnsurePullCurrent(flightEpoch = 3L, currentEpoch = 4L)
+            throw AssertionError("expected CancellationException")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // Force Sync bumped the epoch — warm import must abort before upsert.
+        }
+    }
+
+    @Test
+    fun drainedWarmPutSkipsWhenWriteEpochMoves() {
+        assertTrue(anilistMediaListShouldPutCache(putEpoch = 7L, writeEpochNow = 7L))
+        assertFalse(anilistMediaListShouldPutCache(putEpoch = 7L, writeEpochNow = 8L))
+        assertFalse(
+            anilistShouldStampSyncFailure(
+                kotlinx.coroutines.CancellationException("superseded"),
+            ),
+        )
+        assertTrue(anilistShouldStampSyncFailure(IllegalStateException("network")))
+    }
+
     private fun merge(local: WatchHistoryEntity?, remoteProgress: Int, pending: Int?) = mergedPullEntry(
         existing = local,
         anilistId = 7,

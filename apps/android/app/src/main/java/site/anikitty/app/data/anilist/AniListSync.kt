@@ -3,6 +3,14 @@
 
 package site.anikitty.app.data.anilist
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import site.anikitty.app.data.local.PendingAniListPush
@@ -10,6 +18,8 @@ import site.anikitty.app.data.local.PendingAniListPushDao
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.servers.PlayableWarmCache
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.coroutineContext
 
 /**
  * Pulls AniList MediaList into on-device history and pushes local episode progress back.
@@ -24,6 +34,15 @@ class AniListSync(
 ) {
     /** One drain at a time — live marks and NetworkCallback must not double-push. */
     private val drainLock = Mutex()
+    /** One MediaList import flight — background 5m pull must not race Sync. */
+    private val pullLock = Mutex()
+    private val pullScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var pullFlight: CompletableDeferred<Result>? = null
+    private var pullFlightForceRefresh: Boolean = false
+    private var pullJob: Job? = null
+    /** Bumped when force Sync supersedes a warm-only flight. */
+    private val pullEpoch = AtomicLong(0L)
+
     data class Result(
         val imported: Int,
         val username: String?,
@@ -35,23 +54,105 @@ class AniListSync(
         val frontierWarms: List<FrontierWarmTarget> = emptyList(),
     )
 
+    private data class PullClaim(
+        val deferred: CompletableDeferred<Result>,
+        val owner: Boolean,
+        val epoch: Long,
+    )
+
     /**
      * @param forceRefresh interactive Sync must bypass the 2-minute MediaList
      * cache so another device's progress lands immediately. Periodic background
      * pulls keep the warm body.
      * @param onPhase glass Sync subtitle — Pushing marks, then Importing list.
+     * Only the flight owner receives phase callbacks; joiners await [Result].
      */
     suspend fun pull(
         forceRefresh: Boolean = false,
         onPhase: (AniListSyncPhase) -> Unit = {},
     ): Result {
+        val claim = pullLock.withLock {
+            val active = pullFlight?.takeIf { it.isActive }
+            if (active != null &&
+                anilistShouldReusePullFlight(
+                    flightActive = true,
+                    flightForceRefresh = pullFlightForceRefresh,
+                    requestForceRefresh = forceRefresh,
+                )
+            ) {
+                return@withLock PullClaim(active, owner = false, epoch = pullEpoch.get())
+            }
+            // Force Sync must not join a warm-only background body — cancel the
+            // Job (not just the Deferred) so pullUnlocked cannot upsert late.
+            if (active != null &&
+                anilistShouldInvalidatePullFlightForForceRefresh(
+                    flightActive = true,
+                    flightForceRefresh = pullFlightForceRefresh,
+                    requestForceRefresh = forceRefresh,
+                )
+            ) {
+                pullEpoch.incrementAndGet()
+                aniList.bumpMediaListWriteEpoch()
+                val reason = CancellationException("AniList pull superseded by force refresh")
+                pullJob?.cancel(reason)
+                pullJob = null
+                pullFlight = null
+                pullFlightForceRefresh = false
+                active.cancel(reason)
+            }
+            val epoch = if (forceRefresh) {
+                pullEpoch.incrementAndGet()
+            } else {
+                pullEpoch.get()
+            }
+            val next = CompletableDeferred<Result>()
+            pullFlight = next
+            pullFlightForceRefresh = forceRefresh
+            val job = pullScope.launch {
+                try {
+                    val result = pullUnlocked(
+                        forceRefresh = forceRefresh,
+                        onPhase = onPhase,
+                        epoch = epoch,
+                    )
+                    anilistEnsurePullCurrent(epoch, pullEpoch.get())
+                    next.complete(result)
+                } catch (e: CancellationException) {
+                    next.cancel(e)
+                    throw e
+                } catch (t: Throwable) {
+                    next.completeExceptionally(t)
+                } finally {
+                    pullLock.withLock {
+                        if (pullFlight === next) {
+                            pullFlight = null
+                            pullFlightForceRefresh = false
+                            pullJob = null
+                        }
+                    }
+                }
+            }
+            pullJob = job
+            PullClaim(next, owner = true, epoch = epoch)
+        }
+        return claim.deferred.await()
+    }
+
+    private suspend fun pullUnlocked(
+        forceRefresh: Boolean,
+        onPhase: (AniListSyncPhase) -> Unit,
+        epoch: Long,
+    ): Result {
         val token = auth.accessToken ?: error("AniList not linked")
+        anilistEnsurePullCurrent(epoch, pullEpoch.get())
         // Drain before import so AniList reflects our queue and pending rows
         // still protect merge if a push failed. Never race drain with the list.
         // Interactive Sync paces drain as foreground so it is not stuck behind
         // the background GraphQL pacer.
         onPhase(AniListSyncPhase.Pushing)
         val drained = drainPendingPushes(interactive = forceRefresh)
+        coroutineContext.ensureActive()
+        anilistEnsurePullCurrent(epoch, pullEpoch.get())
         // Warm installs already know the user — skip Viewer so MediaList is the
         // only paced GraphQL hop on the critical sync path.
         onPhase(AniListSyncPhase.Importing)
@@ -76,6 +177,8 @@ class AniListSync(
             // Periodic pulls yield to Home shelf; Sync stays interactive.
             interactive = forceRefresh,
         )
+        coroutineContext.ensureActive()
+        anilistEnsurePullCurrent(epoch, pullEpoch.get())
         val now = System.currentTimeMillis()
         val entryIds = entries.map { it.media.id }.distinct()
         val existingById = if (entryIds.isEmpty()) {
@@ -98,6 +201,7 @@ class AniListSync(
                 syncedAtEpochMs = now - index,
             )
         }
+        anilistEnsurePullCurrent(epoch, pullEpoch.get())
         if (merged.isNotEmpty()) historyDao.upsertAll(merged)
         // Another device moved the Continue frontier — kill warm/disk recalls for
         // the old episode so Home open races the new one instead of a rotten URL.
@@ -107,6 +211,7 @@ class AniListSync(
             onTitleFrontierAdvance(anilistId)
         }
         val frontierWarms = frontierWarmTargets(merged, advanced)
+        anilistEnsurePullCurrent(epoch, pullEpoch.get())
         return Result(
             imported = merged.size,
             username = identity.username,
@@ -504,6 +609,61 @@ enum class AniListSyncPhase {
     Pushing,
     Importing,
 }
+
+/**
+ * Join an in-flight pull when the active flight is at least as strong as the
+ * request. Warm joins warm or force; force only joins force.
+ */
+internal fun anilistShouldReusePullFlight(
+    flightActive: Boolean,
+    flightForceRefresh: Boolean,
+    requestForceRefresh: Boolean,
+): Boolean {
+    if (!flightActive) return false
+    if (requestForceRefresh && !flightForceRefresh) return false
+    return true
+}
+
+/**
+ * Interactive Sync must not await a warm-only background MediaList body —
+ * that body can stamp a pre-Sync cache over the Sync result.
+ */
+internal fun anilistShouldInvalidatePullFlightForForceRefresh(
+    flightActive: Boolean,
+    flightForceRefresh: Boolean,
+    requestForceRefresh: Boolean,
+): Boolean {
+    if (!flightActive || !requestForceRefresh) return false
+    return !flightForceRefresh
+}
+
+/** True while this pull flight still owns the coalesce epoch. */
+internal fun anilistPullStillCurrent(flightEpoch: Long, currentEpoch: Long): Boolean =
+    flightEpoch == currentEpoch
+
+/** Throw when force Sync superseded this warm import mid-flight. */
+internal fun anilistEnsurePullCurrent(flightEpoch: Long, currentEpoch: Long) {
+    if (!anilistPullStillCurrent(flightEpoch, currentEpoch)) {
+        throw CancellationException("AniList pull superseded")
+    }
+}
+
+/**
+ * MediaList cache put is allowed only while the write epoch still matches the
+ * value captured after this flight's own force bump. A later Sync bump retires
+ * drained-warm puts that used forceRefresh=true.
+ */
+internal fun anilistMediaListShouldPutCache(
+    putEpoch: Long,
+    writeEpochNow: Long,
+): Boolean = putEpoch == writeEpochNow
+
+/**
+ * Cancellation means a warm flight was superseded by Sync (or the waiter left
+ * while NonCancellable owns the label). Never clear the Sync phase chip.
+ */
+internal fun anilistShouldStampSyncFailure(error: Throwable): Boolean =
+    error !is CancellationException
 
 /** Result line after Sync finishes — surfaces drain + frontier wins. */
 internal fun aniListSyncResultLabel(result: AniListSync.Result): String {

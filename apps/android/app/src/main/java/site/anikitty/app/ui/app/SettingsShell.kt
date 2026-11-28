@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.anikitty.app.BuildConfig
@@ -110,6 +111,7 @@ import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.anilist.AniListSync
 import site.anikitty.app.data.anilist.AniListSyncPhase
 import site.anikitty.app.data.anilist.aniListSyncResultLabel
+import site.anikitty.app.data.anilist.anilistShouldStampSyncFailure
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.data.servers.sourcesPageSubtitle
 import site.anikitty.app.data.extensions.HttpExtensionResolver
@@ -752,7 +754,10 @@ internal fun SettingsFeed(
                                 onClick = {
                                     scope.launch {
                                         onSyncLabel(cloudSyncPhaseLabel(AniListSyncPhase.Pushing))
-                                        onSyncLabel(
+                                        // NonCancellable — leaving Settings must not cancel the
+                                        // await or drop the terminal syncLabel while pullScope
+                                        // still owns the force flight.
+                                        withContext(NonCancellable) {
                                             runCatching {
                                                 val result = aniListSync.pull(
                                                     forceRefresh = true,
@@ -772,9 +777,13 @@ internal fun SettingsFeed(
                                                         appContext = context.applicationContext,
                                                     )
                                                 }
-                                                aniListSyncResultLabel(result)
-                                            }.getOrElse { e -> friendlyFailure(e.message) },
-                                        )
+                                                onSyncLabel(aniListSyncResultLabel(result))
+                                            }.onFailure { e ->
+                                                if (anilistShouldStampSyncFailure(e)) {
+                                                    onSyncLabel(friendlyFailure(e.message))
+                                                }
+                                            }
+                                        }
                                     }
                                 },
                                 modifier = Modifier
