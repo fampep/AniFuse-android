@@ -91,7 +91,8 @@ class AniPmServer(
         // Partner catalogue on brand (CF-cleared) + Papa /api/v1 as backup.
         // resolveMal may have cleared CF — re-filter so brand open races only
         // usable mirrors (405 no-native stays soft and does not demote).
-        val malId = resolveMal(anilistId, titleHint, brand + fallback)
+        val catalogue = resolveMal(anilistId, titleHint, brand + fallback)
+        val malId = catalogue.malId
         val lastError = AtomicReference(MISSING)
         val brandLive = anipmUsableOrigins(brand)
         val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
@@ -132,7 +133,13 @@ class AniPmServer(
         }
         val winner = anipmPreferBrandOverPapa(brandHit, papaHit)
             ?: error(lastError.get())
-        cache?.putShow(ID, anilistId, malId.toString(), "${winner.origin}/embed/mal/$malId")
+        // Papa may win HLS — still pin Partner brand embed for next-Play affinity.
+        cache?.putShow(
+            ID,
+            anilistId,
+            malId.toString(),
+            anipmResolveWatchUrl(winner, malId, catalogue.embedUrl),
+        )
         if (!winner.brand) AnipmOriginHealth.markOk(winner.origin)
         namedByServer(listOf(winner.source), server.name)
     }
@@ -244,9 +251,16 @@ class AniPmServer(
         }
     }
 
-    private suspend fun resolveMal(anilistId: Int, titleHint: String?, origins: List<String>): Int {
-        cache?.getShow(ID, anilistId)?.siteId?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
-        malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return it }
+    private suspend fun resolveMal(
+        anilistId: Int,
+        titleHint: String?,
+        origins: List<String>,
+    ): AnipmCatalogueHit {
+        cache?.getShow(ID, anilistId)?.let { cached ->
+            val mal = cached.siteId.toIntOrNull()?.takeIf { it > 0 } ?: return@let
+            return AnipmCatalogueHit(malId = mal, embedUrl = cached.watchUrl)
+        }
+        malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return AnipmCatalogueHit(it) }
 
         var reachable = false
         // Partner catalogue on brand; Papa keeps legacy /api/v1. On CF, clear
@@ -270,7 +284,7 @@ class AniPmServer(
                 lookup.code in 200..299 -> {
                     reachable = true
                     AnipmOriginHealth.markOk(origin)
-                    anipmMalFromLookup(lookup.text, anilistId)?.let { return it }
+                    anipmCatalogueFromLookup(lookup.text, anilistId)?.let { return it }
                 }
                 lookup.code != 404 -> reachable = true
             }
@@ -302,7 +316,7 @@ class AniPmServer(
                 }
                 reachable = true
                 AnipmOriginHealth.markOk(origin)
-                anipmPickTitle(body.text, anilistId, title)?.let { return it }
+                anipmCatalogueFromTitles(body.text, anilistId, title)?.let { return it }
             }
         }
         error(if (lastBlocked && !reachable) BLOCKED else MISSING)
@@ -891,12 +905,18 @@ internal fun anipmTitlesUrl(origin: String, query: String): String {
     }
 }
 
+/** Partner / Papa catalogue hit — embed keeps brand affinity when Papa plays HLS. */
+internal data class AnipmCatalogueHit(
+    val malId: Int,
+    val embedUrl: String? = null,
+)
+
 /**
  * Accepts both Partner catalogue rows
- * (`available` + top-level `malId` / string `title`) and Papa / legacy rows
- * (`found` + nested `title` object).
+ * (`available` + top-level `malId` / string `title` / `embed`) and Papa /
+ * legacy rows (`found` + nested `title` object).
  */
-internal fun anipmMalFromLookup(payload: String, anilistId: Int): Int? {
+internal fun anipmCatalogueFromLookup(payload: String, anilistId: Int): AnipmCatalogueHit? {
     val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
     val data = root.optJSONArray("data") ?: return null
     for (i in 0 until data.length()) {
@@ -909,31 +929,78 @@ internal fun anipmMalFromLookup(payload: String, anilistId: Int): Int? {
         if (anilistId > 0 && listedAnilist > 0 && listedAnilist != anilistId) continue
         val mal = nested?.optInt("malId", 0)?.takeIf { it > 0 }
             ?: row.optInt("malId", 0).takeIf { it > 0 }
-        if (mal != null) return mal
+            ?: continue
+        val embed = anipmCatalogueEmbed(row, nested)
+        return AnipmCatalogueHit(malId = mal, embedUrl = embed)
     }
     return null
 }
 
-internal fun anipmPickTitle(payload: String, anilistId: Int, query: String): Int? {
+internal fun anipmMalFromLookup(payload: String, anilistId: Int): Int? =
+    anipmCatalogueFromLookup(payload, anilistId)?.malId
+
+internal fun anipmCatalogueFromTitles(
+    payload: String,
+    anilistId: Int,
+    query: String,
+): AnipmCatalogueHit? {
     val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
     val data = root.optJSONArray("data") ?: return null
-    val hits = ArrayList<Pair<Int, String>>(data.length())
+    val hits = ArrayList<Triple<Int, String, String?>>(data.length())
     for (i in 0 until data.length()) {
         val row = data.optJSONObject(i) ?: continue
         val mal = row.optInt("malId", 0).takeIf { it > 0 } ?: continue
         val title = row.optString("title").trim()
         if (title.isEmpty()) continue
         val listed = row.optInt("anilistId", 0)
-        if (anilistId > 0 && listed == anilistId) return mal
-        hits += mal to title
+        val embed = anipmCatalogueEmbed(row, null)
+        if (anilistId > 0 && listed == anilistId) {
+            return AnipmCatalogueHit(malId = mal, embedUrl = embed)
+        }
+        hits += Triple(mal, title, embed)
     }
     val want = FlixCrypto.cleanTitle(query).lowercase()
-    if (want.isBlank()) return hits.firstOrNull()?.first
-    hits.firstOrNull { it.second.lowercase() == want }?.let { return it.first }
-    return hits.firstOrNull { (mal, title) ->
+    if (want.isBlank()) {
+        val first = hits.firstOrNull() ?: return null
+        return AnipmCatalogueHit(first.first, first.third)
+    }
+    hits.firstOrNull { it.second.lowercase() == want }?.let {
+        return AnipmCatalogueHit(it.first, it.third)
+    }
+    return hits.firstOrNull { (_, title, _) ->
         val t = title.lowercase()
         t.contains(want) || want.contains(t)
-    }?.first
+    }?.let { AnipmCatalogueHit(it.first, it.third) }
+}
+
+internal fun anipmPickTitle(payload: String, anilistId: Int, query: String): Int? =
+    anipmCatalogueFromTitles(payload, anilistId, query)?.malId
+
+/** Absolute https embed from a Partner / titles row (top-level or nested). */
+internal fun anipmCatalogueEmbed(row: JSONObject, nested: JSONObject?): String? {
+    val raw = row.optString("embed").trim().ifEmpty {
+        nested?.optString("embed")?.trim().orEmpty()
+    }
+    return raw.takeIf { it.startsWith("https://", ignoreCase = true) }
+}
+
+/**
+ * Watch URL for ResolveCache affinity. Brand winners keep `/embed/mal/`.
+ * Papa HLS winners still pin a Partner brand embed when catalogue returned one
+ * so the next Play prefers ani.nz for Partner lookup.
+ */
+internal fun anipmResolveWatchUrl(
+    winner: AnipmOriginHit,
+    malId: Int,
+    partnerEmbed: String?,
+): String {
+    if (winner.brand) return "${winner.origin}/embed/mal/$malId"
+    val embed = partnerEmbed?.trim().orEmpty()
+    if (embed.startsWith("https://", ignoreCase = true)) {
+        val hostOrigin = embed.toHttpUrlOrNull()?.let { "${it.scheme}://${it.host}" }
+        if (hostOrigin != null && anipmIsBrandOrigin(hostOrigin)) return embed
+    }
+    return "${winner.origin}/embed/mal/$malId"
 }
 
 /**
