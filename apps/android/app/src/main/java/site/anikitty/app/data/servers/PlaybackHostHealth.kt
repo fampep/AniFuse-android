@@ -10,13 +10,24 @@ import java.io.File
  *
  * The resolver race used to re-read a pulse file on every attempt. This ledger
  * stays in memory, ranks a shadow standby without touching disk, and flushes
- * only when the marks actually change. A host that 403s mid-roll is sunk for
- * [HOLD_MS] so the next probe does not pick it again.
+ * only when the marks actually change.
+ *
+ * A host that 403s mid-roll is sunk for [HOLD_MS] so the next probe does not
+ * pick it again. Healthy ok marks + provider→CDN maps stay hot for
+ * [OK_TTL_MS] (matches [EpisodeHostAffinity.TTL_MS]) so Race dock LEAD · ms
+ * and glass Sources pulse survive a binge night / process death past 3 minutes.
  */
 internal object PlaybackHostHealth {
     data class Mark(val ok: Boolean, val atMs: Long, val latencyMs: Long)
 
+    /** Sink-only hold — failed CDNs drop after three minutes. */
     const val HOLD_MS = 3L * 60L * 1000L
+    /**
+     * Healthy ok marks + provider CDN maps — same window as episode affinity
+     * so Race dock / Sources / ABR keep live RTT after affinity still knows
+     * the host.
+     */
+    const val OK_TTL_MS = EpisodeHostAffinity.TTL_MS
     private const val FILE_NAME = "host-health.txt"
     private const val MAX = 64
     /** Disk line prefix for provider→CDN maps (host mark lines stay unprefixed). */
@@ -70,8 +81,9 @@ internal object PlaybackHostHealth {
     fun playingHost(): String? = playing
 
     /**
-     * CDN hosts still inside [HOLD_MS] — used by background health probes.
-     * [healthyOnly] drops sunk marks so failed CDNs do not steal the probe budget.
+     * CDN hosts still inside their freshness window — used by background
+     * health probes. [healthyOnly] drops sunk marks so failed CDNs do not
+     * steal the probe budget. Healthy marks use [OK_TTL_MS]; sinks use [HOLD_MS].
      */
     fun rememberedHosts(
         nowMs: Long = System.currentTimeMillis(),
@@ -79,13 +91,13 @@ internal object PlaybackHostHealth {
     ): List<String> =
         synchronized(lock) {
             marks.entries
-                .filter { nowMs - it.value.atMs <= HOLD_MS }
+                .filter { markFresh(it.value, nowMs) }
                 .filter { !healthyOnly || it.value.ok }
                 .sortedByDescending { it.value.atMs }
                 .map { it.key }
         }
 
-    /** Last CDN host bound to [providerId] while still inside [HOLD_MS]. */
+    /** Last CDN host bound to [providerId] while still inside [OK_TTL_MS]. */
     fun providerCdnHost(
         providerId: String,
         nowMs: Long = System.currentTimeMillis(),
@@ -93,7 +105,7 @@ internal object PlaybackHostHealth {
         val id = providerId.trim().lowercase()
         if (id.isEmpty()) return null
         return synchronized(lock) {
-            providerCdns[id]?.takeIf { nowMs - it.atMs <= HOLD_MS }?.host
+            providerCdns[id]?.takeIf { cdnMapFresh(it, nowMs) }?.host
         }
     }
 
@@ -109,14 +121,14 @@ internal object PlaybackHostHealth {
         val key = host.trim().lowercase()
         if (key.isEmpty()) return
         synchronized(lock) {
-            val stale = marks.filterValues { nowMs - it.atMs > HOLD_MS }.keys
+            val stale = marks.filterValues { !markFresh(it, nowMs) }.keys
             stale.forEach { marks.remove(it) }
             // A later ok=true with no sample (playback ready / shadow arm) must
             // not wipe a resolve-stamped RTT — Race dock reads that latency.
             val previous = marks[key]
             val keptLatency = when {
                 latencyMs > 0L -> latencyMs
-                ok && previous != null && previous.ok && nowMs - previous.atMs <= HOLD_MS ->
+                ok && previous != null && previous.ok && markFresh(previous, nowMs) ->
                     previous.latencyMs
                 else -> 0L
             }
@@ -141,7 +153,7 @@ internal object PlaybackHostHealth {
         val key = host.trim().lowercase()
         if (id.isEmpty() || key.isEmpty()) return
         synchronized(lock) {
-            val stale = providerCdns.filterValues { nowMs - it.atMs > HOLD_MS }.keys
+            val stale = providerCdns.filterValues { !cdnMapFresh(it, nowMs) }.keys
             stale.forEach { providerCdns.remove(it) }
             val previous = providerCdns[id]
             providerCdns[id] = ProviderCdn(host = key, atMs = nowMs)
@@ -159,18 +171,18 @@ internal object PlaybackHostHealth {
         val key = host.trim().lowercase()
         if (key.isEmpty()) return 0
         val mark = synchronized(lock) { marks[key] } ?: return 0
-        if (nowMs - mark.atMs > HOLD_MS) return 0
+        if (!markFresh(mark, nowMs)) return 0
         if (!mark.ok) return -1_000
         val latency = mark.latencyMs.coerceIn(0L, 5_000L)
         return (1_000 - (latency / 5L).toInt()).coerceAtLeast(1)
     }
 
-    /** Positive RTT for an ok host still inside [HOLD_MS], else null. */
+    /** Positive RTT for an ok host still inside [OK_TTL_MS], else null. */
     fun latencyMs(host: String, nowMs: Long = System.currentTimeMillis()): Long? {
         val key = host.trim().lowercase()
         if (key.isEmpty()) return null
         val mark = synchronized(lock) { marks[key] } ?: return null
-        if (nowMs - mark.atMs > HOLD_MS || !mark.ok) return null
+        if (!markFresh(mark, nowMs) || !mark.ok) return null
         return mark.latencyMs.takeIf { it > 0L }
     }
 
@@ -185,7 +197,7 @@ internal object PlaybackHostHealth {
     ): Int {
         val id = providerId.trim().lowercase()
         val cdn = synchronized(lock) {
-            providerCdns[id]?.takeIf { nowMs - it.atMs <= HOLD_MS }?.host
+            providerCdns[id]?.takeIf { cdnMapFresh(it, nowMs) }?.host
         }
         val cdnScore = if (cdn != null) score(cdn, nowMs) else 0
         if (cdnScore != 0) return cdnScore
@@ -200,11 +212,11 @@ internal object PlaybackHostHealth {
     ): Long? {
         val id = providerId.trim().lowercase()
         val host = synchronized(lock) {
-            providerCdns[id]?.takeIf { nowMs - it.atMs <= HOLD_MS }?.host
+            providerCdns[id]?.takeIf { cdnMapFresh(it, nowMs) }?.host
         } ?: playableHost(siteUrl.orEmpty()).ifBlank { null }
             ?: return null
         val mark = synchronized(lock) { marks[host] } ?: return null
-        if (nowMs - mark.atMs > HOLD_MS || !mark.ok) return null
+        if (!markFresh(mark, nowMs) || !mark.ok) return null
         return mark.latencyMs.takeIf { it > 0L }
     }
 
@@ -245,7 +257,8 @@ internal object PlaybackHostHealth {
                     val id = parts[0].trim().lowercase()
                     val host = parts[1].trim().lowercase()
                     val at = parts[2].toLongOrNull() ?: return@forEach
-                    if (id.isEmpty() || host.isEmpty() || nowMs - at > HOLD_MS) return@forEach
+                    if (id.isEmpty() || host.isEmpty()) return@forEach
+                    if (!cdnMapFresh(ProviderCdn(host = host, atMs = at), nowMs)) return@forEach
                     val previous = providerCdns[id]
                     if (previous == null || at >= previous.atMs) {
                         providerCdns[id] = ProviderCdn(host = host, atMs = at)
@@ -256,11 +269,14 @@ internal object PlaybackHostHealth {
                 if (parts.size < 4) return@forEach
                 val host = parts[0].trim().lowercase()
                 val at = parts[1].toLongOrNull() ?: return@forEach
-                if (host.isEmpty() || nowMs - at > HOLD_MS) return@forEach
+                if (host.isEmpty()) return@forEach
+                val ok = parts[2] == "1"
                 val latency = parts[3].toLongOrNull() ?: 0L
+                val mark = Mark(ok = ok, atMs = at, latencyMs = latency)
+                if (!markFresh(mark, nowMs)) return@forEach
                 val previous = marks[host]
                 if (previous == null || at >= previous.atMs) {
-                    marks[host] = Mark(ok = parts[2] == "1", atMs = at, latencyMs = latency)
+                    marks[host] = mark
                 }
             }
         }
@@ -283,4 +299,13 @@ internal object PlaybackHostHealth {
             File(root, FILE_NAME).writeText(body)
         }
     }
+
+    /** Healthy marks track affinity TTL; sunk marks clear after [HOLD_MS]. */
+    internal fun markFresh(mark: Mark, nowMs: Long): Boolean {
+        val ttl = if (mark.ok) OK_TTL_MS else HOLD_MS
+        return nowMs - mark.atMs <= ttl
+    }
+
+    internal fun cdnMapFresh(map: ProviderCdn, nowMs: Long): Boolean =
+        nowMs - map.atMs <= OK_TTL_MS
 }

@@ -183,4 +183,78 @@ class PlaybackHostHealthTest {
             PlaybackHostHealth.providerLatencyMs("anikoto", "https://site.example/", nowMs = 1_400L),
         )
     }
+
+    @Test
+    fun healthyOkMarkSurvivesPastHoldInsideAffinityTtl() {
+        PlaybackHostHealth.detach()
+        val t0 = 10_000L
+        PlaybackHostHealth.note("cdn.binge", ok = true, latencyMs = 40L, nowMs = t0)
+        PlaybackHostHealth.noteProviderCdn("anipm", "cdn.binge", nowMs = t0)
+        val pastHold = t0 + PlaybackHostHealth.HOLD_MS + 1L
+        assertTrue(PlaybackHostHealth.score("cdn.binge", nowMs = pastHold) > 0)
+        assertEquals(40L, PlaybackHostHealth.latencyMs("cdn.binge", nowMs = pastHold))
+        assertTrue(
+            PlaybackHostHealth.scoreProvider("anipm", "https://site.example/", nowMs = pastHold) > 0,
+        )
+        assertEquals(
+            40L,
+            PlaybackHostHealth.providerLatencyMs("anipm", "https://site.example/", nowMs = pastHold),
+        )
+        assertEquals("cdn.binge", PlaybackHostHealth.providerCdnHost("anipm", nowMs = pastHold))
+        assertEquals(
+            listOf("cdn.binge"),
+            PlaybackHostHealth.rememberedHosts(nowMs = pastHold, healthyOnly = true),
+        )
+    }
+
+    @Test
+    fun healthyOkMarkExpiresAtOkTtl() {
+        PlaybackHostHealth.detach()
+        val t0 = 10_000L
+        PlaybackHostHealth.note("cdn.cold", ok = true, latencyMs = 40L, nowMs = t0)
+        PlaybackHostHealth.noteProviderCdn("anipm", "cdn.cold", nowMs = t0)
+        val pastOk = t0 + PlaybackHostHealth.OK_TTL_MS + 1L
+        assertEquals(0, PlaybackHostHealth.score("cdn.cold", nowMs = pastOk))
+        assertNull(PlaybackHostHealth.latencyMs("cdn.cold", nowMs = pastOk))
+        assertEquals(
+            0,
+            PlaybackHostHealth.scoreProvider("anipm", "https://site.example/", nowMs = pastOk),
+        )
+        assertNull(
+            PlaybackHostHealth.providerLatencyMs("anipm", "https://site.example/", nowMs = pastOk),
+        )
+        assertNull(PlaybackHostHealth.providerCdnHost("anipm", nowMs = pastOk))
+        assertTrue(PlaybackHostHealth.rememberedHosts(nowMs = pastOk).isEmpty())
+    }
+
+    @Test
+    fun sunkMarkStillClearsAfterHold() {
+        PlaybackHostHealth.detach()
+        val t0 = 5_000L
+        PlaybackHostHealth.note("cdn.sunk", ok = false, nowMs = t0)
+        assertEquals(-1_000, PlaybackHostHealth.score("cdn.sunk", nowMs = t0))
+        assertEquals(0, PlaybackHostHealth.score("cdn.sunk", nowMs = t0 + PlaybackHostHealth.HOLD_MS + 1))
+    }
+
+    @Test
+    fun diskReloadKeepsHealthyMarkPastHold() {
+        val dir = File.createTempFile("hosts-ok-ttl", "").apply {
+            delete()
+            mkdirs()
+        }
+        val t0 = System.currentTimeMillis() - PlaybackHostHealth.HOLD_MS - 60_000L
+        PlaybackHostHealth.detach()
+        PlaybackHostHealth.attach(dir)
+        PlaybackHostHealth.note("cdn.persist-ok", ok = true, latencyMs = 55L, nowMs = t0)
+        PlaybackHostHealth.noteProviderCdn("anipm", "cdn.persist-ok", nowMs = t0)
+        PlaybackHostHealth.detach()
+        PlaybackHostHealth.attach(dir)
+        val now = System.currentTimeMillis()
+        assertTrue(now - t0 > PlaybackHostHealth.HOLD_MS)
+        assertTrue(now - t0 < PlaybackHostHealth.OK_TTL_MS)
+        assertTrue(PlaybackHostHealth.score("cdn.persist-ok", nowMs = now) > 0)
+        assertEquals(55L, PlaybackHostHealth.latencyMs("cdn.persist-ok", nowMs = now))
+        assertEquals("cdn.persist-ok", PlaybackHostHealth.providerCdnHost("anipm", nowMs = now))
+        dir.deleteRecursively()
+    }
 }
