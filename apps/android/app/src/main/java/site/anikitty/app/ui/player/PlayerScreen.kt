@@ -152,8 +152,10 @@ import site.anikitty.app.cast.castClientRetryDelayMs
 import site.anikitty.app.cast.castNextEpisodePrefetchAllowed
 import site.anikitty.app.cast.castNextEpisodeWarmLead
 import site.anikitty.app.cast.castStandbyPrefetchAllowed
+import site.anikitty.app.cast.CAST_SIBLING_WARM_LOAD_POLL_MS
 import site.anikitty.app.cast.castSiblingWarmAllowed
 import site.anikitty.app.cast.castSiblingWarmIndices
+import site.anikitty.app.cast.castSiblingWarmLoadPollBudget
 import site.anikitty.app.cast.castSiblingWarmSlotsFree
 import site.anikitty.app.cast.castSiblingWarmStandbyReserve
 import site.anikitty.app.cast.castTheaterSwitchHint
@@ -2562,6 +2564,16 @@ fun PlayerScreen(
         // Yield so a concurrent Sources/Quality mid-cast LE acquires prepareGate
         // before speculative sibling masters contend on the same lock.
         delay(350)
+        // Poll — do not abort forever when a Quality tap started mid-delay.
+        // Sibling keys omit selectedVideoId / source.url so nothing else
+        // retriggers fill once the load settles.
+        var loadPolls = 0
+        val loadPollBudget = castSiblingWarmLoadPollBudget()
+        while (helper.isLoadInFlight() && loadPolls < loadPollBudget) {
+            delay(CAST_SIBLING_WARM_LOAD_POLL_MS)
+            if (!isCasting) return@LaunchedEffect
+            loadPolls++
+        }
         if (!isCasting || helper.isLoadInFlight()) return@LaunchedEffect
         val settled = source?.url
         val standbyUrl = shadowList.firstOrNull()?.url?.takeIf { shadowReadyNow() }

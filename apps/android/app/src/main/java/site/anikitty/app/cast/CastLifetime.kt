@@ -412,6 +412,18 @@ internal fun castSiblingWarmAllowed(
 }
 
 /**
+ * After the 350ms yield, poll while a mid-cast Quality/Sources load owns
+ * prepareGate. Aborting on the first in-flight sample left leftover slots
+ * empty forever (sibling keys omit selectedVideoId / source.url).
+ */
+internal const val CAST_SIBLING_WARM_LOAD_POLL_MS = 250L
+internal const val CAST_SIBLING_WARM_LOAD_MAX_POLLS = 40
+
+internal fun castSiblingWarmLoadPollBudget(
+    maxPolls: Int = CAST_SIBLING_WARM_LOAD_MAX_POLLS,
+): Int = maxPolls.coerceAtLeast(0)
+
+/**
  * Race-ordered playlist indices to ephemeral-warm into free cast slots.
  * Playing index and [settledUrl] are skipped; [alreadyWarm] URLs are skipped.
  * Higher [scoreOf] rises first so Sources LEAD mirrors land before cold ones.

@@ -473,6 +473,8 @@ class CastLifetimeTest {
         assertEquals(1, castSiblingWarmSlotsFree(warmKeyCount = 2))
         assertEquals(0, castSiblingWarmSlotsFree(warmKeyCount = 3))
         assertEquals(0, castSiblingWarmSlotsFree(warmKeyCount = 5))
+        assertEquals(40, castSiblingWarmLoadPollBudget())
+        assertEquals(0, castSiblingWarmLoadPollBudget(maxPolls = -1))
         // Armed STANDBY not yet rememberWarm'd — reserve one seat so siblings
         // cannot age the standby master out of the 3-slot MRU.
         assertEquals(1, castSiblingWarmStandbyReserve(
