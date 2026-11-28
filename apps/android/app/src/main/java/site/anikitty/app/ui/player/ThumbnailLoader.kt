@@ -86,6 +86,15 @@ internal class ThumbnailLoader(
 
     fun hasIndex(): Boolean = indexed && cues.isNotEmpty()
 
+    /** Bumps when the VTT index finishes parsing (including empty/miss settle). */
+    fun indexGeneration(): Long = ledgerGen.get()
+
+    /**
+     * True once [ensureIndex] has settled — even when there is no track or
+     * zero cues — so Compose poll loops do not spin forever.
+     */
+    fun isIndexed(): Boolean = indexed
+
     fun release() {
         warmScope.cancel()
     }
@@ -111,6 +120,7 @@ internal class ThumbnailLoader(
             if (android.os.SystemClock.elapsedRealtime() < retryAtMs) return
             val source = track ?: run {
                 indexed = true
+                ledgerGen.incrementAndGet()
                 return
             }
             val text = fetchText(source.url, source.headers)

@@ -78,3 +78,35 @@ internal fun scrubPreviewWarmOnScrubStartOnly(
     scrubbing: Boolean,
     previousScrubbing: Boolean,
 ): Boolean = scrubbing && !previousScrubbing
+
+/**
+ * Playhead to prefetch before scrub. Null when duration or playhead is
+ * unknown — cold mid-episode resume must not invent a target.
+ */
+internal fun scrubPreviewPlayheadWarmMs(playheadMs: Long, durationMs: Long): Long? {
+    if (durationMs <= 0L || playheadMs < 0L) return null
+    return playheadMs.coerceIn(0L, durationMs)
+}
+
+/**
+ * Rewarm after Skip / seek jumps; ignore 200ms clock ticks. Default
+ * threshold keeps continuous playback from thrashing sprite downloads.
+ */
+internal fun scrubPreviewShouldRewarmPlayhead(
+    previousWarmMs: Long,
+    nextWarmMs: Long,
+    thresholdMs: Long = 15_000L,
+): Boolean {
+    if (previousWarmMs < 0L) return true
+    val delta = kotlin.math.abs(nextWarmMs - previousWarmMs)
+    return delta >= thresholdMs.coerceAtLeast(1L)
+}
+
+/**
+ * True while scrubbing and the VTT index has not settled — poll
+ * [ThumbnailLoader.indexGeneration] so cold→warm cue keys recompose.
+ */
+internal fun scrubPreviewShouldPollIndex(
+    scrubbing: Boolean,
+    indexSettled: Boolean,
+): Boolean = scrubbing && !indexSettled

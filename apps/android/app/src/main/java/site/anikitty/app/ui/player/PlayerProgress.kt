@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.theme.PlayerChrome
@@ -111,13 +112,44 @@ internal fun LiveTimeline(
     LaunchedEffect(loader) {
         loader.warm()
     }
+    // Prefetch the plate under the live playhead so mid-episode scrub is warm
+    // before the finger lands. Finger-down still owns warmAround while scrubbing.
+    var lastPlayheadWarmMs by remember(loader) { mutableLongStateOf(-1L) }
+    LaunchedEffect(loader, liveMs, durationMs, scrubbing) {
+        if (scrubbing) return@LaunchedEffect
+        val target = scrubPreviewPlayheadWarmMs(liveMs, durationMs) ?: return@LaunchedEffect
+        if (lastPlayheadWarmMs >= 0L &&
+            !scrubPreviewShouldRewarmPlayhead(lastPlayheadWarmMs, target)
+        ) {
+            return@LaunchedEffect
+        }
+        lastPlayheadWarmMs = target
+        loader.warmAround(target)
+    }
     var frame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val scrubMs = if (scrubbing && durationMs > 0L) {
         (scrubValue.coerceIn(0f, 1f) * durationMs).toLong()
     } else {
         -1L
     }
-    val cueStart = if (scrubMs >= 0L) loader.activeCueStartMs(scrubMs) else null
+    // Poll index generation while scrubbing cold so cue-key upgrades off the
+    // 1s grid as soon as the VTT settles — without waiting for a large drag.
+    var indexGen by remember(loader) { mutableLongStateOf(loader.indexGeneration()) }
+    LaunchedEffect(scrubbing, loader) {
+        if (!scrubPreviewShouldPollIndex(scrubbing, loader.isIndexed())) return@LaunchedEffect
+        while (isActive && !loader.isIndexed()) {
+            val g = loader.indexGeneration()
+            if (g != indexGen) indexGen = g
+            delay(32)
+        }
+        indexGen = loader.indexGeneration()
+    }
+    // Read indexGen before cueStart so composition depends on the settle bump.
+    val cueStart = if (scrubMs >= 0L && indexGen >= 0L) {
+        loader.activeCueStartMs(scrubMs)
+    } else {
+        null
+    }
     val scrubKey = if (scrubMs >= 0L) {
         scrubPreviewCueKey(scrubMs, cueStart)
     } else {
