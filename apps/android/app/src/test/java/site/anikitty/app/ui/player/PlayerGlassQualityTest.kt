@@ -111,6 +111,90 @@ class PlayerGlassQualityTest {
     }
 
     @Test
+    fun glassSourcesPreferredHostSkipsColdSiteHostname() {
+        assertEquals(
+            listOf("ani.pm", "anipm"),
+            glassSourcesProviderKeys("ani.pm"),
+        )
+        assertEquals(
+            "cdn.anipm.example",
+            glassSourcesMappedCdn("AniPM") { id ->
+                if (id == "anipm") "cdn.anipm.example" else null
+            },
+        )
+        // Mapped CDN wins over a cold brand-page host.
+        assertEquals(
+            "cdn.mapped",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                mappedCdn = "cdn.mapped",
+                playlistHosts = listOf("cdn.playlist"),
+                affinityHosts = listOf("cdn.affinity"),
+                shadowHost = "cdn.shadow",
+            ),
+        )
+        // Live RTT on the playing host beats shadow / playlist.
+        assertEquals(
+            "cdn.live",
+            glassSourcesPreferredHost(
+                playingHost = "cdn.live",
+                playingLatencyMs = 42L,
+                mappedCdn = null,
+                playlistHosts = listOf("cdn.playlist"),
+                shadowHost = "cdn.shadow",
+            ),
+        )
+        // Cold brand page → shadow, then sibling playlist, then affinity.
+        assertEquals(
+            "cdn.shadow",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                playlistHosts = listOf("ani.pm", "cdn.playlist"),
+                affinityHosts = listOf("cdn.affinity"),
+                shadowHost = "cdn.shadow",
+            ),
+        )
+        assertEquals(
+            "cdn.playlist",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                playlistHosts = listOf("ani.pm", "cdn.playlist"),
+                affinityHosts = listOf("cdn.affinity"),
+                shadowHost = null,
+            ),
+        )
+        assertEquals(
+            "cdn.affinity",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                playlistHosts = listOf("ani.pm"),
+                affinityHosts = listOf("cdn.affinity"),
+                shadowHost = null,
+            ),
+        )
+        assertEquals(
+            "ani.pm",
+            glassSourcesPreferredHost(
+                playingHost = "ani.pm",
+                playingLatencyMs = null,
+                playlistHosts = emptyList(),
+                affinityHosts = emptyList(),
+                shadowHost = null,
+            ),
+        )
+        assertNull(
+            glassSourcesPreferredHost(
+                playingHost = null,
+                playingLatencyMs = null,
+            ),
+        )
+    }
+
+    @Test
     fun glassSourcesSectionLabelPrefersLiveOverAffinity() {
         assertEquals(
             "Sources · Live race",

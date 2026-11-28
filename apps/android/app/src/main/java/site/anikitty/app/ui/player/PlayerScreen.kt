@@ -570,8 +570,19 @@ fun PlayerScreen(
                 urls = latestPlaylist.map { it.url },
                 extraHost = shadowHost,
             )
+            val playingHost = playableHost(source?.url.orEmpty())
+            val preferred = glassSourcesPreferredHost(
+                playingHost = playingHost,
+                playingLatencyMs = PlaybackHostHealth.latencyMs(playingHost),
+                mappedCdn = glassSourcesMappedCdn(source?.serverName) {
+                    PlaybackHostHealth.providerCdnHost(it)
+                },
+                playlistHosts = playlistHosts,
+                affinityHosts = affinitySeedHosts(),
+                shadowHost = shadowHost,
+            )
             HostHealthProbe.kickRemembered(
-                preferredHost = playableHost(source?.url.orEmpty()).ifBlank { shadowHost },
+                preferredHost = preferred,
                 playlistHosts = playlistHosts,
                 seedHosts = affinitySeedHosts(),
                 seedProviders = affinitySeedProviders(),
