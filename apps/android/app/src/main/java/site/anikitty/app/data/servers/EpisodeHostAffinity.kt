@@ -159,3 +159,40 @@ internal fun affinitySeedProviderMap(
         }
     }
 }
+
+/**
+ * Newest affinity CDN still mapped to [providerId]. Used when
+ * [PlaybackHostHealth.providerCdnHost] is cold so Race dock kicks still
+ * prefer that provider's last-good host.
+ */
+internal fun affinityPreferredHostForProvider(
+    seeds: List<EpisodeHostAffinity.Hit>,
+    providerId: String,
+): String? {
+    val want = providerId.trim().lowercase()
+    if (want.isEmpty() || seeds.isEmpty()) return null
+    return seeds
+        .asSequence()
+        .filter { it.providerId.trim().lowercase() == want }
+        .filter { it.host.isNotBlank() }
+        .sortedByDescending { it.atMs }
+        .firstOrNull()
+        ?.host
+        ?.trim()
+        ?.lowercase()
+        ?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * Race dock kick preferred host: live CDN map wins; affinity is the cold
+ * fallback so a tap still invalidates a generic background probe wave.
+ */
+internal fun raceDockPreferredHost(
+    mappedCdn: String?,
+    affinityHost: String?,
+): String? {
+    val mapped = mappedCdn?.trim()?.lowercase().orEmpty()
+    if (mapped.isNotEmpty()) return mapped
+    val affinity = affinityHost?.trim()?.lowercase().orEmpty()
+    return affinity.takeIf { it.isNotEmpty() }
+}

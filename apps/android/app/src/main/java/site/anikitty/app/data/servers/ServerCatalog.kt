@@ -511,6 +511,16 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
     fun affinitySeedProviders(limit: Int = 6): Map<String, String> =
         affinitySeedProviderMap(episodeAffinity.recentSeeds(limit = limit))
 
+    /**
+     * Last-good CDN for [providerId] from episode affinity — Race dock kick
+     * fallback when [PlaybackHostHealth.providerCdnHost] is still cold.
+     */
+    fun affinityPreferredHost(providerId: String, limit: Int = 12): String? =
+        affinityPreferredHostForProvider(
+            seeds = episodeAffinity.recentSeeds(limit = limit),
+            providerId = providerId,
+        )
+
     private fun downProviderNames(): Set<String> =
         providerHealth.downNames() + providerHealth.pulseDownKeys()
 
