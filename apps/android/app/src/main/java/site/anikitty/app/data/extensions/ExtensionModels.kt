@@ -63,29 +63,47 @@ data class StoreListing(
 )
 
 /**
- * Settlar and Yozora are retired aliases.
- * Anime Nexus and Miruro are removed from the app.
+ * Settlar and Yozora are retired aliases. Miruro is removed from the app.
  * The only live ani.pm card is the bundled [anipm] resolver — every other
  * ani.pm / anipm.pk / ani.nz listing (community mirrors, old settlar packs,
  * the former standalone ani.nz card) is retired so the Store and Race dock
- * never show two ani.pm sites.
+ * never show two ani.pm sites. Same rule for Anime Nexus: only the bundled
+ * [animenexus] card stays.
  */
 internal fun isRetiredExtension(id: String, name: String = "", siteUrl: String? = null): Boolean {
     fun norm(raw: String) = raw.trim().lowercase().replace(".", "").replace(" ", "").replace("-", "").replace("_", "")
     val key = norm(id)
-    if (key == "settlar" || key == "yozora" || key == "animenexus" || key == "miruro" || key == "aninz") {
+    if (key == "settlar" || key == "yozora" || key == "miruro" || key == "aninz") {
         return true
     }
     val label = norm(name)
     if (label == "settlar" || label == "yozora" ||
-        label == "animenexus" || label == "miruro" ||
+        label == "miruro" ||
         label == "aninz"
     ) {
         return true
     }
     // One ani.pm only — the bundled id. Drop every other pack for that site.
     if (key != "anipm" && isAniPmAlias(key, label, siteUrl)) return true
+    // One anime.nexus only — the bundled on-device resolver.
+    if (key != "animenexus" && isAnimeNexusAlias(key, label, siteUrl)) return true
     return false
+}
+
+/** True when a listing is clearly anime.nexus but not the bundled id. */
+internal fun isAnimeNexusAlias(idNorm: String, nameNorm: String, siteUrl: String?): Boolean {
+    if (nameNorm == "animenexus") return true
+    if (idNorm.contains("animenexus") && idNorm != "animenexus") return true
+    val host = siteUrl
+        ?.trim()
+        ?.lowercase()
+        ?.removePrefix("https://")
+        ?.removePrefix("http://")
+        ?.substringBefore('/')
+        ?.substringBefore(':')
+        ?.removePrefix("www.")
+        .orEmpty()
+    return host == "anime.nexus"
 }
 
 /** True when a listing is clearly ani.pm / anipm.pk / ani.nz / ani.vg but not the bundled id. */

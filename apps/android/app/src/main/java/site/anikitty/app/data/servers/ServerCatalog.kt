@@ -77,6 +77,10 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
         TwoDHiveServer(cache = resolveCache),
         HinataTvServer(cache = resolveCache),
         MmaniServer(cache = resolveCache),
+        AnimeNexusServer(
+            cache = resolveCache,
+            tokenHarvester = NexusWebTokenHarvester(context.applicationContext),
+        ),
     )
     private val bundled: List<StreamResolver> = siteResolvers
 

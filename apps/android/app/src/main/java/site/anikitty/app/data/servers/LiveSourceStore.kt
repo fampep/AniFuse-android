@@ -179,6 +179,9 @@ class LiveSourceStore(context: Context) {
                         .put("englishAudio", flix.englishAudio),
                 )
             }
+            source.nexus?.let { nexus ->
+                obj.put("nexus", encodeNexus(nexus))
+            }
             if (!source.skip.isEmpty) {
                 obj.put("skip", encodeSkip(source.skip))
             }
@@ -221,11 +224,43 @@ class LiveSourceStore(context: Context) {
                 audio = obj.optString("audio").ifBlank { null },
                 qualityRating = obj.optString("qualityRating").ifBlank { null },
                 flix = decodeFlix(obj.optJSONObject("flix")),
+                nexus = decodeNexus(obj.optJSONObject("nexus")),
                 thumbnails = decodeThumb(obj.optJSONObject("thumbnails")),
                 hls = obj.optBoolean("hls", false),
                 audioLanguage = obj.optString("audioLanguage").ifBlank { null },
                 serverName = obj.optString("serverName").ifBlank { null },
                 leadKey = obj.optString("leadKey").ifBlank { null },
+            )
+        }
+
+        private fun encodeNexus(nexus: NexusPlayback): JSONObject =
+            JSONObject()
+                .put("episodeId", nexus.episodeId)
+                .put("videoId", nexus.videoId)
+                .put("fingerprint", nexus.fingerprint)
+                .put("sessionId", nexus.sessionId)
+                .put("masterToken", nexus.masterToken)
+                .put("manifestToken", nexus.manifestToken)
+                .put("challenge", nexus.challenge)
+                .put("encryptedSecret", nexus.encryptedSecret)
+                .put("accessToken", nexus.accessToken)
+
+        private fun decodeNexus(obj: JSONObject?): NexusPlayback? {
+            if (obj == null) return null
+            val sessionId = obj.optString("sessionId").trim()
+            val masterToken = obj.optString("masterToken").trim()
+            if (sessionId.isEmpty() || masterToken.isEmpty()) return null
+            val manifest = obj.optString("manifestToken").trim()
+            return NexusPlayback(
+                episodeId = obj.optString("episodeId").trim(),
+                videoId = obj.optString("videoId").trim(),
+                fingerprint = obj.optString("fingerprint").trim(),
+                sessionId = sessionId,
+                masterToken = masterToken,
+                manifestToken = manifest.ifBlank { masterToken },
+                challenge = obj.optString("challenge").trim(),
+                encryptedSecret = obj.optString("encryptedSecret").trim(),
+                accessToken = obj.optString("accessToken").trim(),
             )
         }
 

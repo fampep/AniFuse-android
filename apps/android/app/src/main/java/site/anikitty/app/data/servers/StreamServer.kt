@@ -80,6 +80,11 @@ data class PlayableSource(
     val qualityRating: String? = null,
     /** FlixCloud playlist key and segment mask. Null for every other source. */
     val flix: FlixUnwrap? = null,
+    /**
+     * Anime Nexus CDN session tokens. Attached at resolve; [NexusTokenVault]
+     * installs only when this source is applied for phone or Cast playback.
+     */
+    val nexus: NexusPlayback? = null,
     /** Sprite-sheet WebVTT for the seek preview. Null when the source has none. */
     val thumbnails: ThumbnailTrack? = null,
     /**
@@ -198,6 +203,19 @@ data class FlixUnwrap(
     val playlistKey: String,
     val segmentMask: String,
     val englishAudio: Boolean,
+)
+
+/** Anime Nexus CDN signing bag carried on the winning [PlayableSource]. */
+data class NexusPlayback(
+    val episodeId: String,
+    val videoId: String,
+    val fingerprint: String,
+    val sessionId: String,
+    val masterToken: String,
+    val manifestToken: String,
+    val challenge: String = "",
+    val encryptedSecret: String = "",
+    val accessToken: String = "",
 )
 
 interface StreamResolver {

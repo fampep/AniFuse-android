@@ -18,6 +18,8 @@ import site.anikitty.app.data.servers.AnipmXorDataSource
 import site.anikitty.app.data.servers.FlixUnwrap
 import site.anikitty.app.data.servers.FlixUnwrapDataSource
 import site.anikitty.app.data.servers.GotakuObfDataSource
+import site.anikitty.app.data.servers.NexusTokenVault
+import site.anikitty.app.data.servers.NexusVaultLane
 import site.anikitty.app.data.servers.PlaybackHttp
 import site.anikitty.app.data.servers.PlayableSource
 import site.anikitty.app.data.servers.SubtitleTrack
@@ -86,7 +88,7 @@ class CastRelay(context: Context) {
     private val pngXor = AtomicBoolean(false)
     private val obf = AtomicReference(null as site.anikitty.app.data.servers.GotakuObf?)
     private val httpFactory: OkHttpDataSource.Factory =
-        PlaybackHttp.factory(emptyMap(), DEFAULT_UA)
+        PlaybackHttp.castFactory(emptyMap(), DEFAULT_UA)
     private val flix = AtomicReference(null as FlixUnwrap?)
     private val gotakuFactory = GotakuObfDataSource.Factory(httpFactory, obf)
     private val flixFactory = FlixUnwrapDataSource.Factory(gotakuFactory, flix)
@@ -140,6 +142,16 @@ class CastRelay(context: Context) {
         flix.set(next.flix)
         anipmXorFactory.setEnabled(next.pngXor)
         pngXor.set(next.pngXor)
+        // CAST-lane vault — isolated from phone PlaybackPipeline.apply.
+        if (next.nexus != null ||
+            next.url.contains("anime.nexus", ignoreCase = true) ||
+            next.url.contains("cdn.nexus", ignoreCase = true) ||
+            next.url.contains("anime.delivery", ignoreCase = true)
+        ) {
+            NexusTokenVault.applyFromSource(next, NexusVaultLane.CAST)
+        } else {
+            NexusTokenVault.clear(NexusVaultLane.CAST)
+        }
         val strip = when {
             next.pngXor -> 0
             next.gotakuObf != null || next.flix != null -> next.stripBytes.coerceAtLeast(0)
@@ -357,6 +369,7 @@ class CastRelay(context: Context) {
             liveAllowed = emptySet()
             priorAllowed = emptySet()
         }
+        NexusTokenVault.clear(NexusVaultLane.CAST)
         val retiring = pool
         pool = newPool()
         retiring.shutdownNow()

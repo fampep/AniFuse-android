@@ -87,6 +87,19 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         protocol = "1.1",
         playsOnDevice = true,
     ),
+    StoreListing(
+        id = ANIMENEXUS_ID,
+        name = "Anime Nexus",
+        description = "On-device anime.nexus resolve. Soft-sub AV1 HLS plays on this phone.",
+        github = ANIMENEXUS_SITE,
+        author = "anime.nexus",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=anime.nexus&sz=128",
+        siteUrl = ANIMENEXUS_SITE,
+        version = "site",
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
 )
 
 internal const val ANIREX_ID = "anirex"
@@ -101,6 +114,8 @@ internal const val HINATATV_ID = "hinatatv"
 internal const val HINATATV_SITE = "https://hinatatv.site/"
 internal const val MMANI_ID = "mmani"
 internal const val MMANI_SITE = "https://mmani.com/"
+internal const val ANIMENEXUS_ID = "animenexus"
+internal const val ANIMENEXUS_SITE = "https://anime.nexus/"
 
 internal fun isCatalogSite(listing: StoreListing): Boolean = !listing.playsOnDevice
 

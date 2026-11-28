@@ -16,7 +16,9 @@ class ExtensionStoreMergeTest {
         assertFalse(isRetiredExtension("anipm", "ani.pm"))
         assertTrue(isRetiredExtension("settlar", "Settlar"))
         assertTrue(isRetiredExtension("custom", "Yozora"))
-        assertTrue(isRetiredExtension("animenexus", "Anime Nexus"))
+        assertFalse(isRetiredExtension("animenexus", "Anime Nexus"))
+        assertTrue(isRetiredExtension("site.anikitty.animenexus", "Anime Nexus"))
+        assertTrue(isRetiredExtension("extra", "Anime Nexus", "https://anime.nexus"))
         assertTrue(isRetiredExtension("miruro", "Miruro"))
         assertFalse(isRetiredExtension("reanime", "reanime"))
         assertFalse(isRetiredExtension("anigato", "AniGato"))
@@ -46,7 +48,17 @@ class ExtensionStoreMergeTest {
             ),
         )
         assertEquals(
-            listOf("anipm", "reanime", "anirex", "animeheaven", "oneko", "twodhive", "hinatatv", "mmani"),
+            listOf(
+                "anipm",
+                "reanime",
+                "anirex",
+                "animeheaven",
+                "oneko",
+                "twodhive",
+                "hinatatv",
+                "mmani",
+                "animenexus",
+            ),
             merged.extensions.map { it.id },
         )
         assertEquals("1.0.0", merged.extensions.first { it.id == "reanime" }.version)
@@ -73,6 +85,7 @@ class ExtensionStoreMergeTest {
                 "twodhive",
                 "hinatatv",
                 "mmani",
+                "animenexus",
             ),
             merged.extensions.map { it.id },
         )

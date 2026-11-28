@@ -14,6 +14,8 @@ import site.anikitty.app.data.download.resolvedStripBytes
 import site.anikitty.app.data.servers.AnipmXorDataSource
 import site.anikitty.app.data.servers.FlixUnwrapDataSource
 import site.anikitty.app.data.servers.GotakuObfDataSource
+import site.anikitty.app.data.servers.NexusTokenVault
+import site.anikitty.app.data.servers.NexusVaultLane
 import site.anikitty.app.data.servers.PlaybackHttp
 import site.anikitty.app.data.servers.PlayableSource
 import site.anikitty.app.data.servers.SegmentStripDataSource
@@ -59,6 +61,17 @@ internal class PlaybackPipeline {
         flix.set(playing.flix)
         pngXor.set(playing.pngXor)
         stripBytes.set(resolvedStripBytes(playing))
+        // PHONE-lane vault only — CastRelay owns CAST so leaving the player
+        // cannot rewrite tokens the TV relay is still signing with.
+        if (playing.nexus != null ||
+            playing.url.contains("anime.nexus", ignoreCase = true) ||
+            playing.url.contains("cdn.nexus", ignoreCase = true) ||
+            playing.url.contains("anime.delivery", ignoreCase = true)
+        ) {
+            NexusTokenVault.applyFromSource(playing, NexusVaultLane.PHONE)
+        } else {
+            NexusTokenVault.clear(NexusVaultLane.PHONE)
+        }
     }
 }
 
