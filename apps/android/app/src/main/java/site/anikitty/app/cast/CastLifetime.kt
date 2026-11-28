@@ -303,9 +303,11 @@ internal fun castWarmMayBind(
 }
 
 /**
- * Mid-cast Sources / Quality / STANDBY prefetch may download the next master
- * into the warm cache on an ephemeral OkHttp stack — never [CastRelay.bindTransport].
- * Same-URL is a no-op (Connecting warm / load already covers it).
+ * Mid-cast Sources / Quality / Sub·Dub prefetch may download (or height-retag)
+ * the next master into the warm cache on an ephemeral OkHttp stack — never
+ * [CastRelay.bindTransport]. Same URL is allowed while settled so a Quality
+ * ceiling change retags the warm slot without stomping live maxVideoHeight /
+ * audioLanguage on the TV stream.
  */
 internal fun castWarmMayPrefetch(
     settledUrl: String?,
@@ -314,15 +316,15 @@ internal fun castWarmMayPrefetch(
 ): Boolean {
     if (nextUrl.isBlank()) return false
     if (loadInFlight) return false
+    // Connecting (no settled) stays on warmForCast / bindTransport.
     if (settledUrl.isNullOrBlank()) return false
-    // Identical URL — warmForCast / prepare reuse; no switch prefetch.
-    if (castWarmMatches(settledUrl, nextUrl)) return false
     return true
 }
 
 /**
  * Race-dock STANDBY · ms is armed for the phone — also warm the cast playlist
  * cache so a TV stall swap does not cold-prepare the standby master.
+ * Same-URL standby is a no-op (LEAD already warm).
  */
 internal fun castStandbyPrefetchAllowed(
     casting: Boolean,
@@ -331,9 +333,13 @@ internal fun castStandbyPrefetchAllowed(
     loadInFlight: Boolean,
 ): Boolean {
     if (!casting) return false
+    val next = standbyUrl.orEmpty()
+    if (next.isBlank()) return false
+    // Standby must be a different host — same URL is not a failover warm.
+    if (castWarmMatches(settledUrl, next)) return false
     return castWarmMayPrefetch(
         settledUrl = settledUrl,
-        nextUrl = standbyUrl.orEmpty(),
+        nextUrl = next,
         loadInFlight = loadInFlight,
     )
 }
