@@ -256,11 +256,21 @@ class AniPmServer(
         titleHint: String?,
         origins: List<String>,
     ): AnipmCatalogueHit {
+        // Cache / mal: hint give a MAL id fast — but only short-circuit when the
+        // watch URL is already a Partner brand embed. A stale Papa CDN pin (or
+        // null) must still hit /api/partner/v1 so next-Play affinity sticks.
+        var knownMal = 0
         cache?.getShow(ID, anilistId)?.let { cached ->
             val mal = cached.siteId.toIntOrNull()?.takeIf { it > 0 } ?: return@let
-            return AnipmCatalogueHit(malId = mal, embedUrl = cached.watchUrl)
+            knownMal = mal
+            val watch = cached.watchUrl?.trim().orEmpty()
+            if (anipmIsBrandEmbedUrl(watch)) {
+                return AnipmCatalogueHit(malId = mal, embedUrl = watch)
+            }
         }
-        malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return AnipmCatalogueHit(it) }
+        malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { hint ->
+            if (knownMal <= 0) knownMal = hint
+        }
 
         var reachable = false
         // Partner catalogue on brand; Papa keeps legacy /api/v1. On CF, clear
@@ -291,33 +301,37 @@ class AniPmServer(
         }
 
         val titles = anipmTitles(titleHint)
+        if (titles.isNotEmpty()) {
+            for (origin in origins) {
+                if (!AnipmOriginHealth.shouldTry(origin)) continue
+                for (title in titles) {
+                    val titlesUrl = anipmTitlesUrl(origin, title)
+                    var body = get(titlesUrl, jsonHeaders(origin))
+                    if (anipmChallenged(body.code, body.text)) {
+                        lastBlocked = true
+                        if (clearCloudflare(origin)) {
+                            body = get(titlesUrl, jsonHeaders(origin))
+                        }
+                    }
+                    if (anipmChallenged(body.code, body.text)) {
+                        lastBlocked = true
+                        AnipmOriginHealth.markChallenged(origin)
+                        break
+                    }
+                    if (body.code !in 200..299) {
+                        if (body.code != 404) reachable = true
+                        continue
+                    }
+                    reachable = true
+                    AnipmOriginHealth.markOk(origin)
+                    anipmCatalogueFromTitles(body.text, anilistId, title)?.let { return it }
+                }
+            }
+        }
+        // Partner unreachable / empty — still play via Papa when MAL is known.
+        if (knownMal > 0) return AnipmCatalogueHit(malId = knownMal)
         if (titles.isEmpty()) {
             error(if (reachable || lastBlocked) MISSING else "ani.pm needs a title or MAL id to find this show.")
-        }
-        for (origin in origins) {
-            if (!AnipmOriginHealth.shouldTry(origin)) continue
-            for (title in titles) {
-                val titlesUrl = anipmTitlesUrl(origin, title)
-                var body = get(titlesUrl, jsonHeaders(origin))
-                if (anipmChallenged(body.code, body.text)) {
-                    lastBlocked = true
-                    if (clearCloudflare(origin)) {
-                        body = get(titlesUrl, jsonHeaders(origin))
-                    }
-                }
-                if (anipmChallenged(body.code, body.text)) {
-                    lastBlocked = true
-                    AnipmOriginHealth.markChallenged(origin)
-                    break
-                }
-                if (body.code !in 200..299) {
-                    if (body.code != 404) reachable = true
-                    continue
-                }
-                reachable = true
-                AnipmOriginHealth.markOk(origin)
-                anipmCatalogueFromTitles(body.text, anilistId, title)?.let { return it }
-            }
         }
         error(if (lastBlocked && !reachable) BLOCKED else MISSING)
     }
@@ -985,6 +999,17 @@ internal fun anipmCatalogueEmbed(row: JSONObject, nested: JSONObject?): String? 
 }
 
 /**
+ * True when [url] is an absolute https Partner brand embed (ani.nz / mirrors).
+ * Papa CDN watch pins must not short-circuit Partner catalogue refresh.
+ */
+internal fun anipmIsBrandEmbedUrl(url: String?): Boolean {
+    val raw = url?.trim().orEmpty()
+    if (!raw.startsWith("https://", ignoreCase = true)) return false
+    val hostOrigin = raw.toHttpUrlOrNull()?.let { "${it.scheme}://${it.host}" } ?: return false
+    return anipmIsBrandOrigin(hostOrigin)
+}
+
+/**
  * Watch URL for ResolveCache affinity. Brand winners keep `/embed/mal/`.
  * Papa HLS winners still pin a Partner brand embed when catalogue returned one
  * so the next Play prefers ani.nz for Partner lookup.
@@ -995,11 +1020,7 @@ internal fun anipmResolveWatchUrl(
     partnerEmbed: String?,
 ): String {
     if (winner.brand) return "${winner.origin}/embed/mal/$malId"
-    val embed = partnerEmbed?.trim().orEmpty()
-    if (embed.startsWith("https://", ignoreCase = true)) {
-        val hostOrigin = embed.toHttpUrlOrNull()?.let { "${it.scheme}://${it.host}" }
-        if (hostOrigin != null && anipmIsBrandOrigin(hostOrigin)) return embed
-    }
+    if (anipmIsBrandEmbedUrl(partnerEmbed)) return partnerEmbed!!.trim()
     return "${winner.origin}/embed/mal/$malId"
 }
 

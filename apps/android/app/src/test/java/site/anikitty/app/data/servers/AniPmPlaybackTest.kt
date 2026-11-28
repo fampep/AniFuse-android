@@ -322,6 +322,22 @@ class AniPmPlaybackTest {
             partnerEmbed,
             anipmCatalogueEmbed(JSONObject("""{"embed":"$partnerEmbed"}"""), null),
         )
+        // ResolveCache short-circuit only when watchUrl is already brand embed.
+        assertTrue(anipmIsBrandEmbedUrl(partnerEmbed))
+        assertTrue(anipmIsBrandEmbedUrl("https://ani.nz/embed/mal/21"))
+        assertFalse(anipmIsBrandEmbedUrl("${AniPmServer.PAPA}/embed/mal/21"))
+        assertFalse(anipmIsBrandEmbedUrl("${AniPmServer.PAPA}/p.m3u8"))
+        assertFalse(anipmIsBrandEmbedUrl(null))
+        assertFalse(anipmIsBrandEmbedUrl(""))
+        // Stale Papa pin must not masquerade as Partner embed for affinity.
+        assertEquals(
+            "${AniPmServer.PAPA}/embed/mal/21",
+            anipmResolveWatchUrl(
+                papa,
+                malId = 21,
+                partnerEmbed = "${AniPmServer.PAPA}/embed/mal/21",
+            ),
+        )
     }
 
     @Test
