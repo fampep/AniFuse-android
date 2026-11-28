@@ -329,6 +329,11 @@ class AniPmPlaybackTest {
         assertFalse(anipmIsBrandEmbedUrl("${AniPmServer.PAPA}/p.m3u8"))
         assertFalse(anipmIsBrandEmbedUrl(null))
         assertFalse(anipmIsBrandEmbedUrl(""))
+        // Known MAL (cache / mal: hint) must skip fuzzy /titles.
+        assertFalse(anipmShouldFuzzyTitles(knownMal = 21))
+        assertFalse(anipmShouldFuzzyTitles(knownMal = 52991))
+        assertTrue(anipmShouldFuzzyTitles(knownMal = 0))
+        assertTrue(anipmShouldFuzzyTitles(knownMal = -1))
         // Stale Papa pin must not masquerade as Partner embed for affinity.
         assertEquals(
             "${AniPmServer.PAPA}/embed/mal/21",

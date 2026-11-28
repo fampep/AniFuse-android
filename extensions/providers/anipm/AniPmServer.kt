@@ -300,6 +300,13 @@ class AniPmServer(
             }
         }
 
+        // Cache / mal: hint already pinned a MAL id — never fuzzy /titles.
+        // A same-named film or sequel can return before knownMal and stick
+        // ResolveCache + playback to the wrong title when anilist lookup misses.
+        if (!anipmShouldFuzzyTitles(knownMal)) {
+            return AnipmCatalogueHit(malId = knownMal)
+        }
+
         val titles = anipmTitles(titleHint)
         if (titles.isNotEmpty()) {
             for (origin in origins) {
@@ -328,8 +335,6 @@ class AniPmServer(
                 }
             }
         }
-        // Partner unreachable / empty — still play via Papa when MAL is known.
-        if (knownMal > 0) return AnipmCatalogueHit(malId = knownMal)
         if (titles.isEmpty()) {
             error(if (reachable || lastBlocked) MISSING else "ani.pm needs a title or MAL id to find this show.")
         }
@@ -997,6 +1002,12 @@ internal fun anipmCatalogueEmbed(row: JSONObject, nested: JSONObject?): String? 
     }
     return raw.takeIf { it.startsWith("https://", ignoreCase = true) }
 }
+
+/**
+ * Fuzzy `/titles` is only for cold shows with no cache / mal: pin.
+ * Known MAL must not be overwritten by a same-named film or sequel hit.
+ */
+internal fun anipmShouldFuzzyTitles(knownMal: Int): Boolean = knownMal <= 0
 
 /**
  * True when [url] is an absolute https Partner brand embed (ani.nz / mirrors).
