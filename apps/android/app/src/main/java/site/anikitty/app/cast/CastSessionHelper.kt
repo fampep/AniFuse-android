@@ -117,9 +117,11 @@ class CastSessionHelper private constructor(
     /**
      * URLs primed by [warmForCast] / [prefetchForCastSwitch] → heightKey.
      * Multi-slot so Race STANDBY and mid-cast Sources/Quality coexist —
-     * matching [CastRelay] warm slots.
+     * matching [CastRelay] warm slots. Writes go through [warmKeysLock];
+     * hits must also [CastRelay.touchWarm] so aged-out bodies refetch.
      */
     @Volatile private var warmKeys: Map<String, Int> = emptyMap()
+    private val warmKeysLock = Any()
 
     /** True after any successful upstream playlist cache for this cast session. */
     @Volatile var upstreamWarmed: Boolean = false
@@ -423,11 +425,8 @@ class CastSessionHelper private constructor(
     fun warmForCast(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
         val heightKey = castWarmHeightKey(maxVideoHeight)
-        if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
-            // Touch MRU so a later STANDBY remember cannot age out this URL.
-            rememberWarm(source.url, heightKey)
-            return true
-        }
+        // Keys + relay body — keys alone can outlive an aged-out warm slot.
+        if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
         if (!castWarmMayBind(
                 casting = casting,
                 settledUrl = settledSource?.url,
@@ -448,10 +447,7 @@ class CastSessionHelper private constructor(
             ) {
                 return false
             }
-            if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
-                rememberWarm(source.url, heightKey)
-                return true
-            }
+            if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
             val ok = runCatching { relay.warmUpstream(source, maxVideoHeight) }.getOrDefault(false)
             if (ok) rememberWarm(source.url, heightKey)
             return ok
@@ -466,10 +462,7 @@ class CastSessionHelper private constructor(
     fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
         val heightKey = castWarmHeightKey(maxVideoHeight)
-        if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
-            rememberWarm(source.url, heightKey)
-            return true
-        }
+        if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
         val settled = settledSource
         if (!castWarmMayPrefetch(
                 settledUrl = settled?.url,
@@ -482,10 +475,7 @@ class CastSessionHelper private constructor(
         }
         synchronized(prepareGate) {
             if (closed.get()) return false
-            if (castWarmKeyMatches(warmKeys, source.url, maxVideoHeight)) {
-                rememberWarm(source.url, heightKey)
-                return true
-            }
+            if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
             val live = settledSource
             if (!castWarmMayPrefetch(
                     settledUrl = live?.url,
@@ -503,9 +493,34 @@ class CastSessionHelper private constructor(
         }
     }
 
+    /**
+     * Helper keys must agree with [CastRelay.touchWarm]. A keys-only hit
+     * after the 3-slot MRU dropped the body is a miss — drop the stale key.
+     */
+    private fun confirmWarmHit(url: String, heightKey: Int, maxVideoHeight: Int?): Boolean {
+        val keysHit = castWarmKeyMatches(warmKeys, url, maxVideoHeight)
+        if (!keysHit) return false
+        val bodyPresent = runCatching { relay.touchWarm(url, heightKey) }.getOrDefault(false)
+        if (castWarmHitConfirmed(keysHit, bodyPresent)) {
+            rememberWarm(url, heightKey)
+            return true
+        }
+        forgetWarm(url)
+        return false
+    }
+
     private fun rememberWarm(url: String, heightKey: Int) {
-        warmKeys = castWarmKeyPut(warmKeys, url, heightKey)
-        upstreamWarmed = warmKeys.isNotEmpty()
+        synchronized(warmKeysLock) {
+            warmKeys = castWarmKeyPut(warmKeys, url, heightKey)
+            upstreamWarmed = warmKeys.isNotEmpty()
+        }
+    }
+
+    private fun forgetWarm(url: String) {
+        synchronized(warmKeysLock) {
+            warmKeys = castWarmKeyDrop(warmKeys, url)
+            upstreamWarmed = warmKeys.isNotEmpty()
+        }
     }
 
     internal fun load(
@@ -1036,8 +1051,10 @@ class CastSessionHelper private constructor(
         mediaCommittedTicket.set(0)
         ticketItem.set(null)
         ticketSource.set(null)
-        warmKeys = emptyMap()
-        upstreamWarmed = false
+        synchronized(warmKeysLock) {
+            warmKeys = emptyMap()
+            upstreamWarmed = false
+        }
         clearProgress()
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
         CastPlaybackService.demoteIfIdle()

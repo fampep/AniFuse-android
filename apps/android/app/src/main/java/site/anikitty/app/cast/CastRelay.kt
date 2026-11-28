@@ -209,6 +209,22 @@ class CastRelay(context: Context) {
         return true
     }
 
+    /**
+     * Confirm the warm HLS body is still in a slot and MRU-touch it.
+     * Returns false when helper [warmKeys] outlived the relay body — callers
+     * must drop the stale key and fall through to prefetch/warm.
+     */
+    fun touchWarm(url: String, heightKey: Int): Boolean {
+        val existing = findWarm(url) ?: return false
+        if (existing.text.isBlank()) return false
+        if (existing.heightKey != heightKey) {
+            putWarm(existing.copy(heightKey = heightKey))
+        } else {
+            putWarm(existing)
+        }
+        return true
+    }
+
     private fun findWarm(url: String): WarmPlaylistCache? =
         synchronized(warmLock) {
             castWarmSlotFind(

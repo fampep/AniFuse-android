@@ -409,6 +409,38 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castWarmHitRequiresKeysAndRelayBody() {
+        // Keys alone after the 3-slot MRU aged the body → false warm.
+        assertFalse(castWarmHitConfirmed(keysHit = true, bodyPresent = false))
+        assertFalse(castWarmHitConfirmed(keysHit = false, bodyPresent = true))
+        assertTrue(castWarmHitConfirmed(keysHit = true, bodyPresent = true))
+
+        var keys = castWarmKeyPut(emptyMap(), "https://cdn/standby.m3u8", 0)
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        // Body gone — drop the stale key so the next prefetch refetches CDN.
+        keys = castWarmKeyDrop(keys, "https://cdn/standby.m3u8")
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        assertTrue(keys.isEmpty())
+
+        // Cap-aged STANDBY key must not report success without a slot body.
+        keys = castWarmKeyPut(emptyMap(), "https://cdn/standby.m3u8", 0)
+        keys = castWarmKeyPut(keys, "https://cdn/a.m3u8", 0)
+        keys = castWarmKeyPut(keys, "https://cdn/b.m3u8", 0)
+        keys = castWarmKeyPut(keys, "https://cdn/c.m3u8", 0)
+        // standby aged out of the key map under the same cap as relay slots.
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        // Even if a stray key survived, missing body still forces a miss.
+        keys = castWarmKeyPut(keys, "https://cdn/standby.m3u8", 0)
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        assertFalse(
+            castWarmHitConfirmed(
+                keysHit = castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null),
+                bodyPresent = false,
+            ),
+        )
+    }
+
+    @Test
     fun castStandbyPrefetchOnlyWhileCastingDifferentUrl() {
         assertTrue(
             castStandbyPrefetchAllowed(

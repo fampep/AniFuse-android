@@ -236,6 +236,23 @@ internal fun castWarmKeyMatches(
     return hit.value == height
 }
 
+/** Drop a URL from the helper warm-key map (relay body aged out). */
+internal fun castWarmKeyDrop(
+    keys: Map<String, Int>,
+    url: String,
+): Map<String, Int> {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return keys
+    return keys.filterKeys { !castWarmMatches(it, trimmed) }
+}
+
+/**
+ * Helper [warmKeys] alone are not enough — the relay slot body must still
+ * be present. Keys-hit without body is a false warm (force CDN refetch).
+ */
+internal fun castWarmHitConfirmed(keysHit: Boolean, bodyPresent: Boolean): Boolean =
+    keysHit && bodyPresent
+
 /** Quality ceiling key — 0 means Auto / uncapped. */
 internal fun castWarmHeightKey(maxHeight: Int?): Int =
     maxHeight?.takeIf { it > 0 } ?: 0
