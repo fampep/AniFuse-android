@@ -109,6 +109,9 @@ import site.anikitty.app.data.anilist.AniListMediaListEntry
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.anilist.AniListViewer
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.anilist.mySpaceBulkCompletedProgress
+import site.anikitty.app.data.anilist.mySpaceCompletedPushPlan
+import site.anikitty.app.data.anilist.mySpaceOverlayLocalMarks
 import site.anikitty.app.data.local.ContinueHidden
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
@@ -166,6 +169,8 @@ fun MySpaceFeed(
     var selectedIds by remember { mutableStateOf(setOf<Int>()) }
     var bulkBusy by remember { mutableStateOf(false) }
     var bulkNote by remember { mutableStateOf<String?>(null) }
+    /** Local Not-watched removals until Sync / remote catch-up. */
+    var bulkRemovedIds by remember { mutableStateOf(setOf<Int>()) }
     val glassSyncLabel = cloudSyncStatusLabel(syncLabel, pendingPushCount)
     // Phase busy only — SYNC · N must not disable the Sync control.
     val syncing = cloudSyncIsBusy(syncLabel)
@@ -195,8 +200,10 @@ fun MySpaceFeed(
         bulkNote = null
         scope.launch {
             val token = accessToken?.takeIf { aniListLinked && it.isNotBlank() }
-            var failed = 0
+            val sync = (context.applicationContext as AnikittyApp).aniListSync
+            var remoteFailed = 0
             val updated = cloudLists.toMutableList()
+            val removed = bulkRemovedIds.toMutableSet()
             for (id in ids) {
                 val fromList = updated.firstOrNull { it.media.id == id }
                 val fromFav = favourites.firstOrNull { it.id == id }
@@ -216,29 +223,17 @@ fun MySpaceFeed(
                 val cover = anime?.coverImageUrl ?: fromHistory?.coverImageUrl
                 val knownEpisodes = anime?.episodes?.takeIf { it > 0 }
                 val movie = anime?.format.equals("MOVIE", ignoreCase = true)
-                val progress = when {
-                    movie -> 1
-                    knownEpisodes != null -> knownEpisodes
-                    else -> (fromList?.progress ?: fromHistory?.episode ?: 1).coerceAtLeast(1)
-                }
-                val remoteOk = if (token == null) {
-                    true
-                } else if (watched) {
-                    if (knownEpisodes != null || movie) {
-                        aniList.saveProgress(token, id, progress, "COMPLETED")
-                    } else {
-                        aniList.saveList(token, id, status = "COMPLETED")
-                    }
-                } else {
-                    val entryId = fromList?.id?.takeIf { it > 0 } ?: aniList.listEntryId(token, id)
-                    if (entryId == null) true else aniList.deleteListEntry(token, entryId)
-                }
-                if (!remoteOk) {
-                    failed++
-                    continue
-                }
+                val progress = mySpaceBulkCompletedProgress(
+                    movie = movie,
+                    knownEpisodes = knownEpisodes,
+                    listProgress = fromList?.progress,
+                    historyEpisode = fromHistory?.episode,
+                )
                 val now = System.currentTimeMillis()
+                // Local-first — Room + glass shelves commit before AniList.
+                // Episode marks already use pushProgress; bulk COMPLETED must too.
                 if (watched) {
+                    removed.remove(id)
                     val existing = historyDao.get(id)
                     historyDao.upsert(
                         (existing ?: WatchHistoryEntity(
@@ -277,19 +272,36 @@ fun MySpaceFeed(
                     )
                     val index = updated.indexOfFirst { it.media.id == id }
                     if (index >= 0) updated[index] = completed else updated += completed
+                    if (token != null) {
+                        val plan = mySpaceCompletedPushPlan(progress, knownEpisodes)
+                        // Pending after drain is offline success — SYNC · N owns it.
+                        sync.pushProgress(id, plan.episode, plan.totalEpisodes)
+                    }
                 } else {
                     historyDao.delete(id)
                     updated.removeAll { it.media.id == id }
+                    removed += id
+                    if (token != null) {
+                        val entryId = fromList?.id?.takeIf { it > 0 } ?: aniList.listEntryId(token, id)
+                        if (entryId != null && !aniList.deleteListEntry(token, entryId)) {
+                            remoteFailed++
+                        } else if (entryId != null) {
+                            removed.remove(id)
+                        }
+                    }
                 }
             }
             cloudLists = updated
+            bulkRemovedIds = removed
             bulkBusy = false
-            bulkNote = if (failed == 0) {
-                null
+            if (remoteFailed == 0) {
+                bulkNote = null
+                leaveSelection()
             } else {
-                "Could not update $failed"
+                // Keep the select bar mounted so the AniList error stays visible.
+                selectedIds = emptySet()
+                bulkNote = "Could not update $remoteFailed on AniList"
             }
-            if (failed == 0) leaveSelection()
         }
     }
 
@@ -303,6 +315,7 @@ fun MySpaceFeed(
             viewer = null
             favourites = emptyList()
             cloudLists = emptyList()
+            bulkRemovedIds = emptySet()
             loadingCloud = false
             return@LaunchedEffect
         }
@@ -312,10 +325,21 @@ fun MySpaceFeed(
             val profile = aniList.viewer(token) ?: return@LaunchedEffect
             viewer = profile
             favourites = aniList.favourites(token)
-            cloudLists = aniList.mediaListEntries(
+            val remote = aniList.mediaListEntries(
                 accessToken = token,
                 userId = profile.id,
                 interactive = true,
+            )
+            val historyById = historyDao.getAll().associateBy { it.anilistId }
+            // Drop removals AniList already caught up on after Sync / push.
+            val stillRemoved = bulkRemovedIds.filter { id ->
+                remote.any { it.media.id == id }
+            }.toSet()
+            bulkRemovedIds = stillRemoved
+            cloudLists = mySpaceOverlayLocalMarks(
+                remote = remote,
+                historyById = historyById,
+                removedIds = stillRemoved,
             )
         } catch (e: CancellationException) {
             throw e

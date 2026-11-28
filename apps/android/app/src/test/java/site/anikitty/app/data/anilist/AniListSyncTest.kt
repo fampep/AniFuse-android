@@ -81,6 +81,119 @@ class AniListSyncTest {
     }
 
     @Test
+    fun mySpaceBulkCompletedQueuesOfflineCompletedPush() {
+        assertEquals(
+            1,
+            mySpaceBulkCompletedProgress(
+                movie = true,
+                knownEpisodes = 24,
+                listProgress = 3,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            24,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = 24,
+                listProgress = 3,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            7,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = null,
+                listProgress = 7,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            5,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = null,
+                listProgress = null,
+                historyEpisode = 5,
+            ),
+        )
+        assertEquals(
+            1,
+            mySpaceBulkCompletedProgress(
+                movie = false,
+                knownEpisodes = null,
+                listProgress = null,
+                historyEpisode = null,
+            ),
+        )
+        val known = mySpaceCompletedPushPlan(progress = 24, knownEpisodes = 24)
+        assertEquals(24, known.episode)
+        assertEquals(24, known.totalEpisodes)
+        assertEquals(
+            AniListPushPlan(24, "COMPLETED"),
+            aniListPushPlan(known.episode, known.totalEpisodes),
+        )
+        // Unknown total — progress doubles as total so COMPLETED still queues.
+        val unknown = mySpaceCompletedPushPlan(progress = 5, knownEpisodes = null)
+        assertEquals(5, unknown.episode)
+        assertEquals(5, unknown.totalEpisodes)
+        assertEquals(
+            AniListPushPlan(5, "COMPLETED"),
+            aniListPushPlan(unknown.episode, unknown.totalEpisodes),
+        )
+    }
+
+    @Test
+    fun mySpaceOverlayKeepsOfflineCompletedAndRemovals() {
+        val remote = listOf(
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 3,
+                media = AnimeSummary(
+                    id = 1,
+                    title = "A",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 10,
+            ),
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 1,
+                media = AnimeSummary(
+                    id = 2,
+                    title = "B",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 20,
+            ),
+        )
+        val history = mapOf(
+            1 to history(episode = 12, positionMs = 0L, durationMs = 0L, status = "COMPLETED")
+                .copy(anilistId = 1, title = "A"),
+            3 to history(episode = 8, positionMs = 0L, durationMs = 0L, status = "COMPLETED")
+                .copy(anilistId = 3, title = "C"),
+        )
+        val merged = mySpaceOverlayLocalMarks(
+            remote = remote,
+            historyById = history,
+            removedIds = setOf(2),
+        )
+        assertEquals(2, merged.size)
+        assertEquals("COMPLETED", merged.first { it.media.id == 1 }.status)
+        assertEquals(12, merged.first { it.media.id == 1 }.progress)
+        assertTrue(merged.none { it.media.id == 2 })
+        assertEquals("COMPLETED", merged.first { it.media.id == 3 }.status)
+        assertEquals(8, merged.first { it.media.id == 3 }.progress)
+    }
+
+    @Test
     fun aSuccessfulPushDoesNotRewindALaterFrontierOrALivePlayhead() {
         val later = history(episode = 8, positionMs = 0L, durationMs = 0L)
         val kept = historyAfterAniListPush(later, progress = 5, status = "CURRENT")
