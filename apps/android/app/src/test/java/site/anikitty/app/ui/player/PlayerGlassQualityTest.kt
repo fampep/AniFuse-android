@@ -315,4 +315,66 @@ class PlayerGlassQualityTest {
         assertEquals(2, glassSourceRowKey(2))
         assertEquals(0, glassSourceRowKey(0))
     }
+
+    @Test
+    fun qualityLockSurvivesTransientAutoOnlyLadder() {
+        val autoOnly = listOf(VideoOption(id = "auto", label = "Auto (best available)"))
+        val ladder = listOf(
+            VideoOption(id = "auto", label = "Auto (best available)"),
+            VideoOption(id = "1080p", label = "1080p · Full HD", height = 1080),
+            VideoOption(id = "720p", label = "720p · HD", height = 720),
+            VideoOption(id = "480p", label = "480p", height = 480),
+        )
+        // Phone: empty heights keep previous ladder.
+        assertEquals(
+            ladder,
+            stickyVideoLadder(fresh = autoOnly, previous = ladder, casting = false),
+        )
+        // Fresh real ladder wins.
+        assertEquals(
+            ladder,
+            stickyVideoLadder(
+                fresh = ladder,
+                previous = autoOnly,
+                casting = false,
+            ),
+        )
+        // Cast theater seed when both empty of heights.
+        val theater = listOf(
+            VideoOption(id = "auto", label = "Auto (best available)"),
+            VideoOption(id = "720p", label = "720p · HD", height = 720),
+        )
+        assertEquals(
+            theater,
+            stickyVideoLadder(
+                fresh = autoOnly,
+                previous = autoOnly,
+                casting = true,
+                theaterFallback = theater,
+            ),
+        )
+        // Rematch: Auto-only must not unlock 720p.
+        assertEquals("720p", rematchVideoId("720p", autoOnly))
+        assertEquals("auto", rematchVideoId("auto", autoOnly))
+        // Real ladder without 720 → closest ≤720.
+        val highOnly = listOf(
+            VideoOption(id = "auto", label = "Auto (best available)"),
+            VideoOption(id = "1080p", label = "1080p · Full HD", height = 1080),
+            VideoOption(id = "480p", label = "480p", height = 480),
+        )
+        assertEquals("480p", rematchVideoId("720p", highOnly))
+        // Only higher rungs → keep lock so MaxVideoSize still parses.
+        val only1080 = listOf(
+            VideoOption(id = "auto", label = "Auto (best available)"),
+            VideoOption(id = "1080p", label = "1080p · Full HD", height = 1080),
+        )
+        assertEquals("720p", rematchVideoId("720p", only1080))
+        // Sheet synthesizes a locked chip when the ladder lacks it.
+        val sheet = stickyGlassResolutions(
+            options = only1080,
+            selectedId = "720p",
+            casting = false,
+        )
+        assertEquals(listOf("auto", "720p", "1080p"), sheet.map { it.id })
+    }
 }

@@ -364,7 +364,7 @@ internal data class AudioOption(
 )
 
 /** HLS / progressive video variants the user can lock (1080p, 720p, …). */
-private data class VideoOption(
+internal data class VideoOption(
     val id: String,
     val label: String,
     val height: Int = 0,
@@ -994,6 +994,8 @@ fun PlayerScreen(
     }
 
     val playbackHost = playableHost(playbackSource?.url.orEmpty())
+    val latestVideoId by rememberUpdatedState(selectedVideoId)
+    val latestVideoOptions by rememberUpdatedState(videoOptions)
     LaunchedEffect(playbackHost, trackSelector, bandwidthMeter) {
         val selector = trackSelector ?: return@LaunchedEffect
         val meter = bandwidthMeter
@@ -1055,6 +1057,14 @@ fun PlayerScreen(
         } finally {
             // Cancel mid-ladder or natural end — never leave a stale ABR pill.
             abrPhase = AbrFailoverPhase.Idle
+            // Cap/Soft/Climb only touches bitrate. Re-stamp MaxVideoSize so a
+            // locked height survives the host swap (bitrate buildUpon alone is
+            // not enough if tracks rematched into Auto mid-ladder).
+            val locked = latestVideoId
+            val selectorNow = trackSelector
+            if (selectorNow != null && locked != "auto") {
+                applyVideoSelection(selectorNow, locked, latestVideoOptions)
+            }
         }
     }
     LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
@@ -2758,14 +2768,15 @@ fun PlayerScreen(
                 textOptions = options
                 selectedTextId = rematchTextId(selectedTextId, options)
                 val vids = buildVideoOptions(tracks)
-                // CastPlayer rarely reports a ladder. Keep the phone's rungs (or
-                // a theater seed) so the Quality chip can still lock height on TV.
-                val keptVids = when {
-                    !isCasting -> vids
-                    vids.any { it.height > 0 } -> vids
-                    videoOptions.any { it.height > 0 } -> videoOptions
-                    else -> castTheaterVideoOptions()
-                }
+                // Phone and Cast: a transient Auto-only tracks pulse after a
+                // host swap must not wipe the previous ladder (or rematch the
+                // locked height into Auto). Theater seeds fill Cast only.
+                val keptVids = stickyVideoLadder(
+                    fresh = vids,
+                    previous = videoOptions,
+                    casting = isCasting,
+                    theaterFallback = castTheaterVideoOptions(),
+                )
                 videoOptions = keptVids
                 selectedVideoId = rematchVideoId(selectedVideoId, keptVids)
                 val audios = buildAudioOptions(tracks)
@@ -3680,13 +3691,12 @@ fun PlayerScreen(
                 }
             }
             PlayerMenuPage.Quality -> {
-                val resolutions = when {
-                    videoOptions.any { it.height > 0 } -> videoOptions
-                    isCasting -> castTheaterVideoOptions()
-                    else -> videoOptions.ifEmpty {
-                        listOf(VideoOption(id = "auto", label = "Auto (best available)"))
-                    }
-                }
+                val resolutions = stickyGlassResolutions(
+                    options = videoOptions,
+                    selectedId = selectedVideoId,
+                    casting = isCasting,
+                    theaterFallback = castTheaterVideoOptions(),
+                )
                 val resolutionBlock = @Composable {
                     PlayerMenuSectionLabel(
                         if (isCasting) "Resolution · TV lock" else "Resolution",
@@ -5654,7 +5664,54 @@ private fun buildVideoOptions(tracks: Tracks): List<VideoOption> {
     return out
 }
 
-private fun rematchVideoId(previous: String, options: List<VideoOption>): String {
+/**
+ * Keep the phone (and Cast) resolution ladder across a transient Auto-only
+ * tracks pulse after setMediaItem / prepare. Cast falls back to theater seeds
+ * when neither fresh nor previous has heights.
+ */
+internal fun stickyVideoLadder(
+    fresh: List<VideoOption>,
+    previous: List<VideoOption>,
+    casting: Boolean,
+    theaterFallback: List<VideoOption> = emptyList(),
+): List<VideoOption> {
+    if (fresh.any { it.height > 0 }) return fresh
+    if (previous.any { it.height > 0 }) return previous
+    return if (casting) theaterFallback.ifEmpty { fresh } else fresh
+}
+
+/**
+ * Sheet rows: keep a locked Np chip visible when the live ladder briefly
+ * lacks that rung so the selection does not look like Auto.
+ */
+internal fun stickyGlassResolutions(
+    options: List<VideoOption>,
+    selectedId: String,
+    casting: Boolean,
+    theaterFallback: List<VideoOption> = emptyList(),
+): List<VideoOption> {
+    val base = when {
+        options.any { it.height > 0 } -> options
+        casting && theaterFallback.isNotEmpty() -> theaterFallback
+        else -> options.ifEmpty {
+            listOf(VideoOption(id = "auto", label = "Auto (best available)"))
+        }
+    }
+    if (selectedId == "auto" || base.any { it.id == selectedId }) return base
+    val height = selectedId.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 } ?: return base
+    val locked = VideoOption(id = selectedId, label = "${height}p", height = height)
+    val auto = base.firstOrNull { it.id == "auto" }
+    val rest = base.filter { it.id != "auto" }
+    return listOfNotNull(auto) + locked + rest
+}
+
+/**
+ * Rematch a locked height after a source swap. A transient Auto-only ladder
+ * must not unlock the user into Auto — keep [previous] so MaxVideoSize still
+ * parses from the id. When a real ladder exists without the exact rung, pick
+ * the closest lower-or-equal height; if every rung is higher, keep previous.
+ */
+internal fun rematchVideoId(previous: String, options: List<VideoOption>): String {
     if (previous == "auto") return "auto"
     if (options.any { it.id == previous }) return previous
     val height = previous.removeSuffix("p").toIntOrNull()
@@ -5662,6 +5719,8 @@ private fun rematchVideoId(previous: String, options: List<VideoOption>): String
         options.firstOrNull { it.height == height }?.id?.let { return it }
         // Closest lower-or-equal height if the exact rung disappeared after a source switch.
         options.filter { it.height in 1..height }.maxByOrNull { it.height }?.id?.let { return it }
+        // No usable ladder yet, or only higher rungs — keep the lock.
+        return previous
     }
     return "auto"
 }
