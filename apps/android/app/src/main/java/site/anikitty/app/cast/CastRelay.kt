@@ -181,8 +181,10 @@ class CastRelay(context: Context) {
      * playing with its own transport until [prepare] binds the next item.
      */
     fun prefetchUpstream(next: PlayableSource, maxHeight: Int? = null): Boolean {
-        // Wrapped providers need the live unwrap chain — defer to prepare.
-        if (next.gotakuObf != null || next.flix != null || next.pngXor) return false
+        // Gotaku / Flix unwrap the playlist itself — need live factories.
+        // pngXor only mutates segment bodies (Papa / ani.pm BYTERANGE); the
+        // master text is clear HLS, so ephemeral prefetch is safe.
+        if (next.gotakuObf != null || next.flix != null) return false
         val heightKey = castWarmHeightKey(maxHeight)
         val existing = findWarm(next.url)
         if (existing != null) {

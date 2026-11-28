@@ -47,7 +47,7 @@ class AniPmServer(
     override val server = StreamServer(
         id = ID,
         name = "ani.pm",
-        description = "On-device ani.pm resolve (brand mirrors first, Papa fallback). One card.",
+        description = "On-device ani.pm resolve (brand mirrors; Papa when CF blocks). One card.",
         iconUrl = "https://www.google.com/s2/favicons?domain=ani.pm&sz=128",
         siteUrl = SITE,
     )
@@ -71,11 +71,14 @@ class AniPmServer(
             watchUrl,
         )
         // MAL lookup may use fallback when every brand edge is CF-blocked.
+        // resolveMal demotes CF hosts — re-filter so we do not openBestOnOrigins
+        // against mirrors that just served "Just a moment…".
         val malId = resolveMal(anilistId, titleHint, brand + fallback)
         val lastError = AtomicReference(MISSING)
+        val brandLive = anipmUsableOrigins(brand)
 
         val brandHit = openBestOnOrigins(
-            origins = brand,
+            origins = brandLive,
             malId = malId,
             episode = episode,
             lang = lang,
@@ -89,7 +92,8 @@ class AniPmServer(
 
         // Papa last — different product, but the only OkHttp-reachable Player API
         // while brand edges serve a CF challenge page to app clients.
-        for (origin in fallback) {
+        val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { fallback }
+        for (origin in fallbackLive) {
             val opened = runCatching {
                 openOnOrigin(origin, malId, episode, lang)
             }.getOrElse { err ->
@@ -169,8 +173,10 @@ class AniPmServer(
         malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return it }
 
         var reachable = false
+        // Skip HTML warm — JSON lookup / session-first open do not need it, and
+        // brand edges that CF-challenge the document waste a full RTT per origin.
         for (origin in origins) {
-            warm(origin)
+            if (!AnipmOriginHealth.shouldTry(origin)) continue
             val lookup = get(
                 "$origin/api/v1/lookup?anilist=$anilistId",
                 jsonHeaders(origin),
@@ -178,10 +184,12 @@ class AniPmServer(
             when {
                 anipmChallenged(lookup.code, lookup.text) -> {
                     lastBlocked = true
+                    AnipmOriginHealth.markChallenged(origin)
                     continue
                 }
                 lookup.code in 200..299 -> {
                     reachable = true
+                    AnipmOriginHealth.markOk(origin)
                     anipmMalFromLookup(lookup.text, anilistId)?.let { return it }
                 }
                 lookup.code != 404 -> reachable = true
@@ -193,6 +201,7 @@ class AniPmServer(
             error(if (reachable || lastBlocked) MISSING else "ani.pm needs a title or MAL id to find this show.")
         }
         for (origin in origins) {
+            if (!AnipmOriginHealth.shouldTry(origin)) continue
             for (title in titles) {
                 val body = get(
                     "$origin/api/v1/titles?q=${enc(title)}&limit=10",
@@ -200,13 +209,15 @@ class AniPmServer(
                 )
                 if (anipmChallenged(body.code, body.text)) {
                     lastBlocked = true
-                    continue
+                    AnipmOriginHealth.markChallenged(origin)
+                    break
                 }
                 if (body.code !in 200..299) {
                     if (body.code != 404) reachable = true
                     continue
                 }
                 reachable = true
+                AnipmOriginHealth.markOk(origin)
                 anipmPickTitle(body.text, anilistId, title)?.let { return it }
             }
         }
@@ -326,10 +337,6 @@ class AniPmServer(
         )
         if (body.code !in 200..299 || anipmChallenged(body.code, body.text)) return emptyList()
         return anipmSubtitles(body.text, origin, token)
-    }
-
-    private fun warm(origin: String) {
-        runCatching { get(origin, htmlHeaders(origin, "$origin/")) }
     }
 
     private fun get(url: String, headers: Map<String, String>): HttpText {

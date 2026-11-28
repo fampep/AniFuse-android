@@ -108,6 +108,25 @@ class AniPmPlaybackTest {
     }
 
     @Test
+    fun challengedBrandWaveFallsStraightToPapa() {
+        AnipmOriginHealth.clear()
+        val now = 10_000L
+        // Lookup-path demotion (same as resolveMal on CF) must empty the brand
+        // wave so openBestOnOrigins is skipped and Papa opens immediately.
+        for (origin in AniPmServer.BRAND_ORIGINS) {
+            AnipmOriginHealth.markChallenged(origin, nowMs = now)
+        }
+        assertTrue(anipmUsableOrigins(AniPmServer.BRAND_ORIGINS, nowMs = now + 1L).isEmpty())
+        assertEquals(
+            listOf(AniPmServer.PAPA),
+            anipmUsableOrigins(AniPmServer.FALLBACK_ORIGINS, nowMs = now + 1L),
+        )
+        assertTrue(anipmChallenged(403, "Just a moment…"))
+        assertTrue(anipmChallenged(503, "<!DOCTYPE html>cf-browser-verification"))
+        AnipmOriginHealth.clear()
+    }
+
+    @Test
     fun pickBestHitPrefersBrandQualityThenSpeed() {
         fun hit(
             origin: String,
