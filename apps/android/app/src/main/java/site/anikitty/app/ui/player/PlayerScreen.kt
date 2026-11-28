@@ -133,6 +133,8 @@ import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castVolumeFromGesture
 import site.anikitty.app.cast.castJoin
 import site.anikitty.app.cast.castSameItem
+import site.anikitty.app.cast.castAdoptQualityChipId
+import site.anikitty.app.cast.castAdoptRenderedHeight
 import site.anikitty.app.cast.castVideoIdForHeight
 import site.anikitty.app.cast.castAttachPositionMs
 import site.anikitty.app.cast.castLiveCommitPositionMs
@@ -2018,12 +2020,16 @@ fun PlayerScreen(
             adoptAutoHeight = true,
         )
         if (castJoin(helper.casting, helper.isLoadInFlight(), same) != CastJoin.Adopt) return false
-        // Seed the glass Quality chip from the settled ceiling so Auto reopen
-        // does not look unlocked while the relay is still capped.
+        // Keep Auto as Auto — rewriting to 720p locked castMaxHeight and looked
+        // like a Quality tap (mid-cast reload). Seed renderedHeight so theater
+        // shows Auto · Xp from the TV ceiling.
         val liveHeight = castHeightKey(liveItem?.height)
-        if (selectedVideoId == "auto" && liveHeight > 0) {
-            selectedVideoId = castVideoIdForHeight(liveHeight)
-        }
+        selectedVideoId = castAdoptQualityChipId(selectedVideoId)
+        renderedHeight = castAdoptRenderedHeight(
+            selectedVideoId = selectedVideoId,
+            liveHeight = liveHeight,
+            renderedHeight = renderedHeight,
+        )
         castLoadedKey = key
         castAttachStarted = true
         castPending = false

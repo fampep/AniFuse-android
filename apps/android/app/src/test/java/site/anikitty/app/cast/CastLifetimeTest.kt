@@ -62,6 +62,33 @@ class CastLifetimeTest {
         assertFalse(castHeightMatches(720, 0, adoptAuto = false))
         assertEquals("720p", castVideoIdForHeight(720))
         assertEquals("auto", castVideoIdForHeight(0))
+        // Join-live keeps Auto — never rewrite to a locked Np chip.
+        assertEquals("auto", castAdoptQualityChipId("auto"))
+        assertEquals("720p", castAdoptQualityChipId("720p"))
+        assertEquals(
+            1080,
+            castAdoptRenderedHeight(
+                selectedVideoId = "auto",
+                liveHeight = 1080,
+                renderedHeight = 0,
+            ),
+        )
+        assertEquals(
+            720,
+            castAdoptRenderedHeight(
+                selectedVideoId = "auto",
+                liveHeight = 1080,
+                renderedHeight = 720,
+            ),
+        )
+        assertEquals(
+            0,
+            castAdoptRenderedHeight(
+                selectedVideoId = "720p",
+                liveHeight = 1080,
+                renderedHeight = 0,
+            ),
+        )
     }
 
     @Test

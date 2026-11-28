@@ -113,6 +113,26 @@ internal fun castVideoIdForHeight(height: Int): String {
     return if (h > 0) "${h}p" else "auto"
 }
 
+/**
+ * Join-live must not rewrite Auto → 720p/1080p. That locked [castMaxHeight],
+ * looked like a user Quality tap, and could retrigger mid-cast load. Keep the
+ * chip id; seed [renderedHeight] instead so the theater shows Auto · Xp.
+ */
+internal fun castAdoptQualityChipId(selectedVideoId: String): String = selectedVideoId
+
+/** Seed Auto · Xp from the TV ceiling when phone rendered height is still 0. */
+internal fun castAdoptRenderedHeight(
+    selectedVideoId: String,
+    liveHeight: Int,
+    renderedHeight: Int,
+): Int {
+    if (!selectedVideoId.equals("auto", ignoreCase = true)) return renderedHeight
+    val live = castHeightKey(liveHeight)
+    if (live <= 0) return renderedHeight
+    if (renderedHeight > 0) return renderedHeight
+    return live
+}
+
 internal enum class CastJoin { Load, Adopt }
 
 /** A screen that opens onto the item already on the TV joins it. It does not reload. */
@@ -357,9 +377,14 @@ internal fun castNextEpisodePrefetchAllowed(
     loadInFlight: Boolean,
 ): Boolean {
     if (!casting) return false
+    val next = nextUrl.orEmpty()
+    if (next.isBlank()) return false
+    // Next-ep warm must be a different master — same URL is already settled.
+    // (castWarmMayPrefetch allows same-URL for Quality retag; credits must not.)
+    if (castWarmMatches(settledUrl, next)) return false
     return castWarmMayPrefetch(
         settledUrl = settledUrl,
-        nextUrl = nextUrl.orEmpty(),
+        nextUrl = next,
         loadInFlight = loadInFlight,
     )
 }
