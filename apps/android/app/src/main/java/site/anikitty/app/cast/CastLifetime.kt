@@ -4,6 +4,7 @@
 package site.anikitty.app.cast
 
 import android.content.Context
+import site.anikitty.app.data.servers.PlayableSource
 
 /**
  * One Chromecast session for the process. The player screen borrows it and
@@ -336,6 +337,39 @@ internal fun castStandbyPrefetchAllowed(
         nextUrl = standbyUrl.orEmpty(),
         loadInFlight = loadInFlight,
     )
+}
+
+/**
+ * Phone already raced episode N+1 into [PlayableWarmCache] at ~42% — also warm
+ * that master into the cast playlist cache so credits autoplay does not
+ * cold-prepare on the TV critical path.
+ */
+internal fun castNextEpisodePrefetchAllowed(
+    casting: Boolean,
+    settledUrl: String?,
+    nextUrl: String?,
+    loadInFlight: Boolean,
+): Boolean {
+    if (!casting) return false
+    return castWarmMayPrefetch(
+        settledUrl = settledUrl,
+        nextUrl = nextUrl.orEmpty(),
+        loadInFlight = loadInFlight,
+    )
+}
+
+/**
+ * Lead URL from a next-episode warm peek that is safe to prefetch under the
+ * settled cast item. Same URL as settled is Connecting/load territory.
+ */
+internal fun castNextEpisodeWarmLead(
+    peeked: List<PlayableSource>?,
+    settledUrl: String?,
+): PlayableSource? {
+    val lead = peeked?.firstOrNull() ?: return null
+    if (lead.url.isBlank()) return null
+    if (!settledUrl.isNullOrBlank() && castWarmMatches(settledUrl, lead.url)) return null
+    return lead
 }
 
 /**

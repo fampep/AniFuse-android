@@ -477,6 +477,74 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castNextEpisodePrefetchOnlyWhileCastingDifferentUrl() {
+        assertTrue(
+            castNextEpisodePrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/ep1.m3u8",
+                nextUrl = "https://cdn/ep2.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castNextEpisodePrefetchAllowed(
+                casting = false,
+                settledUrl = "https://cdn/ep1.m3u8",
+                nextUrl = "https://cdn/ep2.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castNextEpisodePrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/ep1.m3u8",
+                nextUrl = "https://cdn/ep1.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castNextEpisodePrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/ep1.m3u8",
+                nextUrl = "https://cdn/ep2.m3u8",
+                loadInFlight = true,
+            ),
+        )
+        assertFalse(
+            castNextEpisodePrefetchAllowed(
+                casting = true,
+                settledUrl = "https://cdn/ep1.m3u8",
+                nextUrl = null,
+                loadInFlight = false,
+            ),
+        )
+    }
+
+    @Test
+    fun castNextEpisodeWarmLeadSkipsBlankAndSettledMatch() {
+        val next = site.anikitty.app.data.servers.PlayableSource(
+            url = "https://cdn/ep2.m3u8",
+            quality = "1080p",
+        )
+        assertEquals(
+            next.url,
+            castNextEpisodeWarmLead(listOf(next), "https://cdn/ep1.m3u8")?.url,
+        )
+        assertNull(castNextEpisodeWarmLead(emptyList(), "https://cdn/ep1.m3u8"))
+        assertNull(castNextEpisodeWarmLead(null, "https://cdn/ep1.m3u8"))
+        assertNull(
+            castNextEpisodeWarmLead(
+                listOf(next.copy(url = "https://cdn/ep1.m3u8")),
+                "https://cdn/ep1.m3u8",
+            ),
+        )
+        assertEquals(
+            next.url,
+            castNextEpisodeWarmLead(listOf(next), null)?.url,
+        )
+    }
+
+    @Test
     fun castWarmMayPrefetchDifferentUrlWhileSettled() {
         // Mid-cast Sources switch — ephemeral master fetch, never bind live factories.
         assertTrue(
