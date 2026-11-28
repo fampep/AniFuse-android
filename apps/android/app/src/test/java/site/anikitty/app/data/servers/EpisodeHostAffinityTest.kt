@@ -96,4 +96,30 @@ class EpisodeHostAffinityTest {
         assertEquals(null, raceDockPreferredHost(mappedCdn = null, affinityHost = null))
         assertEquals(null, raceDockPreferredHost(mappedCdn = "", affinityHost = "  "))
     }
+
+    @Test
+    fun dockPreferredHostStaysInsideSeedProviderMap() {
+        // Prefer a provider whose CDN is only inside the wider dock seed window
+        // (rank 5 of 12) — outside the default probe-wave limit of 6.
+        val hits = (1..12).map { i ->
+            EpisodeHostAffinity.Hit(
+                providerId = if (i == 5) "anipm" else "other$i",
+                host = "cdn.$i.example",
+                atMs = i * 100L,
+            )
+        }
+        val limit = ServerCatalog.RACE_DOCK_AFFINITY_SEED_LIMIT
+        val preferred = affinityPreferredHostForProvider(
+            seeds = affinityRecentSeeds(hits, limit = limit),
+            providerId = "anipm",
+        )
+        assertEquals("cdn.5.example", preferred)
+        val providers = affinitySeedProviderMap(affinityRecentSeeds(hits, limit = limit))
+        assertEquals("anipm", providers[preferred])
+        // Default probe-wave limit of 6 would drop that host — dock kicks must not.
+        assertEquals(
+            null,
+            affinitySeedProviderMap(affinityRecentSeeds(hits, limit = 6))[preferred],
+        )
+    }
 }

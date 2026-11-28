@@ -188,10 +188,14 @@ fun ExtensionStoreFeed(
                     selectedServer.id,
                     selectedServer.siteUrl,
                 ) == null
+            val dockSeedLimit = ServerCatalog.RACE_DOCK_AFFINITY_SEED_LIMIT
             val preferred = if (selectedLeadCold) {
                 raceDockPreferredHost(
                     mappedCdn = PlaybackHostHealth.providerCdnHost(selectedServer.id),
-                    affinityHost = catalog.affinityPreferredHost(selectedServer.id),
+                    affinityHost = catalog.affinityPreferredHost(
+                        selectedServer.id,
+                        limit = dockSeedLimit,
+                    ),
                 )
             } else {
                 null
@@ -199,11 +203,12 @@ fun ExtensionStoreFeed(
             if (selectedLeadCold && preferred != null) {
                 // Selected LEAD with no · ms + affinity/CDN preferred — kick
                 // every UI tick until · ms lands; do not wait for ~30s wave.
+                // Preferred + seedProviders share [dockSeedLimit] so HEAD rebinds.
                 runCatching {
                     HostHealthProbe.kickRemembered(
                         preferredHost = preferred,
-                        seedHosts = catalog.affinitySeedHosts(),
-                        seedProviders = catalog.affinitySeedProviders(),
+                        seedHosts = catalog.affinitySeedHosts(dockSeedLimit),
+                        seedProviders = catalog.affinitySeedProviders(dockSeedLimit),
                     )
                 }
             } else if (healthTick % 12 == 0) {
@@ -447,13 +452,18 @@ fun ExtensionStoreFeed(
                                         catalog.select(server.id)
                                         // Prefer mapped CDN; fall back to episode affinity so a
                                         // cold CDN map still invalidates a generic probe wave.
+                                        // Preferred + seedProviders share the dock seed limit.
+                                        val dockSeedLimit = ServerCatalog.RACE_DOCK_AFFINITY_SEED_LIMIT
                                         HostHealthProbe.kickRemembered(
                                             preferredHost = raceDockPreferredHost(
                                                 mappedCdn = PlaybackHostHealth.providerCdnHost(server.id),
-                                                affinityHost = catalog.affinityPreferredHost(server.id),
+                                                affinityHost = catalog.affinityPreferredHost(
+                                                    server.id,
+                                                    limit = dockSeedLimit,
+                                                ),
                                             ),
-                                            seedHosts = catalog.affinitySeedHosts(),
-                                            seedProviders = catalog.affinitySeedProviders(),
+                                            seedHosts = catalog.affinitySeedHosts(dockSeedLimit),
+                                            seedProviders = catalog.affinitySeedProviders(dockSeedLimit),
                                         )
                                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                                     }
