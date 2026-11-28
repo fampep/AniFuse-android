@@ -3,15 +3,19 @@
 
 package site.anikitty.app.data.servers
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.coroutineContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -24,10 +28,13 @@ import org.json.JSONObject
 import site.anikitty.app.data.skip.SkipInterval
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.data.skip.malIdFromTitleHint
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * On-device **ani.pm** resolve against the public Partner / Player API
@@ -91,7 +98,7 @@ class AniPmServer(
 
         // Soft brand + Papa in parallel: Settlar-only brands return 405 fast or
         // burn the 1.2s soft budget; Papa must not wait behind that awaitAll.
-        // Brand wins when both succeed (real ani.pm native session).
+        // Brand win cancels Papa mid-flight so we do not mint a wasted session.
         val (brandHit, papaHit) = coroutineScope {
             val brandJob = async {
                 openBestOnOrigins(
@@ -115,7 +122,13 @@ class AniPmServer(
                     lastError = lastError,
                 )
             }
-            brandJob.await() to papaJob.await()
+            val brand = brandJob.await()
+            if (anipmShouldCancelPapa(brand)) {
+                papaJob.cancel()
+                brand to null
+            } else {
+                brand to papaJob.await()
+            }
         }
         val winner = anipmPreferBrandOverPapa(brandHit, papaHit)
             ?: error(lastError.get())
@@ -125,7 +138,7 @@ class AniPmServer(
     }
 
     /** First successful open on [origins] (Papa lane — sequential, not raced). */
-    private fun openFirstOnOrigins(
+    private suspend fun openFirstOnOrigins(
         origins: List<String>,
         malId: Int,
         episode: Int,
@@ -135,9 +148,12 @@ class AniPmServer(
     ): AnipmOriginHit? {
         val started = System.nanoTime()
         for (origin in origins) {
+            coroutineContext.ensureActive()
             val opened = runCatching {
                 openOnOrigin(origin, malId, episode, lang)
             }.getOrElse { err ->
+                // Brand win cancels this lane mid-OkHttp — do not demote Papa.
+                if (err is CancellationException) throw err
                 rememberOpenFailure(origin, err, lastError)
                 null
             }
@@ -197,7 +213,9 @@ class AniPmServer(
                             )
                         }
                         else -> {
-                            rememberOpenFailure(origin, opened.exceptionOrNull()!!, lastError)
+                            val err = opened.exceptionOrNull()!!
+                            if (err is CancellationException) throw err
+                            rememberOpenFailure(origin, err, lastError)
                             null
                         }
                     }
@@ -226,7 +244,7 @@ class AniPmServer(
         }
     }
 
-    private fun resolveMal(anilistId: Int, titleHint: String?, origins: List<String>): Int {
+    private suspend fun resolveMal(anilistId: Int, titleHint: String?, origins: List<String>): Int {
         cache?.getShow(ID, anilistId)?.siteId?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
         malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return it }
 
@@ -316,13 +334,14 @@ class AniPmServer(
         }
     }
 
-    private fun openOnOrigin(
+    private suspend fun openOnOrigin(
         origin: String,
         malId: Int,
         episode: Int,
         lang: String,
         clearanceAttempted: Boolean = false,
     ): PlayableSource {
+        coroutineContext.ensureActive()
         val embedRef = "$origin/embed/mal/$malId/$episode/$lang"
         // Session-first: Papa answers /api/session without an HTML warm. Brand
         // edges that CF-challenge get one WebView clearance then a single retry.
@@ -382,7 +401,7 @@ class AniPmServer(
         )
     }
 
-    private fun postSession(
+    private suspend fun postSession(
         origin: String,
         malId: Int,
         episode: Int,
@@ -399,8 +418,11 @@ class AniPmServer(
             .url("$origin/api/session")
             .post(body)
         sessionHeaders(origin, referer).forEach { (n, v) -> builder.header(n, v) }
-        val response = runCatching { http.newCall(builder.build()).execute() }
-            .getOrElse { error(BLOCKED) }
+        val response = runCatching { executeCancellable(builder.build()) }
+            .getOrElse { err ->
+                if (err is CancellationException) throw err
+                error(BLOCKED)
+            }
         return response.use {
             val text = it.body?.string().orEmpty()
             if (anipmChallenged(it.code, text)) error(BLOCKED)
@@ -421,7 +443,7 @@ class AniPmServer(
         }
     }
 
-    private fun loadSkip(
+    private suspend fun loadSkip(
         origin: String,
         malId: Int,
         episode: Int,
@@ -436,7 +458,7 @@ class AniPmServer(
         return anipmSkip(body.text)
     }
 
-    private fun loadSubtitles(
+    private suspend fun loadSubtitles(
         origin: String,
         malId: Int,
         episode: Int,
@@ -452,12 +474,43 @@ class AniPmServer(
         return anipmSubtitles(body.text, origin, token)
     }
 
-    private fun get(url: String, headers: Map<String, String>): HttpText {
+    private suspend fun get(url: String, headers: Map<String, String>): HttpText {
         val builder = Request.Builder().url(url).get()
         headers.forEach { (name, value) -> builder.header(name, value) }
-        val response = runCatching { http.newCall(builder.build()).execute() }
-            .getOrElse { return HttpText(0, "") }
-        return response.use { HttpText(it.code, it.body?.string().orEmpty()) }
+        return runCatching { executeCancellable(builder.build()) }
+            .map { response ->
+                response.use { HttpText(it.code, it.body?.string().orEmpty()) }
+            }
+            .getOrElse { err ->
+                if (err is CancellationException) throw err
+                HttpText(0, "")
+            }
+    }
+
+    /**
+     * OkHttp [okhttp3.Call.execute] bridged to coroutine cancel — brand win
+     * must abort an in-flight Papa session mint, not wait for CDN round-trip.
+     */
+    private suspend fun executeCancellable(request: Request): okhttp3.Response {
+        val call = http.newCall(request)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            try {
+                val response = call.execute()
+                if (cont.isActive) {
+                    cont.resume(response)
+                } else {
+                    response.close()
+                    cont.resumeWithException(CancellationException())
+                }
+            } catch (err: IOException) {
+                if (cont.isCancelled || call.isCanceled()) {
+                    cont.resumeWithException(CancellationException())
+                } else {
+                    cont.resumeWithException(err)
+                }
+            }
+        }
     }
 
     private fun jsonHeaders(origin: String, referer: String = "$origin/"): Map<String, String> =
@@ -804,6 +857,9 @@ internal fun anipmPreferBrandOverPapa(
     brandHit: AnipmOriginHit?,
     papaHit: AnipmOriginHit?,
 ): AnipmOriginHit? = brandHit ?: papaHit
+
+/** Cancel the parallel Papa open once a brand native session is already in hand. */
+internal fun anipmShouldCancelPapa(brandHit: AnipmOriginHit?): Boolean = brandHit != null
 
 /**
  * Brand Partner catalogue (`/api/partner/v1/…` on ani.nz / mirrors).

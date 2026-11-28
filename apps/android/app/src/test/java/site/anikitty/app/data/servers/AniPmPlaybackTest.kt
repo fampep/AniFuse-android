@@ -278,6 +278,10 @@ class AniPmPlaybackTest {
         assertNull(anipmPreferBrandOverPapa(null, null))
         // Parallel race: Papa may finish first; brand still wins when present.
         assertEquals(brand.origin, anipmPreferBrandOverPapa(brand, null)?.origin)
+        // Brand early win must cancel Papa so we do not mint a wasted session.
+        // Cancel bridges to OkHttp Call.cancel() via executeCancellable.
+        assertTrue(anipmShouldCancelPapa(brand))
+        assertFalse(anipmShouldCancelPapa(null))
     }
 
     @Test

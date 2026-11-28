@@ -12,7 +12,7 @@ race, then AnimePapa Player API for Media3:
    on brand mirrors (`ani.nz` first). Papa keeps `/api/v1/*` as catalogue
    backup when every brand edge CF-challenges OkHttp.
 2. Soft brand `POST /api/session` races AnimePapa in parallel (1.2s soft
-   budget; 405/501 / timeout = no demote). Brand wins when both succeed;
+   budget; 405/501 / timeout = no demote). Brand wins cancel Papa mid-flight;
    Papa is the reliable HLS path when brand is Settlar-only.
 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…` on this phone
 4. [AnipmXorDataSource] honors `#EXT-X-BYTERANGE` (stream-XOR on read) and
