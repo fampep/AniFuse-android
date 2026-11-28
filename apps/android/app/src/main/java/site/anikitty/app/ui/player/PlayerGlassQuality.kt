@@ -90,6 +90,43 @@ internal fun glassSourceRttLabel(latencyMs: Long?): String? {
 }
 
 /**
+ * CDN hosts for the open Sources sheet probe wave — playlist mirrors first,
+ * optional shadow standby included. Invalid / blank hosts are dropped.
+ */
+internal fun glassSourceProbeHosts(
+    urls: List<String>,
+    extraHost: String? = null,
+): List<String> {
+    val out = LinkedHashSet<String>()
+    for (url in urls) {
+        val host = site.anikitty.app.data.servers.playableHost(url).trim().lowercase()
+        if (host.isNotEmpty() &&
+            site.anikitty.app.data.servers.hostProbeUrl(host) != null
+        ) {
+            out += host
+        }
+    }
+    val extra = extraHost?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    if (extra != null && site.anikitty.app.data.servers.hostProbeUrl(extra) != null) {
+        out += extra
+    }
+    return out.toList()
+}
+
+/**
+ * Sources section title — Live race when this episode's playlist is probing;
+ * Affinity race only when binge seeds alone are warming the wave.
+ */
+internal fun glassSourcesSectionLabel(
+    playlistHostCount: Int,
+    affinityWarm: Boolean,
+): String = when {
+    playlistHostCount > 0 -> "Sources · Live race"
+    affinityWarm -> "Sources · Affinity race"
+    else -> "Sources"
+}
+
+/**
  * Playlist source pulse — LEAD on the playing row, live ms / HOT / DOWN on
  * the rest. Same vocabulary as the Store Race dock so Sources feels wired.
  */

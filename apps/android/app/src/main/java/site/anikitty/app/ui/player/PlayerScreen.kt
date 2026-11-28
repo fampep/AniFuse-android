@@ -556,16 +556,22 @@ fun PlayerScreen(
     val source = playlist.getOrNull(sourceIndex)
     /** Bumps so Sources LEAD/HOT/DOWN recompose when probe samples land. */
     var hostHealthTick by remember { mutableIntStateOf(0) }
+    val latestPlaylist by rememberUpdatedState(playlist)
     LaunchedEffect(panel, source?.url, shadowHost) {
         if (panel != PlayerMenuPage.Quality) return@LaunchedEffect
         // Keep Sources RTT live while the glass sheet is open — LEAD / STANDBY
-        // badges must not freeze on the open-frame snapshot. Affinity seeds
-        // fill leftover probe slots after healthy marks so binge CDNs re-warm
-        // without starving playlist hosts still inside HOLD.
+        // badges must not freeze on the open-frame snapshot. On-sheet playlist
+        // CDNs beat binge affinity seeds so sibling mirrors get LEAD · ms;
+        // affinity fills leftover slots only.
         hostHealthTick++
         while (true) {
+            val playlistHosts = glassSourceProbeHosts(
+                urls = latestPlaylist.map { it.url },
+                extraHost = shadowHost,
+            )
             HostHealthProbe.kickRemembered(
                 preferredHost = playableHost(source?.url.orEmpty()).ifBlank { shadowHost },
+                playlistHosts = playlistHosts,
                 seedHosts = affinitySeedHosts(),
                 seedProviders = affinitySeedProviders(),
             )
@@ -3452,9 +3458,15 @@ fun PlayerScreen(
                 }
                 val sourcesBlock = @Composable {
                     if (playlist.isNotEmpty()) {
-                        val affinityWarm = affinitySeedHosts().isNotEmpty()
+                        val playlistHosts = glassSourceProbeHosts(
+                            urls = playlist.map { it.url },
+                            extraHost = shadowHost,
+                        )
                         PlayerMenuSectionLabel(
-                            if (affinityWarm) "Sources · Affinity race" else "Sources",
+                            glassSourcesSectionLabel(
+                                playlistHostCount = playlistHosts.size,
+                                affinityWarm = affinitySeedHosts().isNotEmpty(),
+                            ),
                         )
                         // Playing row stays LEAD on top; mirrors race-dock by live score.
                         val sourceRows = remember(playlist, sourceIndex, hostHealthTick) {

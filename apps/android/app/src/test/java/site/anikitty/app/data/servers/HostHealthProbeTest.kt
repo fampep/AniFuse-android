@@ -87,6 +87,44 @@ class HostHealthProbeTest {
     }
 
     @Test
+    fun probeWaveKeepsPlaylistHostsAheadOfAffinitySeeds() {
+        val healthy = listOf("cdn.hold")
+        // On-sheet mirrors beat binge seeds so Sources LEAD · ms is not blank.
+        assertEquals(
+            listOf("cdn.live", "cdn.hold", "cdn.sib", "cdn.shadow", "seed.a", "seed.b"),
+            hostsForProbeWave(
+                healthyHostsNewestFirst = healthy,
+                preferredHost = "cdn.live",
+                playlistHosts = listOf("cdn.sib", "cdn.shadow", "cdn.live"),
+                seedHosts = listOf("seed.a", "seed.b", "seed.c", "seed.d"),
+                limit = 6,
+            ),
+        )
+        // Dedupes playlist against preferred + healthy.
+        assertEquals(
+            listOf("cdn.live", "cdn.hold", "cdn.sib"),
+            hostsForProbeWave(
+                healthyHostsNewestFirst = healthy,
+                preferredHost = "cdn.live",
+                playlistHosts = listOf("cdn.live", "cdn.hold", "cdn.sib"),
+                seedHosts = emptyList(),
+                limit = 6,
+            ),
+        )
+        // Playlist alone still warms when healthy ledger is empty.
+        assertEquals(
+            listOf("cdn.live", "cdn.sib", "play.anien.top"),
+            hostsForProbeWave(
+                healthyHostsNewestFirst = emptyList(),
+                preferredHost = "cdn.live",
+                playlistHosts = listOf("cdn.sib"),
+                seedHosts = listOf("play.anien.top"),
+                limit = 4,
+            ),
+        )
+    }
+
+    @Test
     fun probeWaveKeepsHealthyAheadOfAffinitySeeds() {
         val healthy = listOf("cdn.hold", "cdn.tail")
         // Live HOLD marks keep LEAD/ms badges fresh; affinity fills leftovers.
@@ -188,6 +226,68 @@ class HostHealthProbeTest {
                 flightActive = true,
                 flightPreferred = "cdn.lead",
                 requestedPreferred = null,
+            ),
+        )
+    }
+
+    @Test
+    fun playlistKickDoesNotJoinAWaveMissingOnSheetHosts() {
+        // Post-resolve wave (preferred only) must restart for Quality siblings
+        // that fit the capped six.
+        assertTrue(
+            shouldInvalidateProbeFlightForPlaylist(
+                flightActive = true,
+                flightHosts = listOf("cdn.live"),
+                requestedPlaylistHosts = listOf("cdn.live", "cdn.sib"),
+                scheduledWaveHosts = listOf("cdn.live", "cdn.sib"),
+            ),
+        )
+        // Already scheduled via preferred/healthy — join is fine.
+        assertFalse(
+            shouldInvalidateProbeFlightForPlaylist(
+                flightActive = true,
+                flightHosts = listOf("cdn.live", "cdn.sib"),
+                requestedPlaylistHosts = listOf("cdn.sib"),
+                scheduledWaveHosts = listOf("cdn.live", "cdn.sib"),
+            ),
+        )
+        // Overflow playlist host never fit the six — do not thrash cancel/restart.
+        assertFalse(
+            shouldInvalidateProbeFlightForPlaylist(
+                flightActive = true,
+                flightHosts = listOf(
+                    "cdn.a", "cdn.b", "cdn.c", "cdn.d", "cdn.e", "cdn.f",
+                ),
+                requestedPlaylistHosts = listOf("cdn.sib", "cdn.overflow"),
+                scheduledWaveHosts = listOf(
+                    "cdn.a", "cdn.b", "cdn.c", "cdn.d", "cdn.e", "cdn.f",
+                ),
+            ),
+        )
+        // Sibling fits the scheduled six but is missing from flight — restart.
+        assertTrue(
+            shouldInvalidateProbeFlightForPlaylist(
+                flightActive = true,
+                flightHosts = listOf("cdn.a", "cdn.b", "cdn.c"),
+                requestedPlaylistHosts = listOf("cdn.sib"),
+                scheduledWaveHosts = listOf("cdn.a", "cdn.b", "cdn.c", "cdn.sib"),
+            ),
+        )
+        // Empty playlist request never invalidates.
+        assertFalse(
+            shouldInvalidateProbeFlightForPlaylist(
+                flightActive = true,
+                flightHosts = listOf("cdn.live"),
+                requestedPlaylistHosts = emptyList(),
+                scheduledWaveHosts = listOf("cdn.live"),
+            ),
+        )
+        assertFalse(
+            shouldInvalidateProbeFlightForPlaylist(
+                flightActive = false,
+                flightHosts = emptyList(),
+                requestedPlaylistHosts = listOf("cdn.sib"),
+                scheduledWaveHosts = listOf("cdn.sib"),
             ),
         )
     }

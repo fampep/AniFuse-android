@@ -78,6 +78,43 @@ class PlayerGlassQualityTest {
     }
 
     @Test
+    fun glassSourceProbeHostsExtractsValidCdns() {
+        assertEquals(
+            listOf("cdn.a.example", "cdn.b.example", "cdn.shadow.example"),
+            glassSourceProbeHosts(
+                urls = listOf(
+                    "https://CDN.a.example/master.m3u8",
+                    "https://cdn.b.example/v.mp4",
+                    "https://cdn.a.example/again.m3u8",
+                    "",
+                    "not-a-url",
+                ),
+                extraHost = "cdn.shadow.example",
+            ),
+        )
+        assertEquals(
+            emptyList<String>(),
+            glassSourceProbeHosts(urls = listOf("", "localhost"), extraHost = "localhost"),
+        )
+    }
+
+    @Test
+    fun glassSourcesSectionLabelPrefersLiveOverAffinity() {
+        assertEquals(
+            "Sources · Live race",
+            glassSourcesSectionLabel(playlistHostCount = 2, affinityWarm = true),
+        )
+        assertEquals(
+            "Sources · Affinity race",
+            glassSourcesSectionLabel(playlistHostCount = 0, affinityWarm = true),
+        )
+        assertEquals(
+            "Sources",
+            glassSourcesSectionLabel(playlistHostCount = 0, affinityWarm = false),
+        )
+    }
+
+    @Test
     fun sourceRowsPinPlayingThenRaceByScore() {
         assertEquals(emptyList<Int>(), glassSourceRowsOrdered(0, playingIndex = 0) { 0 })
         // Playing index 2 stays first even when its score is cold.

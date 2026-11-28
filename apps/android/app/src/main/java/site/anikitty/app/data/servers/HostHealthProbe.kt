@@ -77,18 +77,22 @@ internal data class HostProbeHit(
 /**
  * Probe budget: preferred CDN first (even when not yet in the healthy ledger),
  * then freshest healthy marks (live Sources / Race-dock LEAD), then
- * affinity/warm seeds fill leftover slots. Seeds ahead of healthy used to
- * starve playlist RTT refreshes on the Quality sheet after a binge night.
- * Sunk marks must not steal slots — callers pass healthyOnly hosts.
+ * On-sheet playlist CDNs fill next; affinity/warm seeds fill leftovers.
+ * Seeds ahead of playlist used to starve sibling Sources rows after a binge
+ * night. Sunk marks must not steal slots — callers pass healthyOnly hosts.
  */
 internal fun hostsForProbeWave(
     healthyHostsNewestFirst: List<String>,
     preferredHost: String?,
+    playlistHosts: List<String> = emptyList(),
     seedHosts: List<String> = emptyList(),
     limit: Int = HOST_PROBE_LIMIT,
 ): List<String> {
     val preferred = preferredHost?.trim()?.lowercase()
         ?.takeIf { hostProbeUrl(it) != null }
+    val playlist = playlistHosts.mapNotNull { raw ->
+        raw.trim().lowercase().takeIf { hostProbeUrl(it) != null }
+    }
     val seeds = seedHosts.mapNotNull { raw ->
         raw.trim().lowercase().takeIf { hostProbeUrl(it) != null }
     }
@@ -98,6 +102,9 @@ internal fun hostsForProbeWave(
     return buildList {
         if (preferred != null) add(preferred)
         for (host in healthy) {
+            if (host !in this) add(host)
+        }
+        for (host in playlist) {
             if (host !in this) add(host)
         }
         for (seed in seeds) {
@@ -140,6 +147,38 @@ internal fun shouldInvalidateProbeFlightForPreferred(
     return have != want
 }
 
+/**
+ * Quality-sheet kick with on-sheet playlist CDNs must not join a wave that
+ * never scheduled those hosts — otherwise sibling Sources rows miss the first
+ * six-slot probe and stay blank until the 2.4s retry.
+ *
+ * Only playlist hosts that fit in [scheduledWaveHosts] (the capped six) can
+ * invalidate. Overflow siblings that never get a slot must not cancel the
+ * wave and restart the same six forever.
+ */
+internal fun shouldInvalidateProbeFlightForPlaylist(
+    flightActive: Boolean,
+    flightHosts: Collection<String>,
+    requestedPlaylistHosts: Collection<String>,
+    scheduledWaveHosts: Collection<String>,
+): Boolean {
+    if (!flightActive) return false
+    val have = flightHosts.mapNotNull { raw ->
+        raw.trim().lowercase().takeIf { it.isNotEmpty() && hostProbeUrl(it) != null }
+    }.toSet()
+    val scheduled = scheduledWaveHosts.mapNotNull { raw ->
+        raw.trim().lowercase().takeIf { it.isNotEmpty() && hostProbeUrl(it) != null }
+    }.toSet()
+    for (raw in requestedPlaylistHosts) {
+        val want = raw.trim().lowercase()
+        if (want.isEmpty() || hostProbeUrl(want) == null) continue
+        // Would not fit the six — joining the active wave is correct.
+        if (want !in scheduled) continue
+        if (want !in have) return true
+    }
+    return false
+}
+
 internal fun shouldStartProbeFlight(
     flightActive: Boolean,
     flightGeneration: Long,
@@ -156,24 +195,30 @@ internal object HostHealthProbe {
     private var refreshFlightGeneration: Long = -1L
     @Volatile
     private var refreshFlightPreferred: String? = null
+    @Volatile
+    private var refreshFlightHosts: Set<String> = emptySet()
 
     /**
      * Home, Extension Store, and cold Play used to stamp three parallel probe
      * waves. Coalesce into one flight so Race dock RTT is not thrashed.
      * A resolve stamp that advances the ledger starts a fresh flight instead
      * of joining an empty/stale wave. A preferred CDN kick also starts fresh
-     * when the active wave does not already lead with that host.
+     * when the active wave does not already lead with that host. A Quality
+     * sheet playlist kick restarts when on-sheet CDNs are missing from the
+     * active six.
      */
     suspend fun refreshRemembered(
         limit: Int = HOST_PROBE_LIMIT,
         timeoutMs: Long = HOST_PROBE_TIMEOUT_MS,
         nowMs: Long = System.currentTimeMillis(),
         preferredHost: String? = null,
+        playlistHosts: List<String> = emptyList(),
         seedHosts: List<String> = emptyList(),
         /** host → providerId — rebind Race dock LEAD after HOLD expires. */
         seedProviders: Map<String, String> = emptyMap(),
     ): List<HostProbeSample> {
         val preferred = preferredHost?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val playlist = playlistHosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         val seeds = seedHosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         val providers = seedProviders.mapKeys { it.key.trim().lowercase() }
             .mapValues { it.value.trim().lowercase() }
@@ -181,28 +226,36 @@ internal object HostHealthProbe {
         val work = refreshGate.withLock {
             val active = refreshFlight?.takeIf { it.isActive }
             val ledgerGen = PlaybackHostHealth.ledgerGeneration()
+            // Cap the wave before coalesce so playlist overflow cannot thrash.
+            val hosts = hostsForProbeWave(
+                healthyHostsNewestFirst = PlaybackHostHealth.rememberedHosts(
+                    nowMs = nowMs,
+                    healthyOnly = true,
+                ),
+                preferredHost = preferred,
+                playlistHosts = playlist,
+                seedHosts = seeds,
+                limit = limit,
+            )
             if (active != null &&
                 !shouldInvalidateProbeFlight(true, refreshFlightGeneration, ledgerGen) &&
                 !shouldInvalidateProbeFlightForPreferred(
                     true,
                     refreshFlightPreferred,
                     preferred,
+                ) &&
+                !shouldInvalidateProbeFlightForPlaylist(
+                    true,
+                    refreshFlightHosts,
+                    playlist,
+                    hosts,
                 )
             ) {
                 return@withLock active
             }
-            // Drop the empty/stale / wrong-preferred wave.
+            // Drop empty/stale / wrong-preferred / missing-playlist wave.
             active?.cancel()
             refreshScope.async {
-                val hosts = hostsForProbeWave(
-                    healthyHostsNewestFirst = PlaybackHostHealth.rememberedHosts(
-                        nowMs = nowMs,
-                        healthyOnly = true,
-                    ),
-                    preferredHost = preferred,
-                    seedHosts = seeds,
-                    limit = limit,
-                )
                 if (hosts.isEmpty()) {
                     emptyList()
                 } else {
@@ -212,6 +265,7 @@ internal object HostHealthProbe {
                 refreshFlight = it
                 refreshFlightGeneration = ledgerGen
                 refreshFlightPreferred = preferred
+                refreshFlightHosts = hosts.toSet()
             }
         }
         return try {
@@ -222,6 +276,7 @@ internal object HostHealthProbe {
                     refreshFlight = null
                     refreshFlightGeneration = -1L
                     refreshFlightPreferred = null
+                    refreshFlightHosts = emptySet()
                 }
             }
         }
@@ -230,6 +285,7 @@ internal object HostHealthProbe {
     /** Fire-and-forget after a resolve stamp so Race dock gets real CDN RTT. */
     fun kickRemembered(
         preferredHost: String? = null,
+        playlistHosts: List<String> = emptyList(),
         seedHosts: List<String> = emptyList(),
         seedProviders: Map<String, String> = emptyMap(),
     ) {
@@ -237,6 +293,7 @@ internal object HostHealthProbe {
             runCatching {
                 refreshRemembered(
                     preferredHost = preferredHost,
+                    playlistHosts = playlistHosts,
                     seedHosts = seedHosts,
                     seedProviders = seedProviders,
                 )
