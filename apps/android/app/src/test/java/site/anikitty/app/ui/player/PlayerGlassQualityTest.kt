@@ -35,6 +35,18 @@ class PlayerGlassQualityTest {
     }
 
     @Test
+    fun standbyResumePrefersLivePlayerOverStalePlayhead() {
+        // Live player wins over a lagging playhead / open-frame stamp.
+        assertEquals(1_200_000L, glassStandbyResumeMs(1_200_000L, playheadMs = 30_000L))
+        // Null / negative player falls back to playhead.
+        assertEquals(45_000L, glassStandbyResumeMs(null, playheadMs = 45_000L))
+        assertEquals(45_000L, glassStandbyResumeMs(-1L, playheadMs = 45_000L))
+        // Both unusable → 0 (never rewind to a negative stamp).
+        assertEquals(0L, glassStandbyResumeMs(null, playheadMs = -5L))
+        assertEquals(0L, glassStandbyResumeMs(-1L, playheadMs = -5L))
+    }
+
+    @Test
     fun sourcePulseAndShadowStandbyMatchRaceDock() {
         assertEquals(
             "LEAD · 40ms",

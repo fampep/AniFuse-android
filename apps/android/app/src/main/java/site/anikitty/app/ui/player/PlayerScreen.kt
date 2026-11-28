@@ -3156,7 +3156,10 @@ fun PlayerScreen(
 
     fun pickQuality(index: Int) {
         if (index == sourceIndex || index !in playlist.indices) return
-        resumeAtMs = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: playhead.ms
+        resumeAtMs = glassStandbyResumeMs(
+            playerPositionMs = activePlayer?.currentPosition,
+            playheadMs = playhead.ms,
+        )
         didSeekStart = false
         allowHistoryFallback = false
         // Keep the user's resolution lock across mirror switches when possible.
@@ -3553,7 +3556,13 @@ fun PlayerScreen(
                                 rttLabel = glassShadowStandbyLabel(standbyRtt),
                                 selected = false,
                                 onClick = {
-                                    swapToShadow(positionMs.coerceAtLeast(0L))
+                                    // Same resume policy as pickQuality — not stale positionMs.
+                                    swapToShadow(
+                                        glassStandbyResumeMs(
+                                            playerPositionMs = activePlayer?.currentPosition,
+                                            playheadMs = playhead.ms,
+                                        ),
+                                    )
                                     panel = PlayerMenuPage.None
                                 },
                             )

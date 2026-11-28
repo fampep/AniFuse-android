@@ -165,6 +165,16 @@ internal fun glassSourceRowsOrdered(
  */
 internal fun glassSourceRowKey(playlistIndex: Int): Int = playlistIndex
 
+/**
+ * Resume position for Sources mirror / STANDBY taps. Prefer the live player
+ * clock; fall back to [playheadMs] (progress loop). Never use a stale seek/
+ * open-frame stamp that lags minutes behind watch time.
+ */
+internal fun glassStandbyResumeMs(playerPositionMs: Long?, playheadMs: Long): Long {
+    val live = playerPositionMs?.takeIf { it >= 0L }
+    return (live ?: playheadMs).coerceAtLeast(0L)
+}
+
 /** Armed shadow failover chip — never LEAD; always STANDBY · ms when probed. */
 internal fun glassShadowStandbyLabel(latencyMs: Long?): String =
     site.anikitty.app.ui.app.raceDockStandbyLabel(latencyMs)
