@@ -1,30 +1,33 @@
 # ani.pm
 
-Bundled resolver. **One** Store / Race card (`anipm`) — `ani.nz` / `ani.vg`
-are only mirror domains on the brand Player API, not a second site.
+Bundled resolver. **One** Store / Race card (`anipm`) — `ani.pm` / `ani.vg`
+/ `anipm.pk` are only mirror domains on the brand Partner API, not a second
+site. Public docs: https://ani.nz/developers.
 
-The phone uses ani.pm’s first-party Player API (same shape as the public
-embed docs):
+The phone uses the official Partner catalogue + AnimePapa Player API for
+Media3 (brand `POST /api/session` is 405 — brand playback is Settlar embed
+only):
 
-1. Resolve MAL from `mal:` on the title hint, `/api/v1/lookup?anilist=`, or
-   `/api/v1/titles?q=`
-2. `POST /api/session` with `{ malId, episode }` → short-lived token
-   (session-first; embed HTML only when the POST needs host cookies)
+1. Resolve MAL from `mal:` on the title hint,
+   `/api/partner/v1/lookup?anilist=`, or `/api/partner/v1/titles?q=`
+   on brand mirrors (`ani.nz` first). Papa keeps `/api/v1/*` as catalogue
+   backup when every brand edge CF-challenges OkHttp.
+2. `POST /api/session` with `{ malId, episode }` on AnimePapa → short-lived
+   token (session-first; embed HTML only when the POST needs host cookies)
 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…` on this phone
 4. [AnipmXorDataSource] honors `#EXT-X-BYTERANGE` (stream-XOR on read) and
    falls back to full PNG + IEND cut so Media3 sees clear MPEG-TS
 
 Live origins:
 
-**Brand** (parallel race, best hit wins — height / subs / RTT):
+**Brand** (Partner catalogue — CF clearance via hidden WebView):
 
-- `https://anipm.pk`
+- `https://ani.nz` (developers / Partner API home)
 - `https://ani.pm`
-- `https://ani.nz`
 - `https://ani.vg`
+- `https://anipm.pk`
 
-**Fallback** (different product — only when every brand edge CF-challenges
-OkHttp):
+**Native HLS** (different product — Media3 session + PNG-XOR playlists):
 
 - `https://animepapa.cyou` — AnimePapa Player API (also used by HinataTV)
 

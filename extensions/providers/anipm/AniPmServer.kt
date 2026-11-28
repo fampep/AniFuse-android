@@ -30,20 +30,22 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * On-device **ani.pm** resolve via the first-party Player API.
+ * On-device **ani.pm** resolve against the public Partner / Player API
+ * documented at https://ani.nz/developers.
  *
- * The old `embed.settlar.io` session path is dead (edge 403). Playback now:
- * 1. Resolve MAL (`mal:` hint, `/api/v1/lookup`, or `/api/v1/titles`)
+ * Catalogue (brand mirrors — `ani.nz` first):
+ * 1. Resolve MAL (`mal:` hint, `/api/partner/v1/lookup?anilist=`, or
+ *    `/api/partner/v1/titles?q=`)
+ *
+ * Native Media3 HLS (AnimePapa Player API — brand `POST /api/session` is
+ * 405 on the Partner surface; brand playback is Settlar embed only):
  * 2. `POST /api/session` `{ malId, episode }` → short-lived token
- * 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…` on the same origin
+ * 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…`
  *
- * Brand mirrors (`anipm.pk` / `ani.pm` / `ani.nz` / `ani.vg`) race in parallel
- * first and the highest-scoring hit wins. When a brand edge CF-challenges
- * OkHttp, [cfClearance] loads the apex in a hidden WebView, harvests
- * `cf_clearance`, and seeds [jar] so the next lookup/session hits the real
- * Player API. AnimePapa stays a last-resort fallback when clearance fails.
- * One card — never a second site. Media3 needs [AnipmXorDataSource] for PNG
- * XOR trailers.
+ * When a brand edge CF-challenges OkHttp, [cfClearance] loads the apex in a
+ * hidden WebView, harvests `cf_clearance`, and seeds [jar] so Partner
+ * catalogue retries hit JSON instead of the challenge page. One card —
+ * never a second site. Media3 needs [AnipmXorDataSource] for PNG XOR.
  */
 class AniPmServer(
     private val cache: ResolveCache? = null,
@@ -56,8 +58,8 @@ class AniPmServer(
     override val server = StreamServer(
         id = ID,
         name = "ani.pm",
-        description = "On-device ani.pm resolve (brand CF clearance; Papa fallback). One card.",
-        iconUrl = "https://www.google.com/s2/favicons?domain=ani.pm&sz=128",
+        description = "On-device ani.pm Partner catalogue + Papa HLS. One card.",
+        iconUrl = "https://www.google.com/s2/favicons?domain=ani.nz&sz=128",
         siteUrl = SITE,
     )
 
@@ -79,29 +81,14 @@ class AniPmServer(
             anipmUsableOrigins(FALLBACK_ORIGINS),
             watchUrl,
         )
-        // MAL lookup may use fallback when every brand edge is CF-blocked.
-        // resolveMal demotes CF hosts — re-filter so we do not openBestOnOrigins
-        // against mirrors that just served "Just a moment…".
+        // Partner catalogue on brand (CF-cleared) + Papa /api/v1 as backup.
         val malId = resolveMal(anilistId, titleHint, brand + fallback)
         val lastError = AtomicReference(MISSING)
-        val brandLive = anipmUsableOrigins(brand)
 
-        val brandHit = openBestOnOrigins(
-            origins = brandLive,
-            malId = malId,
-            episode = episode,
-            lang = lang,
-            brandLane = true,
-            lastError = lastError,
-        )
-        if (brandHit != null) {
-            cache?.putShow(ID, anilistId, malId.toString(), "${brandHit.origin}/embed/mal/$malId")
-            return@withContext namedByServer(listOf(brandHit.source), server.name)
-        }
-
-        // Papa last — different product, but the only OkHttp-reachable Player API
-        // while brand edges serve a CF challenge page to app clients.
-        val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { fallback }
+        // Brand hosts no longer mint native /api/session tokens (405 on the
+        // Partner surface — developers docs expose Settlar embed only). Media3
+        // plays Papa Player API playlists (same PNG-XOR wire as HinataTV).
+        val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
         for (origin in fallbackLive) {
             val opened = runCatching {
                 openOnOrigin(origin, malId, episode, lang)
@@ -182,21 +169,16 @@ class AniPmServer(
         malIdFromTitleHint(titleHint).takeIf { it > 0 }?.let { return it }
 
         var reachable = false
-        // Skip HTML warm — JSON lookup / session-first open do not need it.
-        // On CF, clear once via WebView then retry before demoting the origin.
+        // Partner catalogue on brand; Papa keeps legacy /api/v1. On CF, clear
+        // once via WebView then retry before demoting the origin.
         for (origin in origins) {
             if (!AnipmOriginHealth.shouldTry(origin)) continue
-            var lookup = get(
-                "$origin/api/v1/lookup?anilist=$anilistId",
-                jsonHeaders(origin),
-            )
+            val lookupUrl = anipmLookupUrl(origin, anilistId)
+            var lookup = get(lookupUrl, jsonHeaders(origin))
             if (anipmChallenged(lookup.code, lookup.text)) {
                 lastBlocked = true
                 if (clearCloudflare(origin)) {
-                    lookup = get(
-                        "$origin/api/v1/lookup?anilist=$anilistId",
-                        jsonHeaders(origin),
-                    )
+                    lookup = get(lookupUrl, jsonHeaders(origin))
                 }
             }
             when {
@@ -221,17 +203,12 @@ class AniPmServer(
         for (origin in origins) {
             if (!AnipmOriginHealth.shouldTry(origin)) continue
             for (title in titles) {
-                var body = get(
-                    "$origin/api/v1/titles?q=${enc(title)}&limit=10",
-                    jsonHeaders(origin),
-                )
+                val titlesUrl = anipmTitlesUrl(origin, title)
+                var body = get(titlesUrl, jsonHeaders(origin))
                 if (anipmChallenged(body.code, body.text)) {
                     lastBlocked = true
                     if (clearCloudflare(origin)) {
-                        body = get(
-                            "$origin/api/v1/titles?q=${enc(title)}&limit=10",
-                            jsonHeaders(origin),
-                        )
+                        body = get(titlesUrl, jsonHeaders(origin))
                     }
                 }
                 if (anipmChallenged(body.code, body.text)) {
@@ -459,28 +436,31 @@ class AniPmServer(
         const val ID = "anipm"
         const val MISSING = "ani.pm does not have this episode."
         const val BLOCKED = "ani.pm could not be reached."
-        /** Canonical brand / store URL. */
-        const val SITE = "https://ani.pm"
+        /**
+         * Canonical brand / docs URL — Partner catalogue lives here
+         * (https://ani.nz/developers).
+         */
+        const val SITE = "https://ani.nz"
         /**
          * AnimePapa Player API apex — **not** an ani.pm brand host.
-         * Shared with HinataTV for embeds; used here only as FALLBACK when
-         * every brand mirror CF-challenges the app client.
+         * Shared with HinataTV; used for native Media3 session + playlists
+         * because brand Partner surfaces reject `POST /api/session` (405).
          */
         const val PAPA = "https://animepapa.cyou"
         /**
-         * Real ani.pm brand mirrors from the live SPA host allow-list
-         * (`ani.pm` / `ani.vg` / `ani.nz` / `anipm.pk`). Never includes Papa.
+         * Real ani.pm brand mirrors from the live SPA host allow-list.
+         * `ani.nz` leads — public Partner / developers API. Never includes Papa.
          */
         val BRAND_ORIGINS = listOf(
-            "https://anipm.pk",
-            "https://ani.pm",
             "https://ani.nz",
+            "https://ani.pm",
             "https://ani.vg",
+            "https://anipm.pk",
         )
-        /** Last-resort Player API when brand edges are CF-blocked. */
+        /** Native HLS Player API (session + PNG-XOR playlists). */
         val FALLBACK_ORIGINS = listOf(PAPA)
         /**
-         * Full resolve list: brand first (best real ani.pm result), Papa last.
+         * Full resolve list: brand Partner catalogue first, Papa HLS last.
          * `ani.nz` / `ani.vg` stay mirrors only — never a second Race card.
          */
         val ORIGINS = BRAND_ORIGINS + FALLBACK_ORIGINS
@@ -731,17 +711,53 @@ internal fun anipmTitles(titleHint: String?): List<String> =
         .filter { it.length >= 2 }
         .distinct()
 
+/**
+ * Brand Partner catalogue (`/api/partner/v1/…` on ani.nz / mirrors).
+ * Papa keeps the legacy Player API under `/api/v1/…`.
+ */
+internal fun anipmIsBrandOrigin(origin: String): Boolean {
+    val host = origin.trimEnd('/').toHttpUrlOrNull()?.host?.lowercase() ?: return false
+    return AniPmServer.BRAND_ORIGINS.any {
+        it.toHttpUrlOrNull()?.host?.lowercase() == host
+    }
+}
+
+internal fun anipmLookupUrl(origin: String, anilistId: Int): String {
+    val base = origin.trimEnd('/')
+    return if (anipmIsBrandOrigin(base)) {
+        "$base/api/partner/v1/lookup?anilist=$anilistId"
+    } else {
+        "$base/api/v1/lookup?anilist=$anilistId"
+    }
+}
+
+internal fun anipmTitlesUrl(origin: String, query: String): String {
+    val base = origin.trimEnd('/')
+    val q = URLEncoder.encode(query, Charsets.UTF_8.name()).replace("+", "%20")
+    return if (anipmIsBrandOrigin(base)) {
+        "$base/api/partner/v1/titles?q=$q&limit=10"
+    } else {
+        "$base/api/v1/titles?q=$q&limit=10"
+    }
+}
+
+/**
+ * Accepts both Partner catalogue rows
+ * (`available` + top-level `malId` / string `title`) and Papa / legacy rows
+ * (`found` + nested `title` object).
+ */
 internal fun anipmMalFromLookup(payload: String, anilistId: Int): Int? {
     val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
     val data = root.optJSONArray("data") ?: return null
     for (i in 0 until data.length()) {
         val row = data.optJSONObject(i) ?: continue
-        val title = row.optJSONObject("title") ?: row
-        val found = row.optBoolean("found", true)
-        if (!found) continue
-        val listedAnilist = title.optInt("anilistId", 0)
+        if (row.has("available") && !row.optBoolean("available", false)) continue
+        if (!row.optBoolean("found", true)) continue
+        val nested = row.optJSONObject("title")
+        val listedAnilist = nested?.optInt("anilistId", 0)?.takeIf { it > 0 }
+            ?: row.optInt("anilistId", 0)
         if (anilistId > 0 && listedAnilist > 0 && listedAnilist != anilistId) continue
-        val mal = title.optInt("malId", 0).takeIf { it > 0 }
+        val mal = nested?.optInt("malId", 0)?.takeIf { it > 0 }
             ?: row.optInt("malId", 0).takeIf { it > 0 }
         if (mal != null) return mal
     }

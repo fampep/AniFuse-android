@@ -19,19 +19,20 @@ class AniPmPlaybackTest {
         assertEquals(AniPmServer.SITE, AniPmServer(cache = null).server.siteUrl)
         assertEquals(
             listOf(
-                "https://anipm.pk",
-                "https://ani.pm",
                 "https://ani.nz",
+                "https://ani.pm",
                 "https://ani.vg",
+                "https://anipm.pk",
             ),
             AniPmServer.BRAND_ORIGINS,
         )
+        assertEquals("https://ani.nz", AniPmServer.SITE)
         assertEquals(listOf(AniPmServer.PAPA), AniPmServer.FALLBACK_ORIGINS)
         assertEquals(
             AniPmServer.BRAND_ORIGINS + AniPmServer.FALLBACK_ORIGINS,
             AniPmServer.ORIGINS,
         )
-        // Brand first — Papa is a different product, only a CF fallback.
+        // Brand first — Papa is native HLS only (Partner surface has no session).
         assertFalse(AniPmServer.BRAND_ORIGINS.contains(AniPmServer.PAPA))
         assertEquals(AniPmServer.PAPA, AniPmServer.ORIGINS.last())
         assertEquals(AniPmServer.PAPA, HinataTvServer.PAPA)
@@ -51,14 +52,14 @@ class AniPmPlaybackTest {
     fun orderedOriginsPreferWarmMirror() {
         assertEquals(
             listOf(
-                "https://ani.nz",
                 "https://anipm.pk",
+                "https://ani.nz",
                 "https://ani.pm",
                 "https://ani.vg",
             ),
             anipmOrderedOrigins(
                 AniPmServer.BRAND_ORIGINS,
-                "https://ani.nz/embed/mal/13601",
+                "https://anipm.pk/embed/mal/13601",
             ),
         )
         assertEquals(
@@ -80,8 +81,8 @@ class AniPmPlaybackTest {
             ),
         )
         assertEquals(
-            "https://anipm.pk",
-            anipmOriginFromWatchUrl("https://anipm.pk/embed/mal/21", AniPmServer.BRAND_ORIGINS),
+            "https://ani.nz",
+            anipmOriginFromWatchUrl("https://ani.nz/embed/mal/21", AniPmServer.BRAND_ORIGINS),
         )
         assertNull(anipmOriginFromWatchUrl("https://other.example/x", AniPmServer.ORIGINS))
     }
@@ -93,7 +94,7 @@ class AniPmPlaybackTest {
         assertFalse(AnipmOriginHealth.shouldTry("https://ani.pm", nowMs = 1_000L + 1L))
         // Still inside the hold window — brand race must skip ani.pm.
         assertEquals(
-            listOf("https://anipm.pk", "https://ani.nz", "https://ani.vg"),
+            listOf("https://ani.nz", "https://ani.vg", "https://anipm.pk"),
             anipmUsableOrigins(AniPmServer.BRAND_ORIGINS, nowMs = 1_500L),
         )
         assertTrue(
@@ -203,12 +204,51 @@ class AniPmPlaybackTest {
     }
 
     @Test
+    fun partnerCatalogueUrlsPreferBrandPartnerPath() {
+        assertTrue(anipmIsBrandOrigin("https://ani.nz"))
+        assertTrue(anipmIsBrandOrigin("https://ani.nz/"))
+        assertTrue(anipmIsBrandOrigin("https://ani.pm"))
+        assertFalse(anipmIsBrandOrigin(AniPmServer.PAPA))
+        assertEquals(
+            "https://ani.nz/api/partner/v1/lookup?anilist=21",
+            anipmLookupUrl("https://ani.nz", 21),
+        )
+        assertEquals(
+            "https://ani.nz/api/partner/v1/titles?q=One%20Piece&limit=10",
+            anipmTitlesUrl("https://ani.nz", "One Piece"),
+        )
+        // Papa stays on legacy /api/v1 — no Partner surface.
+        assertEquals(
+            "${AniPmServer.PAPA}/api/v1/lookup?anilist=21",
+            anipmLookupUrl(AniPmServer.PAPA, 21),
+        )
+        assertEquals(
+            "${AniPmServer.PAPA}/api/v1/titles?q=Frieren&limit=10",
+            anipmTitlesUrl(AniPmServer.PAPA, "Frieren"),
+        )
+    }
+
+    @Test
     fun playerApiLookupAndSessionBuildPlaylist() {
+        // Legacy Papa nested title object.
         val lookup = """
             {"data":[{"found":true,"query":{"anilist":154587},
               "title":{"anilistId":154587,"malId":52991,"title":"Frieren: Beyond Journey's End"}}]}
         """.trimIndent()
         assertEquals(52991, anipmMalFromLookup(lookup, 154587))
+
+        // Partner catalogue — flat malId + available flag (ani.nz/developers).
+        val partner = """
+            {"data":[{"query":{"anilist":"21"},"available":true,"anilistId":21,
+              "malId":21,"title":"One Piece","embed":"https://ani.nz/embed/ani/21/1/sub"}]}
+        """.trimIndent()
+        assertEquals(21, anipmMalFromLookup(partner, 21))
+        assertNull(
+            anipmMalFromLookup(
+                """{"data":[{"available":false,"anilistId":21,"malId":21,"title":"One Piece"}]}""",
+                21,
+            ),
+        )
 
         val titles = """
             {"data":[
@@ -228,12 +268,12 @@ class AniPmPlaybackTest {
         assertEquals(1_795_830_775_000L, anipmExpiresAtMs(1_795_830_775_000L))
         assertEquals(0L, anipmExpiresAtMs(0L))
         assertEquals(
-            "https://anipm.pk/playlists/52991_ep1/sub.direct.pls?t=2.52991.1.tok",
-            anipmMediaPlaylistUrl("https://anipm.pk", 52991, 1, "sub", "2.52991.1.tok"),
+            "${AniPmServer.PAPA}/playlists/52991_ep1/sub.direct.pls?t=2.52991.1.tok",
+            anipmMediaPlaylistUrl(AniPmServer.PAPA, 52991, 1, "sub", "2.52991.1.tok"),
         )
         assertEquals(
-            "https://ani.pm/playlists/52991_ep1/dub.direct.pls?t=2.52991.1.tok",
-            anipmMediaPlaylistUrl("https://ani.pm", 52991, 1, "dub", "2.52991.1.tok"),
+            "https://ani.nz/playlists/52991_ep1/dub.direct.pls?t=2.52991.1.tok",
+            anipmMediaPlaylistUrl("https://ani.nz", 52991, 1, "dub", "2.52991.1.tok"),
         )
         assertTrue(anipmIsHls("#EXTM3U\n#EXTINF:4.0,\nseg.ts"))
         assertFalse(anipmIsHls("player required"))
