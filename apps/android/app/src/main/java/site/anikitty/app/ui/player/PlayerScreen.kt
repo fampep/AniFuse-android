@@ -2308,16 +2308,16 @@ fun PlayerScreen(
             peeked = PlayableWarmCache.peek(anilistId, episode + 1, audio),
             settledUrl = source?.url,
         )
-        if (lead == null) {
-            repeat(40) {
-                delay(250)
-                if (!isCasting) return@LaunchedEffect
-                lead = castNextEpisodeWarmLead(
-                    peeked = PlayableWarmCache.peek(anilistId, episode + 1, audio),
-                    settledUrl = source?.url,
-                )
-                if (lead != null) return@repeat
-            }
+        // while — not repeat+return@repeat (that only ends one iteration).
+        var polls = 0
+        while (lead == null && polls < 40) {
+            delay(250)
+            if (!isCasting) return@LaunchedEffect
+            lead = castNextEpisodeWarmLead(
+                peeked = PlayableWarmCache.peek(anilistId, episode + 1, audio),
+                settledUrl = source?.url,
+            )
+            polls++
         }
         val next = lead ?: return@LaunchedEffect
         if (!castNextEpisodePrefetchAllowed(
