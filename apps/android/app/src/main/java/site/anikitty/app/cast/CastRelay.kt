@@ -157,6 +157,31 @@ class CastRelay(context: Context) {
      */
     fun warmUpstream(next: PlayableSource, maxHeight: Int? = null): Boolean {
         bindTransport(next, maxHeight)
+        return cacheUpstreamPlaylist(next, maxHeight)
+    }
+
+    /**
+     * Mid-cast Sources / Quality switch: download [next]'s master into the warm
+     * cache, then restore [restore]'s unwrap factories so the settled TV stream
+     * is not stomped while prepare is still in flight for the previous item.
+     */
+    fun prefetchUpstream(
+        next: PlayableSource,
+        maxHeight: Int? = null,
+        restore: PlayableSource?,
+        restoreHeight: Int? = null,
+    ): Boolean {
+        return try {
+            bindTransport(next, maxHeight)
+            cacheUpstreamPlaylist(next, maxHeight)
+        } finally {
+            if (restore != null) {
+                bindTransport(restore, restoreHeight)
+            }
+        }
+    }
+
+    private fun cacheUpstreamPlaylist(next: PlayableSource, maxHeight: Int?): Boolean {
         val heightKey = castWarmHeightKey(maxHeight)
         val existing = warmRaw
         // Raw master is uncapped — height only tags which Quality chip this warm

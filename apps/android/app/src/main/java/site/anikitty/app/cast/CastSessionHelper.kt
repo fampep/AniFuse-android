@@ -460,6 +460,60 @@ class CastSessionHelper private constructor(
         }
     }
 
+    /**
+     * Mid-cast Sources / Quality switch: cache the next HLS master without
+     * leaving unwrap factories on that URL. Restores the settled episode's
+     * transport after the download so the live TV stream keeps playing.
+     */
+    fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
+        if (closed.get()) return false
+        val heightKey = castWarmHeightKey(maxVideoHeight)
+        if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
+            upstreamWarmed
+        ) {
+            return true
+        }
+        val settled = settledSource
+        if (!castWarmMayPrefetch(
+                settledUrl = settled?.url,
+                nextUrl = source.url,
+                loadInFlight = activeLoadTicket.get() != 0,
+            )
+        ) {
+            // Connecting / same-URL — fall through to bind-safe warm.
+            return warmForCast(source, maxVideoHeight)
+        }
+        synchronized(prepareGate) {
+            if (closed.get()) return false
+            if (castWarmPlaylistMatches(warmUrl, warmHeightKey, source.url, maxVideoHeight) &&
+                upstreamWarmed
+            ) {
+                return true
+            }
+            val live = settledSource
+            if (!castWarmMayPrefetch(
+                    settledUrl = live?.url,
+                    nextUrl = source.url,
+                    loadInFlight = activeLoadTicket.get() != 0,
+                )
+            ) {
+                return warmForCast(source, maxVideoHeight)
+            }
+            val ok = runCatching {
+                relay.prefetchUpstream(
+                    next = source,
+                    maxHeight = maxVideoHeight,
+                    restore = live,
+                    restoreHeight = null,
+                )
+            }.getOrDefault(false)
+            warmUrl = source.url
+            warmHeightKey = heightKey
+            upstreamWarmed = ok
+            return ok
+        }
+    }
+
     internal fun load(
         source: PlayableSource,
         title: String,

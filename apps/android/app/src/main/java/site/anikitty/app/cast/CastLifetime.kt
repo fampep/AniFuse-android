@@ -232,6 +232,25 @@ internal fun castWarmMayBind(
 }
 
 /**
+ * Mid-cast Sources / Quality switch may download the next master into the
+ * warm cache without [CastRelay.bindTransport] permanence — factories must
+ * be restored to the settled episode after the prefetch. Same-URL is a no-op
+ * for the switch path (Connecting warm / load already covers it).
+ */
+internal fun castWarmMayPrefetch(
+    settledUrl: String?,
+    nextUrl: String,
+    loadInFlight: Boolean,
+): Boolean {
+    if (nextUrl.isBlank()) return false
+    if (loadInFlight) return false
+    if (settledUrl.isNullOrBlank()) return false
+    // Identical URL — warmForCast / prepare reuse; no switch prefetch.
+    if (castWarmMatches(settledUrl, nextUrl)) return false
+    return true
+}
+
+/**
  * Theater status while Cast is connecting — surface warm work so the gap
  * before the TV starts is not a frozen "Connecting…" spinner.
  */
@@ -244,6 +263,13 @@ internal fun castTheaterWarmHint(
     warmReady -> "Starting on your TV…"
     connecting -> "Warming stream…"
     else -> "Connecting to your TV"
+}
+
+/** Mid-cast Sources / Quality reload — same copy, different gate. */
+internal fun castTheaterSwitchHint(warming: Boolean, ready: Boolean): String? = when {
+    ready -> "Starting on your TV…"
+    warming -> "Warming stream…"
+    else -> null
 }
 
 /**

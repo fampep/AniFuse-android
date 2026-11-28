@@ -143,6 +143,7 @@ import site.anikitty.app.cast.castReceiverNeedsSeek
 import site.anikitty.app.cast.castTransportOwnsPlayer
 import site.anikitty.app.cast.releaseCastHandoff
 import site.anikitty.app.cast.castClientRetryDelayMs
+import site.anikitty.app.cast.castTheaterSwitchHint
 import site.anikitty.app.cast.castTheaterWarmHint
 import site.anikitty.app.cast.reduceCastAttach
 import site.anikitty.app.cast.reduceCastGiveUp
@@ -2301,6 +2302,14 @@ fun PlayerScreen(
             durationMs = 0L
             castClockStale = true
         }
+        // Prefetch the next master before prepare — Sources / Quality mid-cast
+        // must not pay a cold CDN trip while the settled factories stay live.
+        castHint = castTheaterSwitchHint(warming = true, ready = false)
+        val warmed = withContext(Dispatchers.IO) {
+            helper.prefetchForCastSwitch(src, ceiling)
+        }
+        if (!castAlive.get() || !isCasting) return@LaunchedEffect
+        castHint = castTheaterSwitchHint(warming = false, ready = warmed)
         val captions = latestLibrarySubtitles
         castSentSubtitleKey = castCaptionKey(captions)
         castLoadHooks.set(

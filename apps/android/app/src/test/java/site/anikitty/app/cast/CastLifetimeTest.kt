@@ -360,6 +360,49 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun castWarmMayPrefetchDifferentUrlWhileSettled() {
+        // Mid-cast Sources switch — prefetch next master, do not bind permanently.
+        assertTrue(
+            castWarmMayPrefetch(
+                settledUrl = "https://cdn/settled.m3u8",
+                nextUrl = "https://cdn/next.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        // Same URL is Connecting/load territory — not a switch prefetch.
+        assertFalse(
+            castWarmMayPrefetch(
+                settledUrl = "https://cdn/a.m3u8",
+                nextUrl = "https://cdn/a.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castWarmMayPrefetch(
+                settledUrl = null,
+                nextUrl = "https://cdn/next.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castWarmMayPrefetch(
+                settledUrl = "https://cdn/settled.m3u8",
+                nextUrl = "https://cdn/next.m3u8",
+                loadInFlight = true,
+            ),
+        )
+        assertEquals(
+            "Warming stream…",
+            castTheaterSwitchHint(warming = true, ready = false),
+        )
+        assertEquals(
+            "Starting on your TV…",
+            castTheaterSwitchHint(warming = false, ready = true),
+        )
+        assertNull(castTheaterSwitchHint(warming = false, ready = false))
+    }
+
+    @Test
     fun castWarmMustNotStompSettledFactories() {
         // Connecting — warm is free.
         assertTrue(
