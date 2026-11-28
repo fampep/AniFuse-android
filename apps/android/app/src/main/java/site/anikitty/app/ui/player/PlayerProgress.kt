@@ -201,12 +201,22 @@ internal fun LiveTimeline(
     // Key on the cue, not every scrub pixel — long drags stay zero-jank.
     // Decode at the live scrub time so cueAt never lands in the previous plate.
     // Decode misses keep the last plate so the glass preview never blanks mid-scrub.
+    // plateKey advances only on a real crop — Crossfade must not stamp a new
+    // cue identity under a retained previous bitmap.
+    var plateKey by remember(loader) { mutableLongStateOf(-1L) }
     LaunchedEffect(scrubbing, scrubKey, durationMs, loader) {
         if (scrubPreviewShouldClear(scrubbing, scrubKey) || durationMs <= 0L) {
             frame = null
+            plateKey = -1L
             return@LaunchedEffect
         }
-        frame = scrubPreviewRetainFrame(frame, loader.frame(scrubMs))
+        val decoded = loader.frame(scrubMs)
+        frame = scrubPreviewRetainFrame(frame, decoded)
+        plateKey = scrubPreviewCommittedPlateKey(
+            decoded = decoded != null,
+            scrubKey = scrubKey,
+            previousPlateKey = plateKey,
+        )
     }
     Column(modifier) {
         Box {
@@ -227,7 +237,7 @@ internal fun LiveTimeline(
                     frame = frame,
                     chapterLabel = scrubChapterLabel(skipTimes, shown),
                     chapterKind = scrubChapterKind(skipTimes, shown),
-                    frameKey = scrubKey,
+                    frameKey = plateKey,
                 )
             }
         }

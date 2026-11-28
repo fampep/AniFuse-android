@@ -46,6 +46,63 @@ class ScrubPreviewBucketTest {
     }
 
     @Test
+    fun committedPlateKeyAdvancesOnlyOnDecodeHit() {
+        // Real crop for the new cue — Crossfade may advance.
+        assertEquals(
+            3_000L,
+            scrubPreviewCommittedPlateKey(
+                decoded = true,
+                scrubKey = 3_000L,
+                previousPlateKey = 0L,
+            ),
+        )
+        // Decode miss — keep previous plate key under the retained bitmap.
+        assertEquals(
+            0L,
+            scrubPreviewCommittedPlateKey(
+                decoded = false,
+                scrubKey = 3_000L,
+                previousPlateKey = 0L,
+            ),
+        )
+        // Leave-bar / clear resets.
+        assertEquals(
+            -1L,
+            scrubPreviewCommittedPlateKey(
+                decoded = false,
+                scrubKey = -1L,
+                previousPlateKey = 3_000L,
+            ),
+        )
+        assertEquals(
+            -1L,
+            scrubPreviewCommittedPlateKey(
+                decoded = true,
+                scrubKey = -1L,
+                previousPlateKey = 3_000L,
+            ),
+        )
+        // First hit from cold plate key.
+        assertEquals(
+            1_000L,
+            scrubPreviewCommittedPlateKey(
+                decoded = true,
+                scrubKey = 1_000L,
+                previousPlateKey = -1L,
+            ),
+        )
+        // Miss from cold — stay cold (shimmer) until a crop lands.
+        assertEquals(
+            -1L,
+            scrubPreviewCommittedPlateKey(
+                decoded = false,
+                scrubKey = 1_000L,
+                previousPlateKey = -1L,
+            ),
+        )
+    }
+
+    @Test
     fun adaptiveBucketsPreferCueSpan() {
         assertEquals(0L, scrubPreviewBucketForCues(400L, cueSpanMs = 500L))
         assertEquals(500L, scrubPreviewBucketForCues(500L, cueSpanMs = 500L))

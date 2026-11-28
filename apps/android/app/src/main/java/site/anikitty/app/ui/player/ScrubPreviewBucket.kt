@@ -63,6 +63,22 @@ internal fun thumbnailCropCacheKey(
 /** Keep the last decoded plate while the next bucket is still cold. */
 internal fun <T> scrubPreviewRetainFrame(previous: T?, decoded: T?): T? = decoded ?: previous
 
+/**
+ * Crossfade identity for [SeekPreview]. Advance to [scrubKey] only when a
+ * real crop landed for that cue; on a decode miss keep [previousPlateKey]
+ * so the glass card does not animate to a new cue stamped under a stale plate.
+ * Clear / leave-bar resets to -1.
+ */
+internal fun scrubPreviewCommittedPlateKey(
+    decoded: Boolean,
+    scrubKey: Long,
+    previousPlateKey: Long,
+): Long {
+    if (scrubKey < 0L) return -1L
+    if (decoded) return scrubKey
+    return previousPlateKey
+}
+
 /** Only wipe when the finger leaves the bar — never on a decode miss. */
 internal fun scrubPreviewShouldClear(scrubbing: Boolean, scrubBucketMs: Long): Boolean =
     !scrubbing || scrubBucketMs < 0L
