@@ -263,6 +263,24 @@ class AniPmPlaybackTest {
     }
 
     @Test
+    fun preferBrandHitWhenPapaAlsoReady() {
+        fun hit(origin: String, brand: Boolean) = AnipmOriginHit(
+            origin = origin,
+            source = PlayableSource(url = "$origin/p.m3u8", headers = emptyMap()),
+            brand = brand,
+            height = 1080,
+            latencyMs = 50L,
+        )
+        val brand = hit("https://ani.nz", brand = true)
+        val papa = hit(AniPmServer.PAPA, brand = false)
+        assertEquals(brand.origin, anipmPreferBrandOverPapa(brand, papa)?.origin)
+        assertEquals(papa.origin, anipmPreferBrandOverPapa(null, papa)?.origin)
+        assertNull(anipmPreferBrandOverPapa(null, null))
+        // Parallel race: Papa may finish first; brand still wins when present.
+        assertEquals(brand.origin, anipmPreferBrandOverPapa(brand, null)?.origin)
+    }
+
+    @Test
     fun playerApiLookupAndSessionBuildPlaylist() {
         // Legacy Papa nested title object.
         val lookup = """

@@ -87,28 +87,54 @@ class AniPmServer(
         val malId = resolveMal(anilistId, titleHint, brand + fallback)
         val lastError = AtomicReference(MISSING)
         val brandLive = anipmUsableOrigins(brand)
-
-        // Soft brand native open: short budget so Papa still fits inside Race
-        // RESOLVE_TIMEOUT_MS after resolveMal. 405/501 / soft-budget timeout
-        // do not demote — Partner catalogue stays warm.
-        val brandHit = openBestOnOrigins(
-            origins = brandLive,
-            malId = malId,
-            episode = episode,
-            lang = lang,
-            brandLane = true,
-            lastError = lastError,
-            openTimeoutMs = BRAND_SOFT_OPEN_TIMEOUT_MS,
-            softMissOnTimeout = true,
-        )
-        if (brandHit != null) {
-            cache?.putShow(ID, anilistId, malId.toString(), "${brandHit.origin}/embed/mal/$malId")
-            return@withContext namedByServer(listOf(brandHit.source), server.name)
-        }
-
-        // Papa — native PNG-XOR HLS when brand edges are Settlar-only or CF-dead.
         val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
-        for (origin in fallbackLive) {
+
+        // Soft brand + Papa in parallel: Settlar-only brands return 405 fast or
+        // burn the 1.2s soft budget; Papa must not wait behind that awaitAll.
+        // Brand wins when both succeed (real ani.pm native session).
+        val (brandHit, papaHit) = coroutineScope {
+            val brandJob = async {
+                openBestOnOrigins(
+                    origins = brandLive,
+                    malId = malId,
+                    episode = episode,
+                    lang = lang,
+                    brandLane = true,
+                    lastError = lastError,
+                    openTimeoutMs = BRAND_SOFT_OPEN_TIMEOUT_MS,
+                    softMissOnTimeout = true,
+                )
+            }
+            val papaJob = async {
+                openFirstOnOrigins(
+                    origins = fallbackLive,
+                    malId = malId,
+                    episode = episode,
+                    lang = lang,
+                    brandLane = false,
+                    lastError = lastError,
+                )
+            }
+            brandJob.await() to papaJob.await()
+        }
+        val winner = anipmPreferBrandOverPapa(brandHit, papaHit)
+            ?: error(lastError.get())
+        cache?.putShow(ID, anilistId, malId.toString(), "${winner.origin}/embed/mal/$malId")
+        if (!winner.brand) AnipmOriginHealth.markOk(winner.origin)
+        namedByServer(listOf(winner.source), server.name)
+    }
+
+    /** First successful open on [origins] (Papa lane — sequential, not raced). */
+    private fun openFirstOnOrigins(
+        origins: List<String>,
+        malId: Int,
+        episode: Int,
+        lang: String,
+        brandLane: Boolean,
+        lastError: AtomicReference<String>,
+    ): AnipmOriginHit? {
+        val started = System.nanoTime()
+        for (origin in origins) {
             val opened = runCatching {
                 openOnOrigin(origin, malId, episode, lang)
             }.getOrElse { err ->
@@ -116,12 +142,17 @@ class AniPmServer(
                 null
             }
             if (opened != null) {
-                cache?.putShow(ID, anilistId, malId.toString(), "$origin/embed/mal/$malId")
                 AnipmOriginHealth.markOk(origin)
-                return@withContext namedByServer(listOf(opened), server.name)
+                return AnipmOriginHit(
+                    origin = origin,
+                    source = opened,
+                    brand = brandLane,
+                    height = anipmSourceHeight(opened),
+                    latencyMs = (System.nanoTime() - started) / 1_000_000L,
+                )
             }
         }
-        error(lastError.get())
+        return null
     }
 
     private suspend fun openBestOnOrigins(
@@ -764,6 +795,15 @@ internal fun anipmTitles(titleHint: String?): List<String> =
 /** HTTP statuses that mean "this origin has no native Player session". */
 internal fun anipmNoNativeSession(code: Int): Boolean =
     code == 405 || code == 501
+
+/**
+ * Soft brand + Papa race: prefer a real brand native hit when both lanes
+ * succeed; otherwise take whichever finished.
+ */
+internal fun anipmPreferBrandOverPapa(
+    brandHit: AnipmOriginHit?,
+    papaHit: AnipmOriginHit?,
+): AnipmOriginHit? = brandHit ?: papaHit
 
 /**
  * Brand Partner catalogue (`/api/partner/v1/…` on ani.nz / mirrors).
