@@ -168,6 +168,30 @@ internal fun abrSeedBitrate(prefsSeed: Int, network: AbrNetworkClass): Int {
     }
 }
 
+/** Mid-episode network-class change — rebind only when the ladder class moves. */
+internal fun abrNetworkShouldRebind(
+    previous: AbrNetworkClass,
+    next: AbrNetworkClass,
+): Boolean = previous != next
+
+/**
+ * Live ceiling after Wi‑Fi → cell/metered mid-episode. Same clamp as cold
+ * [abrSeedBitrate] so AdaptiveTrackSelection cannot climb to a prefs 4K rung
+ * the new pipe cannot sustain.
+ */
+internal fun abrNetworkLiveCeilingBps(prefsSeed: Int, network: AbrNetworkClass): Int =
+    abrSeedBitrate(prefsSeed, network)
+
+/** Cap maxVideoBitrate / force estimate off Wi‑Fi; Wi‑Fi clears the live cap. */
+internal fun abrNetworkLiveShouldCap(network: AbrNetworkClass): Boolean =
+    network != AbrNetworkClass.Wifi
+
+/**
+ * Do not fight AbrFailover Cap/Soft/Climb. Live network rebind only while Idle.
+ */
+internal fun abrNetworkLiveRebindAllowed(phase: AbrFailoverPhase): Boolean =
+    phase == AbrFailoverPhase.Idle
+
 /** Media3 crashes if minBufferMs is below either playback threshold. */
 internal fun requireAbrLoadControlValid(profile: AbrLoadControlMs) {
     require(profile.minBufferMs >= profile.bufferForPlaybackMs) {

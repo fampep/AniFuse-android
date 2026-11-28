@@ -12,8 +12,12 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.util.Rational
 import android.widget.Toast
@@ -883,7 +887,13 @@ fun PlayerScreen(
     val player = playerBundle?.player
     val trackSelector = playerBundle?.trackSelector
     val bandwidthMeter = playerBundle?.bandwidth
-    val abrNetwork = playerBundle?.network ?: AbrNetworkClass.Wifi
+    // Build-time network shapes LoadControl / adaptive factory once. Live
+    // class tracks Wi‑Fi ↔ cell mid-episode so the ceiling can rebind without
+    // rebuilding ExoPlayer.
+    var liveAbrNetwork by remember(playerBundle) {
+        mutableStateOf(playerBundle?.network ?: AbrNetworkClass.Wifi)
+    }
+    val abrNetwork = liveAbrNetwork
     // The video is already playing. Captions arrive on their own and are added
     // without building a new player.
     var ccPhase by remember(anilistId, episode) {
@@ -915,6 +925,55 @@ fun PlayerScreen(
     // release and leave maxVideoBitrate stuck for the rest of the episode.
     var bitrateCappedForHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var abrPhase by remember(anilistId, episode) { mutableStateOf(AbrFailoverPhase.Idle) }
+
+    // Mid-episode Wi‑Fi ↔ metered/cell — reseed + maxVideoBitrate without
+    // rebuilding ExoPlayer. Skip while AbrFailover Cap/Soft/Climb owns the
+    // ladder; when Idle again, re-apply from the live class.
+    DisposableEffect(playerBundle) {
+        if (playerBundle == null) return@DisposableEffect onDispose {}
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+            ?: return@DisposableEffect onDispose {}
+        val main = Handler(Looper.getMainLooper())
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun refresh() {
+                // Always sample; mutableState no-ops when the class is unchanged.
+                main.post { liveAbrNetwork = abrNetworkClassFor(context) }
+            }
+            override fun onAvailable(network: Network) = refresh()
+            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities,
+            ) = refresh()
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { cm.registerNetworkCallback(request, callback) }
+        onDispose {
+            runCatching { cm.unregisterNetworkCallback(callback) }
+            main.removeCallbacksAndMessages(null)
+        }
+    }
+    LaunchedEffect(liveAbrNetwork, abrPhase, trackSelector, bandwidthMeter) {
+        val selector = trackSelector ?: return@LaunchedEffect
+        val meter = bandwidthMeter ?: return@LaunchedEffect
+        if (!abrNetworkLiveRebindAllowed(abrPhase)) return@LaunchedEffect
+        val prefsSeed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
+        if (abrNetworkLiveShouldCap(liveAbrNetwork)) {
+            val ceiling = abrNetworkLiveCeilingBps(prefsSeed, liveAbrNetwork)
+            meter.reseed(ceiling.toLong())
+            selector.parameters = selector.parameters.buildUpon()
+                .setMaxVideoBitrate(ceiling)
+                .build()
+        } else {
+            meter.clearReseed()
+            selector.parameters = selector.parameters.buildUpon()
+                .setMaxVideoBitrate(Int.MAX_VALUE)
+                .build()
+        }
+    }
+
     val playbackHost = playableHost(playbackSource?.url.orEmpty())
     LaunchedEffect(playbackHost, trackSelector, bandwidthMeter) {
         val selector = trackSelector ?: return@LaunchedEffect
