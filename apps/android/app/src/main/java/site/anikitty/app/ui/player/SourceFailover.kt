@@ -52,16 +52,19 @@ internal fun failUrlShouldSuppress(stampedUrl: String?, currentUrl: String?): Bo
 }
 
 /**
- * True when Media3 is still failing the previous item after the playlist
- * already advanced — walk/recover would blame the new first host. Shadow only.
+ * True when Media3 is still failing a URL we already stamped after the
+ * playlist moved on. Requires [stampedFailUrl] so offline `file:` / HLS-cache
+ * URIs that differ from raw [playlistUrl] are not treated as stale forever.
  */
 internal fun phoneFailStalePlayerShouldShadowOnly(
     playerUrl: String?,
     playlistUrl: String?,
+    stampedFailUrl: String?,
 ): Boolean {
     val player = playerUrl?.takeIf { it.isNotBlank() } ?: return false
     val playlist = playlistUrl?.takeIf { it.isNotBlank() } ?: return false
-    return player != playlist
+    if (player == playlist) return false
+    return failUrlShouldSuppress(stampedFailUrl, player)
 }
 
 /** Host of a playable URL, lowercased, without port or userinfo. */
