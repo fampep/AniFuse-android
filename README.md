@@ -7,16 +7,15 @@
   Monochrome glass chrome. Colour stays in the artwork. Progress stays with you.</p>
 
   <p>
-    <a href="https://github.com/fampep/AniFuse-android/releases/latest"><img src="https://img.shields.io/github/v/release/fampep/AniFuse-android?display_name=tag&style=for-the-badge&label=stable&labelColor=0a0a0a&color=f5f5f5" alt="Latest stable release"></a>
-    <a href="https://github.com/fampep/AniFuse-android/releases"><img src="https://img.shields.io/github/v/release/fampep/AniFuse-android?include_prereleases&filter=1%5C.&display_name=tag&style=for-the-badge&label=dev&labelColor=0a0a0a&color=f5f5f5" alt="Latest dev prerelease"></a>
-    <a href="https://github.com/fampep/AniFuse-android/releases"><img src="https://img.shields.io/github/downloads/fampep/AniFuse-android/total?style=for-the-badge&label=downloads&labelColor=0a0a0a&color=f5f5f5" alt="Downloads"></a>
-    <a href="https://github.com/fampep/AniFuse-android/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Apache License 2.0"></a>
+    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/stable-Forgejo_releases-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Stable releases on Forgejo"></a>
+    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/dev-rolling_APK-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Rolling dev APK"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Apache License 2.0"></a>
     <img src="https://img.shields.io/badge/Android-8%2B-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Android 8 or newer">
   </p>
 
   <p>
-    <a href="https://github.com/fampep/AniFuse-android/releases/latest"><img src="https://img.shields.io/badge/download-stable-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the latest stable release"></a>
-    <a href="https://github.com/fampep/AniFuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/download-dev-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the rolling dev build"></a>
+    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/download-stable-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the latest stable release"></a>
+    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/download-dev-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the rolling dev build"></a>
   </p>
 
   <p>
@@ -26,11 +25,18 @@
   <p>
     <a href="https://t.me/Anikittymoe">Telegram</a>
     ·
-    <a href="https://github.com/fampep/AniFuse-android/issues">Issues</a>
+    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/issues">Issues</a>
     ·
     <a href="CONTRIBUTING.md">Contributing</a>
   </p>
 </div>
+
+> [!IMPORTANT]
+> **Canonical source is self-hosted Forgejo — not GitHub.**
+>
+> **Home:** [http://143.246.203.212:3000/anifuse/anifuse-android](http://143.246.203.212:3000/anifuse/anifuse-android)
+>
+> Code, issues, PRs, Actions, and APK releases live there. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="AniFuse Home on Pixel 8" width="220">
@@ -53,7 +59,7 @@
 >
 > **You are responsible** for the laws where you are, and for the terms of every site an extension opens.
 >
-> **No warranty. Use at your own risk.** Install APKs only from the [releases of this repository](https://github.com/fampep/AniFuse-android/releases). A file from anywhere else is not this project.
+> **No warranty. Use at your own risk.** Install APKs only from the [releases on this Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android/releases). A file from anywhere else is not this project.
 
 ---
 
@@ -66,7 +72,8 @@ AniFuse is a **local-first Android client** (Kotlin, Jetpack Compose, Media3).
 | Package | `site.anikitty.app` |
 | Deep link | `anikitty://` (kept so existing installs update in place) |
 | Account | AniList on device — there is no AniFuse account |
-| Streams | Live site extensions on the phone (bundled + store). Optional self-hosted API: [fampep/anifuse](https://github.com/fampep/anifuse) |
+| Streams | Live site extensions on the phone (bundled + store). Optional self-hosted resolve API on the same VPS |
+| Source | Self-hosted [Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android) (not GitHub) |
 
 Black-and-white chrome. Anime artwork carries the colour. The floating glass dock is always one thumb away from Home, Discover, Search, Library, and Profile.
 
@@ -78,8 +85,8 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 
 | Channel | Get it | Notes |
 | --- | --- | --- |
-| **Stable** | [Latest stable](https://github.com/fampep/AniFuse-android/releases/latest) | Everyday build. Filename is `AniFuse_<version>.apk`. |
-| **Dev** | [Rolling APK](https://github.com/fampep/AniFuse-android/releases/download/dev/AniFuse_dev.apk) or newest prerelease on [Releases](https://github.com/fampep/AniFuse-android/releases) | Latest push to `main`. Can break. |
+| **Stable** | [Releases on Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
+| **Dev** | [Rolling APK](http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk) or newest prerelease on [Releases](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Latest push to `main`. Can break. |
 
 Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there.
 
@@ -140,7 +147,7 @@ After stable `1.2.12`, next dev builds are `1.2.13b0`, `1.2.13b1`, … Cutting s
 
 Older builds used `1.2.12-dev.28` and a `v` on the tag. Those still install. Each numbered release attaches `AniFuse_<version>.apk`, signed with the same key so it installs over previous builds. Version name and code live in [`VERSION`](VERSION).
 
-Release bodies use GitHub admonitions (`WARNING` / `IMPORTANT` / `NOTE`) and the README shields above — not emoji section headers. Curated copy lives in [`docs/release-notes/`](docs/release-notes/).
+Release bodies use admonitions (`WARNING` / `IMPORTANT` / `NOTE`) and the README shields above — not emoji section headers. Curated copy lives in [`docs/release-notes/`](docs/release-notes/). CI runs on **Forgejo Actions** (`.forgejo/workflows`).
 
 The floating `dev` tag is only a moving download — not a version number.
 
@@ -168,7 +175,19 @@ cd apps/android
 
 Release APK: `apps/android/app/build/outputs/apk/release/`.
 
-Pull requests run unit tests, a debug APK, and lint. Pushes to `main` re-run tests and publish the release APK.
+Pull requests on Forgejo run unit tests, a debug APK, and lint. Pushes to `main` re-run tests and publish the release APK.
+
+Clone:
+
+```bash
+git clone http://143.246.203.212:3000/anifuse/anifuse-android.git
+```
+
+---
+
+## Why not GitHub?
+
+AniFuse is self-hosted on **Forgejo** so development, issues, and APK distribution are not one DMCA notice or policy change away from disappearing. Hosting the forge ourselves keeps the dedicated source under our control. GitHub may still show an old fork or mirror for discovery — it is not the live project.
 
 ---
 
@@ -178,4 +197,4 @@ Copyright 2026 fampep · [Apache License 2.0](LICENSE)
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Questions and bugs → [GitHub issues](https://github.com/fampep/AniFuse-android/issues). Chat → [Telegram](https://t.me/Anikittymoe). Support → [Ko-fi](https://ko-fi.com/E6C820K9H8).
+Questions and bugs → [Forgejo issues](http://143.246.203.212:3000/anifuse/anifuse-android/issues). Chat → [Telegram](https://t.me/Anikittymoe). Support → [Ko-fi](https://ko-fi.com/E6C820K9H8).
