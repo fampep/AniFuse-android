@@ -60,6 +60,10 @@ internal fun playerUrlIsRemoteHttp(url: String): Boolean {
 
 /**
  * True when Media3 is still failing a remote URL after the playlist moved on.
+ * [playlistUrl] must be the **live** playlist row (`latestSources` /
+ * `latestSourceIndex`) — a composition snapshot of `source?.url` lags after a
+ * walk and would treat a real successor failure as stale forever.
+ *
  * Offline remaps never count ([playingOffline] or non-http player URI) so
  * progressive `file:` / HLS-cache signatures are not treated as stale forever.
  *

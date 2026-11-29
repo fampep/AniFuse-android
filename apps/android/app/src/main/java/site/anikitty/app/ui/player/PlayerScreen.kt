@@ -1917,11 +1917,10 @@ fun PlayerScreen(
                 }
                 val leaveOffline = !fromCast && offlinePlaybackHoldsSource(playingOffline) && offlineRetried
                 val playerUrl = target?.currentMediaItem?.localConfiguration?.uri?.toString()
-                val playlistUrl = if (fromCast) {
-                    latestSources.getOrNull(latestSourceIndex)?.url
-                } else {
-                    source?.url
-                }
+                // Always live playlist — composition `source?.url` lags after a
+                // walk while Media3 already holds the successor (DisposableEffect
+                // listener). Stale vs successor must compare against latestSources.
+                val playlistUrl = latestSources.getOrNull(latestSourceIndex)?.url
                 val failingUrl = if (fromCast) playlistUrl else (playerUrl ?: playlistUrl)
                 // Stale before suppress: stamp clears on playlist advance, and
                 // suppress(player==stamp) would skip the shadow-only path.
@@ -1963,7 +1962,7 @@ fun PlayerScreen(
                 val leaveOffline = !fromCast && offlinePlaybackHoldsSource(playingOffline) && offlineRetried
                 if (!fromCast) {
                     val playerUrl = target?.currentMediaItem?.localConfiguration?.uri?.toString()
-                    val playlistUrl = source?.url
+                    val playlistUrl = latestSources.getOrNull(latestSourceIndex)?.url
                     val failingUrl = playerUrl ?: playlistUrl
                     if (
                         phoneFailStalePlayerShouldShadowOnly(
