@@ -41,10 +41,29 @@ internal fun playableHost(url: String): String {
  * Backup URLs for a credits-time failure of the file that is already playing.
  * The host that just died is not a backup.
  */
+/**
+ * Drops every source whose host is in [blockedHosts]. Hosts are compared with
+ * [playableHost] so ports and userinfo do not slip through.
+ */
+internal fun sourcesExcludingHosts(
+    sources: List<PlayableSource>,
+    blockedHosts: Set<String>,
+): List<PlayableSource> {
+    if (sources.isEmpty() || blockedHosts.isEmpty()) return sources
+    val blocked = blockedHosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    if (blocked.isEmpty()) return sources
+    return sources.filter { source ->
+        val candidate = playableHost(source.url)
+        candidate.isNotEmpty() && candidate !in blocked
+    }
+}
+
 /** Primary playback keeps every URL. A shadow race drops the host already on screen. */
 internal fun sourcesAvoidingHost(sources: List<PlayableSource>, avoidHost: String?): List<PlayableSource> {
     if (avoidHost.isNullOrBlank()) return sources
-    return creditsStandby(sources, avoidHost)
+    val host = avoidHost.trim().lowercase()
+    if (host.isEmpty()) return sources
+    return sourcesExcludingHosts(sources, setOf(host))
 }
 
 internal fun creditsStandby(sources: List<PlayableSource>, playingHost: String): List<PlayableSource> {

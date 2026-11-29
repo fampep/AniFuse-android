@@ -306,6 +306,7 @@ import site.anikitty.app.data.servers.PlayableWarmCache
 import site.anikitty.app.data.servers.HostHealthProbe
 import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.servers.playableHost
+import site.anikitty.app.data.servers.sourcesExcludingHosts
 import site.anikitty.app.data.servers.SegmentShadow
 import site.anikitty.app.data.servers.SegmentStripDataSource
 import site.anikitty.app.data.servers.audioSwitchLabel
@@ -398,7 +399,7 @@ fun PlayerScreen(
     title: String,
     episode: Int,
     sources: List<PlayableSource>,
-    onRefreshSources: (suspend () -> List<PlayableSource>)? = null,
+    onRefreshSources: (suspend (PlayerRefreshContext) -> List<PlayableSource>)? = null,
     anilistId: Int = 0,
     titleHint: String? = null,
     loadAniSkip: suspend (malId: Int, episode: Int) -> List<AniSkipStamp> =
@@ -474,6 +475,7 @@ fun PlayerScreen(
     var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
     var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
     var recoveryNote by remember(anilistId, episode) { mutableStateOf<String?>(null) }
+    var failoverGlass by remember(anilistId, episode) { mutableStateOf<PlayerFailoverGlassState?>(null) }
     var retriedSource by remember(sourceIndex, playlist) { mutableStateOf(false) }
     /** One offline hold retry — separate from [retriedSource] so RetrySame cannot spend it. */
     var offlineRetried by remember(anilistId, episode, sourceIndex) { mutableStateOf(false) }
@@ -1680,6 +1682,11 @@ fun PlayerScreen(
         delay(2_200)
         if (recoveryNote == note) recoveryNote = null
     }
+    LaunchedEffect(failoverGlass) {
+        val plate = failoverGlass ?: return@LaunchedEffect
+        delay(2_400)
+        if (failoverGlass == plate) failoverGlass = null
+    }
     val showEndAutoplay = autoNext &&
         onNextEpisode != null &&
         playbackEnded &&
@@ -1930,7 +1937,9 @@ fun PlayerScreen(
         playhead.ms = resumeMs
         didSeekStart = false
         allowHistoryFallback = false
-        recoveryNote = "Switching source"
+        val hint = shadowHost?.takeIf { it.isNotBlank() }
+            ?: playbackHost(source?.url.orEmpty()).takeIf { it.isNotEmpty() }
+        failoverGlass = PlayerFailoverGlassState(PlayerFailoverMode.ShadowInstant, hint)
         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
         // Phone or cast — abort in-flight recoverExhausted so playlist=fresh
         // cannot overwrite the standby.
@@ -2048,6 +2057,8 @@ fun PlayerScreen(
                     return@launch
                 }
                 val playing = playbackHost(source?.url.orEmpty())
+                val blocked = refreshBlockedHosts(playing, deadHosts)
+                val refreshCtx = PlayerRefreshContext(playing, deadHosts)
                 // LANE_SHADOW → promote into shadowList + swap. Burning it as
                 // the fresh playlist left mid-refresh ShadowOnly with nothing.
                 val shadowLane = if (anilistId > 0) {
@@ -2099,16 +2110,15 @@ fun PlayerScreen(
                 } else {
                     emptyList()
                 }
-                val warmed = cached.filter { candidate ->
-                    val host = playableHost(candidate.url)
-                    host.isNotEmpty() && host != playing
-                }
+                val warmed = sourcesExcludingHosts(cached, blocked)
                 val fresh = if (warmed.isNotEmpty()) {
                     warmed
                 } else {
                     kotlinx.coroutines.withTimeoutOrNull(45_000) {
-                        runCatching { refresh() }.getOrNull().orEmpty()
-                    }.orEmpty()
+                        runCatching { refresh(refreshCtx) }.getOrNull().orEmpty()
+                    }.orEmpty().let { resolved ->
+                        sourcesExcludingHosts(resolved, blocked)
+                    }
                 }
                 if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
@@ -2120,7 +2130,10 @@ fun PlayerScreen(
                 refreshingSources = false
                 if (hasNewPlayableUrls(playlist.map { it.url }, fresh.map { it.url })) {
                     if (warmed.isNotEmpty()) {
-                        recoveryNote = "Switching source"
+                        failoverGlass = PlayerFailoverGlassState(
+                            PlayerFailoverMode.ShadowInstant,
+                            warmed.firstOrNull()?.let { playableHost(it.url) }.takeIf { it?.isNotEmpty() == true },
+                        )
                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                     }
                     // Hold latch until phone setMediaItem swaps off the dead
@@ -5444,38 +5457,26 @@ fun PlayerScreen(
             )
         }
 
-        if (refreshingSources && error == null) {
-            val failoverView = androidx.compose.ui.platform.LocalView.current
-            androidx.compose.runtime.LaunchedEffect(refreshingSources) {
-                site.anikitty.app.ui.theme.KittyHaptics.perform(
-                    failoverView,
-                    site.anikitty.app.ui.theme.KittyHaptics.Kind.Error,
-                )
-            }
-            val hostHint = deadHosts.lastOrNull()?.takeIf { it.isNotBlank() }
-            val standbyLive = shadowReadyNow()
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 28.dp)
-                    .stageGlassPlate(shape = RoundedCornerShape(18.dp), elevated = true)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    glassRefreshOverlayTitle(hostHint),
-                    color = PlayerChrome.Paper,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                )
-                Text(
-                    glassRefreshOverlayMeta(standbyLive),
-                    color = PlayerChrome.Graphite,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+        val failoverPlateVisible = error == null &&
+            (refreshingSources || failoverGlass != null) &&
+            !inPip
+        val failoverMode = when {
+            refreshingSources -> PlayerFailoverMode.ColdResolve
+            failoverGlass != null -> failoverGlass!!.mode
+            else -> PlayerFailoverMode.ColdResolve
         }
+        val failoverHostHint = failoverGlass?.hostHint
+            ?: playbackHost(source?.url.orEmpty()).takeIf { it.isNotEmpty() }
+            ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() }
+        PlayerFailoverGlassPlate(
+            visible = failoverPlateVisible,
+            mode = failoverMode,
+            hostHint = failoverHostHint,
+            hapticOnShow = refreshingSources,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 28.dp),
+        )
 
         if (error != null) {
             val errorView = androidx.compose.ui.platform.LocalView.current

@@ -1129,7 +1129,7 @@ fun LocalFirstApp(
                 title = current.anime.title,
                 episode = current.episode,
                 sources = current.sources,
-                onRefreshSources = {
+                onRefreshSources = { ctx ->
                     if (demo || site.anikitty.app.data.demo.DemoLibrary.find(current.anime.id) != null) {
                         emptyList()
                     } else {
@@ -1138,14 +1138,45 @@ fun LocalFirstApp(
                             episode = current.episode,
                             audio = playerAudio,
                             titleHint = current.anime.streamTitleHint(),
+                            avoidHost = ctx.playingHost.takeIf { it.isNotEmpty() },
                         ).sources
+                        val blocked = site.anikitty.app.ui.player.refreshBlockedHosts(
+                            ctx.playingHost,
+                            ctx.deadHosts,
+                        )
+                        val filtered = site.anikitty.app.data.servers.sourcesExcludingHosts(
+                            resolved,
+                            blocked,
+                        )
+                        val runnerUp = site.anikitty.app.data.servers.creditsStandby(
+                            filtered,
+                            ctx.playingHost,
+                        )
+                        val aliveRunnerUp = site.anikitty.app.data.servers.PlayableWarmProbe.filterAlive(runnerUp)
+                        if (aliveRunnerUp.isNotEmpty()) {
+                            site.anikitty.app.data.servers.PlayableWarmCache.put(
+                                anilistId = current.anime.id,
+                                episode = current.episode,
+                                audio = playerAudio,
+                                lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                                sources = aliveRunnerUp,
+                            )
+                            streamServers.rememberLane(
+                                anilistId = current.anime.id,
+                                episode = current.episode,
+                                audio = playerAudio,
+                                sources = aliveRunnerUp,
+                                lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                            )
+                            site.anikitty.app.data.servers.StreamWarmPrefetch.touch(aliveRunnerUp.first())
+                        }
                         site.anikitty.app.data.servers.SourceBadgeCache.remember(
                             context,
                             current.anime.id,
                             current.episode,
-                            resolved,
+                            filtered,
                         )
-                        resolved
+                        filtered
                     }
                 },
                 anilistId = current.anime.id,

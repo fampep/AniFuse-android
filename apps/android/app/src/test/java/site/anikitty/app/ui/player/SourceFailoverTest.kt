@@ -463,6 +463,34 @@ class SourceFailoverTest {
     }
 
     @Test
+    fun refreshBlockedHostsUnionsPlayingAndDeadHosts() {
+        val blocked = refreshBlockedHosts(
+            playingHost = "cdn-live.example",
+            deadHosts = setOf("cdn-a.example", "CDN-A.EXAMPLE", "https://user@cdn-b.example:443/x"),
+        )
+        assertEquals(
+            setOf("cdn-live.example", "cdn-a.example", "cdn-b.example"),
+            blocked,
+        )
+        assertEquals(
+            setOf("cdn-z.example"),
+            refreshBlockedHosts("https://cdn-z.example/ep.m3u8", emptySet()),
+        )
+    }
+
+    @Test
+    fun failoverGlassCopyMatchesShadowAndColdModes() {
+        val shadow = failoverGlassCopy(PlayerFailoverMode.ShadowInstant, "cdn-b.example")
+        assertEquals("Switching to standby · cdn-b.example", shadow.title)
+        assertEquals("Instant shadow lane — no resolve", shadow.subtitle)
+        val cold = failoverGlassCopy(PlayerFailoverMode.ColdResolve, "cdn-dead.example")
+        assertEquals("Fresh stream · skipping cdn-dead.example", cold.title)
+        assertEquals("Probing the next healthy CDN", cold.subtitle)
+        val coldBare = failoverGlassTitle(PlayerFailoverMode.ColdResolve, null)
+        assertEquals("Looking for a fresh stream…", coldBare)
+    }
+
+    @Test
     fun decoderGlitchDoesNotBurnAPlayingSource() {
         assertEquals(SourceRecovery.NextSource, sourceRecovery(2004, 403, 12_000L))
         assertEquals(SourceRecovery.SeekLive, sourceRecovery(1002, null, 4_000L))

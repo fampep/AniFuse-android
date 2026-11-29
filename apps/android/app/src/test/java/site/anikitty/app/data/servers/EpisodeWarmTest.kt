@@ -51,6 +51,21 @@ class EpisodeWarmTest {
     }
 
     @Test
+    fun sourcesExcludingHostsDropsEveryBlockedCdn() {
+        val sources = listOf(
+            source("https://cdn-a.example/ep.m3u8"),
+            source("https://cdn-b.example:443/ep.m3u8"),
+            source("https://user@cdn-c.example/other.m3u8"),
+        )
+        val kept = sourcesExcludingHosts(
+            sources,
+            setOf("cdn-a.example", "cdn-c.example"),
+        )
+        assertEquals(listOf("https://cdn-b.example:443/ep.m3u8"), kept.map { it.url })
+        assertEquals(sources, sourcesExcludingHosts(sources, emptySet()))
+    }
+
+    @Test
     fun standbyDropsTheHostThatIsAlreadyPlaying() {
         val sources = listOf(
             source("https://cdn-a.example/ep.m3u8"),
