@@ -1905,12 +1905,6 @@ fun PlayerScreen(
     }
 
     fun applyPlaybackError(target: Player?, e: PlaybackException, liveMs: Long, fromCast: Boolean) {
-        // Phone has no castFailUrl — suppress while exhausted refresh owns the
-        // overlay or the post-swap settle latch, so a late error from the still-
-        // loaded dead source cannot flash over the new playlist.
-        if (!fromCast && (refreshingSources || settleAfterResolve || freshResolve.get())) {
-            return
-        }
         val decision = sourceFailover(
             index = if (fromCast) latestSourceIndex else sourceIndex,
             count = if (fromCast) latestSources.size else playlist.size,
@@ -1923,7 +1917,29 @@ fun PlayerScreen(
         val message = friendlyFailure(
             listOfNotNull(e.message, cause).joinToString(" — ").ifBlank { "Playback failed" },
         )
-        when (sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)) {
+        val recovery = sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)
+        // Phone has no castFailUrl — during refresh/settle only try an armed
+        // shadow (probed mid-window), then stop. Walking the playlist would
+        // poison the new first host; painting error would flash over settle.
+        if (
+            !fromCast &&
+            phoneErrorDuringSettleShouldShadowOnly(
+                refreshingSources,
+                settleAfterResolve,
+                freshResolve.get(),
+            )
+        ) {
+            if (recovery == SourceRecovery.NextSource || recovery == SourceRecovery.GiveUp) {
+                val leaveOffline = offlinePlaybackHoldsSource(playingOffline) && offlineRetried
+                if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) {
+                    refreshingSources = false
+                    settleAfterResolve = false
+                    freshResolve.set(false)
+                }
+            }
+            return
+        }
+        when (recovery) {
             SourceRecovery.SeekLive -> {
                 runCatching {
                     target?.seekToDefaultPosition()
@@ -3083,27 +3099,37 @@ fun PlayerScreen(
                         if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
                         // Race-score next may be earlier than playlist forward —
                         // never gate on decision.nextIndex (forward-only).
+                        // During refresh/settle: shadow only — walking marks the
+                        // new first host dead while the player URI is still dead.
                         if (!swapToShadow(decision.resumeMs)) {
-                            val next = nextIndexSkippingDead(fromCast = false)
-                            if (next != null) {
-                                resumeAtMs = decision.resumeMs
-                                positionMs = decision.resumeMs
-                                playhead.ms = decision.resumeMs
-                                didSeekStart = false
-                                allowHistoryFallback = false
-                                sourceIndex = next
-                            } else if (
-                                !stallExhaustedShouldDeferToRefresh(
+                            if (
+                                stallExhaustedShouldDeferToRefresh(
                                     refreshingSources,
                                     settleAfterResolve,
                                 )
                             ) {
-                                recoverExhausted(
-                                    message = "Stream stalled",
-                                    resumeMs = decision.resumeMs,
-                                    fromCast = false,
-                                )
+                                // settle owns — leave playlist alone
+                            } else {
+                                val next = nextIndexSkippingDead(fromCast = false)
+                                if (next != null) {
+                                    resumeAtMs = decision.resumeMs
+                                    positionMs = decision.resumeMs
+                                    playhead.ms = decision.resumeMs
+                                    didSeekStart = false
+                                    allowHistoryFallback = false
+                                    sourceIndex = next
+                                } else {
+                                    recoverExhausted(
+                                        message = "Stream stalled",
+                                        resumeMs = decision.resumeMs,
+                                        fromCast = false,
+                                    )
+                                }
                             }
+                        } else {
+                            refreshingSources = false
+                            settleAfterResolve = false
+                            freshResolve.set(false)
                         }
                     }
                 } else if (isCasting) {

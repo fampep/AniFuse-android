@@ -130,6 +130,35 @@ class SourceFailoverTest {
                 settleAfterResolve = false,
             ),
         )
+        // Settle/refresh: shadow-only — do not walk playlist or paint error.
+        assertTrue(
+            phoneErrorDuringSettleShouldShadowOnly(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            phoneErrorDuringSettleShouldShadowOnly(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            phoneErrorDuringSettleShouldShadowOnly(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = true,
+            ),
+        )
+        assertFalse(
+            phoneErrorDuringSettleShouldShadowOnly(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
     }
 
     @Test

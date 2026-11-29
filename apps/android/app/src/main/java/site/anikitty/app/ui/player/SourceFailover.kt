@@ -78,14 +78,26 @@ internal fun nextHealthySource(
 }
 
 /**
- * True when a trickle stall must not call recoverExhausted again —
- * an in-flight fresh resolve owns the overlay, or a successful playlist
- * swap still holds the latch until phone setMediaItem settles.
+ * True when a phone stall / late error must not walk the playlist or call
+ * recoverExhausted — an in-flight fresh resolve owns the overlay, or a
+ * successful playlist swap still holds the latch until setMediaItem settles.
+ * Armed shadow swap is still allowed; walking would mark the new first host
+ * dead while the player URI is still the rejected CDN.
  */
 internal fun stallExhaustedShouldDeferToRefresh(
     refreshingSources: Boolean,
     settleAfterResolve: Boolean = false,
 ): Boolean = refreshingSources || settleAfterResolve
+
+/**
+ * Phone applyPlaybackError during refresh/settle: try armed shadow only,
+ * then stop — do not paint error or walk the (possibly already-swapped) list.
+ */
+internal fun phoneErrorDuringSettleShouldShadowOnly(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    freshResolveHeld: Boolean,
+): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
 
 /**
  * CAS miss in recoverExhausted: defer while a refresh coroutine owns the
