@@ -5,6 +5,7 @@ package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -300,5 +301,40 @@ class SourceFailoverTest {
         assertEquals(SourceRecovery.NextSource, sourceRecovery(4001, null, 0L))
         assertEquals(SourceRecovery.GiveUp, sourceRecovery(4001, null, 30_000L))
         assertEquals(403, httpStatusOf(IllegalStateException("Response code: 403")))
+    }
+
+    @Test
+    fun failUrlSuppressesOnlyTheSameNonBlankStamp() {
+        val url = "https://cdn.example/ep1.m3u8"
+        assertTrue(failUrlShouldSuppress(url, url))
+        assertFalse(failUrlShouldSuppress(null, url))
+        assertFalse(failUrlShouldSuppress("", url))
+        assertFalse(failUrlShouldSuppress(url, null))
+        assertFalse(failUrlShouldSuppress(url, "https://cdn.example/ep2.m3u8"))
+        assertFalse(failUrlShouldSuppress("  ", "  "))
+    }
+
+    @Test
+    fun failUrlLatchScopeBumpsWithPlayAttempt() {
+        val first = failUrlLatchScope(anilistId = 42, episode = 3, playAttempt = 0)
+        val retry = failUrlLatchScope(anilistId = 42, episode = 3, playAttempt = 1)
+        val sameEpisode = failUrlLatchScope(anilistId = 42, episode = 3, playAttempt = 0)
+        val nextEpisode = failUrlLatchScope(anilistId = 42, episode = 4, playAttempt = 0)
+        assertEquals(first, sameEpisode)
+        assertNotEquals(first, retry)
+        assertNotEquals(first, nextEpisode)
+        // LaunchedEffect(castFailLatch) clears the stable stamp in place.
+        assertEquals(1, retry.playAttempt)
+    }
+
+    @Test
+    fun clearFailUrlLatchLetsSameCdnFailAgain() {
+        val stamp = arrayOfNulls<String>(1)
+        val url = "https://cdn.example/ep1.m3u8"
+        stamp[0] = url
+        assertTrue(failUrlShouldSuppress(stamp[0], url))
+        clearFailUrlLatch(stamp)
+        assertNull(stamp[0])
+        assertFalse(failUrlShouldSuppress(stamp[0], url))
     }
 }

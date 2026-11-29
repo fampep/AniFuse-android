@@ -83,6 +83,33 @@ internal fun phoneFailStalePlayerShouldShadowOnly(
     return playerUrlIsRemoteHttp(player)
 }
 
+/**
+ * Latch identity for clearing the **stable** cast fail-URL stamp array.
+ * Cast listeners close over one array for the session — never replace that
+ * array on [playAttempt]; clear slot 0 when this scope changes so Try again
+ * can fail/walk the same CDN again.
+ */
+internal data class FailUrlLatchScope(
+    val anilistId: Int,
+    val episode: Int,
+    val playAttempt: Int,
+)
+
+internal fun failUrlLatchScope(
+    anilistId: Int,
+    episode: Int,
+    playAttempt: Int,
+): FailUrlLatchScope = FailUrlLatchScope(
+    anilistId = anilistId,
+    episode = episode,
+    playAttempt = playAttempt,
+)
+
+/** Clears the shared stamp so the next fail for [currentUrl] is not suppressed. */
+internal fun clearFailUrlLatch(stamp: Array<String?>) {
+    stamp[0] = null
+}
+
 /** Host of a playable URL, lowercased, without port or userinfo. */
 internal fun playbackHost(url: String): String {
     val afterScheme = url.substringAfter("://", url)
