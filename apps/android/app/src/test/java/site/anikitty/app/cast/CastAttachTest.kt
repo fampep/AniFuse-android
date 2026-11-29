@@ -246,6 +246,10 @@ class CastAttachTest {
         assertFalse(castTransportOwnsPlayer(casting = false, mediaCommitted = false))
         assertTrue(castTransportOwnsPlayer(casting = false, mediaCommitted = true))
         assertTrue(castTransportOwnsPlayer(casting = true, mediaCommitted = false))
+        // Settled cast — phone must not dual-apply playlist media (TV owns).
+        assertFalse(castPhoneShouldApplyMedia(casting = true))
+        // Handoff / pending / local — phone still prepares for the gap / handback.
+        assertTrue(castPhoneShouldApplyMedia(casting = false))
     }
 
     @Test

@@ -144,6 +144,7 @@ import site.anikitty.app.cast.castPhoneResumeTarget
 import site.anikitty.app.cast.CAST_PLAYHEAD_CONFIRM_SLACK_MS
 import site.anikitty.app.cast.castBlanksPhoneSurface
 import site.anikitty.app.cast.castHandoffChromeVisible
+import site.anikitty.app.cast.castPhoneShouldApplyMedia
 import site.anikitty.app.cast.castPhoneShouldStayQuiet
 import site.anikitty.app.cast.castReceiverNeedsSeek
 import site.anikitty.app.cast.castTransportOwnsPlayer
@@ -1085,7 +1086,9 @@ fun PlayerScreen(
             }
         }
     }
-    LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
+    LaunchedEffect(player, librarySubtitles, playbackSource?.url, isCasting) {
+        // Settled cast — skip phone soft/hard caption replace (TV owns media).
+        if (!castPhoneShouldApplyMedia(isCasting)) return@LaunchedEffect
         val exo = player ?: return@LaunchedEffect
         val tracks = librarySubtitles
         if (tracks.isEmpty()) {
@@ -1250,7 +1253,8 @@ fun PlayerScreen(
     val playhead = remember { Playhead() }
     // Same player, next URL. setMediaItem(item, position) opens at the playhead
     // that existed when the previous CDN died, instead of preparing at zero
-    // and hoping a later seek still has a duration.
+    // and hoping a later seek still has a duration. isCasting is a key so
+    // cast-end re-applies the live playlist URL the TV walked to.
     LaunchedEffect(
         player,
         playbackSource?.url,
@@ -1261,7 +1265,10 @@ fun PlayerScreen(
         playbackSource?.subtitles,
         playbackHlsOffline,
         playbackSaved?.hlsStreams,
+        isCasting,
     ) {
+        // Settled cast — TV load owns URL walks; dual apply races settle.
+        if (!castPhoneShouldApplyMedia(isCasting)) return@LaunchedEffect
         val exo = player ?: return@LaunchedEffect
         val playing = playbackSource ?: return@LaunchedEffect
         val bundle = playerBundle ?: return@LaunchedEffect
