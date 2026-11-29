@@ -3607,6 +3607,7 @@ fun PlayerScreen(
                         // Never gate only on healthy peers — Race-score last mirror
                         // mid-list with deadHosts full must still recoverExhausted.
                         stallSince = 0L
+                        phoneTrickleStallAgeMs = -1L
                         val failoverLive = phonePlaybackLiveMs(
                             playerPositionMs = pos,
                             positionMs = positionMs,
@@ -5328,10 +5329,22 @@ fun PlayerScreen(
                                     when {
                                         seekSuppressing -> "Catching up…"
                                         !isCasting -> {
+                                            val offlineHold = offlinePlaybackHoldsSource(playingOffline)
+                                            val shadowLeaveReady = shadowReadyNow(leaveOffline = true)
+                                            val budget = if (offlineHold) {
+                                                offlineCacheStallBudgetMs(shadowLeaveReady)
+                                            } else {
+                                                shadowStallBudgetMs(shadowReadyNow())
+                                            }
                                             rebufferGlassLabel(
                                                 stallAgeMs = phoneTrickleStallAgeMs,
-                                                budgetMs = shadowStallBudgetMs(shadowReadyNow()),
+                                                budgetMs = budget,
                                                 seekGrace = seekSuppressing,
+                                                switchingAllowed = rebufferGlassSwitchingAllowed(
+                                                    offlineHold = offlineHold,
+                                                    offlineRetried = offlineRetried,
+                                                    shadowLeaveReady = shadowLeaveReady,
+                                                ),
                                             ) ?: when {
                                                 playlist.size > 1 ->
                                                     "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"

@@ -6,17 +6,38 @@ package site.anikitty.app.ui.player
 /**
  * Compact glass pill copy while phone trickle-stall is counting down (not seek grace).
  * Returns null so the caller keeps generic buffering / catch-up chrome.
+ *
+ * [switchingAllowed] is false when the trip cannot walk/swap (offline hold-retry,
+ * or no leaveOffline shadow) — the last second stays "Buffering", never the lie
+ * "Switching soon".
  */
 internal fun rebufferGlassLabel(
     stallAgeMs: Long,
     budgetMs: Long,
     seekGrace: Boolean,
+    switchingAllowed: Boolean = true,
 ): String? {
     if (seekGrace) return null
     if (stallAgeMs < 0L) return null
     val remaining = budgetMs - stallAgeMs
-    if (budgetMs > 0L && remaining <= 1_000L) return "Switching soon"
+    if (budgetMs > 0L && remaining <= 1_000L && switchingAllowed) return "Switching soon"
     return "Buffering"
+}
+
+/**
+ * Offline cache stall may HoldRetry / sit with no leave shadow — those trips
+ * do not walk the playlist, so the glass budget must not promise a switch.
+ */
+internal fun rebufferGlassSwitchingAllowed(
+    offlineHold: Boolean,
+    offlineRetried: Boolean,
+    shadowLeaveReady: Boolean,
+): Boolean {
+    if (!offlineHold) return true
+    return offlineCacheStallAction(
+        offlineRetried = offlineRetried,
+        shadowLeaveReady = shadowLeaveReady,
+    ) == OfflineCacheStallAction.LeaveShadow
 }
 
 /** Live fold of trickle stall wall clock for [rebufferGlassLabel]. */

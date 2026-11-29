@@ -4,7 +4,9 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RebufferGlassTest {
@@ -79,6 +81,56 @@ class RebufferGlassTest {
                 stallAgeMs = SHADOW_STALL_MS + 200L,
                 budgetMs = SHADOW_STALL_MS,
                 seekGrace = false,
+            ),
+        )
+    }
+
+    @Test
+    fun offlineHoldWithoutLeaveKeepsBufferingNotSwitchingSoon() {
+        assertEquals(
+            "Buffering",
+            rebufferGlassLabel(
+                stallAgeMs = COLD_STALL_MS - 500L,
+                budgetMs = COLD_STALL_MS,
+                seekGrace = false,
+                switchingAllowed = false,
+            ),
+        )
+        assertFalse(
+            rebufferGlassSwitchingAllowed(
+                offlineHold = true,
+                offlineRetried = false,
+                shadowLeaveReady = true,
+            ),
+        )
+        assertFalse(
+            rebufferGlassSwitchingAllowed(
+                offlineHold = true,
+                offlineRetried = true,
+                shadowLeaveReady = false,
+            ),
+        )
+        assertTrue(
+            rebufferGlassSwitchingAllowed(
+                offlineHold = true,
+                offlineRetried = true,
+                shadowLeaveReady = true,
+            ),
+        )
+        assertTrue(
+            rebufferGlassSwitchingAllowed(
+                offlineHold = false,
+                offlineRetried = false,
+                shadowLeaveReady = false,
+            ),
+        )
+        assertEquals(
+            "Switching soon",
+            rebufferGlassLabel(
+                stallAgeMs = SHADOW_STALL_MS - 500L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+                switchingAllowed = true,
             ),
         )
     }
