@@ -165,9 +165,11 @@ fun ExtensionStoreFeed(
     }
 
     val bundledIds = catalog.bundledIds
-    val coldKeys = remember(resolvers, selectedId) { catalog.coldProviderKeys() }
     val view = LocalView.current
     var healthTick by remember { mutableIntStateOf(0) }
+    // healthTick re-reads soft-blocks so a mid-session CF/timeout flips DOWN
+    // without waiting for selection churn.
+    val coldKeys = remember(resolvers, selectedId, healthTick) { catalog.coldProviderKeys() }
     LaunchedEffect(Unit) {
         // Re-probe remembered + affinity CDN hosts so Race dock is hot on
         // cold open, then refresh the chip labels on a short UI cadence.

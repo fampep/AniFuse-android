@@ -74,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,6 +99,7 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.anikitty.app.BuildConfig
@@ -592,7 +594,17 @@ internal fun SettingsFeed(
     val television = isTelevision()
     val apiEndpoint by anifuseStore.baseUrl.collectAsState()
     val disabledExtIds by catalog.extensions.disabled.collectAsState()
-    val coldKeys = remember(resolvers, selectedId, disabledExtIds) { catalog.coldProviderKeys() }
+    var healthTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2_400)
+            healthTick++
+        }
+    }
+    // Refresh cooled soft-blocks on the same cadence as the Race dock.
+    val coldKeys = remember(resolvers, selectedId, disabledExtIds, healthTick) {
+        catalog.coldProviderKeys()
+    }
     // Disabled extensions leave the failover chain but stay listed on the
     // sources page so they can be re-enabled.
     val sourceRows = remember(resolvers, installedExt, disabledExtIds) {
