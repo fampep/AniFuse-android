@@ -182,6 +182,82 @@ class SourceFailoverTest {
             CastTrickleAction.FailCast,
             castTrickleStallAction(refreshingSources = false, settleAfterResolve = false),
         )
+        // Cast settle waits on receiver media — phone Exo match is not enough.
+        assertFalse(
+            castSettleMediaMatches(
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = null,
+                castLoadedUrl = "https://cdn/a.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castSettleMediaMatches(
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/b.m3u8",
+                castLoadedUrl = "https://cdn/b.m3u8",
+                loadInFlight = true,
+            ),
+        )
+        assertTrue(
+            castSettleMediaMatches(
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/b.m3u8",
+                castLoadedUrl = "https://cdn/a.m3u8",
+                loadInFlight = false,
+            ),
+        )
+        assertFalse(
+            castSettleLatchShouldClear(
+                settleAfterResolve = true,
+                isCasting = true,
+                phoneUri = "https://cdn/b.m3u8",
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = null,
+                castLoadedUrl = "https://cdn/a.m3u8",
+                loadInFlight = false,
+                deadlinePassed = false,
+            ),
+        )
+        assertTrue(
+            castSettleLatchShouldClear(
+                settleAfterResolve = true,
+                isCasting = true,
+                phoneUri = "https://cdn/a.m3u8",
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/b.m3u8",
+                castLoadedUrl = "https://cdn/b.m3u8",
+                loadInFlight = false,
+                deadlinePassed = false,
+            ),
+        )
+        assertTrue(
+            castSettleLatchShouldClear(
+                settleAfterResolve = true,
+                isCasting = false,
+                phoneUri = "https://cdn/b.m3u8",
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = null,
+                castLoadedUrl = null,
+                loadInFlight = false,
+                deadlinePassed = false,
+            ),
+        )
+        assertTrue(
+            castSettleLatchShouldClear(
+                settleAfterResolve = true,
+                isCasting = true,
+                phoneUri = "https://cdn/b.m3u8",
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = null,
+                castLoadedUrl = null,
+                loadInFlight = true,
+                deadlinePassed = true,
+            ),
+        )
+        assertEquals(SETTLE_LATCH_MS, settleLatchDeadlineMs(isCasting = false))
+        assertEquals(CAST_SETTLE_LATCH_MS, settleLatchDeadlineMs(isCasting = true))
+        assertTrue(CAST_SETTLE_LATCH_MS > SETTLE_LATCH_MS)
         // Cast or phone shadow mid-refresh aborts in-flight recoverExhausted.
         assertTrue(
             shadowSwapAbortsInFlightResolve(

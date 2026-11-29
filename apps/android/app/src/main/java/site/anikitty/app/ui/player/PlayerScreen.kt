@@ -1741,18 +1741,25 @@ fun PlayerScreen(
     // onPlayerError from the still-loaded source re-enters recoverExhausted
     // and can flash error over the new playlist.
     var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
-    LaunchedEffect(settleAfterResolve, playbackSource?.url) {
+    LaunchedEffect(settleAfterResolve, playbackSource?.url, isCasting, castHelper) {
         if (!settleAfterResolve) return@LaunchedEffect
         val want = playbackSource?.url
-        val deadline = System.currentTimeMillis() + 5_000L
+        val castingNow = isCasting || castHelper?.casting == true
+        val deadline = System.currentTimeMillis() + settleLatchDeadlineMs(castingNow)
         while (isActive && settleAfterResolve) {
-            val live = player?.currentMediaItem?.localConfiguration?.uri?.toString()
-            if (want != null && live == want) {
-                settleAfterResolve = false
-                freshResolve.set(false)
-                return@LaunchedEffect
-            }
-            if (System.currentTimeMillis() >= deadline) {
+            val helper = castHelper
+            if (
+                castSettleLatchShouldClear(
+                    settleAfterResolve = true,
+                    isCasting = isCasting || helper?.casting == true,
+                    phoneUri = player?.currentMediaItem?.localConfiguration?.uri?.toString(),
+                    wantUrl = want,
+                    castPlayingUrl = helper?.playingItem?.url,
+                    castLoadedUrl = helper?.loadedItem?.url,
+                    loadInFlight = helper?.isLoadInFlight() == true,
+                    deadlinePassed = System.currentTimeMillis() >= deadline,
+                )
+            ) {
                 settleAfterResolve = false
                 freshResolve.set(false)
                 return@LaunchedEffect
@@ -1929,6 +1936,29 @@ fun PlayerScreen(
     }
 
     fun failCastSource(message: String, liveMs: Long) {
+        // Same settle/refresh ladder as cast trickle — hard errors must not
+        // stamp castFailUrl or sink the fresh first host during settle.
+        when (
+            castTrickleStallAction(
+                refreshingSources = refreshingSources,
+                settleAfterResolve = settleAfterResolve,
+            )
+        ) {
+            CastTrickleAction.Defer -> return
+            CastTrickleAction.ShadowOnly -> {
+                val decision = sourceFailover(
+                    index = latestSourceIndex,
+                    count = latestSources.size,
+                    livePositionMs = liveMs,
+                    heldResumeMs = resumeAtMs,
+                    historyMs = latestStartPositionMs,
+                    allowHistory = latestAllowHistory,
+                )
+                swapToShadow(decision.resumeMs)
+                return
+            }
+            CastTrickleAction.FailCast -> Unit
+        }
         val currentUrl = latestSources.getOrNull(latestSourceIndex)?.url
         if (failUrlShouldSuppress(castFailUrl[0], currentUrl)) return
         castFailUrl[0] = currentUrl

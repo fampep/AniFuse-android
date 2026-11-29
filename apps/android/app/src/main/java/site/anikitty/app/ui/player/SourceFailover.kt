@@ -190,6 +190,60 @@ internal fun castTrickleStallAction(
 }
 
 /**
+ * Cast settle authority — receiver media must match [wantUrl] with no load
+ * in flight. Phone Exo URI is not enough while casting: quiet phone
+ * setMediaItem clears the latch early and the next trickle sinks standby.
+ */
+internal fun castSettleMediaMatches(
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+    loadInFlight: Boolean,
+): Boolean {
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    if (loadInFlight) return false
+    val live = castPlayingUrl?.takeIf { it.isNotBlank() }
+        ?: castLoadedUrl?.takeIf { it.isNotBlank() }
+        ?: return false
+    return live == want
+}
+
+internal const val SETTLE_LATCH_MS = 5_000L
+internal const val CAST_SETTLE_LATCH_MS = 8_000L
+
+internal fun settleLatchDeadlineMs(isCasting: Boolean): Long =
+    if (isCasting) CAST_SETTLE_LATCH_MS else SETTLE_LATCH_MS
+
+/**
+ * Clear settleAfterResolve when the active surface holds [wantUrl], or the
+ * deadline elapsed. Casting waits on Cast playing/loaded; phone waits on Exo.
+ */
+internal fun castSettleLatchShouldClear(
+    settleAfterResolve: Boolean,
+    isCasting: Boolean,
+    phoneUri: String?,
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+    loadInFlight: Boolean,
+    deadlinePassed: Boolean,
+): Boolean {
+    if (!settleAfterResolve) return false
+    if (deadlinePassed) return true
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    return if (isCasting) {
+        castSettleMediaMatches(
+            wantUrl = want,
+            castPlayingUrl = castPlayingUrl,
+            castLoadedUrl = castLoadedUrl,
+            loadInFlight = loadInFlight,
+        )
+    } else {
+        !phoneUri.isNullOrBlank() && phoneUri == want
+    }
+}
+
+/**
  * Phone or cast shadow mid-refresh must bump recoverGen so the in-flight
  * recoverExhausted cannot overwrite the standby playlist.
  */
