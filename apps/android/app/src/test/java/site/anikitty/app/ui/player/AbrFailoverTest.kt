@@ -123,4 +123,20 @@ class AbrFailoverTest {
         assertFalse(abrFailoverShouldReseed("cdn-a.example", null))
         assertFalse(abrFailoverShouldReseed(" CDN-A.example ", "cdn-a.example"))
     }
+
+    @Test
+    fun holdThroughSettleWhileRefreshingOrSettling() {
+        assertTrue(abrFailoverHoldThroughSettle(refreshingSources = true, settleAfterResolve = false))
+        assertTrue(abrFailoverHoldThroughSettle(refreshingSources = false, settleAfterResolve = true))
+        assertTrue(abrFailoverHoldThroughSettle(refreshingSources = true, settleAfterResolve = true))
+        assertFalse(abrFailoverHoldThroughSettle(refreshingSources = false, settleAfterResolve = false))
+    }
+
+    @Test
+    fun mayReleaseOnlyWhenSettleAndRefreshClear() {
+        assertFalse(abrFailoverMayRelease(refreshingSources = true, settleAfterResolve = false))
+        assertFalse(abrFailoverMayRelease(refreshingSources = false, settleAfterResolve = true))
+        assertTrue(abrFailoverMayRelease(refreshingSources = false, settleAfterResolve = false))
+        assertEquals(200L, ABR_SETTLE_POLL_MS)
+    }
 }
