@@ -1721,6 +1721,16 @@ fun PlayerScreen(
     }
 
     val castFailUrl = remember { arrayOfNulls<String>(1) }
+    // Phone parity with castFailUrl — suppress duplicate onPlayerError storms
+    // for the same media URL. Keyed on playAttempt so Try again clears the latch.
+    val phoneFailUrl = remember(anilistId, episode, playAttempt) { arrayOfNulls<String>(1) }
+    LaunchedEffect(source?.url, playAttempt) {
+        val live = source?.url
+        val stamped = phoneFailUrl[0]
+        if (stamped != null && live != null && live != stamped) {
+            phoneFailUrl[0] = null
+        }
+    }
     val freshResolve = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicBoolean(false) }
     // Bumped when an armed shadow takes over mid-refresh so the in-flight
     // recoverExhausted coroutine cannot assign playlist over the standby.
@@ -1920,7 +1930,7 @@ fun PlayerScreen(
 
     fun failCastSource(message: String, liveMs: Long) {
         val currentUrl = latestSources.getOrNull(latestSourceIndex)?.url
-        if (currentUrl != null && castFailUrl[0] == currentUrl) return
+        if (failUrlShouldSuppress(castFailUrl[0], currentUrl)) return
         castFailUrl[0] = currentUrl
         val decision = sourceFailover(
             index = latestSourceIndex,
@@ -2013,9 +2023,29 @@ fun PlayerScreen(
                     return
                 }
                 val leaveOffline = !fromCast && offlinePlaybackHoldsSource(playingOffline) && offlineRetried
-                val failedHost = playbackHost(
-                    (if (fromCast) latestSources.getOrNull(latestSourceIndex) else source)?.url.orEmpty(),
-                )
+                val playerUrl = target?.currentMediaItem?.localConfiguration?.uri?.toString()
+                // Always live playlist — composition `source?.url` lags after a
+                // walk while Media3 already holds the successor (DisposableEffect
+                // listener). Stale vs successor must compare against latestSources.
+                val playlistUrl = latestSources.getOrNull(latestSourceIndex)?.url
+                val failingUrl = if (fromCast) playlistUrl else (playerUrl ?: playlistUrl)
+                // Stale before suppress: stamp clears on playlist advance, and
+                // suppress(player==stamp) would skip the shadow-only path.
+                if (
+                    !fromCast &&
+                    phoneFailStalePlayerShouldShadowOnly(
+                        playerUrl = playerUrl,
+                        playlistUrl = playlistUrl,
+                        playingOffline = offlinePlaybackHoldsSource(playingOffline),
+                    )
+                ) {
+                    if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) return
+                    // No standby — do not walk the fresh row; wait for setMediaItem.
+                    return
+                }
+                if (!fromCast && failUrlShouldSuppress(phoneFailUrl[0], failingUrl)) return
+                if (!fromCast && !failingUrl.isNullOrBlank()) phoneFailUrl[0] = failingUrl
+                val failedHost = playbackHost(failingUrl.orEmpty())
                 if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
                 if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) return
                 if (fromCast) {
@@ -2036,7 +2066,25 @@ fun PlayerScreen(
                 }
             }
             SourceRecovery.GiveUp -> {
-                if (swapToShadow(decision.resumeMs)) return
+                val leaveOffline = !fromCast && offlinePlaybackHoldsSource(playingOffline) && offlineRetried
+                if (!fromCast) {
+                    val playerUrl = target?.currentMediaItem?.localConfiguration?.uri?.toString()
+                    val playlistUrl = latestSources.getOrNull(latestSourceIndex)?.url
+                    val failingUrl = playerUrl ?: playlistUrl
+                    if (
+                        phoneFailStalePlayerShouldShadowOnly(
+                            playerUrl = playerUrl,
+                            playlistUrl = playlistUrl,
+                            playingOffline = offlinePlaybackHoldsSource(playingOffline),
+                        )
+                    ) {
+                        if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) return
+                        return
+                    }
+                    if (failUrlShouldSuppress(phoneFailUrl[0], failingUrl)) return
+                    if (!failingUrl.isNullOrBlank()) phoneFailUrl[0] = failingUrl
+                }
+                if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) return
                 error = message
                 if (fromCast) handEpisodeBackToPhone(message, receiverStillPlaying = false)
             }

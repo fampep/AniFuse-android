@@ -40,6 +40,49 @@ internal fun hasNewPlayableUrls(current: Collection<String>, next: Collection<St
     return next.toSet() != current.toSet()
 }
 
+/**
+ * Cast and phone share one fail-URL latch: a second NextSource / GiveUp for
+ * the same media URL must not re-walk the playlist or paint error while the
+ * first recovery is still in flight. Blank stamps never suppress.
+ */
+internal fun failUrlShouldSuppress(stampedUrl: String?, currentUrl: String?): Boolean {
+    val stamped = stampedUrl?.takeIf { it.isNotBlank() } ?: return false
+    val current = currentUrl?.takeIf { it.isNotBlank() } ?: return false
+    return stamped == current
+}
+
+/** True for http(s) Media3 items — excludes offline `file:` / content remaps. */
+internal fun playerUrlIsRemoteHttp(url: String): Boolean {
+    val trimmed = url.trim()
+    return trimmed.startsWith("https://", ignoreCase = true) ||
+        trimmed.startsWith("http://", ignoreCase = true)
+}
+
+/**
+ * True when Media3 is still failing a remote URL after the playlist moved on.
+ * [playlistUrl] must be the **live** playlist row (`latestSources` /
+ * `latestSourceIndex`) — a composition snapshot of `source?.url` lags after a
+ * walk and would treat a real successor failure as stale forever.
+ *
+ * Offline remaps never count ([playingOffline] or non-http player URI) so
+ * progressive `file:` / HLS-cache signatures are not treated as stale forever.
+ *
+ * Does not require a fail-URL stamp: the stamp clears as soon as the playlist
+ * advances, and suppress-before-stale would also short-circuit while the stamp
+ * still matches the dead player URI.
+ */
+internal fun phoneFailStalePlayerShouldShadowOnly(
+    playerUrl: String?,
+    playlistUrl: String?,
+    playingOffline: Boolean = false,
+): Boolean {
+    if (playingOffline) return false
+    val player = playerUrl?.takeIf { it.isNotBlank() } ?: return false
+    val playlist = playlistUrl?.takeIf { it.isNotBlank() } ?: return false
+    if (player == playlist) return false
+    return playerUrlIsRemoteHttp(player)
+}
+
 /** Host of a playable URL, lowercased, without port or userinfo. */
 internal fun playbackHost(url: String): String {
     val afterScheme = url.substringAfter("://", url)
