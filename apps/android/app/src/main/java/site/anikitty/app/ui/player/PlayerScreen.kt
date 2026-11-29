@@ -471,6 +471,8 @@ fun PlayerScreen(
     var shadowHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var shadowAt by remember(anilistId, episode) { mutableLongStateOf(0L) }
     var shadowArmedHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
+    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
+    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
     var recoveryNote by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var retriedSource by remember(sourceIndex, playlist) { mutableStateOf(false) }
     /** One offline hold retry — separate from [retriedSource] so RetrySame cannot spend it. */
@@ -1827,12 +1829,10 @@ fun PlayerScreen(
     // Bumped when an armed shadow takes over mid-refresh so the in-flight
     // recoverExhausted coroutine cannot assign playlist over the standby.
     val recoverGen = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicInteger(0) }
-    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
     // After a successful exhausted refresh, hold the latch until phone
     // setMediaItem swaps off the dead URL — otherwise a late stall /
     // onPlayerError from the still-loaded source re-enters recoverExhausted
     // and can flash error over the new playlist.
-    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
     LaunchedEffect(settleAfterResolve, playbackSource?.url, isCasting, castHelper) {
         if (!settleAfterResolve) return@LaunchedEffect
         val want = playbackSource?.url
