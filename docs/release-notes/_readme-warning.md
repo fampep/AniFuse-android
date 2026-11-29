@@ -5,4 +5,4 @@
 >
 > **You are responsible** for the laws where you are, and for the terms of every site an extension opens.
 >
-> **No warranty. Use at your own risk.** Install APKs only from the [releases of this repository](https://github.com/fampep/AniFuse-android/releases). A file from anywhere else is not this project.
+> **No warranty. Use at your own risk.** Install APKs only from the [releases on Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android/releases). A file from anywhere else is not this project.
