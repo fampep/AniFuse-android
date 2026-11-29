@@ -196,6 +196,33 @@ class CastSubtitlesTest {
     }
 
     @Test
+    fun volumeRemoteIntentMergesLatestLevelAndMute() {
+        val empty = CastVolumeRemoteIntent()
+        assertTrue(empty.isEmpty)
+        val vol = castVolumeIntentMerge(empty, applyVolume = true, level = 0.42f)
+        assertTrue(vol.applyVolume)
+        assertFalse(vol.applyMute)
+        assertEquals(0.42f, vol.level, 0.0001f)
+        assertFalse(vol.isEmpty)
+        // Rapid gesture keeps latest level; mute OR-merges.
+        val raised = castVolumeIntentMerge(vol, applyVolume = true, level = 0.88f)
+        assertEquals(0.88f, raised.level, 0.0001f)
+        val withMute = castVolumeIntentMerge(
+            raised,
+            applyVolume = false,
+            applyMute = true,
+            muted = false,
+        )
+        assertTrue(withMute.applyVolume)
+        assertEquals(0.88f, withMute.level, 0.0001f)
+        assertTrue(withMute.applyMute)
+        assertFalse(withMute.muted)
+        // Level clamps to 0..1.
+        val clamped = castVolumeIntentMerge(empty, applyVolume = true, level = 3f)
+        assertEquals(1f, clamped.level, 0.0001f)
+    }
+
+    @Test
     fun textTrackStyleMapsCaptionStudio() {
         assertEquals(1.0f, castFontScaleFromSp(18f), 0.001f)
         assertEquals(0.5f, castFontScaleFromSp(9f), 0.001f)

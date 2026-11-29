@@ -99,3 +99,22 @@ fun runCaptionUpdateCastAware(
         applyStyle = applyStyle,
     )
 }
+
+/**
+ * Enqueue Cast session volume and/or mute through the PendingResult gate.
+ * Local-only callers are no-ops (phone stream uses AudioManager instead).
+ */
+fun runVolumeUpdateCastAware(
+    helper: CastSessionHelper?,
+    applyVolume: Boolean = false,
+    level: Float = 0f,
+    applyMute: Boolean = false,
+    muted: Boolean = false,
+) {
+    helper?.runGatedVolumeUpdate(
+        applyVolume = applyVolume,
+        level = level,
+        applyMute = applyMute,
+        muted = muted,
+    )
+}

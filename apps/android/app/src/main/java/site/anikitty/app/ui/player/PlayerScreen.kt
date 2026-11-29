@@ -1150,6 +1150,7 @@ fun PlayerScreen(
         castHelper?.heldVolume = level
         player?.volume = level
         castHelper?.castPlayer?.volume = level
+        // setTvMuted enqueues CastSession.setMute through CastPendingResultGate.
         if (isCasting) castHelper?.setTvMuted(mutedNow.value)
     }
 
@@ -3811,6 +3812,7 @@ fun PlayerScreen(
         val next = !muted
         muted = next
         if (isCasting) {
+            // Gate-owned setMute — never races SoftReplace / caption flights.
             castHelper?.setTvMuted(next)
         } else {
             val level = if (next) 0f else 1f
@@ -3829,6 +3831,8 @@ fun PlayerScreen(
                     true
                 } else {
                     val delta = if (direction > 0) 0.05f else -0.05f
+                    // adjustDeviceVolume coalesces setVolume (+ unmute) through
+                    // CastPendingResultGate so key repeats cannot race SoftReplace.
                     val level = castHelper?.adjustDeviceVolume(delta)
                     if (level == null) {
                         false
@@ -4772,6 +4776,9 @@ fun PlayerScreen(
                                     level = level,
                                 )
                             } else if (isCasting) {
+                                // Continuous finger volume coalesces latest
+                                // setVolume through CastPendingResultGate —
+                                // HUD uses the optimistic held level.
                                 val level = castHelper?.gestureDeviceVolume(startCastVolume, delta)
                                     ?: castVolumeFromGesture(startCastVolume, delta)
                                 if (delta > 0.012f && level > 0.02f && muted) {

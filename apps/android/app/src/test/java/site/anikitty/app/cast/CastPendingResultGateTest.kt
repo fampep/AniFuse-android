@@ -15,6 +15,8 @@ class CastPendingResultGateTest {
         val seeks = mutableListOf<Long>()
         val playWhenReady = mutableListOf<Boolean>()
         val speeds = mutableListOf<Float>()
+        val volumes = mutableListOf<Float>()
+        val mutes = mutableListOf<Boolean>()
         val mediaMutations = mutableListOf<String>()
         val captionTracks = mutableListOf<String>()
         val captionStyles = mutableListOf<String>()
@@ -24,6 +26,8 @@ class CastPendingResultGateTest {
             executeSeek = { seeks += it },
             executePlayWhenReady = { playWhenReady += it },
             executePlaybackSpeed = { speeds += it },
+            executeVolume = { volumes += it },
+            executeMute = { mutes += it },
             executeCaptionTracks = { captionTracks += "tracks" },
             executeCaptionStyle = { captionStyles += "style" },
             armSettleTimer = { token, delayMs -> timers[token] = clock + delayMs },
@@ -122,6 +126,7 @@ class CastPendingResultGateTest {
         h.gate.setPlayWhenReady(false)
         h.gate.setPlaybackSpeed(1.5f)
         h.gate.runMediaMutation { h.mediaMutations += "stale" }
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 0.8f, applyMute = true, muted = false)
         h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = true)
         h.gate.reset()
         assertFalse(h.gate.isBusy)
@@ -129,6 +134,9 @@ class CastPendingResultGateTest {
         assertFalse(h.gate.hasQueuedPlayWhenReady)
         assertNull(h.gate.queuedPlaybackSpeed)
         assertFalse(h.gate.hasQueuedMediaMutation)
+        assertFalse(h.gate.hasQueuedVolume)
+        assertFalse(h.gate.hasQueuedMute)
+        assertTrue(h.gate.queuedVolumeIntent.isEmpty)
         assertFalse(h.gate.hasQueuedCaptionTracks)
         assertFalse(h.gate.hasQueuedCaptionStyle)
         assertTrue(h.gate.queuedCaptionIntent.isEmpty)
@@ -136,6 +144,8 @@ class CastPendingResultGateTest {
         h.gate.seekTo(3_000L)
         assertEquals(listOf(1_000L, 3_000L), h.seeks)
         assertTrue(h.mediaMutations.isEmpty())
+        assertTrue(h.volumes.isEmpty())
+        assertTrue(h.mutes.isEmpty())
         assertTrue(h.captionTracks.isEmpty())
         assertTrue(h.captionStyles.isEmpty())
     }
@@ -397,5 +407,119 @@ class CastPendingResultGateTest {
         assertTrue(h.captionTracks.isEmpty())
         assertTrue(h.captionStyles.isEmpty())
         assertTrue(h.gate.queuedCaptionIntent.isEmpty)
+    }
+
+    @Test
+    fun firstVolumeFiresImmediatelyAndQueuesMute() {
+        val h = Harness()
+        h.gate.requestVolumeUpdate(
+            applyVolume = true,
+            level = 0.72f,
+            applyMute = true,
+            muted = false,
+        )
+        assertEquals(listOf(0.72f), h.volumes)
+        assertTrue(h.mutes.isEmpty())
+        assertTrue(h.gate.isBusy)
+        assertTrue(h.gate.hasQueuedMute)
+        assertFalse(h.gate.hasQueuedVolume)
+
+        h.advanceTo(550L)
+        assertEquals(listOf(false), h.mutes)
+        assertTrue(h.gate.isBusy)
+        assertTrue(h.gate.queuedVolumeIntent.isEmpty)
+
+        h.advanceTo(1_100L)
+        assertFalse(h.gate.isBusy)
+    }
+
+    @Test
+    fun rapidVolumeGesturesCoalesceLatestLevel() {
+        val h = Harness()
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 0.40f)
+        assertEquals(listOf(0.40f), h.volumes)
+
+        // Finger drag while setVolume PendingResult is live.
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 0.55f)
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 0.68f)
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 0.81f, applyMute = true, muted = false)
+        assertEquals(listOf(0.40f), h.volumes)
+        assertTrue(h.mutes.isEmpty())
+        assertTrue(h.gate.hasQueuedVolume)
+        assertTrue(h.gate.hasQueuedMute)
+        assertEquals(0.81f, h.gate.queuedVolumeIntent.level, 0.0001f)
+
+        h.advanceTo(550L)
+        assertEquals(listOf(0.40f, 0.81f), h.volumes)
+        assertTrue(h.mutes.isEmpty())
+        assertTrue(h.gate.hasQueuedMute)
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf(false), h.mutes)
+        assertFalse(h.gate.hasQueuedVolume)
+        assertFalse(h.gate.hasQueuedMute)
+    }
+
+    @Test
+    fun volumeQueuedBehindMediaDoesNotRaceSoftReplace() {
+        val h = Harness()
+        h.gate.runMediaMutation {
+            h.mediaMutations += "soft-replace"
+            // Nested: SoftReplace must not stamp setVolume while PendingResult live.
+            h.gate.requestVolumeUpdate(applyVolume = true, level = 0.33f, applyMute = true, muted = true)
+        }
+        assertEquals(listOf("soft-replace"), h.mediaMutations)
+        assertTrue(h.volumes.isEmpty())
+        assertTrue(h.mutes.isEmpty())
+        assertTrue(h.gate.hasQueuedVolume)
+        assertTrue(h.gate.hasQueuedMute)
+
+        h.advanceTo(550L)
+        assertEquals(listOf(0.33f), h.volumes)
+        assertTrue(h.mutes.isEmpty())
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf(true), h.mutes)
+    }
+
+    @Test
+    fun volumeFlushesAfterSpeedBeforeCaptions() {
+        val h = Harness()
+        h.gate.setPlaybackSpeed(1.25f)
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 0.5f)
+        h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = false)
+        assertEquals(listOf(1.25f), h.speeds)
+        assertTrue(h.volumes.isEmpty())
+        assertTrue(h.captionTracks.isEmpty())
+        assertTrue(h.gate.hasQueuedVolume)
+        assertTrue(h.gate.hasQueuedCaptionTracks)
+
+        h.advanceTo(550L)
+        assertEquals(listOf(0.5f), h.volumes)
+        assertTrue(h.captionTracks.isEmpty())
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf("tracks"), h.captionTracks)
+    }
+
+    @Test
+    fun emptyVolumeRequestIsNoOp() {
+        val h = Harness()
+        h.gate.requestVolumeUpdate(applyVolume = false, applyMute = false)
+        assertFalse(h.gate.isBusy)
+        assertTrue(h.volumes.isEmpty())
+        assertTrue(h.mutes.isEmpty())
+        assertTrue(h.gate.queuedVolumeIntent.isEmpty)
+    }
+
+    @Test
+    fun volumeLevelIsClampedToUnitInterval() {
+        val h = Harness()
+        h.gate.requestVolumeUpdate(applyVolume = true, level = -0.5f)
+        assertEquals(listOf(0f), h.volumes)
+
+        h.advanceTo(550L)
+        h.gate.requestVolumeUpdate(applyVolume = true, level = 2.5f)
+        assertEquals(listOf(0f, 1f), h.volumes)
     }
 }

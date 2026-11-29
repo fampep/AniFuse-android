@@ -159,6 +159,36 @@ internal fun castHeldAfterRead(held: Float, snap: CastDeviceVolumeSnapshot): Flo
     if (snap.fromSession) snap.level else held
 
 /**
+ * Coalesced Cast session volume + mute work. [CastSession.setVolume] and
+ * [CastSession.setMute] each stamp a PendingResult, so finger gestures /
+ * hardware keys must not overlap SoftReplace or caption flights (ExoPlayer
+ * #5053). Volume and mute each own their own flight; latest level / mute
+ * intent wins when the gate finally runs.
+ */
+internal data class CastVolumeRemoteIntent(
+    val applyVolume: Boolean = false,
+    val level: Float = 0f,
+    val applyMute: Boolean = false,
+    val muted: Boolean = false,
+) {
+    val isEmpty: Boolean get() = !applyVolume && !applyMute
+}
+
+/** Merge rapid TV volume / mute taps into one pending intent. */
+internal fun castVolumeIntentMerge(
+    current: CastVolumeRemoteIntent,
+    applyVolume: Boolean = false,
+    level: Float = 0f,
+    applyMute: Boolean = false,
+    muted: Boolean = false,
+): CastVolumeRemoteIntent = CastVolumeRemoteIntent(
+    applyVolume = current.applyVolume || applyVolume,
+    level = if (applyVolume) level.coerceIn(0f, 1f) else current.level,
+    applyMute = current.applyMute || applyMute,
+    muted = if (applyMute) muted else current.muted,
+)
+
+/**
  * Coalesced Cast caption remote work: track select and text-track style each
  * stamp a PendingResult, so SoftReplace / seek / speed must not overlap them.
  * Flags OR together — latest held prefs win when the flight finally runs.

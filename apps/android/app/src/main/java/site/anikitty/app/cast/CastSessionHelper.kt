@@ -64,9 +64,9 @@ class CastSessionHelper private constructor(
     private var transportSettleRunnable: Runnable? = null
     /**
      * Serializes CastPlayer seek / playWhenReady / playback speed / media-queue
-     * mutations and caption track+style so rapid transport taps and mid-cast
-     * quality·source·caption SoftReplace cannot overlap Cast SDK PendingResults
-     * (ExoPlayer #5053).
+     * mutations, session volume+mute, and caption track+style so rapid
+     * transport taps, volume gestures, and mid-cast quality·source·caption
+     * SoftReplace cannot overlap Cast SDK PendingResults (ExoPlayer #5053).
      */
     private val transportGate: CastPendingResultGate
     private val generation = AtomicInteger(0)
@@ -85,6 +85,12 @@ class CastSessionHelper private constructor(
                 runCatching {
                     castPlayer.playbackParameters = PlaybackParameters(speed)
                 }.onFailure { Log.w(TAG, "Cast gated playback speed failed", it) }
+            },
+            executeVolume = { level ->
+                applyHeldDeviceVolume(level)
+            },
+            executeMute = { muted ->
+                applyHeldSessionMute(muted)
             },
             executeCaptionTracks = {
                 applyHeldCaptionTracks()
@@ -466,23 +472,75 @@ class CastSessionHelper private constructor(
         heldDeviceVolume = next
         if (session != null && castVolumeNeedsWrite(previous, next)) {
             lastDeviceVolumeWriteMs = android.os.SystemClock.uptimeMillis()
-            // setVolume throws IOException, so it is not a Kotlin property setter.
-            runCatching { session.setVolume(next.toDouble()) }
-            if (unmuteIfRaising && runCatching { session.isMute }.getOrDefault(false)) {
-                runCatching { session.setMute(false) }
+            val unmute = unmuteIfRaising &&
+                runCatching { session.isMute }.getOrDefault(false)
+            // setVolume / setMute each stamp a PendingResult — coalesce through
+            // the gate so finger / hardware gestures cannot race SoftReplace.
+            enqueueVolumeRemote(
+                applyVolume = true,
+                level = next,
+                applyMute = unmute,
+                muted = false,
+            )
+            if (unmute) {
                 heldVolume = 1f
-                castPlayer.volume = 1f
+                castPlayer.volume = heldVolume
             }
         }
         return next
     }
 
-    /** Mute the TV stream without changing the remembered speaker level. */
+    /**
+     * Mute the TV stream without changing the remembered speaker level.
+     * Live sessions serialize [CastSession.setMute] through [transportGate].
+     */
     fun setTvMuted(muted: Boolean) {
-        val session = castContext.sessionManager.currentCastSession
-        runCatching { session?.setMute(muted) }
         heldVolume = if (muted) 0f else 1f
         castPlayer.volume = heldVolume
+        if (closed.get()) return
+        if (castContext.sessionManager.currentCastSession == null) return
+        enqueueVolumeRemote(
+            applyVolume = false,
+            level = heldDeviceVolume,
+            applyMute = true,
+            muted = muted,
+        )
+    }
+
+    /**
+     * Enqueue session volume and/or mute through the PendingResult gate.
+     * Phone chrome ([adjustDeviceVolume] / [gestureDeviceVolume] /
+     * [setTvMuted]) share this path so [CastSession] never sees overlapping
+     * volume / SoftReplace / caption flights.
+     */
+    fun runGatedVolumeUpdate(
+        applyVolume: Boolean = false,
+        level: Float = 0f,
+        applyMute: Boolean = false,
+        muted: Boolean = false,
+    ) {
+        enqueueVolumeRemote(
+            applyVolume = applyVolume,
+            level = level,
+            applyMute = applyMute,
+            muted = muted,
+        )
+    }
+
+    private fun enqueueVolumeRemote(
+        applyVolume: Boolean,
+        level: Float,
+        applyMute: Boolean,
+        muted: Boolean,
+    ) {
+        if (closed.get()) return
+        if (!applyVolume && !applyMute) return
+        transportGate.requestVolumeUpdate(
+            applyVolume = applyVolume,
+            level = level,
+            applyMute = applyMute,
+            muted = muted,
+        )
     }
 
     /**
@@ -1070,6 +1128,21 @@ class CastSessionHelper private constructor(
             TAG,
             "Cast load requested ${playback.url} subs=${subs.size} captions=${heldSubtitlesOn}",
         )
+    }
+
+    /** Gate-owned [CastSession.setVolume] from the coalesced level. */
+    private fun applyHeldDeviceVolume(level: Float) {
+        val session = castContext.sessionManager.currentCastSession ?: return
+        // setVolume throws IOException, so it is not a Kotlin property setter.
+        runCatching { session.setVolume(level.coerceIn(0f, 1f).toDouble()) }
+            .onFailure { Log.w(TAG, "Cast gated setVolume failed", it) }
+    }
+
+    /** Gate-owned [CastSession.setMute] from the coalesced mute intent. */
+    private fun applyHeldSessionMute(muted: Boolean) {
+        val session = castContext.sessionManager.currentCastSession ?: return
+        runCatching { session.setMute(muted) }
+            .onFailure { Log.w(TAG, "Cast gated setMute failed", it) }
     }
 
     /**
