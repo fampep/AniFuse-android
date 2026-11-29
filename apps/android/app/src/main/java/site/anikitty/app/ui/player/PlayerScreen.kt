@@ -1087,7 +1087,44 @@ fun PlayerScreen(
             }
         }
     }
-    LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
+    var castMediaCommitted by remember { mutableStateOf(false) }
+    LaunchedEffect(castHelper, castAttachStarted, castPending, isCasting) {
+        if (isCasting) {
+            castMediaCommitted = true
+            return@LaunchedEffect
+        }
+        if (!castAttachStarted && !castPending) {
+            castMediaCommitted = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            val ready = castHelper?.hasMediaCommitted() == true
+            castMediaCommitted = ready
+            if (ready) return@LaunchedEffect
+            delay(50)
+        }
+    }
+    LaunchedEffect(
+        player,
+        librarySubtitles,
+        playbackSource?.url,
+        isCasting,
+        castAttachStarted,
+        castPending,
+        castMediaCommitted,
+        castClientGaveUp,
+    ) {
+        // Settled cast / receiver-ready — skip phone SoftReplace/HardReload.
+        if (
+            !castPhoneShouldApplyMedia(
+                casting = isCasting,
+                handoff = castAttachStarted && !isCasting && !castClientGaveUp,
+                pending = castPending && !castClientGaveUp,
+                receiverReady = castMediaCommitted,
+            )
+        ) {
+            return@LaunchedEffect
+        }
         val exo = player ?: return@LaunchedEffect
         val tracks = librarySubtitles
         if (tracks.isEmpty()) {
@@ -1205,25 +1242,10 @@ fun PlayerScreen(
         selector.parameters = next.build()
     }
     val latestPlayer by rememberUpdatedState(player)
-    var castMediaCommitted by remember { mutableStateOf(false) }
-    LaunchedEffect(castHelper, castAttachStarted, castPending, isCasting) {
-        if (isCasting) {
-            castMediaCommitted = true
-            return@LaunchedEffect
-        }
-        if (!castAttachStarted && !castPending) {
-            castMediaCommitted = false
-            return@LaunchedEffect
-        }
-        while (true) {
-            val ready = castHelper?.hasMediaCommitted() == true
-            castMediaCommitted = ready
-            if (ready) return@LaunchedEffect
-            delay(50)
-        }
-    }
     // Transport rides CastPlayer once media is committed — settleReady alone
     // left mid-handoff scrubs on the phone while the TV already had the item.
+    // castMediaCommitted is armed above (before caption attach) so SoftReplace
+    // / HardReload share castPhoneShouldApplyMedia with playlist setMediaItem.
     val castTransportLive = castTransportOwnsPlayer(isCasting, castMediaCommitted)
     val activePlayer: Player? = if (castTransportLive) castHelper?.castPlayer else player
     val phoneQuietNow = castPhoneShouldStayQuiet(
