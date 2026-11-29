@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.ui.player.AbrNetworkClass
 
 // castHeightKey / castSameItem / CastItemKey / castJoin live in CastLifetime.kt
 class CastLifetimeTest {
@@ -872,5 +873,28 @@ class CastLifetimeTest {
             "Connecting to your TV",
             castTheaterWarmHint(pending = true, connecting = false, warmReady = false),
         )
+    }
+
+    @Test
+    fun effectiveHeightAutoUsesNetworkCap() {
+        assertEquals(null, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.Wifi))
+        assertEquals(720, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.UnmeteredCellular))
+        assertEquals(480, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.Metered))
+        assertEquals(360, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.Offline))
+    }
+
+    @Test
+    fun effectiveHeightLockedClampsUnderNetwork() {
+        assertEquals(480, castEffectiveMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.Metered))
+        assertEquals(720, castEffectiveMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.UnmeteredCellular))
+        assertEquals(360, castEffectiveMaxHeight(selectedHeight = 720, network = AbrNetworkClass.Offline))
+        assertEquals(480, castEffectiveMaxHeight(selectedHeight = 480, network = AbrNetworkClass.Metered))
+    }
+
+    @Test
+    fun effectiveHeightWifiKeepsSelectedLock() {
+        assertEquals(1080, castEffectiveMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.Wifi))
+        assertEquals(720, castEffectiveMaxHeight(selectedHeight = 720, network = AbrNetworkClass.Wifi))
+        assertEquals(null, castEffectiveMaxHeight(selectedHeight = 0, network = AbrNetworkClass.Wifi))
     }
 }

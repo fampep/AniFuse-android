@@ -205,6 +205,19 @@ internal fun abrNetworkLiveMaxVideoBitrate(network: AbrNetworkClass): Int =
     }
 
 /**
+ * Chromecast has no Media3 TrackSelector — [castRelayCapHeight] is the only
+ * ladder ceiling. Mirror live bitrate caps as HLS max-height so Auto on
+ * metered/LTE cannot burn the phone uplink at 1080p/4K.
+ * Null = uncapped (Wi‑Fi).
+ */
+internal fun abrNetworkCastMaxHeight(network: AbrNetworkClass): Int? = when (network) {
+    AbrNetworkClass.Wifi -> null
+    AbrNetworkClass.UnmeteredCellular -> 720
+    AbrNetworkClass.Metered -> 480
+    AbrNetworkClass.Offline -> 360
+}
+
+/**
  * Do not fight AbrFailover Cap/Soft/Climb. Live network rebind only while Idle.
  */
 internal fun abrNetworkLiveRebindAllowed(phase: AbrFailoverPhase): Boolean =

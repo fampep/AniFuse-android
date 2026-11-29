@@ -5,6 +5,8 @@ package site.anikitty.app.cast
 
 import android.content.Context
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.ui.player.AbrNetworkClass
+import site.anikitty.app.ui.player.abrNetworkCastMaxHeight
 
 /**
  * One Chromecast session for the process. The player screen borrows it and
@@ -77,6 +79,24 @@ internal fun castAudioKey(audio: String?): String = audio?.trim()?.lowercase().o
 
 /** Normalize a Quality chip into the Cast item key. 0 = Auto. */
 internal fun castHeightKey(height: Int?): Int = height?.takeIf { it > 0 } ?: 0
+
+/**
+ * Cast relay height for Auto / locked Quality under the live network class.
+ * Auto uses the net cap; a locked chip also clamps under the net so 1080p
+ * on LTE cannot outrun the phone uplink.
+ */
+internal fun castEffectiveMaxHeight(
+    selectedHeight: Int?,
+    network: AbrNetworkClass,
+): Int? {
+    val selected = selectedHeight?.takeIf { it > 0 }
+    val net = abrNetworkCastMaxHeight(network)
+    return when {
+        selected == null -> net
+        net == null -> selected
+        else -> minOf(selected, net)
+    }
+}
 
 /**
  * Height match for Cast identity. Exact match always wins. [adoptAuto] lets a

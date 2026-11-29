@@ -128,6 +128,7 @@ import site.anikitty.app.cast.castAudioKey
 import site.anikitty.app.cast.CAST_CAPTION_PUSH_MAX_POLLS
 import site.anikitty.app.cast.CAST_CAPTION_PUSH_POLL_MS
 import site.anikitty.app.cast.castCaptionKey
+import site.anikitty.app.cast.castEffectiveMaxHeight
 import site.anikitty.app.cast.castHeightKey
 import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castVolumeFromGesture
@@ -2120,9 +2121,13 @@ fun PlayerScreen(
 
     fun castMaxHeight(): Int? {
         val id = selectedVideoId
-        if (id == "auto") return null
-        val fromOpt = videoOptions.firstOrNull { it.id == id }?.height?.takeIf { it > 0 }
-        return fromOpt ?: id.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+        val selected = if (id == "auto") {
+            null
+        } else {
+            videoOptions.firstOrNull { it.id == id }?.height?.takeIf { it > 0 }
+                ?: id.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+        }
+        return castEffectiveMaxHeight(selectedHeight = selected, network = liveAbrNetwork)
     }
 
     fun loadOntoCast(helper: CastSessionHelper, src: PlayableSource) {
@@ -2611,10 +2616,12 @@ fun PlayerScreen(
         }
     }
 
-    // When quality, episode, audio language, or the resolution ceiling changes
-    // mid-cast, push a new load. A shared master keeps the same URL, so lang
-    // and height have to be their own keys. The first load is the attach above.
-    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId) {
+    // When quality, episode, audio language, network class, or the resolution
+    // ceiling changes mid-cast, push a new load. A shared master keeps the same
+    // URL, so lang and height have to be their own keys. liveAbrNetwork must
+    // rekey so Wi‑Fi→LTE clamps Cast Auto via castRelayCapHeight. First load
+    // is the attach above.
+    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId, liveAbrNetwork) {
         if (!isCasting) return@LaunchedEffect
         // Stop the phone before the new item loads. The local player is rebuilt
         // for the new episode and would otherwise start playing beside the TV.
