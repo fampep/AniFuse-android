@@ -736,6 +736,9 @@ class CastLifetimeTest {
         assertFalse(castFirstAttachShouldWarm(joinLiveAdopt = true, warmConfirmed = false))
         assertFalse(castFirstAttachShouldWarm(joinLiveAdopt = false, warmConfirmed = true))
         assertFalse(castFirstAttachShouldWarm(joinLiveAdopt = true, warmConfirmed = true))
+        // Stale warm+load must not overwrite a newer resume ticket.
+        assertTrue(castAttachLoadStillCurrent(ticket = 2, current = 2))
+        assertFalse(castAttachLoadStillCurrent(ticket = 1, current = 2))
     }
 
     @Test

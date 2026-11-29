@@ -158,6 +158,7 @@ import site.anikitty.app.cast.castSiblingWarmIndices
 import site.anikitty.app.cast.castSiblingWarmLoadPollBudget
 import site.anikitty.app.cast.castSiblingWarmSlotsFree
 import site.anikitty.app.cast.castSiblingWarmStandbyReserve
+import site.anikitty.app.cast.castAttachLoadStillCurrent
 import site.anikitty.app.cast.castFirstAttachShouldWarm
 import site.anikitty.app.cast.castTheaterSwitchHint
 import site.anikitty.app.cast.castTheaterWarmHint
@@ -316,6 +317,7 @@ import site.anikitty.app.ui.theme.PlayerChrome
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** Soft “next episode?” offer when this much remains. */
@@ -558,6 +560,8 @@ fun PlayerScreen(
     var castJoinedLive by remember { mutableStateOf(false) }
     val castAlive = remember { AtomicBoolean(true) }
     val castLoadHooks = remember { AtomicReference<CastLoadHooks?>(null) }
+    /** Bumped each loadOntoCast so a stale warm+load cannot overwrite a newer playhead. */
+    val castLoadOntoGen = remember { AtomicInteger(0) }
     // Next-episode UX: soft offer near the end, then 10s autoplay once ended.
     var nearEndDismissed by remember(episode) { mutableStateOf(false) }
     var playbackEnded by remember(episode) { mutableStateOf(false) }
@@ -1999,18 +2003,22 @@ fun PlayerScreen(
             joinLiveAdopt = false,
             warmConfirmed = castWarmReady,
         )
+        val ticket = castLoadOntoGen.incrementAndGet()
         downloadScope.launch {
             if (shouldWarm) {
                 castHint = castTheaterSwitchHint(warming = true, ready = false)
+                // Ephemeral prefetch — never bindTransport over a leftover settled item.
                 val ok = withContext(Dispatchers.IO) {
-                    helper.warmForCast(src, ceiling)
+                    helper.prefetchForCastSwitch(src, ceiling)
                 }
                 if (!castAlive.get()) return@launch
+                if (!castAttachLoadStillCurrent(ticket, castLoadOntoGen.get())) return@launch
                 castWarmReady = ok
                 castHint = castTheaterSwitchHint(warming = false, ready = ok)
                     ?: "Connecting to your TV"
             }
             if (!castAlive.get()) return@launch
+            if (!castAttachLoadStillCurrent(ticket, castLoadOntoGen.get())) return@launch
             if (!helper.isSessionAvailable()) {
                 scheduleCastClientRetry(latestPlayer)
                 return@launch

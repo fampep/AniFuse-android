@@ -527,6 +527,13 @@ internal fun castFirstAttachShouldWarm(
 }
 
 /**
+ * Drop a stale warm-then-load after a newer [loadOntoCast] captured a fresher
+ * playhead (history resume) while CDN I/O was still in flight.
+ */
+internal fun castAttachLoadStillCurrent(ticket: Int, current: Int): Boolean =
+    ticket == current
+
+/**
  * A discarded prepare may have reopened the socket after [CastRelay.stop].
  * Tear down only when closed, or when our claim is stale and no newer load
  * owns the relay. A follow-up [CastSessionHelper.load] bumps prepareEpoch and
