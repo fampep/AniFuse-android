@@ -16,6 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,11 +46,13 @@ internal fun pipRecoveryVisible(
     buffering: Boolean,
     recoveryNote: String?,
     refreshingSources: Boolean,
+    playbackEnded: Boolean = false,
 ): Boolean {
     if (!inPip) return false
     if (error != null) return false
     if (castScreenUp) return false
     if (refreshingSources) return true
+    if (playbackEnded) return false
     if (!ready) return true
     if (buffering) return true
     if (!recoveryNote.isNullOrBlank()) return true
@@ -59,6 +65,7 @@ internal fun pipRecoveryLabel(
     buffering: Boolean,
     recoveryNote: String?,
     refreshingSources: Boolean,
+    playbackEnded: Boolean = false,
 ): String {
     if (refreshingSources) {
         val note = recoveryNote?.trim().orEmpty()
@@ -70,9 +77,18 @@ internal fun pipRecoveryLabel(
     }
     val note = recoveryNote?.trim().orEmpty()
     if (note.isNotEmpty()) return note
+    if (playbackEnded) return ""
     if (!ready) return "Loading"
     if (buffering) return "Buffering"
-    return "Loading"
+    return ""
+}
+
+/** Hold the last recovery copy so fade-out cannot snap to "Loading". */
+internal fun pipRecoveryHeldLabel(visible: Boolean, nextLabel: String, held: String): String {
+    val trimmed = nextLabel.trim()
+    if (visible && trimmed.isNotEmpty()) return trimmed
+    if (!visible && held.isNotEmpty()) return held
+    return trimmed
 }
 
 @Composable
@@ -81,6 +97,9 @@ internal fun PipRecoveryGlass(
     modifier: Modifier = Modifier,
     visible: Boolean = true,
 ) {
+    var held by remember { mutableStateOf("") }
+    held = pipRecoveryHeldLabel(visible = visible, nextLabel = label, held = held)
+    val shown = held.ifBlank { label }
     val shape = RoundedCornerShape(999.dp)
     AnimatedVisibility(
         visible = visible,
@@ -92,7 +111,7 @@ internal fun PipRecoveryGlass(
             modifier = Modifier
                 .stageGlassPlate(shape = shape, elevated = true)
                 .clearAndSetSemantics {
-                    contentDescription = label
+                    contentDescription = shown
                     liveRegion = LiveRegionMode.Polite
                 }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -104,7 +123,7 @@ internal fun PipRecoveryGlass(
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                label,
+                shown,
                 color = PlayerChrome.Paper,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,

@@ -99,6 +99,19 @@ class PipRecoveryGlassTest {
                 refreshingSources = false,
             ),
         )
+        // ENDED in PiP is not a cold load — hide the spinner.
+        assertFalse(
+            pipRecoveryVisible(
+                inPip = true,
+                castScreenUp = false,
+                error = null,
+                ready = false,
+                buffering = false,
+                recoveryNote = null,
+                refreshingSources = false,
+                playbackEnded = true,
+            ),
+        )
     }
 
     @Test
@@ -155,6 +168,32 @@ class PipRecoveryGlassTest {
                 buffering = true,
                 recoveryNote = "Holding for CDN",
                 refreshingSources = true,
+            ),
+        )
+        assertEquals(
+            "",
+            pipRecoveryLabel(
+                ready = false,
+                buffering = false,
+                recoveryNote = null,
+                refreshingSources = false,
+                playbackEnded = true,
+            ),
+        )
+        assertEquals(
+            "Buffering",
+            pipRecoveryHeldLabel(
+                visible = false,
+                nextLabel = "Loading",
+                held = "Buffering",
+            ),
+        )
+        assertEquals(
+            "Switching source",
+            pipRecoveryHeldLabel(
+                visible = true,
+                nextLabel = "Switching source",
+                held = "Buffering",
             ),
         )
     }

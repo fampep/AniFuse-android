@@ -5488,6 +5488,7 @@ fun PlayerScreen(
             buffering = buffering,
             recoveryNote = recoveryNote,
             refreshingSources = refreshingSources,
+            playbackEnded = playbackEnded,
         )
         PipRecoveryGlass(
             label = pipRecoveryLabel(
@@ -5495,6 +5496,7 @@ fun PlayerScreen(
                 buffering = buffering,
                 recoveryNote = recoveryNote,
                 refreshingSources = refreshingSources,
+                playbackEnded = playbackEnded,
             ),
             visible = pipRecoveryShow,
             modifier = Modifier
