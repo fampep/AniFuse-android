@@ -848,11 +848,20 @@ class AniListClient(
         forceRefresh: Boolean = false,
     ): List<AnimeSummary> = withContext(Dispatchers.IO) {
         val key = favouritesCacheKey(userId)
+        val bootstrapKey = favouritesCacheKey(0)
+        // Capture before fresh get() deletes an expired disk body.
+        val staleBody = cache?.getStale(key)
+            ?: if (userId > 0) cache?.getStale(bootstrapKey) else null
         if (forceRefresh) {
             cache?.invalidate(key)
         } else {
             cache?.get(key, AniListCache.TTL_LIST_MS)?.let { cached ->
                 return@withContext parseFavouritesBody(cached) { parseMedia(it) }
+            }
+            if (userId > 0) {
+                cache?.get(bootstrapKey, AniListCache.TTL_LIST_MS)?.let { cached ->
+                    return@withContext parseFavouritesBody(cached) { parseMedia(it) }
+                }
             }
         }
         val graphql = """
@@ -878,11 +887,14 @@ class AniListClient(
         """.trimIndent()
         val payload = JSONObject().put("query", graphql).toString()
         val body = runCatching { execute(payload, accessToken) }.getOrElse {
-            return@withContext cache?.get(key, AniListCache.TTL_LIST_MS)
-                ?.let { parseFavouritesBody(it) { parseMedia(it) } }
-                .orEmpty()
+            return@withContext favouritesResolveFromCacheOrLive(
+                live = Result.failure(it),
+                cached = staleBody?.let { raw -> parseFavouritesBody(raw) { parseMedia(it) } },
+            )
         }
         cache?.put(key, body)
+        // Alias under v1:0 so airplane can load without a live viewer id.
+        if (userId > 0) cache?.put(bootstrapKey, body)
         parseFavouritesBody(body) { parseMedia(it) }
     }
 

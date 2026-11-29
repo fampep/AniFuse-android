@@ -124,9 +124,15 @@ internal fun HistoryFeed(
                 malId = entry.malId,
             )
         }
+        // Bootstrap key (userId 0) paints last-good offline. A live viewer id
+        // then revalidates the per-user shelf.
         val remoteFavs = runCatching {
-            val userId = aniList.viewer(token)?.id ?: 0
-            aniList.favourites(token, userId = userId)
+            var shelf = aniList.favourites(token, userId = 0)
+            runCatching {
+                val userId = aniList.viewer(token)?.id?.takeIf { it > 0 } ?: return@runCatching
+                shelf = aniList.favourites(token, userId = userId)
+            }
+            shelf
         }.getOrDefault(favourites)
         for (fav in remoteFavs) localById[fav.id] = fav
         favourites = mySpaceOverlayPendingFavourites(

@@ -358,9 +358,15 @@ fun MySpaceFeed(
             )
         }
         try {
-            val profile = aniList.viewer(token) ?: return@LaunchedEffect
+            // Paint last-good favourites before viewer — airplane must not
+            // blank the wall waiting on an uncached profile GraphQL.
+            favourites = runCatching { aniList.favourites(token, userId = 0) }
+                .getOrDefault(favourites)
+            val profile = runCatching { aniList.viewer(token) }.getOrNull()
+                ?: return@LaunchedEffect
             viewer = profile
-            val remoteFavs = aniList.favourites(token, userId = profile.id)
+            val remoteFavs = runCatching { aniList.favourites(token, userId = profile.id) }
+                .getOrDefault(favourites)
             val remote = aniList.mediaListEntries(
                 accessToken = token,
                 userId = profile.id,

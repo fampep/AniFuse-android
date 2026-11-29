@@ -63,4 +63,19 @@ class AniListFavouritesCacheTest {
             ).isEmpty(),
         )
     }
+
+    @Test
+    fun bootstrapKeyLetsAirplaneSkipLiveViewerId() {
+        assertEquals("favourites:v1:0", favouritesCacheKey(0))
+        // Scoped put also aliases under 0 — offline read uses bootstrap first.
+        assertTrue(favouritesCacheKey(42).startsWith("favourites:v1:"))
+        val stale = listOf(summary(9, "Stale"))
+        assertEquals(
+            stale,
+            favouritesResolveFromCacheOrLive(
+                Result.failure(IllegalStateException("ttl expired then offline")),
+                stale,
+            ),
+        )
+    }
 }
