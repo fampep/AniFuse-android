@@ -1925,6 +1925,10 @@ fun PlayerScreen(
                 PlaybackHostHealth.note(host, ok = false)
             }
         }
+        // Capture destination before clearing — glass must name the runner-up,
+        // not the still-playing dead CDN.
+        val standbyHint = shadowHost?.takeIf { it.isNotBlank() }
+            ?: playbackHost(next.firstOrNull()?.url.orEmpty()).takeIf { it.isNotEmpty() }
         shadowList = emptyList()
         shadowHost = null
         shadowAt = 0L
@@ -1937,9 +1941,7 @@ fun PlayerScreen(
         playhead.ms = resumeMs
         didSeekStart = false
         allowHistoryFallback = false
-        val hint = shadowHost?.takeIf { it.isNotBlank() }
-            ?: playbackHost(source?.url.orEmpty()).takeIf { it.isNotEmpty() }
-        failoverGlass = PlayerFailoverGlassState(PlayerFailoverMode.ShadowInstant, hint)
+        failoverGlass = PlayerFailoverGlassState(PlayerFailoverMode.ShadowInstant, standbyHint)
         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
         // Phone or cast — abort in-flight recoverExhausted so playlist=fresh
         // cannot overwrite the standby.
