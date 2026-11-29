@@ -2807,7 +2807,13 @@ private fun TitleDetailScreen(
         scope.launch {
             // Pending after drain is offline success — SYNC · N owns it.
             // Never roll the heart back on a network miss.
-            aniListSync.pushFavourite(detail.id, next)
+            aniListSync.pushFavourite(
+                anilistId = detail.id,
+                desiredFavourite = next,
+                title = detail.title,
+                coverImageUrl = detail.coverImageUrl,
+                malId = detail.malId,
+            )
         }
     }
 

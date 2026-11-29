@@ -62,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,8 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.mySpaceBulkCompletedProgress
 import site.anikitty.app.data.anilist.mySpaceCompletedPushPlan
 import site.anikitty.app.data.anilist.mySpaceOverlayLocalMarks
+import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
+import site.anikitty.app.data.anilist.pendingFavouriteLocalSummaries
 import site.anikitty.app.data.local.ContinueHidden
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
@@ -147,6 +150,11 @@ fun MySpaceFeed(
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val aniListSync = remember(context) {
+        (context.applicationContext as AnikittyApp).aniListSync
+    }
+    val pendingFavouriteStamp by aniListSync.observeFavouritePendingStamp()
+        .collectAsState(initial = "")
     var viewer by remember { mutableStateOf<AniListViewer?>(null) }
     var favourites by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var cloudLists by remember { mutableStateOf<List<AniListMediaListEntry>>(emptyList()) }
@@ -308,7 +316,7 @@ fun MySpaceFeed(
     val listStamp = remember(history) {
         history.joinToString("|") { "${it.anilistId}:${it.listStatus}" }
     }
-    LaunchedEffect(accessToken, syncLabel, listStamp, bulkBusy) {
+    LaunchedEffect(accessToken, syncLabel, listStamp, bulkBusy, pendingFavouriteStamp) {
         if (bulkBusy) return@LaunchedEffect
         val token = accessToken
         if (!aniListLinked || token.isNullOrBlank()) {
@@ -321,10 +329,40 @@ fun MySpaceFeed(
         }
         if (syncing) return@LaunchedEffect
         loadingCloud = viewer == null
+        suspend fun overlayFavourites(
+            remoteFavs: List<AnimeSummary>,
+            remoteLists: List<AniListMediaListEntry>,
+            historyById: Map<Int, WatchHistoryEntity>,
+        ): List<AnimeSummary> {
+            val pendingRows = aniListSync.pendingFavouriteRows()
+            val pendingDesired = pendingRows.associate { it.anilistId to it.desiredFavourite }
+            val localById = LinkedHashMap<Int, AnimeSummary>(
+                historyById.size + remoteFavs.size + remoteLists.size + pendingRows.size,
+            )
+            localById.putAll(pendingFavouriteLocalSummaries(pendingRows))
+            for (entry in historyById.values) {
+                localById[entry.anilistId] = AnimeSummary(
+                    id = entry.anilistId,
+                    title = entry.title,
+                    coverImageUrl = entry.coverImageUrl,
+                    episodes = null,
+                    format = null,
+                    averageScore = null,
+                    malId = entry.malId,
+                )
+            }
+            for (fav in remoteFavs) localById[fav.id] = fav
+            for (row in remoteLists) localById[row.media.id] = row.media
+            return mySpaceOverlayPendingFavourites(
+                remote = remoteFavs,
+                pendingDesiredById = pendingDesired,
+                localById = localById,
+            )
+        }
         try {
             val profile = aniList.viewer(token) ?: return@LaunchedEffect
             viewer = profile
-            favourites = aniList.favourites(token)
+            val remoteFavs = aniList.favourites(token)
             val remote = aniList.mediaListEntries(
                 accessToken = token,
                 userId = profile.id,
@@ -341,10 +379,19 @@ fun MySpaceFeed(
                 historyById = historyById,
                 removedIds = stillRemoved,
             )
+            favourites = overlayFavourites(remoteFavs, remote, historyById)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // A failed refresh keeps the shelves already on screen.
+            // Offline / GraphQL miss — still overlay pending hearts onto the
+            // shelf already on screen so queued fav/unfav are not stuck.
+            val historyById = runCatching { historyDao.getAll() }.getOrDefault(emptyList())
+                .associateBy { it.anilistId }
+            favourites = overlayFavourites(
+                remoteFavs = favourites,
+                remoteLists = cloudLists,
+                historyById = historyById,
+            )
         } finally {
             if (isActive) loadingCloud = false
         }

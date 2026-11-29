@@ -15,18 +15,26 @@ import kotlinx.coroutines.flow.Flow
  * Desired AniList favourite state that still needs to land. ToggleFavourite is
  * relative to the remote bit, so drain compares [desiredFavourite] to live
  * `isFavourite` and toggles only when they differ (or clears when already matched).
+ * [title] / [coverImageUrl] / [malId] keep MySpace Favourites glass honest when
+ * the title is not yet in history or MediaList.
  */
 @Entity(tableName = "pending_anilist_favourite")
 data class PendingAniListFavourite(
     @PrimaryKey val anilistId: Int,
     val desiredFavourite: Boolean,
     val updatedAtEpochMs: Long,
+    val title: String = "",
+    val coverImageUrl: String? = null,
+    val malId: Int? = null,
 )
 
 @Dao
 interface PendingAniListFavouriteDao {
     @Query("SELECT * FROM pending_anilist_favourite ORDER BY updatedAtEpochMs DESC")
     suspend fun all(): List<PendingAniListFavourite>
+
+    @Query("SELECT * FROM pending_anilist_favourite ORDER BY anilistId ASC")
+    fun observeAll(): Flow<List<PendingAniListFavourite>>
 
     @Query("SELECT COUNT(*) FROM pending_anilist_favourite")
     fun observeCount(): Flow<Int>

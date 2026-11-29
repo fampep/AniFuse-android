@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import site.anikitty.app.data.local.PendingAniListFavourite
 import site.anikitty.app.data.local.PendingAniListPush
 import site.anikitty.app.data.local.WatchHistoryEntity
 
@@ -331,6 +332,68 @@ class AniListSyncTest {
         assertFalse(aniListFavouriteOptimistic(baseFavourite = true, pendingDesired = false))
         assertTrue(aniListFavouriteOptimistic(baseFavourite = true, pendingDesired = null))
         assertFalse(aniListFavouriteOptimistic(baseFavourite = false, pendingDesired = null))
+    }
+
+    @Test
+    fun mySpaceFavouritesOverlayDropsUnfavAndAddsPending() {
+        fun summary(id: Int, title: String) = AnimeSummary(
+            id = id,
+            title = title,
+            coverImageUrl = null,
+            episodes = null,
+            format = null,
+            averageScore = null,
+            malId = null,
+        )
+        val remote = listOf(summary(1, "Keep"), summary(2, "Unfav"))
+        val local = mapOf(
+            2 to summary(2, "Unfav"),
+            3 to summary(3, "New heart"),
+        )
+        val pending = mapOf(2 to false, 3 to true)
+        val merged = mySpaceOverlayPendingFavourites(
+            remote = remote,
+            pendingDesiredById = pending,
+            localById = local,
+        )
+        assertEquals(listOf(1, 3), merged.map { it.id })
+        assertEquals(
+            remote,
+            mySpaceOverlayPendingFavourites(
+                remote = remote,
+                pendingDesiredById = emptyMap(),
+                localById = local,
+            ),
+        )
+        // Pending row with title seeds local when history/MediaList miss.
+        val seeded = pendingFavouriteLocalSummaries(
+            listOf(
+                PendingAniListFavourite(
+                    anilistId = 9,
+                    desiredFavourite = true,
+                    updatedAtEpochMs = 1L,
+                    title = "Seeded",
+                    coverImageUrl = "https://cdn/9.jpg",
+                ),
+                PendingAniListFavourite(
+                    anilistId = 10,
+                    desiredFavourite = true,
+                    updatedAtEpochMs = 2L,
+                    title = "",
+                ),
+            ),
+        )
+        assertEquals(setOf(9), seeded.keys)
+        assertEquals("Seeded", seeded[9]?.title)
+        // Desired flip must change the shelf stamp even when COUNT stays 1.
+        val on = listOf(
+            PendingAniListFavourite(1, desiredFavourite = true, updatedAtEpochMs = 10L, title = "A"),
+        )
+        val flipped = listOf(
+            PendingAniListFavourite(1, desiredFavourite = false, updatedAtEpochMs = 11L, title = "A"),
+        )
+        assertTrue(pendingFavouriteShelfStamp(on) != pendingFavouriteShelfStamp(flipped))
+        assertEquals("", pendingFavouriteShelfStamp(emptyList()))
     }
 
     @Test
