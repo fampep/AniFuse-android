@@ -334,6 +334,39 @@ class AniListSyncTest {
     }
 
     @Test
+    fun mySpaceFavouritesOverlayDropsUnfavAndAddsPending() {
+        fun summary(id: Int, title: String) = AnimeSummary(
+            id = id,
+            title = title,
+            coverImageUrl = null,
+            episodes = null,
+            format = null,
+            averageScore = null,
+            malId = null,
+        )
+        val remote = listOf(summary(1, "Keep"), summary(2, "Unfav"))
+        val local = mapOf(
+            2 to summary(2, "Unfav"),
+            3 to summary(3, "New heart"),
+        )
+        val pending = mapOf(2 to false, 3 to true)
+        val merged = mySpaceOverlayPendingFavourites(
+            remote = remote,
+            pendingDesiredById = pending,
+            localById = local,
+        )
+        assertEquals(listOf(1, 3), merged.map { it.id })
+        assertEquals(
+            remote,
+            mySpaceOverlayPendingFavourites(
+                remote = remote,
+                pendingDesiredById = emptyMap(),
+                localById = local,
+            ),
+        )
+    }
+
+    @Test
     fun midDrainFavouriteRetapSurvivesClear() {
         assertFalse(
             shouldDeletePendingFavourite(

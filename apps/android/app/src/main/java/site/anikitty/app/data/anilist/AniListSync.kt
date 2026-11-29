@@ -546,6 +546,13 @@ class AniListSync(
     /** Pending desired favourite for this title, if any. */
     suspend fun pendingFavourite(anilistId: Int): Boolean? =
         pendingFavourites.get(anilistId)?.desiredFavourite
+
+    /** All queued desired hearts — MySpace Favourites overlay. */
+    suspend fun pendingFavouriteDesiredById(): Map<Int, Boolean> =
+        pendingFavourites.all().associate { it.anilistId to it.desiredFavourite }
+
+    /** Glass Sync · N already folds this in; MySpace keys shelf refresh on it. */
+    fun observeFavouritePendingCount(): Flow<Int> = pendingFavourites.observeCount()
 }
 
 /**
@@ -716,6 +723,33 @@ internal fun mySpaceCompletedPushPlan(
 ): MySpaceCompletedPush {
     val total = (knownEpisodes?.takeIf { it > 0 } ?: progress).coerceAtLeast(1)
     return MySpaceCompletedPush(episode = total, totalEpisodes = total)
+}
+
+/**
+ * Overlay offline desired hearts onto the Favourites shelf. Queued unfav
+ * drops a remote row; queued fav prepends a local [AnimeSummary] until drain
+ * lands ToggleFavourite. Empty pending returns [remote] unchanged.
+ */
+internal fun mySpaceOverlayPendingFavourites(
+    remote: List<AnimeSummary>,
+    pendingDesiredById: Map<Int, Boolean>,
+    localById: Map<Int, AnimeSummary>,
+): List<AnimeSummary> {
+    if (pendingDesiredById.isEmpty()) return remote
+    val out = ArrayList<AnimeSummary>(remote.size + pendingDesiredById.size)
+    val seen = HashSet<Int>(remote.size + pendingDesiredById.size)
+    for (anime in remote) {
+        if (pendingDesiredById[anime.id] == false) continue
+        out += anime
+        seen += anime.id
+    }
+    for ((id, desired) in pendingDesiredById) {
+        if (!desired || id in seen) continue
+        val local = localById[id] ?: continue
+        out += local
+        seen += id
+    }
+    return out
 }
 
 /**

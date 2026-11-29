@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,14 +53,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.markEpisode
@@ -88,17 +92,42 @@ internal fun HistoryFeed(
     onLibraryFilter: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val aniListSync = remember(context) {
+        (context.applicationContext as AnikittyApp).aniListSync
+    }
+    val pendingFavouriteCount by aniListSync.observeFavouritePendingCount()
+        .collectAsState(initial = 0)
     var favourites by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var librarySort by rememberSaveable { mutableStateOf("recent") }
     var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(accessToken) {
+    LaunchedEffect(accessToken, pendingFavouriteCount, history) {
         val token = accessToken
         if (token.isNullOrBlank()) {
             favourites = emptyList()
             return@LaunchedEffect
         }
-        favourites = runCatching { aniList.favourites(token) }.getOrDefault(emptyList())
+        val remoteFavs = runCatching { aniList.favourites(token) }.getOrDefault(emptyList())
+        val pendingDesired = aniListSync.pendingFavouriteDesiredById()
+        val localById = LinkedHashMap<Int, AnimeSummary>(history.size + remoteFavs.size)
+        for (entry in history) {
+            localById[entry.anilistId] = AnimeSummary(
+                id = entry.anilistId,
+                title = entry.title,
+                coverImageUrl = entry.coverImageUrl,
+                episodes = null,
+                format = null,
+                averageScore = null,
+                malId = entry.malId,
+            )
+        }
+        for (fav in remoteFavs) localById[fav.id] = fav
+        favourites = mySpaceOverlayPendingFavourites(
+            remote = remoteFavs,
+            pendingDesiredById = pendingDesired,
+            localById = localById,
+        )
     }
     fun List<WatchHistoryEntity>.forLibrary(): List<WatchHistoryEntity> {
         val q = libraryQuery.trim()

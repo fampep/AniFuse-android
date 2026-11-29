@@ -62,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,7 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.mySpaceBulkCompletedProgress
 import site.anikitty.app.data.anilist.mySpaceCompletedPushPlan
 import site.anikitty.app.data.anilist.mySpaceOverlayLocalMarks
+import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
 import site.anikitty.app.data.local.ContinueHidden
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
@@ -147,6 +149,11 @@ fun MySpaceFeed(
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val aniListSync = remember(context) {
+        (context.applicationContext as AnikittyApp).aniListSync
+    }
+    val pendingFavouriteCount by aniListSync.observeFavouritePendingCount()
+        .collectAsState(initial = 0)
     var viewer by remember { mutableStateOf<AniListViewer?>(null) }
     var favourites by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var cloudLists by remember { mutableStateOf<List<AniListMediaListEntry>>(emptyList()) }
@@ -308,7 +315,7 @@ fun MySpaceFeed(
     val listStamp = remember(history) {
         history.joinToString("|") { "${it.anilistId}:${it.listStatus}" }
     }
-    LaunchedEffect(accessToken, syncLabel, listStamp, bulkBusy) {
+    LaunchedEffect(accessToken, syncLabel, listStamp, bulkBusy, pendingFavouriteCount) {
         if (bulkBusy) return@LaunchedEffect
         val token = accessToken
         if (!aniListLinked || token.isNullOrBlank()) {
@@ -324,7 +331,7 @@ fun MySpaceFeed(
         try {
             val profile = aniList.viewer(token) ?: return@LaunchedEffect
             viewer = profile
-            favourites = aniList.favourites(token)
+            val remoteFavs = aniList.favourites(token)
             val remote = aniList.mediaListEntries(
                 accessToken = token,
                 userId = profile.id,
@@ -340,6 +347,28 @@ fun MySpaceFeed(
                 remote = remote,
                 historyById = historyById,
                 removedIds = stillRemoved,
+            )
+            val pendingDesired = aniListSync.pendingFavouriteDesiredById()
+            val localById = LinkedHashMap<Int, AnimeSummary>(
+                historyById.size + remoteFavs.size + remote.size,
+            )
+            for (entry in historyById.values) {
+                localById[entry.anilistId] = AnimeSummary(
+                    id = entry.anilistId,
+                    title = entry.title,
+                    coverImageUrl = entry.coverImageUrl,
+                    episodes = null,
+                    format = null,
+                    averageScore = null,
+                    malId = entry.malId,
+                )
+            }
+            for (fav in remoteFavs) localById[fav.id] = fav
+            for (row in remote) localById[row.media.id] = row.media
+            favourites = mySpaceOverlayPendingFavourites(
+                remote = remoteFavs,
+                pendingDesiredById = pendingDesired,
+                localById = localById,
             )
         } catch (e: CancellationException) {
             throw e
