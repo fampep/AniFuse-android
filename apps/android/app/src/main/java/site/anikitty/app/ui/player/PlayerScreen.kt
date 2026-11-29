@@ -471,6 +471,8 @@ fun PlayerScreen(
     var shadowHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var shadowAt by remember(anilistId, episode) { mutableLongStateOf(0L) }
     var shadowArmedHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
+    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
+    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
     var recoveryNote by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var retriedSource by remember(sourceIndex, playlist) { mutableStateOf(false) }
     /** One offline hold retry — separate from [retriedSource] so RetrySame cannot spend it. */
@@ -1581,7 +1583,16 @@ fun PlayerScreen(
         shadowAt = System.currentTimeMillis()
     }
     val latestArmShadow by rememberUpdatedState(onArmShadow)
-    LaunchedEffect(ready, source?.url, anilistId, episode, playbackLocal, playingOffline) {
+    // shadowArmedHost is a key so mid-refresh re-arm (null latch) re-probes.
+    LaunchedEffect(
+        ready,
+        source?.url,
+        anilistId,
+        episode,
+        playbackLocal,
+        playingOffline,
+        shadowArmedHost,
+    ) {
         if (!ready || !liveShadowArmAllowed(playbackLocal, playingOffline)) return@LaunchedEffect
         val sourceUrl = source?.url.orEmpty()
         val host = shadowPlayingHost(sourceUrl, playbackLocal)
@@ -1594,7 +1605,12 @@ fun PlayerScreen(
         delay(SHADOW_ARM_DELAY_MS)
         if (shadowPlayingHost(source?.url.orEmpty(), playbackLocal) != host) return@LaunchedEffect
         // Progressive file has no CDN mark — do not invent a "local" host score.
-        if (host != LOCAL_SHADOW_HOST && avoidHost.isNotEmpty()) {
+        // Mid-refresh re-arm must not un-sink the stall host (18h ok mark).
+        if (
+            host != LOCAL_SHADOW_HOST &&
+            avoidHost.isNotEmpty() &&
+            shadowArmMayNotePlayingHealthy(refreshingSources, settleAfterResolve)
+        ) {
             PlaybackHostHealth.note(avoidHost, ok = true)
         }
         val armed = try {
@@ -1813,12 +1829,10 @@ fun PlayerScreen(
     // Bumped when an armed shadow takes over mid-refresh so the in-flight
     // recoverExhausted coroutine cannot assign playlist over the standby.
     val recoverGen = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicInteger(0) }
-    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
     // After a successful exhausted refresh, hold the latch until phone
     // setMediaItem swaps off the dead URL — otherwise a late stall /
     // onPlayerError from the still-loaded source re-enters recoverExhausted
     // and can flash error over the new playlist.
-    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
     LaunchedEffect(settleAfterResolve, playbackSource?.url, isCasting, castHelper) {
         if (!settleAfterResolve) return@LaunchedEffect
         val want = playbackSource?.url
@@ -1987,6 +2001,17 @@ fun PlayerScreen(
             playhead.ms = resumeMs
             didSeekStart = false
             allowHistoryFallback = false
+            // Cold standby mid-refresh — drop arm-once so READY arm re-probes
+            // while the overlay owns (ShadowOnly needs a live peer).
+            if (
+                refreshShouldRearmShadow(
+                    refreshingSources = true,
+                    settleAfterResolve = false,
+                    shadowReady = shadowReadyNow(),
+                )
+            ) {
+                shadowArmedHost = null
+            }
             downloadScope.launch {
                 if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
@@ -1996,23 +2021,54 @@ fun PlayerScreen(
                     return@launch
                 }
                 val playing = playbackHost(source?.url.orEmpty())
-                val cached = if (anilistId > 0) {
-                    val shadowLane = PlayableWarmCache.take(
+                // LANE_SHADOW → promote into shadowList + swap. Burning it as
+                // the fresh playlist left mid-refresh ShadowOnly with nothing.
+                val shadowLane = if (anilistId > 0) {
+                    PlayableWarmCache.take(
                         anilistId = anilistId,
                         episode = episode,
                         audio = audio,
                         lane = PlayableWarmCache.LANE_SHADOW,
                     ).orEmpty()
-                    if (shadowLane.isNotEmpty()) {
-                        shadowLane
-                    } else {
-                        PlayableWarmCache.take(
-                            anilistId = anilistId,
-                            episode = episode,
-                            audio = audio,
-                            lane = PlayableWarmCache.LANE_STANDBY,
-                        ).orEmpty()
+                } else {
+                    emptyList()
+                }
+                val armedShadow = shadowLane.filter { candidate ->
+                    val host = playableHost(candidate.url)
+                    host.isNotEmpty() && host != playing
+                }
+                if (
+                    refreshShadowWarmUse(
+                        inMemoryShadowReady = shadowReadyNow(),
+                        warmShadowNonEmpty = armedShadow.isNotEmpty(),
+                    ) == RefreshShadowWarmUse.PromoteToShadow
+                ) {
+                    shadowList = armedShadow
+                    shadowHost = playableHost(armedShadow.first().url).ifBlank { null }
+                    shadowAt = System.currentTimeMillis()
+                    if (swapToShadow(resumeMs)) {
+                        refreshingSources = false
+                        settleAfterResolve = true
+                        return@launch
                     }
+                }
+                // Promote miss — keep re-arm latch clear for the overlay window.
+                if (
+                    refreshShouldRearmShadow(
+                        refreshingSources = refreshingSources,
+                        settleAfterResolve = settleAfterResolve,
+                        shadowReady = shadowReadyNow(),
+                    )
+                ) {
+                    shadowArmedHost = null
+                }
+                val cached = if (anilistId > 0) {
+                    PlayableWarmCache.take(
+                        anilistId = anilistId,
+                        episode = episode,
+                        audio = audio,
+                        lane = PlayableWarmCache.LANE_STANDBY,
+                    ).orEmpty()
                 } else {
                     emptyList()
                 }

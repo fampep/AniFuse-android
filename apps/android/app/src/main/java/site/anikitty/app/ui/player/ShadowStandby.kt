@@ -105,6 +105,60 @@ internal fun shadowStandbyReady(
     return standbyAgeMs in 0..freshMs
 }
 
+/**
+ * Mid-refresh warm LANE_SHADOW must promote into [shadowList] + swapToShadow —
+ * burning it as the fresh playlist leaves ShadowOnly with an empty standby
+ * after PlayableWarmCache.take already consumed the lane.
+ */
+internal enum class RefreshShadowWarmUse {
+    /** Install into shadowList and swapToShadow. */
+    PromoteToShadow,
+    /** No shadow lane — use STANDBY / cold refresh as playlist. */
+    PlaylistFallback,
+}
+
+internal fun refreshShadowWarmUse(
+    inMemoryShadowReady: Boolean,
+    warmShadowNonEmpty: Boolean,
+): RefreshShadowWarmUse {
+    if (inMemoryShadowReady) return RefreshShadowWarmUse.PlaylistFallback
+    if (warmShadowNonEmpty) return RefreshShadowWarmUse.PromoteToShadow
+    return RefreshShadowWarmUse.PlaylistFallback
+}
+
+/** Drop same-host mirrors so a promoted warm lane can pass shadowStandbyReady. */
+internal fun refreshShadowPromoteCandidates(
+    warm: List<String>,
+    playingHost: String,
+    hostOf: (String) -> String,
+): List<String> {
+    val playing = playingHost.trim().lowercase()
+    return warm.filter { url ->
+        val host = hostOf(url).trim().lowercase()
+        host.isNotEmpty() && host != playing
+    }
+}
+
+/**
+ * Mid-refresh with a cold standby — clear the arm-once latch so
+ * [shadowArm] re-probes while the overlay owns the episode. Settle must
+ * not re-arm (playlist is already fresh).
+ */
+internal fun refreshShouldRearmShadow(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    shadowReady: Boolean,
+): Boolean = refreshingSources && !settleAfterResolve && !shadowReady
+
+/**
+ * First READY arm may stamp [avoidHost] healthy. Mid-refresh re-arm must not —
+ * that host is the stall/error sink; an 18h ok mark would Race-score it first.
+ */
+internal fun shadowArmMayNotePlayingHealthy(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): Boolean = !refreshingSources && !settleAfterResolve
+
 internal fun shadowStallBudgetMs(standbyFresh: Boolean): Long =
     if (standbyFresh) SHADOW_STALL_MS else COLD_STALL_MS
 

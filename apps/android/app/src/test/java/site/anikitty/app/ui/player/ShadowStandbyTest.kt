@@ -64,6 +64,85 @@ class ShadowStandbyTest {
     }
 
     @Test
+    fun refreshPromotesWarmShadowInsteadOfBurningPlaylist() {
+        assertEquals(
+            RefreshShadowWarmUse.PromoteToShadow,
+            refreshShadowWarmUse(inMemoryShadowReady = false, warmShadowNonEmpty = true),
+        )
+        assertEquals(
+            RefreshShadowWarmUse.PlaylistFallback,
+            refreshShadowWarmUse(inMemoryShadowReady = true, warmShadowNonEmpty = true),
+        )
+        assertEquals(
+            RefreshShadowWarmUse.PlaylistFallback,
+            refreshShadowWarmUse(inMemoryShadowReady = false, warmShadowNonEmpty = false),
+        )
+        assertEquals(
+            listOf("https://cdn-b/a.m3u8"),
+            refreshShadowPromoteCandidates(
+                warm = listOf("https://cdn-a/a.m3u8", "https://cdn-b/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ),
+        )
+        assertTrue(
+            refreshShadowPromoteCandidates(
+                warm = listOf("https://cdn-a/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ).isEmpty(),
+        )
+        // Mid-refresh cold standby kicks arm-once; settle must not.
+        assertTrue(
+            refreshShouldRearmShadow(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                shadowReady = false,
+            ),
+        )
+        assertFalse(
+            refreshShouldRearmShadow(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                shadowReady = true,
+            ),
+        )
+        assertFalse(
+            refreshShouldRearmShadow(
+                refreshingSources = true,
+                settleAfterResolve = true,
+                shadowReady = false,
+            ),
+        )
+        assertFalse(
+            refreshShouldRearmShadow(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                shadowReady = false,
+            ),
+        )
+        // Re-arm must not stamp the failing host healthy.
+        assertFalse(
+            shadowArmMayNotePlayingHealthy(
+                refreshingSources = true,
+                settleAfterResolve = false,
+            ),
+        )
+        assertFalse(
+            shadowArmMayNotePlayingHealthy(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
+        assertTrue(
+            shadowArmMayNotePlayingHealthy(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
+    }
+
+    @Test
     fun armAllowsHlsCacheButSwapWaitsUntilOfflineEnds() {
         assertTrue(liveShadowArmAllowed(playbackLocal = false))
         assertFalse(liveShadowArmAllowed(playbackLocal = true, playingOffline = false))
