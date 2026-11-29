@@ -501,24 +501,50 @@ class AniListClient(
             variables = mapOf("page" to page, "perPage" to perPage),
         )
 
+    /**
+     * Titles for one AniList season. Defaults to the calendar season in flight
+     * (Fall 2026 in late November) — never a vague RELEASING score dump.
+     */
     suspend fun seasonal(
         page: Int = 1,
         perPage: Int = 24,
         forceRefresh: Boolean = false,
-    ): List<AnimeSummary> =
-        queryMedia(
-            cacheKey = "seasonal:$page:$perPage",
+        season: String? = null,
+        seasonYear: Int? = null,
+    ): List<AnimeSummary> {
+        val now = java.util.Calendar.getInstance()
+        val seasonKey = season?.uppercase() ?: when (now.get(java.util.Calendar.MONTH)) {
+            in 0..2 -> "WINTER"
+            in 3..5 -> "SPRING"
+            in 6..8 -> "SUMMER"
+            else -> "FALL"
+        }
+        val year = seasonYear ?: now.get(java.util.Calendar.YEAR)
+        return queryMedia(
+            cacheKey = "seasonal:$seasonKey:$year:$page:$perPage",
             ttlMs = AniListCache.TTL_FEED_MS,
             forceRefresh = forceRefresh,
             graphql = """
-            query (${'$'}page: Int, ${'$'}perPage: Int) {
+            query (${'$'}page: Int, ${'$'}perPage: Int, ${'$'}season: MediaSeason, ${'$'}seasonYear: Int) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(type: ANIME, sort: SCORE_DESC, status_in: [RELEASING]) { $mediaFields }
+                media(
+                  type: ANIME,
+                  season: ${'$'}season,
+                  seasonYear: ${'$'}seasonYear,
+                  sort: POPULARITY_DESC,
+                  isAdult: false
+                ) { $mediaFields }
               }
             }
             """.trimIndent(),
-            variables = mapOf("page" to page, "perPage" to perPage),
+            variables = mapOf(
+                "page" to page,
+                "perPage" to perPage,
+                "season" to seasonKey,
+                "seasonYear" to year,
+            ),
         )
+    }
 
     suspend fun search(query: String, page: Int = 1, perPage: Int = 24): List<AnimeSummary> =
         browse(query = query, page = page, perPage = perPage, sort = "SEARCH_MATCH")

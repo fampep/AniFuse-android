@@ -1632,15 +1632,23 @@ private fun DockOverlay(
     modifier: Modifier = Modifier,
 ) {
     val reduced = prefersReducedMotion()
+    val view = LocalView.current
     androidx.compose.runtime.LaunchedEffect(selectedId) { KittyDock.shown = true }
+    // One Tick per scroll-driven flip — tab reselect that forces shown=true
+    // without a flipEpoch bump stays quiet.
+    androidx.compose.runtime.LaunchedEffect(KittyDock.flipEpoch) {
+        if (KittyDock.flipEpoch > 0) {
+            KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+        }
+    }
     val shift by animateDpAsState(
-        targetValue = if (KittyDock.shown) 0.dp else 96.dp,
+        targetValue = if (KittyDock.shown) 0.dp else 104.dp,
         animationSpec = if (reduced) {
             snap()
         } else {
             spring(
-                dampingRatio = 0.86f,
-                stiffness = 380f,
+                dampingRatio = 0.78f,
+                stiffness = 340f,
             )
         },
         label = "dock",
@@ -1651,8 +1659,8 @@ private fun DockOverlay(
             snap()
         } else {
             spring(
-                dampingRatio = 0.9f,
-                stiffness = 420f,
+                dampingRatio = 0.82f,
+                stiffness = 360f,
             )
         },
         label = "dock-veil",
@@ -1665,9 +1673,9 @@ private fun DockOverlay(
         onSelect = onSelect,
         modifier = modifier.graphicsLayer {
             translationY = shift.toPx()
-            alpha = 0.35f + 0.65f * veil
-            scaleX = 0.94f + 0.06f * veil
-            scaleY = 0.94f + 0.06f * veil
+            alpha = 0.28f + 0.72f * veil
+            scaleX = 0.92f + 0.08f * veil
+            scaleY = 0.92f + 0.08f * veil
         },
     )
 }
@@ -1716,6 +1724,16 @@ private fun HomeFeed(
     var airingToday by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
     var latestDub by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
     var latestTick by remember { mutableIntStateOf(0) }
+    val seasonPicks = remember { recentHomeSeasons(3) }
+    var selectedSeasonKey by rememberSaveable {
+        mutableStateOf(seasonPicks.firstOrNull()?.let { "${it.season}:${it.year}" }.orEmpty())
+    }
+    val selectedSeason = remember(selectedSeasonKey, seasonPicks) {
+        seasonPicks.firstOrNull { "${it.season}:${it.year}" == selectedSeasonKey }
+            ?: seasonPicks.first()
+    }
+    var seasonRail by remember { mutableStateOf(if (demo) emptyList() else HomeShelfMemory.seasonal) }
+    var seasonRailLoading by remember { mutableStateOf(false) }
     // Warm remote/provider-down cache so the next Watch Now race skips dead CDNs.
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
@@ -1790,6 +1808,53 @@ private fun HomeFeed(
             }.getOrDefault(emptyList())
             latestDub = emptyList()
         }
+    }
+    val seasonSubById = remember(airingToday) {
+        buildMap {
+            for (slot in airingToday) {
+                val n = slot.subEpisodes ?: slot.episode
+                if (n > 0) put(slot.anime.id, n)
+            }
+        }
+    }
+    val seasonDubById = remember(airingToday, latestDub) {
+        buildMap {
+            for (slot in airingToday) {
+                slot.dubEpisodes?.takeIf { it > 0 }?.let { put(slot.anime.id, it) }
+            }
+            for (slot in latestDub) {
+                val n = slot.dubEpisodes ?: slot.episode
+                if (n > 0) put(slot.anime.id, n)
+            }
+        }
+    }
+    LaunchedEffect(selectedSeason, demo, seasonal) {
+        val current = seasonPicks.firstOrNull()
+        if (demo) {
+            seasonRail = site.anikitty.app.data.demo.DemoLibrary.seasonal
+            seasonRailLoading = false
+            return@LaunchedEffect
+        }
+        if (current != null &&
+            selectedSeason.season == current.season &&
+            selectedSeason.year == current.year &&
+            seasonal.isNotEmpty()
+        ) {
+            seasonRail = seasonal
+            seasonRailLoading = false
+            return@LaunchedEffect
+        }
+        seasonRailLoading = true
+        val loaded = runCatching {
+            aniList.seasonal(
+                season = selectedSeason.season,
+                seasonYear = selectedSeason.year,
+                forceRefresh = false,
+                perPage = 24,
+            )
+        }.getOrDefault(emptyList())
+        seasonRail = loaded
+        seasonRailLoading = false
     }
     val shelf = HomeShelf.entries.firstOrNull { it.name == shelfName } ?: HomeShelf.All
     val topWindow = HomeTopWindow.entries.firstOrNull { it.name == topWindowName } ?: HomeTopWindow.Season
@@ -2270,7 +2335,13 @@ private fun HomeFeed(
                                 val shownTrending = trending.filter { it.onShelf(shelf) }
                                 if (shownTrending.isNotEmpty()) item(key = "trending", contentType = "posters") {
                                     HomeBlock(title = "Trending Now", onMore = onOpenSearch) {
-                                        HomePosterRow(items = shownTrending, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownTrending,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2282,7 +2353,13 @@ private fun HomeFeed(
                                         subtitle = "All-time favorites on AniList",
                                         onMore = onOpenSearch,
                                     ) {
-                                        HomePosterRow(items = shownPopular, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownPopular,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2293,7 +2370,13 @@ private fun HomeFeed(
                                         title = "Hidden Gems",
                                         subtitle = "High scores, smaller audiences",
                                     ) {
-                                        HomePosterRow(items = shown, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shown,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2301,7 +2384,13 @@ private fun HomeFeed(
                                 val shown = recentlyAdded.filter { it.onShelf(shelf) }
                                 if (shown.isNotEmpty()) item(key = "recent", contentType = "posters") {
                                     HomeBlock(title = "Recently Added", onMore = onOpenSearch) {
-                                        HomePosterRow(items = shown, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shown,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2328,7 +2417,13 @@ private fun HomeFeed(
                                 val shownRated = topRated.filter { it.onShelf(shelf) }
                                 if (shownRated.isNotEmpty()) item(key = "rated", contentType = "rated") {
                                     HomeBlock(title = "Top Rated", subtitle = "Recent Japanese animation", onMore = onOpenSearch) {
-                                        HomePosterRow(items = shownRated, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownRated,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2336,7 +2431,13 @@ private fun HomeFeed(
                                 val shownBecause = shows.filter { it.onShelf(shelf) }
                                 if (shownBecause.isNotEmpty()) item(key = "because", contentType = "because") {
                                     HomeBlock(title = "Because You Watched", subtitle = title) {
-                                        HomePosterRow(items = shownBecause, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownBecause,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2355,7 +2456,13 @@ private fun HomeFeed(
                                                     .height(28.dp),
                                             )
                                         }
-                                        HomePosterRow(items = shownNetwork, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownNetwork,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2363,7 +2470,13 @@ private fun HomeFeed(
                                 val shownCollection = shows.filter { it.onShelf(shelf) }
                                 if (shownCollection.isNotEmpty()) item(key = "collection", contentType = "collection") {
                                     HomeBlock(title = name, subtitle = "Same collection") {
-                                        HomePosterRow(items = shownCollection, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownCollection,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2376,14 +2489,23 @@ private fun HomeFeed(
                                 }
                             }
                             "season" -> {
-                                val shownSeason = seasonal.filter { it.onShelf(shelf) }
-                                if (shownSeason.isNotEmpty()) item(key = "season", contentType = "posters") {
-                                    HomeBlock(
-                                        title = "This season",
-                                        subtitle = "New this season",
-                                        onMore = onOpenSchedule,
-                                    ) {
-                                        HomePosterGrid(items = shownSeason.take(9), onOpen = openCatalog)
+                                val shownSeason = seasonRail.filter { it.onShelf(shelf) }
+                                if (shownSeason.isNotEmpty() || seasonRailLoading) {
+                                    item(key = "season", contentType = "seasonal") {
+                                        HomeSeasonalSection(
+                                            seasons = seasonPicks,
+                                            selected = selectedSeason,
+                                            onSelectSeason = {
+                                                selectedSeasonKey = "${it.season}:${it.year}"
+                                            },
+                                            items = shownSeason,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                            loading = seasonRailLoading,
+                                            onOpen = openCatalog,
+                                            onMore = onOpenSchedule,
+                                        )
                                     }
                                 }
                             }
@@ -2394,7 +2516,13 @@ private fun HomeFeed(
                                         title = "Recommended For You",
                                         subtitle = forYouFrom,
                                     ) {
-                                        HomePosterRow(items = shownForYou, onOpen = openCatalog)
+                                        HomePosterRow(
+                                            items = shownForYou,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
                                     }
                                 }
                             }
@@ -2460,7 +2588,7 @@ private fun HomeFeed(
                             because?.second?.any { it.onShelf(shelf) } == true ||
                             networkRow?.third?.any { it.onShelf(shelf) } == true ||
                             collection?.second?.any { it.onShelf(shelf) } == true ||
-                            seasonal.any { it.onShelf(shelf) } ||
+                            seasonRail.any { it.onShelf(shelf) } ||
                             forYou.any { it.onShelf(shelf) }
                         if (!hasShelfRows) {
                             item(key = "empty-shelf", contentType = "note") {

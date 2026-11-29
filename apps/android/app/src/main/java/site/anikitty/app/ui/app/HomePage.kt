@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
@@ -38,6 +39,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsSearchSparkleOutline
@@ -530,24 +533,13 @@ internal fun HomePosterLine(
     }
 }
 
+/** @deprecated Prefer [HomePosterRow] — Home never stacks posters into a grid. */
 @Composable
 internal fun HomePosterGrid(
     items: List<AnimeSummary>,
     onOpen: (AnimeSummary) -> Unit,
 ) {
-    if (items.isEmpty()) return
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = posterColumns(maxWidth)
-        Column(
-            modifier = Modifier.padding(horizontal = 0.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            val rows = remember(items, columns) { items.chunked(columns) }
-            rows.forEach { row ->
-                HomePosterLine(row = row, columns = columns, onOpen = onOpen)
-            }
-        }
-    }
+    HomePosterRow(items = items, onOpen = onOpen)
 }
 
 @Composable
@@ -555,21 +547,313 @@ internal fun HomePosterRow(
     items: List<AnimeSummary>,
     onOpen: (AnimeSummary) -> Unit,
     captions: Map<Int, String> = emptyMap(),
+    subById: Map<Int, Int> = emptyMap(),
+    dubById: Map<Int, Int> = emptyMap(),
+    releasedById: Map<Int, Int> = emptyMap(),
 ) {
     val open by rememberUpdatedState(onOpen)
+    val showCounts = subById.isNotEmpty() || dubById.isNotEmpty() || releasedById.isNotEmpty()
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.id }, contentType = { "poster" }) { anime ->
             val openAnime = remember(anime.id) { { clicked: AnimeSummary -> open(clicked) } }
-            HomePosterCell(
-                anime = anime,
-                onOpen = openAnime,
-                caption = captions[anime.id],
-                modifier = Modifier.width(112.dp),
+            if (showCounts) {
+                HomeSeasonalPoster(
+                    anime = anime,
+                    subCount = seasonalSubCount(
+                        animeId = anime.id,
+                        nextAiringEpisode = anime.nextAiring?.episode,
+                        totalEpisodes = anime.episodes,
+                        status = anime.status,
+                        latestSub = subById[anime.id],
+                        released = releasedById[anime.id],
+                    ),
+                    dubCount = seasonalDubCount(dubById[anime.id]),
+                    onOpen = openAnime,
+                )
+            } else {
+                HomePosterCell(
+                    anime = anime,
+                    onOpen = openAnime,
+                    caption = captions[anime.id],
+                    modifier = Modifier.width(124.dp),
+                )
+            }
+        }
+    }
+}
+
+private val SeasonalSubInk = Color(0xFFFF8A3D)
+private val SeasonalDubInk = Color(0xFF6EC8FF)
+
+/**
+ * Flagship Seasonal rail: season pills + horizontal poster scroller with
+ * SUB / DUB episode counts (and total eps) under each cover — not a poster grid.
+ */
+@Composable
+internal fun HomeSeasonalSection(
+    seasons: List<HomeSeasonPick>,
+    selected: HomeSeasonPick,
+    onSelectSeason: (HomeSeasonPick) -> Unit,
+    items: List<AnimeSummary>,
+    subById: Map<Int, Int>,
+    dubById: Map<Int, Int>,
+    releasedById: Map<Int, Int> = emptyMap(),
+    loading: Boolean = false,
+    onOpen: (AnimeSummary) -> Unit,
+    onMore: (() -> Unit)? = null,
+) {
+    if (seasons.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    val view = LocalView.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    Column(modifier = Modifier.padding(top = KittySpace.lg)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Seasonal",
+                color = palette.text,
+                fontWeight = FontWeight.Black,
+                fontSize = 24.sp,
+                letterSpacing = (-0.7).sp,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(seasons, key = { "${it.season}:${it.year}" }) { pick ->
+                    val active = pick == selected
+                    Text(
+                        pick.label(),
+                        color = if (active) palette.page else palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) palette.text else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (active) palette.text else Hairline,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .spacePress {
+                                KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                                onSelectSeason(pick)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+            if (onMore != null) {
+                Text(
+                    "See all",
+                    color = palette.muted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .spacePress {
+                            KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                            onMore()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                )
+            }
+            SeasonalScrollDisc(
+                enabled = listState.canScrollBackward,
+                left = true,
+                onClick = {
+                    scope.launch {
+                        val target = (listState.firstVisibleItemIndex - 2).coerceAtLeast(0)
+                        listState.animateScrollToItem(target)
+                    }
+                },
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            SeasonalScrollDisc(
+                enabled = listState.canScrollForward,
+                left = false,
+                onClick = {
+                    scope.launch {
+                        val target = (listState.firstVisibleItemIndex + 2)
+                            .coerceAtMost((items.size - 1).coerceAtLeast(0))
+                        listState.animateScrollToItem(target)
+                    }
+                },
             )
         }
+        Spacer(modifier = Modifier.height(KittySpace.sm))
+        when {
+            loading && items.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        color = palette.text,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            items.isEmpty() -> {
+                Text(
+                    "No titles for ${selected.label()} yet.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+            else -> {
+                val open by rememberUpdatedState(onOpen)
+                LazyRow(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(items, key = { it.id }, contentType = { "seasonal" }) { anime ->
+                        HomeSeasonalPoster(
+                            anime = anime,
+                            subCount = seasonalSubCount(
+                                animeId = anime.id,
+                                nextAiringEpisode = anime.nextAiring?.episode,
+                                totalEpisodes = anime.episodes,
+                                status = anime.status,
+                                latestSub = subById[anime.id],
+                                released = releasedById[anime.id],
+                            ),
+                            dubCount = seasonalDubCount(dubById[anime.id]),
+                            onOpen = open,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeasonalScrollDisc(
+    enabled: Boolean,
+    left: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val view = LocalView.current
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .border(1.dp, Hairline, CircleShape)
+            .then(
+                if (enabled) {
+                    Modifier.spacePress {
+                        KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (left) Icons.AutoMirrored.Rounded.KeyboardArrowLeft
+            else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = if (left) "Scroll left" else "Scroll right",
+            tint = if (enabled) palette.text else palette.faint,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun HomeSeasonalPoster(
+    anime: AnimeSummary,
+    subCount: Int?,
+    dubCount: Int?,
+    onOpen: (AnimeSummary) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val view = LocalView.current
+    Column(
+        modifier = Modifier
+            .width(124.dp)
+            .spacePress {
+                KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                onOpen(anime)
+            },
+    ) {
+        KittyImage(
+            url = anime.coverImageUrl,
+            contentDescription = null,
+            widthPx = 360,
+            heightPx = 540,
+            modifier = Modifier
+                .sharedPoster(anime.id)
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(14.dp))
+                .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (subCount != null && subCount > 0) {
+                Text(
+                    "SUB $subCount",
+                    color = SeasonalSubInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+            }
+            if (dubCount != null && dubCount > 0) {
+                if (subCount != null && subCount > 0) Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    "DUB $dubCount",
+                    color = SeasonalDubInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+            }
+            val total = anime.episodes?.takeIf { it > 0 }
+            if (total != null) {
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    episodeCountLabel(total),
+                    color = palette.faint,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+        Text(
+            anime.title,
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -920,102 +1204,62 @@ internal fun HomeLatestEpisodes(
     var audioPref by remember {
         mutableStateOf(prefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub")
     }
-    var page by rememberSaveable { mutableIntStateOf(0) }
     // An empty Dub list only changes this row. The player preference stays put.
     val audio = if (audioPref == "dub" && dubSlots.isEmpty()) "sub" else audioPref
     // Sub and Dub are separate scrape lists — never fall back across audio.
     val active = if (audio == "dub") dubSlots else slots
     if (slots.isEmpty() && dubSlots.isEmpty()) return
-    // Reset paging when the audio list changes length.
-    LaunchedEffect(audio, active.size) { page = 0 }
-    BoxWithConstraints(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = if (inset) 16.dp else 0.dp)
             .padding(top = 22.dp),
     ) {
-        val columns = when {
-            maxWidth >= 900.dp -> 5
-            maxWidth >= 680.dp -> 4
-            else -> 3
-        }
-        val pageSize = columns * 2
-        val paged = active.take(pageSize * 4)
-        val pageCount = ((paged.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-        val safePage = page.coerceIn(0, pageCount - 1)
-        val shown = paged.drop(safePage * pageSize).take(pageSize)
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Recently Updated",
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                HomeAudioChip(label = "Sub", selected = audio == "sub") {
-                    audioPref = "sub"
-                    prefs.edit().putString("audio", "sub").apply()
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                HomeAudioChip(
-                    label = "Dub",
-                    selected = audio == "dub",
-                    enabled = dubSlots.isNotEmpty(),
-                ) {
-                    audioPref = "dub"
-                    prefs.edit().putString("audio", "dub").apply()
-                }
-                if (pageCount > 1) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    HomePagerButton(
-                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        description = "Previous page",
-                        enabled = safePage > 0,
-                        onClick = { page = safePage - 1 },
-                    )
-                    Text(
-                        "${safePage + 1} / $pageCount",
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
-                    HomePagerButton(
-                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        description = "Next page",
-                        enabled = safePage < pageCount - 1,
-                        onClick = { page = safePage + 1 },
-                    )
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Recently Updated",
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            HomeAudioChip(label = "Sub", selected = audio == "sub") {
+                audioPref = "sub"
+                prefs.edit().putString("audio", "sub").apply()
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            if (shown.isEmpty()) {
-                Text(
-                    if (audio == "dub") "No dubbed episodes yet."
-                    else "No recent subbed episodes yet.",
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    shown.chunked(columns).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { slot ->
-                                HomeLatestCell(
-                                    slot = slot.forAudio(audio),
-                                    audio = audio,
-                                    onOpen = onOpen,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            repeat(columns - row.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
+            Spacer(modifier = Modifier.width(6.dp))
+            HomeAudioChip(
+                label = "Dub",
+                selected = audio == "dub",
+                enabled = dubSlots.isNotEmpty(),
+            ) {
+                audioPref = "dub"
+                prefs.edit().putString("audio", "dub").apply()
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        if (active.isEmpty()) {
+            Text(
+                if (audio == "dub") "No dubbed episodes yet."
+                else "No recent subbed episodes yet.",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        } else {
+            LazyRow(
+                contentPadding = if (inset) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(active, key = { "${it.anime.id}:${it.episode}:${audio}" }, contentType = { "latest" }) { slot ->
+                    HomeLatestCell(
+                        slot = slot.forAudio(audio),
+                        audio = audio,
+                        onOpen = onOpen,
+                        modifier = Modifier.width(124.dp),
+                    )
                 }
             }
         }
@@ -1094,6 +1338,8 @@ private fun HomeLatestCell(
     val anime = slot.anime
     val ago = watchedAgo(slot.airingAtEpochSec * 1000L)
     val dub = audio.equals("dub", true)
+    val subCount = slot.subEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { !dub && it > 0 }
+    val dubCount = slot.dubEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { dub && it > 0 }
     Column(
         modifier = modifier
             .spacePress { onOpen(slot) }
@@ -1101,80 +1347,65 @@ private fun HomeLatestCell(
                 contentDescription = latestEpisodeDescription(anime.title, slot.episode, dub, ago)
             },
     ) {
-        Box(
+        KittyImage(
+            url = anime.coverImageUrl,
+            contentDescription = null,
+            widthPx = 360,
+            heightPx = 540,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(14.dp))
+                .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
+                .sharedPoster(anime.id),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            KittyImage(
-                url = anime.coverImageUrl,
-                contentDescription = null,
-                widthPx = 360,
-                heightPx = 540,
-                modifier = Modifier.fillMaxSize().sharedPoster(anime.id),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.82f),
-                        ),
-                    )
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (subCount != null) {
                 Text(
-                    "EP ${slot.episode}",
-                    color = Color.White,
+                    "SUB $subCount",
+                    color = SeasonalSubInk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                     maxLines = 1,
                     modifier = Modifier.clearAndSetSemantics { },
                 )
-                if (ago.isNotBlank()) {
-                    Text(
-                        ago,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(start = 4.dp)
-                            .weight(1f)
-                            .clearAndSetSemantics { },
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    )
-                }
             }
-        }
-        val meta = listOfNotNull(
-            anime.episodes?.takeIf { it > 0 }?.let(::episodeCountLabel),
-            anime.format?.takeIf { it.isNotBlank() }?.let(::homeFormatShort),
-            anime.seasonYear?.toString(),
-        ).joinToString("  ")
-        if (meta.isNotEmpty()) {
-            Text(
-                meta,
-                color = palette.muted,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp).clearAndSetSemantics { },
-            )
+            if (dubCount != null) {
+                if (subCount != null) Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    "DUB $dubCount",
+                    color = SeasonalDubInk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            }
+            anime.episodes?.takeIf { it > 0 }?.let { total ->
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    episodeCountLabel(total),
+                    color = palette.faint,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            }
         }
         Text(
             anime.title,
             color = palette.text,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
+            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
         )
     }
 }
@@ -1231,21 +1462,12 @@ internal fun HomeRail(
             )
         }
         if (expanded) {
-            Spacer(modifier = Modifier.height(8.dp))
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 560.dp) 2 else 1
-                val shown = entries.take(if (columns == 2) 8 else 6)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    shown.chunked(columns).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { entry ->
-                                HomeRailEntryRow(entry, Modifier.weight(1f))
-                            }
-                            repeat(columns - row.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
+            Spacer(modifier = Modifier.height(10.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(entries, key = { it.id }, contentType = { "rail" }) { entry ->
+                    HomeRailPoster(entry)
                 }
             }
         }
@@ -1253,60 +1475,61 @@ internal fun HomeRail(
 }
 
 @Composable
-private fun HomeRailEntryRow(entry: HomeRailEntry, modifier: Modifier = Modifier) {
+private fun HomeRailPoster(entry: HomeRailEntry) {
     val palette = LocalKittyPalette.current
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .spacePress(entry.onClick),
-        verticalAlignment = Alignment.CenterVertically,
+    val view = LocalView.current
+    Column(
+        modifier = Modifier
+            .width(112.dp)
+            .spacePress {
+                KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                entry.onClick()
+            },
     ) {
-        KittyImage(
-            url = entry.imageUrl,
-            contentDescription = null,
-            widthPx = 120,
-            heightPx = 168,
-            modifier = Modifier
-                .width(42.dp)
-                .height(58.dp)
-                .clip(RoundedCornerShape(8.dp)),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (entry.live) {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(LiveGreen),
-                    )
-                }
-                Text(
-                    entry.title,
-                    color = palette.text,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (entry.meta.isNotEmpty()) {
-                Text(
-                    entry.meta,
-                    color = palette.muted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+        Box {
+            KittyImage(
+                url = entry.imageUrl,
+                contentDescription = null,
+                widthPx = 280,
+                heightPx = 420,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
+                    .sharedPoster(entry.id),
+            )
+            if (entry.live) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(LiveGreen),
                 )
             }
         }
+        if (entry.meta.isNotEmpty()) {
+            Text(
+                entry.meta,
+                color = palette.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Text(
+            entry.title,
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

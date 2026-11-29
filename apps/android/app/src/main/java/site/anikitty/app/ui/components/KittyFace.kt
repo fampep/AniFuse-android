@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,18 +60,28 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
  */
 object KittyDock {
     var shown by mutableStateOf(true)
+    /** Bumped on every hide/show flip so chrome can fire a single haptic tick. */
+    var flipEpoch by mutableIntStateOf(0)
+        private set
     private var accum = 0f
     private var nextFlip = 0L
 
     /**
-     * Hide / reveal with hysteresis so a fling does not thrash the glass dock.
-     * Down-scroll must clear [HIDE_AFTER]; up-scroll [SHOW_AFTER]. Flips cool
-     * down so StageSlider / LazyList do not fight every frame.
+     * Hide / reveal with velocity-aware hysteresis so a fling does not thrash
+     * the glass dock. Fast frames count heavier toward the threshold; slow
+     * drags keep the full [HIDE_AFTER] / [SHOW_AFTER] gap. Flips cool down so
+     * StageSlider / LazyList do not fight every frame.
      */
     fun onDelta(dy: Float) {
         if (dy == 0f) return
         if ((dy < 0f && accum > 0f) || (dy > 0f && accum < 0f)) accum = 0f
-        accum += dy
+        val abs = kotlin.math.abs(dy)
+        val weighted = when {
+            abs > 28f -> dy * 1.45f
+            abs > 18f -> dy * 1.2f
+            else -> dy
+        }
+        accum += weighted
         val now = android.os.SystemClock.uptimeMillis()
         val canFlip = now >= nextFlip
         when {
@@ -78,21 +89,23 @@ object KittyDock {
                 shown = false
                 accum = 0f
                 nextFlip = now + COOLDOWN_MS
+                flipEpoch++
             }
             canFlip && !shown && accum > SHOW_AFTER -> {
                 shown = true
                 accum = 0f
                 nextFlip = now + COOLDOWN_MS
+                flipEpoch++
             }
         }
-        if (kotlin.math.abs(dy) > 14f) {
+        if (abs > 14f) {
             KittyAttention.nudge(0f, if (dy < 0f) -0.4f else 0.4f)
         }
     }
 
     private const val HIDE_AFTER = 48f
     private const val SHOW_AFTER = 36f
-    private const val COOLDOWN_MS = 220L
+    private const val COOLDOWN_MS = 200L
 }
 
 object KittyAttention {
