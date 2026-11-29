@@ -32,11 +32,12 @@ jobs:
           AUD: u:1:1c0dbc0c-5808-455e-803c-1492d3438bbb
         run: |
           set -euo pipefail
+          # node:20 image has Node, not jq
           jwt=$(
             curl --fail -sS \
               -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
               "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" \
-              | jq -r .value
+              | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const v=JSON.parse(d).value; if(!v) process.exit(2); process.stdout.write(v)})"
           )
           echo "::add-mask::$jwt"
           echo "jwt=$jwt" >> "$GITHUB_OUTPUT"
@@ -211,11 +212,11 @@ jobs:
           auth=(-H "Authorization: Bearer ${FORGEJO_TOKEN}")
           if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
             curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=100" \
-              | jq -r '.[] | select(.prerelease==false) | .tag_name' > stable-tags.txt
+              | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{JSON.parse(d).filter(r=>!r.prerelease).forEach(r=>console.log(r.tag_name))})" > stable-tags.txt
             prev="$(head -n 1 stable-tags.txt || true)"
             rm -f stable-tags.txt
           else
-            prev="$(curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=1" | jq -r '.[0].tag_name // empty')"
+            prev="$(curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=1" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const a=JSON.parse(d); process.stdout.write((a[0]&&a[0].tag_name)||'')})")"
           fi
           echo "previous=$prev" >> "$GITHUB_OUTPUT"
           version="${{ steps.ver.outputs.name }}"
@@ -266,20 +267,25 @@ jobs:
           create_release() {
             local tag="$1" title="$2" notes_file="$3" pre="$4"
             shift 4 || true
-            body=$(jq -n \
-              --arg tag "$tag" \
-              --arg title "$title" \
-              --arg target "$sha" \
-              --arg body "$(cat "$notes_file")" \
-              --argjson pre "$pre" \
-              '{tag_name:$tag, name:$title, target_commitish:$target, body:$body, prerelease:$pre, draft:false}')
+            body=$(NOTES="$(cat "$notes_file")" TAG="$tag" TITLE="$title" TARGET="$sha" PRE="$pre" node -e '
+              const body = {
+                tag_name: process.env.TAG,
+                name: process.env.TITLE,
+                target_commitish: process.env.TARGET,
+                body: process.env.NOTES,
+                prerelease: process.env.PRE === "true",
+                draft: false
+              };
+              process.stdout.write(JSON.stringify(body));
+            ')
             # Delete existing tag/release when rolling "dev"
             if [ "$tag" = "dev" ]; then
               curl -fsS -X DELETE "${auth[@]}" "$API/repos/$REPO/releases/tags/dev" >/dev/null 2>&1 || true
             fi
             curl -fsS "${auth[@]}" -H "Content-Type: application/json" \
               -d "$body" "$API/repos/$REPO/releases" > /tmp/rel.json
-            upload_url=$(jq -r .upload_url /tmp/rel.json | sed 's/{?name,label}//')
+            rel_id=$(node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(String(JSON.parse(d).id||'')))" < /tmp/rel.json)
+            upload_url="$API/repos/$REPO/releases/${rel_id}/assets"
             for f in "$@"; do
               [ -f "$f" ] || continue
               curl -fsS "${auth[@]}" \
