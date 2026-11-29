@@ -1793,45 +1793,6 @@ fun PlayerScreen(
         )
     }
 
-    /**
-     * ShadowOnly / mid-refresh swap. Peek (not take) LANE_SHADOW so a trickle
-     * trip before recoverExhausted still has a standby. Take only after swap.
-     */
-    fun promotePeekedShadow(resumeMs: Long, leaveOffline: Boolean = false): Boolean {
-        if (swapToShadow(resumeMs, leaveOffline = leaveOffline)) return true
-        if (anilistId <= 0) return false
-        val peeked = PlayableWarmCache.peek(
-            anilistId = anilistId,
-            episode = episode,
-            audio = audio,
-            lane = PlayableWarmCache.LANE_SHADOW,
-        ).orEmpty()
-        val playing = playbackHost(source?.url.orEmpty())
-        val armed = peeked.filter { candidate ->
-            val host = playableHost(candidate.url)
-            host.isNotEmpty() && host != playing
-        }
-        if (
-            !shadowOnlyPeekShouldPromote(
-                inMemoryShadowReady = shadowReadyNow(leaveOffline = leaveOffline),
-                peekedOtherHost = armed.isNotEmpty(),
-            )
-        ) {
-            return false
-        }
-        shadowList = armed
-        shadowHost = playableHost(armed.first().url).ifBlank { null }
-        shadowAt = System.currentTimeMillis()
-        if (!swapToShadow(resumeMs, leaveOffline = leaveOffline)) return false
-        PlayableWarmCache.take(
-            anilistId = anilistId,
-            episode = episode,
-            audio = audio,
-            lane = PlayableWarmCache.LANE_SHADOW,
-        )
-        return true
-    }
-
     /** Hand the playhead to the probed runner-up. No resolve, no second probe. */
     fun swapToShadow(resumeMs: Long, leaveOffline: Boolean = false): Boolean {
         if (!shadowReadyNow(leaveOffline = leaveOffline)) return false
@@ -1877,8 +1838,47 @@ fun PlayerScreen(
         return true
     }
 
+    /**
+     * ShadowOnly / mid-refresh swap. Peek (not take) LANE_SHADOW so a trickle
+     * trip before recoverExhausted still has a standby. Take only after swap.
+     */
+    fun promotePeekedShadow(resumeMs: Long, leaveOffline: Boolean = false): Boolean {
+        if (swapToShadow(resumeMs, leaveOffline = leaveOffline)) return true
+        if (anilistId <= 0) return false
+        val peeked = PlayableWarmCache.peek(
+            anilistId = anilistId,
+            episode = episode,
+            audio = audio,
+            lane = PlayableWarmCache.LANE_SHADOW,
+        ).orEmpty()
+        val playing = playbackHost(source?.url.orEmpty())
+        val armed = peeked.filter { candidate ->
+            val host = playableHost(candidate.url)
+            host.isNotEmpty() && host != playing
+        }
+        if (
+            !shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = shadowReadyNow(leaveOffline = leaveOffline),
+                peekedOtherHost = armed.isNotEmpty(),
+            )
+        ) {
+            return false
+        }
+        shadowList = armed
+        shadowHost = playableHost(armed.first().url).ifBlank { null }
+        shadowAt = System.currentTimeMillis()
+        if (!swapToShadow(resumeMs, leaveOffline = leaveOffline)) return false
+        PlayableWarmCache.take(
+            anilistId = anilistId,
+            episode = episode,
+            audio = audio,
+            lane = PlayableWarmCache.LANE_SHADOW,
+        )
+        return true
+    }
+
     fun recoverExhausted(message: String, resumeMs: Long, fromCast: Boolean) {
-        if (swapToShadow(resumeMs)) return
+        if (promotePeekedShadow(resumeMs)) return
         val refresh = onRefreshSources
         if (refresh != null) {
             // In-flight refresh / post-swap settle owns the latch — keep
