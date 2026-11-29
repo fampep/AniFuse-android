@@ -3,6 +3,10 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
@@ -55,10 +59,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
@@ -68,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.tv.awaitTvFocus
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.prefersReducedMotion
 
 internal enum class PlayerMenuPage {
     None,
@@ -187,7 +195,7 @@ internal fun PlayerMenuFrame(
             Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.34f))
+                        .background(Color.Black.copy(alpha = 0.46f))
                         .then(
                             if (sticky) {
                                 // Keep Size / Color / … open while previewing on the video.
@@ -210,9 +218,9 @@ internal fun PlayerMenuFrame(
                 else -> maxWidth
             }
             val shape = if (side) {
-                RoundedCornerShape(24.dp)
+                RoundedCornerShape(26.dp)
             } else {
-                RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             }
             Column(
                 modifier = Modifier
@@ -224,26 +232,37 @@ internal fun PlayerMenuFrame(
                     )
                     .then(if (side || tablet) Modifier.width(panelWidth) else Modifier.fillMaxWidth())
                     .then(if (side) Modifier.heightIn(max = maxHeight * 0.94f) else Modifier.heightIn(max = panelMax))
+                    .shadow(
+                        elevation = 22.dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.55f),
+                        spotColor = Color.Black.copy(alpha = 0.40f),
+                    )
                     .clip(shape)
-                    .background(Color(0xD9101010))
-                    .border(1.dp, Color(0xFF292929), shape)
+                    .background(Color(0xE8101012))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                        ),
+                    )
+                    .border(0.5.dp, Color.White.copy(alpha = 0.26f), shape)
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 if (sheet) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 8.dp)
+                            .padding(top = 10.dp)
                             .align(Alignment.CenterHorizontally)
-                            .size(width = 36.dp, height = 4.dp)
+                            .size(width = 40.dp, height = 4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.18f)),
+                            .background(Color.White.copy(alpha = 0.28f)),
                     )
                 }
                 if (page != PlayerMenuPage.None) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (compactHeight) 48.dp else 52.dp)
+                            .height(if (compactHeight) 48.dp else 54.dp)
                             .padding(end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -271,21 +290,26 @@ internal fun PlayerMenuFrame(
                             fontSize = if (compactHeight) 16.sp else 17.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.SansSerif,
+                            letterSpacing = (-0.2).sp,
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .playerFocusCue(CircleShape)
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                                .playerFocusCue(RoundedCornerShape(999.dp))
                                 .clickable(role = Role.Button, onClick = onDismiss)
-                                .clearAndSetSemantics { contentDescription = "Close menu" },
+                                .clearAndSetSemantics { contentDescription = "Close menu" }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 "Done",
-                                color = PlayerChrome.Accent,
-                                fontSize = 14.sp,
+                                color = Color.White,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -319,8 +343,22 @@ internal fun PlayerMenuRow(
     onClick: () -> Unit,
 ) {
     val compact = LocalMenuCompact.current
+    val reduced = prefersReducedMotion()
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val scale by animateFloatAsState(
+        targetValue = when {
+            focused -> 1.02f
+            selected -> 1.015f
+            else -> 1f
+        },
+        animationSpec = if (reduced) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "menuRowScale",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,13 +366,27 @@ internal fun PlayerMenuRow(
             .height(if (compact) 48.dp else 56.dp)
             .menuInitialFocus()
             .onFocusChanged { focused = it.hasFocus }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
             .background(
                 when {
-                    focused -> Color.White.copy(alpha = 0.14f)
-                    selected -> PlayerChrome.Accent.copy(alpha = 0.14f)
-                    else -> Color.White.copy(alpha = 0.04f)
+                    focused -> Color.White.copy(alpha = 0.16f)
+                    selected -> Color.White.copy(alpha = 0.12f)
+                    else -> Color.White.copy(alpha = 0.045f)
                 },
+            )
+            .border(
+                0.5.dp,
+                Color.White.copy(
+                    alpha = when {
+                        focused || selected -> 0.28f
+                        else -> 0.08f
+                    },
+                ),
+                shape,
             )
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
@@ -348,7 +400,7 @@ internal fun PlayerMenuRow(
                 icon != null -> Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (selected) PlayerChrome.Accent else Color.White.copy(alpha = 0.92f),
+                    tint = Color.White.copy(alpha = if (selected) 1f else 0.92f),
                     modifier = Modifier.size(if (compact) 20.dp else 22.dp),
                 )
                 glyph != null -> Text(
@@ -363,15 +415,16 @@ internal fun PlayerMenuRow(
             label,
             color = Color.White,
             fontSize = if (compact) 14.sp else 15.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             fontFamily = FontFamily.SansSerif,
             modifier = Modifier.weight(1f),
         )
         if (value.isNotEmpty()) {
             Text(
                 value,
-                color = if (selected) PlayerChrome.Accent else Color.White.copy(alpha = 0.58f),
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
                 fontSize = if (compact) 13.sp else 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 fontFamily = FontFamily.SansSerif,
                 modifier = Modifier.padding(end = 4.dp),
             )
@@ -387,7 +440,7 @@ internal fun PlayerMenuRow(
             Icon(
                 Icons.Outlined.Check,
                 contentDescription = null,
-                tint = PlayerChrome.Accent,
+                tint = Color.White,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -460,22 +513,25 @@ internal fun PlayerDrawerTabs(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .padding(3.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
         tabs.forEach { (id, label) ->
             val selected = page == id || (id == PlayerMenuPage.Subs && page == PlayerMenuPage.Audio)
             val shape = RoundedCornerShape(999.dp)
             Text(
                 label,
-                color = if (selected) Color(0xFF080808) else Color(0xFFA1A1A1),
+                color = if (selected) Color.Black else Color.White.copy(alpha = 0.70f),
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
                 modifier = Modifier
                     .clip(shape)
-                    .background(if (selected) Color.White else Color(0xFF151515))
-                    .border(1.dp, if (selected) Color.White else Color(0xFF292929), shape)
+                    .background(if (selected) Color.White else Color.Transparent)
                     .clickable { onSelect(id) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             )

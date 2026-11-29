@@ -4,6 +4,7 @@
 package site.anikitty.app.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,14 +16,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.ui.CaptionStyleCompat
 import android.graphics.Color as AndroidColor
-import site.anikitty.app.ui.components.stageGlassPlate
 
 internal enum class GestureHudKind { Brightness, Volume, Seek }
 
@@ -31,6 +35,26 @@ internal data class GestureHud(
     val level: Float,
     val caption: String? = null,
 )
+
+/** Shared monochrome glass plate for gesture HUD / theater toasts. */
+internal fun Modifier.theaterGestureGlass(
+    shape: Shape = RoundedCornerShape(20.dp),
+    elevation: Dp = 16.dp,
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = Color.Black.copy(alpha = 0.48f),
+        spotColor = Color.Black.copy(alpha = 0.32f),
+    )
+    .clip(shape)
+    .background(Color(0xE8101012))
+    .background(
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+        ),
+    )
+    .border(0.5.dp, Color.White.copy(alpha = 0.30f), shape)
 
 /**
  * One-time hint for the player's touch gestures. Shown once per install and
@@ -41,38 +65,39 @@ internal fun PlayerGestureHint(
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
             .padding(horizontal = 24.dp)
-            .stageGlassPlate(shape = shape, elevated = true)
+            .theaterGestureGlass(shape = shape, elevation = 18.dp)
             .clickable(role = Role.Button, onClick = onDismiss)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             "Touch gestures",
             color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            letterSpacing = (-0.2).sp,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             "Double-tap left or right to seek 10s\nDrag the left edge for brightness, the right edge for volume\nLong-press to play at 2×",
-            color = Color.White.copy(alpha = 0.78f),
+            color = Color.White.copy(alpha = 0.76f),
             fontSize = 13.sp,
             lineHeight = 19.sp,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             "Got it",
             color = Color.Black,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 18.dp, vertical = 9.dp),
         )
     }
 }

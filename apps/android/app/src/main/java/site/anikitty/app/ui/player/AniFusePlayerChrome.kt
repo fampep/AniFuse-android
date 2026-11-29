@@ -3,7 +3,12 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,11 +49,14 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +69,7 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
  * Phone theater chrome — Plex-inspired transport geometry, AniFuse glass skin.
@@ -110,14 +119,35 @@ internal fun AniFusePlayerChrome(
     muted: Boolean = false,
     onMute: (() -> Unit)? = null,
 ) {
+    val reduced = prefersReducedMotion()
+    val scrubLift by animateFloatAsState(
+        targetValue = if (scrubbing && !reduced) 1f else 0f,
+        animationSpec = if (reduced) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "scrubLift",
+    )
+    val transportAlpha by animateFloatAsState(
+        targetValue = if (scrubbing) 0.42f else 1f,
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "transportAlpha",
+    )
+
     Box(modifier.fillMaxSize()) {
+        // Cinematic vignettes — soft top metadata veil, deep bottom dock ink.
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(160.dp)
+                .height(168.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent),
+                        listOf(
+                            Color.Black.copy(alpha = 0.88f),
+                            Color.Black.copy(alpha = 0.42f),
+                            Color.Transparent,
+                        ),
                     ),
                 ),
         )
@@ -125,10 +155,14 @@ internal fun AniFusePlayerChrome(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(240.dp)
+                .height(268.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f)),
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.94f),
+                        ),
                     ),
                 ),
         )
@@ -139,14 +173,18 @@ internal fun AniFusePlayerChrome(
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .graphicsLayer {
+                    alpha = 0.88f + 0.12f * (1f - scrubLift)
+                    translationY = -4.dp.toPx() * scrubLift
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChromeIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = 8.dp)
                     .then(
                         if (showEpisodes) {
                             Modifier.spacePress(onClick = onEpisodes)
@@ -160,17 +198,18 @@ internal fun AniFusePlayerChrome(
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    letterSpacing = (-0.2).sp,
+                    letterSpacing = (-0.25).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     episodeLine,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Color.White.copy(alpha = 0.70f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
                 if (statusPill.isNotBlank()) {
                     Text(
@@ -178,10 +217,26 @@ internal fun AniFusePlayerChrome(
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(top = 6.dp)
-                            .stageGlassPlate(shape = RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(top = 8.dp)
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = RoundedCornerShape(999.dp),
+                                ambientColor = Color.Black.copy(alpha = 0.45f),
+                                spotColor = Color.Black.copy(alpha = 0.28f),
+                            )
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xCC101012))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                                ),
+                            )
+                            .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
                     )
                 }
             }
@@ -194,9 +249,15 @@ internal fun AniFusePlayerChrome(
             ChromeIcon(Icons.Outlined.Settings, "Settings", onSettings)
         }
 
-        // Plex-style center transport — episode change sits next to seek/play.
+        // Plex-style center transport — dims while scrubbing so the plate owns focus.
         Row(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .graphicsLayer {
+                    alpha = transportAlpha
+                    scaleX = 1f - 0.04f * scrubLift
+                    scaleY = 1f - 0.04f * scrubLift
+                },
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -214,7 +275,7 @@ internal fun AniFusePlayerChrome(
             RoundTransport(
                 if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                 if (playing) "Pause" else "Play",
-                84.dp,
+                88.dp,
                 onPlayPause,
                 primary = true,
             )
@@ -231,7 +292,10 @@ internal fun AniFusePlayerChrome(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .graphicsLayer {
+                    translationY = (-6).dp.toPx() * scrubLift
+                },
         ) {
             LiveTimeline(
                 player = player,
@@ -244,18 +308,24 @@ internal fun AniFusePlayerChrome(
                 onScrub = onScrub,
                 onScrubFinished = onScrubFinished,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .stageGlassPlate(shape = RoundedCornerShape(24.dp), elevated = true)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .shadow(
+                        elevation = 18.dp,
+                        shape = RoundedCornerShape(26.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.55f),
+                        spotColor = Color.Black.copy(alpha = 0.38f),
+                    )
+                    .stageGlassPlate(shape = RoundedCornerShape(26.dp), elevated = true)
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showEpisodes) {
@@ -314,6 +384,16 @@ private fun RoundTransport(
     primary: Boolean = false,
 ) {
     val view = LocalView.current
+    val reduced = prefersReducedMotion()
+    val pulse by animateFloatAsState(
+        targetValue = if (primary) 1.04f else 1f,
+        animationSpec = if (reduced) {
+            snap()
+        } else {
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+        },
+        label = "transportPulse",
+    )
     StageGlassDisc(
         onClick = {
             KittyHaptics.perform(
@@ -324,12 +404,16 @@ private fun RoundTransport(
         },
         size = size,
         selected = primary,
+        modifier = Modifier.graphicsLayer {
+            scaleX = pulse
+            scaleY = pulse
+        },
     ) {
         Icon(
             icon,
             contentDescription = description,
             tint = if (primary) Color.Black else Color.White,
-            modifier = Modifier.size(if (size >= 80.dp) 38.dp else if (size > 52.dp) 26.dp else 22.dp),
+            modifier = Modifier.size(if (size >= 80.dp) 40.dp else if (size > 52.dp) 26.dp else 22.dp),
         )
     }
 }
@@ -342,18 +426,37 @@ private fun ActionPill(
     emphasized: Boolean = false,
 ) {
     val view = LocalView.current
+    val reduced = prefersReducedMotion()
     val shape = RoundedCornerShape(999.dp)
+    val scale by animateFloatAsState(
+        targetValue = if (emphasized) 1.03f else 1f,
+        animationSpec = if (reduced) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "pillScale",
+    )
     Row(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
             .background(
-                if (emphasized) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f),
+                if (emphasized) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+            )
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (emphasized) 0.34f else 0.14f),
+                shape,
             )
             .spacePress {
                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))

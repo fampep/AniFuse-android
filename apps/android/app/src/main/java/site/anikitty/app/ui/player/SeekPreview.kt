@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -98,7 +99,7 @@ internal fun SeekPreview(
         val cardHeight = seekPreviewMediaHeightDp(cardWidthDp).dp
         val clamped = fraction.coerceIn(0f, 1f)
         val x = (maxWidth * clamped - cardWidth / 2).coerceIn(0.dp, (maxWidth - cardWidth).coerceAtLeast(0.dp))
-        val cardShape = RoundedCornerShape(16.dp)
+        val cardShape = RoundedCornerShape(18.dp)
         val fadeMs = scrubPreviewCrossfadeMs(prefersReducedMotion())
         val footer = seekPreviewFooter(timeLabel, chapterLabel)
         val a11y = seekPreviewDescription(timeLabel, chapterLabel)
@@ -112,9 +113,15 @@ internal fun SeekPreview(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .shadow(
+                        elevation = 18.dp,
+                        shape = cardShape,
+                        ambientColor = Color.Black.copy(alpha = 0.55f),
+                        spotColor = Color.Black.copy(alpha = 0.38f),
+                    )
                     .stageGlassPlate(shape = cardShape, elevated = true)
                     .border(
-                        width = 1.dp,
+                        width = 0.5.dp,
                         color = seekChapterGlassBorder(chapterKind),
                         shape = cardShape,
                     ),
@@ -126,7 +133,7 @@ internal fun SeekPreview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(cardHeight)
-                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                             .background(Color(0xCC101012)),
                     ) {
                         Crossfade(

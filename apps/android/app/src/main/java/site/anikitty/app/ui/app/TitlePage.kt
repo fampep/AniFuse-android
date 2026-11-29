@@ -5,9 +5,14 @@ package site.anikitty.app.ui.app
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +59,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassSoft
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -72,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,6 +86,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -247,11 +255,31 @@ internal fun TitleStage(
         { onOpenUrl("https://www.youtube.com/watch?v=$id") }
     }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val density = LocalDensity.current
     val stuck by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120
         }
     }
+    val heroCollapse by remember {
+        derivedStateOf {
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                else -> (listState.firstVisibleItemScrollOffset / with(density) { 420.dp.toPx() })
+                    .coerceIn(0f, 1f)
+            }
+        }
+    }
+    val heroScale by animateFloatAsState(
+        targetValue = 1f + 0.06f * (1f - heroCollapse),
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.92f, stiffness = 280f),
+        label = "heroScale",
+    )
+    val heroMetaAlpha by animateFloatAsState(
+        targetValue = (1f - heroCollapse * 1.35f).coerceIn(0f, 1f),
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.9f, stiffness = 320f),
+        label = "heroMetaAlpha",
+    )
     val movie = detail.format.equals("MOVIE", true)
     val total = detail.releasedEpisodeCount().takeIf { it > 0 } ?: maxEp
     val seriesFraction = if (total > 0 && watchedThrough > 0) {
@@ -293,7 +321,13 @@ internal fun TitleStage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(bannerHeight)
-                        .clipToBounds(),
+                        .clipToBounds()
+                        .graphicsLayer {
+                            scaleX = heroScale
+                            scaleY = heroScale
+                            // Keep the zoom anchored to the top so collapse feels cinematic.
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                        },
                 ) {
                     val gallery = art?.backdrops.orEmpty()
                     val pickedBackdrop = gallery.getOrNull(backdropIndex.coerceIn(0, (gallery.size - 1).coerceAtLeast(0)))
@@ -303,7 +337,7 @@ internal fun TitleStage(
                         translationY = if (reduced || listState.firstVisibleItemIndex > 0) {
                             0f
                         } else {
-                            listState.firstVisibleItemScrollOffset * 0.28f
+                            listState.firstVisibleItemScrollOffset * 0.34f
                         }
                     }
                     if (!television && gallery.size > 1) {
@@ -375,32 +409,39 @@ internal fun TitleStage(
                             .align(Alignment.BottomStart)
                             .padding(horizontal = if (television) 48.dp else KittySpace.md)
                             .padding(bottom = if (television) 28.dp else 20.dp)
-                            .fillMaxWidth(if (television) 0.5f else 1f),
+                            .fillMaxWidth(if (television) 0.5f else 1f)
+                            .graphicsLayer { alpha = heroMetaAlpha },
                         horizontalAlignment = Alignment.Start,
                     ) {
                         if (!television && !detail.coverImageUrl.isNullOrBlank()) {
                             Row(
                                 verticalAlignment = Alignment.Bottom,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.padding(bottom = 8.dp),
+                                modifier = Modifier.padding(bottom = 10.dp),
                             ) {
                                 AsyncImage(
                                     model = detail.coverImageUrl,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .width(92.dp)
-                                        .height(132.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(16.dp)),
+                                        .width(96.dp)
+                                        .height(138.dp)
+                                        .shadow(
+                                            elevation = 16.dp,
+                                            shape = RoundedCornerShape(18.dp),
+                                            ambientColor = Color.Black.copy(alpha = 0.55f),
+                                            spotColor = Color.Black.copy(alpha = 0.4f),
+                                        )
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
                                 )
                                 Text(
                                     "DETAILS",
-                                    color = Color(0xFFA1A1A1),
+                                    color = Color.White.copy(alpha = 0.62f),
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.sp,
-                                    letterSpacing = 1.6.sp,
-                                    modifier = Modifier.padding(bottom = 6.dp),
+                                    letterSpacing = 1.8.sp,
+                                    modifier = Modifier.padding(bottom = 8.dp),
                                 )
                             }
                         }
@@ -554,14 +595,26 @@ internal fun TitleStage(
                             color = palette.text,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .kittyGlassSoft(RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                         Spacer(Modifier.height(KittySpace.sm))
                     }
+                    // Floating glass action dock — Play owns the row; watchlist is a glass twin.
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kittyFloatingChrome(
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = 18.dp,
+                            )
+                            .padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.weight(1.15f)) {
+                        Box(Modifier.weight(1.2f)) {
                             PlayButton(
                                 label = playLabel,
                                 busy = resolving,
@@ -574,10 +627,9 @@ internal fun TitleStage(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
-                                .clip(RoundedCornerShape(KittyRadius.button))
-                                .background(palette.surface)
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(KittyRadius.button))
-                                .border(1.dp, palette.hairline, RoundedCornerShape(KittyRadius.button))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
                                 .spacePress { if (canEditList) listSheet = true else onMyList() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -600,7 +652,7 @@ internal fun TitleStage(
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = 10.dp),
                         )
                     }
                     if (watchedThrough > 0 && total > 0) {
@@ -611,7 +663,7 @@ internal fun TitleStage(
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    Spacer(Modifier.height(KittySpace.sm))
+                    Spacer(Modifier.height(KittySpace.md))
                     Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
                         TitleAction(
                             icon = if (listStatus != null || favourite) {
@@ -649,8 +701,7 @@ internal fun TitleStage(
                             modifier = Modifier
                                 .padding(top = KittySpace.sm)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(palette.surface)
-                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+                                .kittyGlassSoft(RoundedCornerShape(999.dp))
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -922,30 +973,40 @@ internal fun TitleStage(
 
         AnimatedVisibility(
             visible = stuck,
-            enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(180)),
-            exit = if (reduced) fadeOut(tween(0)) else fadeOut(tween(140)),
+            enter = if (reduced) {
+                fadeIn(tween(0))
+            } else {
+                fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 3 }
+            },
+            exit = if (reduced) {
+                fadeOut(tween(0))
+            } else {
+                fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 4 }
+            },
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(palette.page.copy(alpha = 0.94f))
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 14.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HeaderIcon(onBack, "Back", onDark = false)
+                HeaderIcon(onBack, "Back", onDark = true)
                 Text(
                     detail.title,
-                    color = palette.text,
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 8.dp),
                 )
-                HeaderIcon(onPlay, "Play", onDark = false)
+                HeaderIcon(onPlay, "Play", onDark = true)
             }
         }
         if (!stuck) {
@@ -953,7 +1014,7 @@ internal fun TitleStage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeaderIcon(onClick = onBack, description = "Back")
@@ -1277,30 +1338,69 @@ private fun MetaLine(detail: AnimeSummary, movie: Boolean, total: Int, art: Titl
     val year = detail.seasonYear?.toString()
     val whenLabel = listOfNotNull(season, year).joinToString(" ").takeIf { it.isNotBlank() }
     val runtime = detail.durationMinutes ?: art?.runtimeMinutes
-    // One calm line of the facts a viewer chooses with. Rating code, format,
-    // and studio live in the More info section.
-    val bits = listOfNotNull(
+    val score = detail.scoreLabel()
+    val factBits = listOfNotNull(
         whenLabel,
         if (movie) runtime?.let { "$it min" } else episodeCountLabel(total),
         if (!movie) runtime?.let { "$it min" } else null,
-        detail.scoreLabel()?.let { "★ $it" },
     )
-    if (bits.isEmpty()) return
-    Text(
-        bits.joinToString("   ·   "),
-        color = Color.White.copy(alpha = 0.82f),
-        fontSize = 13.sp,
-        maxLines = 1,
-        softWrap = false,
+    Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
-    )
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (score != null) {
+            HeroGlassPill(label = "★ $score", emphasized = true)
+        }
+        factBits.forEach { bit ->
+            HeroGlassPill(label = bit)
+        }
+    }
     QualityMarks(
         badge = site.anikitty.app.data.servers.SourceBadgeCache.title(
             LocalContext.current,
             detail.id,
         ),
         onDark = true,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(top = 10.dp),
+    )
+}
+
+@Composable
+private fun HeroGlassPill(label: String, emphasized: Boolean = false) {
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        label,
+        color = if (emphasized) Color.Black else Color.White,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier
+            .shadow(
+                elevation = if (emphasized) 10.dp else 6.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.4f),
+                spotColor = Color.Black.copy(alpha = 0.28f),
+            )
+            .clip(shape)
+            .background(if (emphasized) Color.White else Color(0xCC101012))
+            .then(
+                if (!emphasized) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (emphasized) 0.9f else 0.26f),
+                shape,
+            )
+            .padding(horizontal = 11.dp, vertical = 6.dp),
     )
 }
 
@@ -1364,25 +1464,31 @@ private fun PlayButton(
         return
     }
     val palette = LocalKittyPalette.current
-    val playShape = RoundedCornerShape(22.dp)
+    val playShape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = 12.dp,
+                shape = playShape,
+                ambientColor = Color.Black.copy(alpha = 0.35f),
+                spotColor = Color.Black.copy(alpha = 0.22f),
+            )
             .clip(playShape)
             .background(palette.accent)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
                 ),
             )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), playShape)
+            .border(0.5.dp, Color.White.copy(alpha = 0.35f), playShape)
             // spacePress already fires Confirm — do not stack a second pulse here.
             .spacePress(onClick = { if (!busy) onClick() }, grabFocus = isTelevision()),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
+                .height(54.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (busy) {
@@ -1458,24 +1564,31 @@ private fun TitleAction(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(KittyRadius.md)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = modifier
-            .defaultMinSize(minHeight = 52.dp)
-            .kittyGlassSoft(shape)
+            .defaultMinSize(minHeight = 56.dp)
+            .shadow(
+                elevation = 10.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.42f),
+                spotColor = Color.Black.copy(alpha = 0.28f),
+            )
+            .clip(shape)
+            .background(Color(0xD6101012))
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.16f),
                         Color.White.copy(alpha = 0.04f),
                         Color.Transparent,
                     ),
                 ),
             )
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
             // spacePress already fires Confirm — skip a second Tick.
             .spacePress(onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 11.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
@@ -1486,7 +1599,7 @@ private fun TitleAction(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
         )
     }
 }
@@ -1496,12 +1609,25 @@ private fun Synopsis(text: String) {
     var open by remember(text) { mutableStateOf(false) }
     var canExpand by remember(text) { mutableStateOf(false) }
     val palette = LocalKittyPalette.current
-    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md)) {
+    Column(
+        Modifier
+            .padding(horizontal = KittySpace.md, vertical = KittySpace.md)
+            .kittyGlassSoft(RoundedCornerShape(22.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text(
+            "Synopsis",
+            color = palette.text,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            letterSpacing = 0.4.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         Text(
             text,
             color = palette.text.copy(alpha = 0.78f),
             fontSize = 15.sp,
-            lineHeight = 22.sp,
+            lineHeight = 23.sp,
             maxLines = if (open) Int.MAX_VALUE else 5,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
@@ -1703,8 +1829,26 @@ private fun EpisodeBlock(
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf("sub" to "Sub", "dub" to "Dub").forEach { (key, label) ->
-                KittyChip(label = label, selected = audio == key, onClick = { onAudio(key) })
+            Row(
+                modifier = Modifier
+                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 10.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf("sub" to "Sub", "dub" to "Dub").forEach { (key, label) ->
+                    val selected = audio == key
+                    Text(
+                        label,
+                        color = if (selected) Color.Black else Color.White.copy(alpha = 0.72f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) Color.White else Color.Transparent)
+                            .spacePress { onAudio(key) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
             }
             JumpField(epJump, onEpJump, onJumpCommit)
             KittyChip(label = "Go", selected = false, onClick = onJumpCommit)
@@ -1918,7 +2062,7 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
             items(cards, key = { it.id }, contentType = { "poster" }) { card ->
                 Column(
                     modifier = Modifier
-                        .width(104.dp)
+                        .width(108.dp)
                         .spacePress(card.onClick),
                 ) {
                     KittyImage(
@@ -1930,16 +2074,28 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
                             .sharedPoster(card.id)
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(KittyRadius.sm)),
+                            .shadow(
+                                elevation = 10.dp,
+                                shape = RoundedCornerShape(14.dp),
+                                ambientColor = Color.Black.copy(alpha = 0.4f),
+                                spotColor = Color.Black.copy(alpha = 0.28f),
+                            )
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
                     )
                     card.caption?.let {
                         Text(
                             it,
-                            color = palette.muted,
+                            color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier
+                                .padding(top = 7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
                     Text(
@@ -1949,6 +2105,7 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
@@ -2197,16 +2354,30 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+            .padding(4.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         listOf(
             "episodes" to "Episodes",
             "details" to "Details",
             "recommendations" to "Recommendations",
         ).forEach { (id, label) ->
-            KittyChip(label = label, selected = selected == id, onClick = { onSelect(id) })
+            val active = selected == id
+            Text(
+                label,
+                color = if (active) Color.Black else Color.White.copy(alpha = 0.72f),
+                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (active) Color.White else Color.Transparent)
+                    .spacePress { onSelect(id) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
         }
     }
 }
@@ -2226,10 +2397,25 @@ private fun HeaderIcon(
     }
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(46.dp)
+            .shadow(
+                elevation = 10.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.45f),
+                spotColor = Color.Black.copy(alpha = 0.32f),
+            )
             .clip(CircleShape)
-            .background(if (onDark) Color(0xCC101010) else palette.surface)
-            .border(1.dp, if (onDark) Color(0xFF292929) else palette.hairline, CircleShape)
+            .background(if (onDark) Color(0xD6101012) else palette.surface)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = if (onDark) 0.14f else 0.08f), Color.Transparent),
+                ),
+            )
+            .border(
+                0.5.dp,
+                if (onDark) Color.White.copy(alpha = 0.26f) else palette.hairline,
+                CircleShape,
+            )
             .spacePress(onClick),
         contentAlignment = Alignment.Center,
     ) {

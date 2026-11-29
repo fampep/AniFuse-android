@@ -585,8 +585,8 @@ internal fun HomePosterRow(
     }
 }
 
-private val SeasonalSubInk = Color(0xFFFF8A3D)
-private val SeasonalDubInk = Color(0xFF6EC8FF)
+/** Monochrome glass ink — artwork carries color; Sub/Dub stay AniFuse B/W. */
+private val SeasonalDubInk = Color.White.copy(alpha = 0.78f)
 
 /**
  * Flagship Seasonal rail: season pills + horizontal poster scroller with
@@ -627,25 +627,23 @@ internal fun HomeSeasonalSection(
             )
             Spacer(modifier = Modifier.width(12.dp))
             LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 10.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(seasons, key = { "${it.season}:${it.year}" }) { pick ->
                     val active = pick == selected
                     Text(
                         pick.label(),
-                        color = if (active) palette.page else palette.muted,
-                        fontWeight = FontWeight.SemiBold,
+                        color = if (active) Color.Black else Color.White.copy(alpha = 0.70f),
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 12.sp,
                         maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) palette.text else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (active) palette.text else Hairline,
-                                RoundedCornerShape(999.dp),
-                            )
+                            .background(if (active) Color.White else Color.Transparent)
                             .spacePress {
                                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                                 onSelectSeason(pick)
@@ -813,25 +811,13 @@ private fun HomeSeasonalPoster(
                 .fillMaxWidth()
                 .padding(top = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (subCount != null && subCount > 0) {
-                Text(
-                    "SUB $subCount",
-                    color = SeasonalSubInk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                )
+                SeasonalAudioPill(label = "SUB $subCount", emphasized = true)
             }
             if (dubCount != null && dubCount > 0) {
-                if (subCount != null && subCount > 0) Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    "DUB $dubCount",
-                    color = SeasonalDubInk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                )
+                SeasonalAudioPill(label = "DUB $dubCount", emphasized = false)
             }
             val total = anime.episodes?.takeIf { it > 0 }
             if (total != null) {
@@ -855,6 +841,27 @@ private fun HomeSeasonalPoster(
             modifier = Modifier.padding(top = 4.dp),
         )
     }
+}
+
+@Composable
+private fun SeasonalAudioPill(label: String, emphasized: Boolean) {
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        label,
+        color = if (emphasized) Color.Black else SeasonalDubInk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (emphasized) Color.White else Color.White.copy(alpha = 0.10f))
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (emphasized) 0.9f else 0.22f),
+                shape,
+            )
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
@@ -1366,25 +1373,10 @@ private fun HomeLatestCell(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (subCount != null) {
-                Text(
-                    "SUB $subCount",
-                    color = SeasonalSubInk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
+                SeasonalAudioPill(label = "SUB $subCount", emphasized = true)
             }
             if (dubCount != null) {
-                if (subCount != null) Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    "DUB $dubCount",
-                    color = SeasonalDubInk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
+                SeasonalAudioPill(label = "DUB $dubCount", emphasized = false)
             }
             anime.episodes?.takeIf { it > 0 }?.let { total ->
                 Spacer(modifier = Modifier.weight(1f))

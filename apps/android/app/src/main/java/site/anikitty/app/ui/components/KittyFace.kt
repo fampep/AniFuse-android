@@ -69,19 +69,24 @@ object KittyDock {
     /**
      * Hide / reveal with velocity-aware hysteresis so a fling does not thrash
      * the glass dock. Fast frames count heavier toward the threshold; slow
-     * drags keep the full [HIDE_AFTER] / [SHOW_AFTER] gap. Flips cool down so
-     * StageSlider / LazyList do not fight every frame.
+     * drags keep the full [HIDE_AFTER] / [SHOW_AFTER] gap. Reveal is cheaper
+     * than hide so a brief upward flick brings the dock back. Flips cool down
+     * so StageSlider / LazyList do not fight every frame.
      */
     fun onDelta(dy: Float) {
         if (dy == 0f) return
         if ((dy < 0f && accum > 0f) || (dy > 0f && accum < 0f)) accum = 0f
         val abs = kotlin.math.abs(dy)
         val weighted = when {
-            abs > 28f -> dy * 1.45f
-            abs > 18f -> dy * 1.2f
+            abs > 36f -> dy * 1.65f
+            abs > 24f -> dy * 1.35f
+            abs > 14f -> dy * 1.15f
             else -> dy
         }
         accum += weighted
+        // Soft decay when the finger nearly stalls — prevents leftover accum
+        // from a prior fling flipping the dock one frame later.
+        if (abs < 2.5f) accum *= 0.82f
         val now = android.os.SystemClock.uptimeMillis()
         val canFlip = now >= nextFlip
         when {
@@ -94,7 +99,7 @@ object KittyDock {
             canFlip && !shown && accum > SHOW_AFTER -> {
                 shown = true
                 accum = 0f
-                nextFlip = now + COOLDOWN_MS
+                nextFlip = now + REVEAL_COOLDOWN_MS
                 flipEpoch++
             }
         }
@@ -103,9 +108,10 @@ object KittyDock {
         }
     }
 
-    private const val HIDE_AFTER = 48f
-    private const val SHOW_AFTER = 36f
-    private const val COOLDOWN_MS = 200L
+    private const val HIDE_AFTER = 56f
+    private const val SHOW_AFTER = 28f
+    private const val COOLDOWN_MS = 240L
+    private const val REVEAL_COOLDOWN_MS = 160L
 }
 
 object KittyAttention {

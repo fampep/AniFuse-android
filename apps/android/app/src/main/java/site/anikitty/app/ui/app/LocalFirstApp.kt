@@ -1642,13 +1642,13 @@ private fun DockOverlay(
         }
     }
     val shift by animateDpAsState(
-        targetValue = if (KittyDock.shown) 0.dp else 104.dp,
+        targetValue = if (KittyDock.shown) 0.dp else 112.dp,
         animationSpec = if (reduced) {
             snap()
         } else {
             spring(
-                dampingRatio = 0.78f,
-                stiffness = 340f,
+                dampingRatio = 0.74f,
+                stiffness = 380f,
             )
         },
         label = "dock",
@@ -1659,8 +1659,8 @@ private fun DockOverlay(
             snap()
         } else {
             spring(
-                dampingRatio = 0.82f,
-                stiffness = 360f,
+                dampingRatio = 0.80f,
+                stiffness = 400f,
             )
         },
         label = "dock-veil",
@@ -1673,9 +1673,9 @@ private fun DockOverlay(
         onSelect = onSelect,
         modifier = modifier.graphicsLayer {
             translationY = shift.toPx()
-            alpha = 0.28f + 0.72f * veil
-            scaleX = 0.92f + 0.08f * veil
-            scaleY = 0.92f + 0.08f * veil
+            alpha = 0.18f + 0.82f * veil
+            scaleX = 0.94f + 0.06f * veil
+            scaleY = 0.94f + 0.06f * veil
         },
     )
 }
