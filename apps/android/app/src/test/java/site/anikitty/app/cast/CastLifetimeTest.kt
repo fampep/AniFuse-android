@@ -975,5 +975,15 @@ class CastLifetimeTest {
                 relayHeight = 720,
             ),
         )
+        // After join latch is consumed, a prior net-cap write (720) must still
+        // reclamp when relay drops to metered 480 — not latch as a user lock.
+        assertFalse(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = false,
+                chipHeight = null,
+                loadedHeight = 720,
+                relayHeight = 480,
+            ),
+        )
     }
 }

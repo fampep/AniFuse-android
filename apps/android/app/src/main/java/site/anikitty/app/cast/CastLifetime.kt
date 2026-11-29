@@ -132,11 +132,12 @@ internal fun castMidCastIdentityHeight(
 
 /**
  * Skip mid-cast reload when:
- * - join-live Auto adopted a **locked** TV (loaded > 0) — keep that ceiling, or
+ * - one-shot join-live Auto adopted a locked TV (loaded > 0) — caller must
+ *   clear [joinLiveAdopt] after this returns true, or
  * - the relay key already matches what the receiver holds.
  *
- * Uncapped Auto (loaded 0) must still reload when relay moves (Wi‑Fi→LTE)
- * even after join-live, so [abrNetworkCastMaxHeight] applies.
+ * Never treat a prior net-cap write (loaded == old relay) as a permanent
+ * user lock — once join is consumed, only relay equality skips.
  */
 internal fun castMidCastShouldSkipReload(
     joinLiveAdopt: Boolean,

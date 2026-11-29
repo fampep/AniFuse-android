@@ -2662,11 +2662,15 @@ fun PlayerScreen(
                 relayHeight = ceiling,
             )
         ) {
+            // One-shot: do not latch Auto net caps as forever user locks.
+            castJoinedLive = false
             castLoadedEpisode = episode
             castLoadedKey = castSourceKey()
             castPlayheadRequested = false
             return@LaunchedEffect
         }
+        // Consume join before reload so a later class flip reclamps Auto.
+        castJoinedLive = false
         val sameEpisode = castLoadedEpisode == episode
         val pos = if (sameEpisode) {
             helper.castPlayer.currentPosition.coerceAtLeast(0L)
