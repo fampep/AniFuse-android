@@ -3,6 +3,8 @@
 
 package site.anikitty.app.cast
 
+import androidx.media3.common.Player
+
 /**
  * Clamp a seek so Chromecast (and local) never snap to 0 when duration is
  * still unknown — TIME_UNSET / 0 must not collapse the upper bound.
@@ -17,4 +19,37 @@ fun safeSeekTarget(positionMs: Long, playerDurationMs: Long, knownDurationMs: Lo
         else -> Long.MAX_VALUE
     }
     return positionMs.coerceIn(0L, limit)
+}
+
+/**
+ * Seek [player], routing this session's CastPlayer through the single-flight
+ * PendingResult gate so rapid transport taps cannot overlap Cast SDK results.
+ */
+fun seekPlayerCastAware(
+    player: Player?,
+    helper: CastSessionHelper?,
+    positionMs: Long,
+) {
+    if (player == null) return
+    if (helper?.seekIfCastPlayer(player, positionMs) == true) return
+    player.seekTo(positionMs)
+}
+
+/** Play/pause [player], routing CastPlayer through the PendingResult gate. */
+fun setPlayWhenReadyCastAware(
+    player: Player?,
+    helper: CastSessionHelper?,
+    playWhenReady: Boolean,
+) {
+    if (player == null) return
+    if (helper?.setPlayWhenReadyIfCastPlayer(player, playWhenReady) == true) return
+    player.playWhenReady = playWhenReady
+}
+
+fun playPlayerCastAware(player: Player?, helper: CastSessionHelper?) {
+    setPlayWhenReadyCastAware(player, helper, playWhenReady = true)
+}
+
+fun pausePlayerCastAware(player: Player?, helper: CastSessionHelper?) {
+    setPlayWhenReadyCastAware(player, helper, playWhenReady = false)
 }

@@ -27,4 +27,13 @@ class CastSeekTest {
         assertEquals(90_000L, safeSeekTarget(90_000L, Long.MIN_VALUE + 1, 0L))
         assertEquals(0L, safeSeekTarget(-5_000L, 0L, 0L))
     }
+
+    @Test
+    fun castAwareHelpersNoOpSafelyWithoutPlayer() {
+        // Must not throw when transport UI races a null player / helper.
+        seekPlayerCastAware(player = null, helper = null, positionMs = 1_000L)
+        setPlayWhenReadyCastAware(player = null, helper = null, playWhenReady = true)
+        playPlayerCastAware(player = null, helper = null)
+        pausePlayerCastAware(player = null, helper = null)
+    }
 }

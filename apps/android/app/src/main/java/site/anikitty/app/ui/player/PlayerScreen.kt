@@ -174,7 +174,10 @@ import site.anikitty.app.cast.castTheaterWarmHint
 import site.anikitty.app.cast.castWarmMatches
 import site.anikitty.app.cast.reduceCastAttach
 import site.anikitty.app.cast.reduceCastGiveUp
+import site.anikitty.app.cast.pausePlayerCastAware
+import site.anikitty.app.cast.playPlayerCastAware
 import site.anikitty.app.cast.safeSeekTarget
+import site.anikitty.app.cast.seekPlayerCastAware
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyDarkPalette
@@ -1455,7 +1458,7 @@ fun PlayerScreen(
         if (!requested) return
         if (!castReceiverNeedsSeek(wantedMs, helper.receiverPositionMs(), slackMs)) return
         val landed = safeSeekTarget(wantedMs, helper.castPlayer.duration, durationMs)
-        runCatching { helper.castPlayer.seekTo(landed) }
+        runCatching { helper.seekTo(landed) }
     }
 
     fun handEpisodeBackToPhone(hint: String?, receiverStillPlaying: Boolean) {
@@ -2514,7 +2517,7 @@ fun PlayerScreen(
         if (castSentPositionMs >= 0L && target <= castSentPositionMs + 1_500L) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect
         if (isCasting) {
-            helper.castPlayer.seekTo(safeSeekTarget(target, helper.castPlayer.duration, durationMs))
+            helper.seekTo(safeSeekTarget(target, helper.castPlayer.duration, durationMs))
             castSeekArmedAt = System.currentTimeMillis()
             castSentPositionMs = target
             positionMs = target
@@ -3061,7 +3064,11 @@ fun PlayerScreen(
                     }
                     val target = resumeAtMs
                     if (!didSeekStart && target > 1_500L && durationMs > target) {
-                        activePlayer?.seekTo(target.coerceAtMost(durationMs - 1_000L))
+                        seekPlayerCastAware(
+                            activePlayer,
+                            castHelper,
+                            target.coerceAtMost(durationMs - 1_000L),
+                        )
                         positionMs = target
                         resumeAtMs = 0L
                         didSeekStart = true
@@ -3083,6 +3090,7 @@ fun PlayerScreen(
                     receiverReady = castMediaCommitted,
                 )
                 if (quiet && isPlaying) {
+                    // This listener is on the local ExoPlayer only — never the CastPlayer.
                     activePlayer?.pause()
                     activePlayer?.playWhenReady = false
                 }
@@ -3628,7 +3636,7 @@ fun PlayerScreen(
                         lastAutoSkippedKey = skipKey
                         // CastPlayer and ExoPlayer share this seek path.
                         val landed = safeSeekTarget(iv.endMs, rawDur, durationMs)
-                        runCatching { p.seekTo(landed) }
+                        runCatching { seekPlayerCastAware(p, castHelper, landed) }
                         val seekStamp = System.currentTimeMillis()
                         phoneSeekArmedAt = seekStamp
                         if (isCasting) castSeekArmedAt = seekStamp
@@ -3875,7 +3883,7 @@ fun PlayerScreen(
         if (!castTransportLive && !castClientGaveUp && (castAttachStarted || castPending)) return
         val p = activePlayer ?: return
         val target = safeSeekTarget(p.currentPosition + deltaMs, p.duration, durationMs)
-        p.seekTo(target)
+        seekPlayerCastAware(p, castHelper, target)
         val seekStamp = System.currentTimeMillis()
         phoneSeekArmedAt = seekStamp
         if (isCasting) castSeekArmedAt = seekStamp
@@ -3898,7 +3906,7 @@ fun PlayerScreen(
         val p = activePlayer ?: return
         // Prefer the remote CastPlayer when casting — same skip markers as local.
         val target = safeSeekTarget(endMs, p.duration, durationMs)
-        p.seekTo(target)
+        seekPlayerCastAware(p, castHelper, target)
         val seekStamp = System.currentTimeMillis()
         phoneSeekArmedAt = seekStamp
         if (isCasting) castSeekArmedAt = seekStamp
@@ -3991,16 +3999,21 @@ fun PlayerScreen(
     fun castHandoffInFlight(): Boolean = phoneQuietNow && !castTransportLive
     fun playOnScreen() {
         if (castHandoffInFlight()) return
-        (if (castTransportLive) castHelper?.castPlayer else player)?.play()
+        val current = if (castTransportLive) castHelper?.castPlayer else player
+        playPlayerCastAware(current, castHelper)
     }
     fun pauseOnScreen() {
         if (castHandoffInFlight()) return
-        (if (castTransportLive) castHelper?.castPlayer else player)?.pause()
+        val current = if (castTransportLive) castHelper?.castPlayer else player
+        pausePlayerCastAware(current, castHelper)
     }
     fun toggleOnScreen() {
         if (castHandoffInFlight()) return
         val current = if (castTransportLive) castHelper?.castPlayer else player
-        current?.let { if (it.isPlaying) it.pause() else it.play() }
+        current?.let {
+            if (it.isPlaying) pausePlayerCastAware(it, castHelper)
+            else playPlayerCastAware(it, castHelper)
+        }
     }
     val castBlocks = castBlocksPictureInPicture(isCasting, castPending, handoffToCast)
     val autoPip = shouldAutoEnterPip(
@@ -4711,7 +4724,7 @@ fun PlayerScreen(
                         }
                         val raw = (fraction * span).toLong()
                         val landed = safeSeekTarget(raw, activePlayer?.duration ?: span, durationMs)
-                        activePlayer?.seekTo(landed)
+                        seekPlayerCastAware(activePlayer, castHelper, landed)
                         val seekStamp = System.currentTimeMillis()
                         phoneSeekArmedAt = seekStamp
                         if (isCasting) castSeekArmedAt = seekStamp
@@ -5636,7 +5649,7 @@ fun PlayerScreen(
                             val p = activePlayer
                             val raw = (fraction * durationMs).toLong()
                             val target = if (p != null) safeSeekTarget(raw, p.duration, durationMs) else raw.coerceAtLeast(0L)
-                            p?.seekTo(target)
+                            seekPlayerCastAware(p, castHelper, target)
                             val seekStamp = System.currentTimeMillis()
                             phoneSeekArmedAt = seekStamp
                             if (isCasting) castSeekArmedAt = seekStamp
@@ -5769,7 +5782,7 @@ fun PlayerScreen(
                             } else {
                                 raw.coerceAtLeast(0L)
                             }
-                            p?.seekTo(target)
+                            seekPlayerCastAware(p, castHelper, target)
                             val seekStamp = System.currentTimeMillis()
                             phoneSeekArmedAt = seekStamp
                             if (isCasting) castSeekArmedAt = seekStamp

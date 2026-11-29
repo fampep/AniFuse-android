@@ -17,6 +17,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.google.android.gms.cast.HlsSegmentFormat
 import com.google.android.gms.cast.HlsVideoSegmentFormat
@@ -59,7 +60,36 @@ class CastSessionHelper private constructor(
         private set
 
     private val main = Handler(Looper.getMainLooper())
+    private var transportSettleRunnable: Runnable? = null
+    /**
+     * Serializes CastPlayer seek / playWhenReady so rapid transport taps cannot
+     * overlap Cast SDK PendingResults (ExoPlayer #5053).
+     */
+    private val transportGate: CastPendingResultGate
     private val generation = AtomicInteger(0)
+
+    init {
+        transportGate = CastPendingResultGate(
+            executeSeek = { ms ->
+                runCatching { castPlayer.seekTo(ms) }
+                    .onFailure { Log.w(TAG, "Cast gated seek failed", it) }
+            },
+            executePlayWhenReady = { ready ->
+                runCatching { castPlayer.playWhenReady = ready }
+                    .onFailure { Log.w(TAG, "Cast gated playWhenReady failed", it) }
+            },
+            armSettleTimer = { token, delayMs ->
+                val next = Runnable { transportGate.markSettled(token) }
+                transportSettleRunnable?.let { main.removeCallbacks(it) }
+                transportSettleRunnable = next
+                main.postDelayed(next, delayMs)
+            },
+            cancelSettleTimer = {
+                transportSettleRunnable?.let { main.removeCallbacks(it) }
+                transportSettleRunnable = null
+            },
+        )
+    }
     /** Applied again inside each Cast load, before playback starts. */
     @Volatile var heldVolume: Float = 1f
     /** Last TV speaker level, 0–1. Separate from the muted stream flag. */
@@ -204,6 +234,42 @@ class CastSessionHelper private constructor(
     fun receiverDurationMs(): Long = runCatching {
         castPlayer.duration.takeIf { it > 0L } ?: 0L
     }.getOrDefault(0L)
+
+    /**
+     * Seek the receiver through the single-flight PendingResult gate.
+     * Prefer this over [castPlayer].seekTo when transport UI drives Chromecast.
+     */
+    fun seekTo(positionMs: Long) {
+        if (closed.get()) return
+        transportGate.seekTo(positionMs)
+    }
+
+    /**
+     * Play/pause the receiver through the single-flight PendingResult gate.
+     * Prefer this over [castPlayer].playWhenReady / play() / pause().
+     */
+    fun setPlayWhenReady(playWhenReady: Boolean) {
+        if (closed.get()) return
+        transportGate.setPlayWhenReady(playWhenReady)
+    }
+
+    fun play() = setPlayWhenReady(true)
+
+    fun pause() = setPlayWhenReady(false)
+
+    /** Route a Player seek through the gate when [player] is this session's CastPlayer. */
+    fun seekIfCastPlayer(player: Player?, positionMs: Long): Boolean {
+        if (player == null || player !== castPlayer) return false
+        seekTo(positionMs)
+        return true
+    }
+
+    /** Route playWhenReady through the gate when [player] is this session's CastPlayer. */
+    fun setPlayWhenReadyIfCastPlayer(player: Player?, playWhenReady: Boolean): Boolean {
+        if (player == null || player !== castPlayer) return false
+        setPlayWhenReady(playWhenReady)
+        return true
+    }
 
     internal fun replaceLoadHooks(onReady: () -> Unit, onError: (String) -> Unit): CastLoadHooks {
         val hooks = CastLoadHooks(onReady, onError)
@@ -423,13 +489,13 @@ class CastSessionHelper private constructor(
         // queue insert/remove drops the playhead — stamp it back immediately.
         if (castCanReplaceMediaItem(castPlayer.playbackState, index, castPlayer.mediaItemCount)) {
             castPlayer.replaceMediaItem(index, item)
-            castPlayer.seekTo(seekMs)
+            seekTo(seekMs)
         } else {
             castPlayer.setMediaItem(item, seekMs)
             castPlayer.prepare()
         }
         castPlayer.volume = heldVolume
-        castPlayer.playWhenReady = true
+        setPlayWhenReady(true)
         // Replace attaches sidecar files but does not select them — without
         // this the TV stays caption-dark until the user toggles captions.
         pushActiveTextTracks()
@@ -698,6 +764,7 @@ class CastSessionHelper private constructor(
         statusCallback?.let { previous -> runCatching { client.unregisterCallback(previous) } }
         val callback = object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
+                transportGate.onRemoteStatusTick()
                 if (closed.get() || settledTicket.get() != ticket) return
                 if (activeLoadTicket.get() != 0) return
                 val status = client.mediaStatus ?: return
@@ -909,7 +976,7 @@ class CastSessionHelper private constructor(
         castPlayer.setMediaItem(item, seekMs)
         castPlayer.prepare()
         castPlayer.volume = heldVolume
-        castPlayer.playWhenReady = true
+        setPlayWhenReady(true)
         mediaCommittedTicket.set(ticket)
         watchLoad(client, ticket)
         Log.i(
@@ -968,6 +1035,7 @@ class CastSessionHelper private constructor(
         var sawPlayback = false
         val callback = object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
+                transportGate.onRemoteStatusTick()
                 if (closed.get() || ticket != generation.get()) return
                 val status = client.mediaStatus ?: return
                 val started = status.playerState == MediaStatus.PLAYER_STATE_PLAYING ||
@@ -1068,6 +1136,7 @@ class CastSessionHelper private constructor(
         prepareEpoch.incrementAndGet()
         activeLoadTicket.set(0)
         loadHooks.set(null)
+        transportGate.reset()
         disarmWatchLoad()
         runCatching { castPlayer.stop() }
         synchronized(relayLock) { relay.stop() }
@@ -1100,6 +1169,7 @@ class CastSessionHelper private constructor(
         restoreEpoch.incrementAndGet()
         prepareEpoch.incrementAndGet()
         activeLoadTicket.set(0)
+        transportGate.reset()
         setAvailabilityListener(null)
         setPlaybackEndedListener(null)
         disarmWatchLoad()
