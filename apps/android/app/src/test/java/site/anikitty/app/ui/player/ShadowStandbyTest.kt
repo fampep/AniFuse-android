@@ -163,6 +163,40 @@ class ShadowStandbyTest {
         assertEquals("Offline · retry", offlineCacheStallRecoveryNote(OfflineCacheStallAction.HoldRetry))
         assertEquals("Switching source", offlineCacheStallRecoveryNote(OfflineCacheStallAction.LeaveShadow))
         assertEquals("Offline · stall", offlineCacheStallRecoveryNote(OfflineCacheStallAction.None))
+        assertEquals(
+            "Offline · warming standby",
+            offlineCacheStallRecoveryNote(OfflineCacheStallAction.None, standbyArming = true),
+        )
+        assertTrue(
+            offlineProgressiveStandbyArming(
+                playbackLocal = true,
+                playingOffline = true,
+                playbackReady = true,
+                shadowLeaveReady = false,
+            ),
+        )
+        assertFalse(
+            offlineProgressiveStandbyArming(
+                playbackLocal = true,
+                playingOffline = true,
+                playbackReady = true,
+                shadowLeaveReady = true,
+            ),
+        )
+        assertFalse(
+            shadowArmShouldRetryAfterEmptyProbe(playbackLocal = false, playingOffline = true),
+        )
+        assertTrue(
+            shadowArmShouldRetryAfterEmptyProbe(playbackLocal = true, playingOffline = true),
+        )
+        assertFalse(
+            shadowArmShouldLatchAfterEmptyProbe(playbackLocal = true, playingOffline = true),
+        )
+        assertTrue(
+            shadowArmShouldLatchAfterEmptyProbe(playbackLocal = false, playingOffline = false),
+        )
+        assertEquals(PROGRESSIVE_SHADOW_ARM_RETRY_MS, shadowArmEmptyProbeRetryMs())
+        assertTrue(shadowArmEmptyProbeRetryBudget() >= 4)
         // Leave-ready uses the short shadow budget; bare hold uses cold.
         assertEquals(SHADOW_STALL_MS, offlineCacheStallBudgetMs(shadowLeaveReady = true))
         assertEquals(COLD_STALL_MS, offlineCacheStallBudgetMs(shadowLeaveReady = false))

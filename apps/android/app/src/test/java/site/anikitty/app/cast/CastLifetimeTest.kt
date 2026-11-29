@@ -963,6 +963,52 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun prefetchMaxHeightTracksLiveNetworkDuringHold() {
+        assertEquals(
+            480,
+            castPrefetchMaxHeight(selectedHeight = null, network = AbrNetworkClass.Metered),
+        )
+        assertEquals(
+            null,
+            castPrefetchMaxHeight(selectedHeight = null, network = AbrNetworkClass.Wifi),
+        )
+        assertEquals(
+            720,
+            castPrefetchMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.UnmeteredCellular),
+        )
+    }
+
+    @Test
+    fun warmKeysRetagOnRelayReclampLift() {
+        var keys = castWarmKeyPut(emptyMap(), "https://cdn/standby.m3u8", 480)
+        keys = castWarmKeyPut(keys, "https://cdn/next.m3u8", 480)
+        keys = castWarmKeyPut(keys, "https://cdn/sibling.m3u8", 720)
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        keys = castWarmKeysRetag(keys, fromHeightKey = 480, toHeightKey = 0)
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", null))
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/next.m3u8", null))
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/sibling.m3u8", 720))
+        assertTrue(
+            castWarmKeysShouldRetagOnRelayReclamp(
+                loadedRelayKey = 480,
+                nextRelayKey = 0,
+                nextRelayRank = Int.MAX_VALUE,
+                loadedRelayRank = 480,
+                phase = AbrFailoverPhase.Cap,
+            ),
+        )
+        assertFalse(
+            castWarmKeysShouldRetagOnRelayReclamp(
+                loadedRelayKey = 480,
+                nextRelayKey = 0,
+                nextRelayRank = Int.MAX_VALUE,
+                loadedRelayRank = 480,
+                phase = AbrFailoverPhase.Idle,
+            ),
+        )
+    }
+
+    @Test
     fun midCastDeferNetworkOnlyReloadDuringFailoverHold() {
         assertTrue(castMidCastDeferNetworkOnlyReload(AbrFailoverPhase.Cap))
         assertFalse(castMidCastDeferNetworkOnlyReload(AbrFailoverPhase.Idle))

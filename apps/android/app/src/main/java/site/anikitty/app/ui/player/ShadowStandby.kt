@@ -9,6 +9,13 @@ internal const val SHADOW_FRESH_MS = 8L * 60L * 1000L
 /** Let the primary's first segments leave before the shadow probe opens its own connection. */
 internal const val SHADOW_ARM_DELAY_MS = 400L
 
+/**
+ * Progressive file:// may race resolve while the download plays — retry an
+ * empty arm without latching LOCAL so leaveOffline can still promote later.
+ */
+internal const val PROGRESSIVE_SHADOW_ARM_RETRY_MS = 2_400L
+internal const val PROGRESSIVE_SHADOW_ARM_RETRY_BUDGET = 12
+
 /** Stall budget once a different host is already probed and prefetched. */
 internal const val SHADOW_STALL_MS = 2_400L
 
@@ -78,11 +85,42 @@ internal fun offlineCacheStallAction(
 }
 
 /** Glass / recovery chip while an offline stall hold is active. */
-internal fun offlineCacheStallRecoveryNote(action: OfflineCacheStallAction): String? = when (action) {
+internal fun offlineCacheStallRecoveryNote(
+    action: OfflineCacheStallAction,
+    standbyArming: Boolean = false,
+): String? = when (action) {
     OfflineCacheStallAction.HoldRetry -> "Offline · retry"
     OfflineCacheStallAction.LeaveShadow -> "Switching source"
-    OfflineCacheStallAction.None -> "Offline · stall"
+    OfflineCacheStallAction.None ->
+        if (standbyArming) "Offline · warming standby" else "Offline · stall"
 }
+
+/**
+ * True while a progressive download plays and a CDN standby is still probing —
+ * not leave-ready yet, but not a dead stall either.
+ */
+internal fun offlineProgressiveStandbyArming(
+    playbackLocal: Boolean,
+    playingOffline: Boolean,
+    playbackReady: Boolean,
+    shadowLeaveReady: Boolean,
+): Boolean =
+    playbackLocal && playingOffline && playbackReady && !shadowLeaveReady
+
+/** Empty shadow probe on progressive offline must not latch LOCAL — keep re-arming. */
+internal fun shadowArmShouldRetryAfterEmptyProbe(
+    playbackLocal: Boolean,
+    playingOffline: Boolean,
+): Boolean = playbackLocal && playingOffline
+
+internal fun shadowArmShouldLatchAfterEmptyProbe(
+    playbackLocal: Boolean,
+    playingOffline: Boolean,
+): Boolean = !shadowArmShouldRetryAfterEmptyProbe(playbackLocal, playingOffline)
+
+internal fun shadowArmEmptyProbeRetryMs(): Long = PROGRESSIVE_SHADOW_ARM_RETRY_MS
+
+internal fun shadowArmEmptyProbeRetryBudget(): Int = PROGRESSIVE_SHADOW_ARM_RETRY_BUDGET
 
 /** Stall budget while on cache — match shadow-ready so leave feels instant. */
 internal fun offlineCacheStallBudgetMs(shadowLeaveReady: Boolean): Long =

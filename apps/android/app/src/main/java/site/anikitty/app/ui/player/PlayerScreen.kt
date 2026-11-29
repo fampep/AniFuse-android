@@ -1260,7 +1260,7 @@ fun PlayerScreen(
             when (action) {
                 SubtitleAttachAction.None -> {
                     // Bake-in already carried captions — clear CC · WARM.
-                    subtitleAttachPhaseAfterAction(action)?.let { ccPhase = it }
+                    subtitleAttachPhaseAfterAction(action, ccPhase)?.let { ccPhase = it }
                     return@LaunchedEffect
                 }
                 SubtitleAttachAction.ReArm -> {
@@ -1273,6 +1273,7 @@ fun PlayerScreen(
                         ccPhase = SubtitleAttachPhase.Idle
                         return@LaunchedEffect
                     }
+                    ccPhase = subtitleAttachPhaseDuringRearm(ccPhase)
                     expectedUri = nextExpected
                     rearms++
                     continue
@@ -1280,7 +1281,7 @@ fun PlayerScreen(
                 SubtitleAttachAction.SoftReplace,
                 SubtitleAttachAction.HardReload,
                 -> {
-                    subtitleAttachPhaseAfterAction(action)?.let { ccPhase = it }
+                    subtitleAttachPhaseAfterAction(action, ccPhase)?.let { ccPhase = it }
                     val resume = exo.playWhenReady
                     playbackSource?.let { playerBundle?.pipeline?.apply(it) }
                     val updated = live.buildUpon().setSubtitleConfigurations(configs).build()
@@ -1680,15 +1681,39 @@ fun PlayerScreen(
         ) {
             PlaybackHostHealth.note(avoidHost, ok = true)
         }
-        val armed = try {
+        var armed = try {
             arm(avoidHost, latestSources)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             emptyList()
         }
+        if (
+            armed.isEmpty() &&
+            shadowArmShouldRetryAfterEmptyProbe(playbackLocal, playingOffline)
+        ) {
+            var attempts = 0
+            while (
+                isActive &&
+                attempts < shadowArmEmptyProbeRetryBudget() &&
+                shadowPlayingHost(source?.url.orEmpty(), playbackLocal) == host
+            ) {
+                attempts++
+                delay(shadowArmEmptyProbeRetryMs())
+                armed = try {
+                    arm(avoidHost, latestSources)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (armed.isNotEmpty()) break
+            }
+        }
         if (shadowPlayingHost(source?.url.orEmpty(), playbackLocal) != host || armed.isEmpty()) {
-            shadowArmedHost = host
+            if (shadowArmShouldLatchAfterEmptyProbe(playbackLocal, playingOffline)) {
+                shadowArmedHost = host
+            }
             return@LaunchedEffect
         }
         shadowList = armed
@@ -2872,6 +2897,9 @@ fun PlayerScreen(
         shadowList.firstOrNull()?.url,
         source?.url,
         selectedVideoId,
+        liveAbrNetwork,
+        abrPhase,
+        castHeightKey(castMaxHeight()),
     ) {
         if (!isCasting) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect
@@ -2904,6 +2932,9 @@ fun PlayerScreen(
         audio,
         source?.url,
         selectedVideoId,
+        liveAbrNetwork,
+        abrPhase,
+        castHeightKey(castMaxHeight()),
     ) {
         if (!isCasting || !warmedNext || anilistId <= 0) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect
@@ -3137,6 +3168,9 @@ fun PlayerScreen(
         hostHealthTick,
         shadowHost,
         shadowList.firstOrNull()?.url,
+        liveAbrNetwork,
+        abrPhase,
+        castHeightKey(castMaxHeight()),
     ) {
         if (!isCasting) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect
@@ -3667,13 +3701,29 @@ fun PlayerScreen(
                                 }
                                 OfflineCacheStallAction.LeaveShadow -> {
                                     if (!swapToShadow(resumeMs, leaveOffline = true)) {
+                                        val arming = offlineProgressiveStandbyArming(
+                                            playbackLocal = playbackLocal,
+                                            playingOffline = playingOffline,
+                                            playbackReady = ready,
+                                            shadowLeaveReady = shadowLeaveReady,
+                                        )
                                         recoveryNote = offlineCacheStallRecoveryNote(
                                             OfflineCacheStallAction.None,
+                                            standbyArming = arming,
                                         )
                                     }
                                 }
                                 OfflineCacheStallAction.None -> {
-                                    recoveryNote = offlineCacheStallRecoveryNote(action)
+                                    val arming = offlineProgressiveStandbyArming(
+                                        playbackLocal = playbackLocal,
+                                        playingOffline = playingOffline,
+                                        playbackReady = ready,
+                                        shadowLeaveReady = shadowLeaveReady,
+                                    )
+                                    recoveryNote = offlineCacheStallRecoveryNote(
+                                        action,
+                                        standbyArming = arming,
+                                    )
                                 }
                             }
                         } else if (tick.trip) {
@@ -5427,6 +5477,12 @@ fun PlayerScreen(
                                             .takeIf { it.isNotEmpty() }
                                         ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
                                     failoverMode = failoverGlass?.mode,
+                                    progressiveStandbyArming = offlineProgressiveStandbyArming(
+                                        playbackLocal = playbackLocal,
+                                        playingOffline = playingOffline,
+                                        playbackReady = ready,
+                                        shadowLeaveReady = shadowReadyNow(leaveOffline = true),
+                                    ),
                                 ),
                             ),
                             color = Color.White,
@@ -5575,6 +5631,12 @@ fun PlayerScreen(
             settleAfterResolve = settleAfterResolve,
             failoverHostHint = failoverHostHint,
             failoverMode = failoverGlass?.mode,
+            progressiveStandbyArming = offlineProgressiveStandbyArming(
+                playbackLocal = playbackLocal,
+                playingOffline = playingOffline,
+                playbackReady = ready,
+                shadowLeaveReady = shadowReadyNow(leaveOffline = true),
+            ),
         )
         PlayerFailoverGlassPlate(
             visible = failoverPlateVisible,
