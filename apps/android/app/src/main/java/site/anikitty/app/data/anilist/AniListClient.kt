@@ -834,9 +834,27 @@ class AniListClient(
             val message = errors.optJSONObject(0)?.optString("message").orEmpty()
             throw IllegalStateException(message.ifBlank { "Could not update favourite" })
         }
+        // Heart flipped — drop every favourites shelf so MySpace reloads live.
+        cache?.invalidatePrefix("favourites:")
     }
 
-    suspend fun favourites(accessToken: String): List<AnimeSummary> = withContext(Dispatchers.IO) {
+    /**
+     * Viewer favourites shelf. Stale-while-revalidate like MediaList — cold /
+     * airplane must paint last-good posters, not an empty "No favourites" wall.
+     */
+    suspend fun favourites(
+        accessToken: String,
+        userId: Int = 0,
+        forceRefresh: Boolean = false,
+    ): List<AnimeSummary> = withContext(Dispatchers.IO) {
+        val key = favouritesCacheKey(userId)
+        if (forceRefresh) {
+            cache?.invalidate(key)
+        } else {
+            cache?.get(key, AniListCache.TTL_LIST_MS)?.let { cached ->
+                return@withContext parseFavouritesBody(cached) { parseMedia(it) }
+            }
+        }
         val graphql = """
             query {
               Viewer {
@@ -859,18 +877,13 @@ class AniListClient(
             }
         """.trimIndent()
         val payload = JSONObject().put("query", graphql).toString()
-        val body = execute(payload, accessToken)
-        val nodes = JSONObject(body)
-            .optJSONObject("data")
-            ?.optJSONObject("Viewer")
-            ?.optJSONObject("favourites")
-            ?.optJSONObject("anime")
-            ?.optJSONArray("nodes")
-            ?: return@withContext emptyList()
-        nodes.toObjectList().mapNotNull { node ->
-            if (node.optJSONObject("title") == null) return@mapNotNull null
-            parseMedia(node)
+        val body = runCatching { execute(payload, accessToken) }.getOrElse {
+            return@withContext cache?.get(key, AniListCache.TTL_LIST_MS)
+                ?.let { parseFavouritesBody(it) { parseMedia(it) } }
+                .orEmpty()
         }
+        cache?.put(key, body)
+        parseFavouritesBody(body) { parseMedia(it) }
     }
 
     private suspend fun queryMedia(
@@ -1262,3 +1275,37 @@ class AniListClient(
 
 /** Disk/memory key for the authenticated MediaList Collection body. */
 internal fun mediaListCacheKey(userId: Int): String = "mediaList:v1:$userId"
+
+/** Disk key for Viewer favourites — scoped per AniList user like MediaList. */
+internal fun favouritesCacheKey(userId: Int): String =
+    "favourites:v1:${userId.coerceAtLeast(0)}"
+
+/**
+ * Parse Viewer.favourites.anime.nodes from a cached or live GraphQL body.
+ * Empty / malformed → emptyList (never throw into MySpace).
+ */
+internal fun parseFavouritesBody(
+    body: String,
+    parseNode: (JSONObject) -> AnimeSummary?,
+): List<AnimeSummary> {
+    val nodes = JSONObject(body)
+        .optJSONObject("data")
+        ?.optJSONObject("Viewer")
+        ?.optJSONObject("favourites")
+        ?.optJSONObject("anime")
+        ?.optJSONArray("nodes")
+        ?: return emptyList()
+    val out = ArrayList<AnimeSummary>(nodes.length())
+    for (i in 0 until nodes.length()) {
+        val node = nodes.optJSONObject(i) ?: continue
+        if (node.optJSONObject("title") == null) continue
+        parseNode(node)?.let { out += it }
+    }
+    return out
+}
+
+/** Prefer live; on network miss return cached shelf (possibly empty). */
+internal fun favouritesResolveFromCacheOrLive(
+    live: Result<List<AnimeSummary>>,
+    cached: List<AnimeSummary>?,
+): List<AnimeSummary> = live.getOrNull() ?: cached.orEmpty()

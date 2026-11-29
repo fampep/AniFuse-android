@@ -360,7 +360,7 @@ fun MySpaceFeed(
         try {
             val profile = aniList.viewer(token) ?: return@LaunchedEffect
             viewer = profile
-            val remoteFavs = aniList.favourites(token)
+            val remoteFavs = aniList.favourites(token, userId = profile.id)
             val remote = aniList.mediaListEntries(
                 accessToken = token,
                 userId = profile.id,

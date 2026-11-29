@@ -124,7 +124,10 @@ internal fun HistoryFeed(
                 malId = entry.malId,
             )
         }
-        val remoteFavs = runCatching { aniList.favourites(token) }.getOrDefault(favourites)
+        val remoteFavs = runCatching {
+            val userId = aniList.viewer(token)?.id ?: 0
+            aniList.favourites(token, userId = userId)
+        }.getOrDefault(favourites)
         for (fav in remoteFavs) localById[fav.id] = fav
         favourites = mySpaceOverlayPendingFavourites(
             remote = remoteFavs,
