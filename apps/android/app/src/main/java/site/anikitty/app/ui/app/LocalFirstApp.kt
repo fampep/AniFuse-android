@@ -1129,7 +1129,7 @@ fun LocalFirstApp(
                 title = current.anime.title,
                 episode = current.episode,
                 sources = current.sources,
-                onRefreshSources = {
+                onRefreshSources = { ctx ->
                     if (demo || site.anikitty.app.data.demo.DemoLibrary.find(current.anime.id) != null) {
                         emptyList()
                     } else {
@@ -1138,14 +1138,97 @@ fun LocalFirstApp(
                             episode = current.episode,
                             audio = playerAudio,
                             titleHint = current.anime.streamTitleHint(),
+                            // Avoid the dead playing host during the race, but
+                            // we still write LANE_LIVE below — avoidHost would
+                            // otherwise leave takeProbedLive on the zombie CDN.
+                            avoidHost = ctx.playingHost.takeIf { it.isNotEmpty() },
                         ).sources
-                        site.anikitty.app.data.servers.SourceBadgeCache.remember(
-                            context,
-                            current.anime.id,
-                            current.episode,
-                            resolved,
+                        val blocked = site.anikitty.app.ui.player.refreshBlockedHosts(
+                            ctx.playingHost,
+                            ctx.deadHosts,
                         )
-                        resolved
+                        val filtered = site.anikitty.app.data.servers.sourcesExcludingHosts(
+                            resolved,
+                            blocked,
+                        )
+                        if (filtered.isEmpty()) {
+                            emptyList()
+                        } else {
+                            // Promote the recovered playlist into LIVE so leave/reopen
+                            // does not revive the previous dead CDN via takeProbedLive.
+                            site.anikitty.app.data.servers.PlayableWarmCache.put(
+                                anilistId = current.anime.id,
+                                episode = current.episode,
+                                audio = playerAudio,
+                                lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_LIVE,
+                                sources = filtered,
+                            )
+                            streamServers.rememberLane(
+                                anilistId = current.anime.id,
+                                episode = current.episode,
+                                audio = playerAudio,
+                                sources = filtered,
+                                lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_LIVE,
+                            )
+                            site.anikitty.app.data.servers.SourceBadgeCache.remember(
+                                context,
+                                current.anime.id,
+                                current.episode,
+                                filtered,
+                            )
+                            // Probe + shadow persist off the recovery critical path —
+                            // recoverExhausted awaits this callback under a 45s budget.
+                            // Exclude the NEW live lead (filtered[0]), not the dead
+                            // playing host — filtered already dropped that host, so
+                            // creditsStandby(filtered, deadHost) would copy LANE_LIVE.
+                            val shadowEpisode = current.episode
+                            val shadowAnimeId = current.anime.id
+                            val shadowAudio = playerAudio
+                            val liveLeadHost = site.anikitty.app.ui.player.playbackHost(
+                                filtered.first().url,
+                            )
+                            val liveUrls = filtered.map { it.url }
+                            scope.launch {
+                                val runnerUp = site.anikitty.app.data.servers.refreshShadowStandby(
+                                    filtered,
+                                    liveLeadHost,
+                                )
+                                if (runnerUp.isEmpty()) return@launch
+                                val aliveRunnerUp =
+                                    site.anikitty.app.data.servers.PlayableWarmProbe.filterAlive(runnerUp)
+                                val existing = site.anikitty.app.data.servers.PlayableWarmCache.peek(
+                                    anilistId = shadowAnimeId,
+                                    episode = shadowEpisode,
+                                    audio = shadowAudio,
+                                    lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                                )
+                                if (
+                                    !site.anikitty.app.data.servers.refreshShadowShouldPersist(
+                                        candidate = aliveRunnerUp,
+                                        liveUrls = liveUrls,
+                                        existingShadow = existing,
+                                    )
+                                ) {
+                                    return@launch
+                                }
+                                site.anikitty.app.data.servers.PlayableWarmCache.put(
+                                    anilistId = shadowAnimeId,
+                                    episode = shadowEpisode,
+                                    audio = shadowAudio,
+                                    lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                                    sources = aliveRunnerUp,
+                                )
+                                streamServers.rememberLane(
+                                    anilistId = shadowAnimeId,
+                                    episode = shadowEpisode,
+                                    audio = shadowAudio,
+                                    sources = aliveRunnerUp,
+                                    lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                                )
+                                site.anikitty.app.data.servers.StreamWarmPrefetch.touch(aliveRunnerUp.first())
+                            }
+                            filtered
+                        }
                     }
                 },
                 anilistId = current.anime.id,

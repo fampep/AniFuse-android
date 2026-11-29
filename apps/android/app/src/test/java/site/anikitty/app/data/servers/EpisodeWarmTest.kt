@@ -51,6 +51,21 @@ class EpisodeWarmTest {
     }
 
     @Test
+    fun sourcesExcludingHostsDropsEveryBlockedCdn() {
+        val sources = listOf(
+            source("https://cdn-a.example/ep.m3u8"),
+            source("https://cdn-b.example:443/ep.m3u8"),
+            source("https://user@cdn-c.example/other.m3u8"),
+        )
+        val kept = sourcesExcludingHosts(
+            sources,
+            setOf("cdn-a.example", "cdn-c.example"),
+        )
+        assertEquals(listOf("https://cdn-b.example:443/ep.m3u8"), kept.map { it.url })
+        assertEquals(sources, sourcesExcludingHosts(sources, emptySet()))
+    }
+
+    @Test
     fun standbyDropsTheHostThatIsAlreadyPlaying() {
         val sources = listOf(
             source("https://cdn-a.example/ep.m3u8"),
@@ -73,6 +88,43 @@ class EpisodeWarmTest {
                     url = "https://cdn.example/wrapped",
                     flix = FlixUnwrap(playlistKey = "k", segmentMask = "m", englishAudio = false),
                 ),
+            ),
+        )
+    }
+
+    @Test
+    fun refreshShadowAvoidsNewLiveLeadNotDeadHost() {
+        val filtered = listOf(
+            source("https://cdn-b.example/ep.m3u8"),
+            source("https://cdn-c.example/ep.m3u8"),
+        )
+        // Dead host already filtered out — avoiding it would copy LIVE into SHADOW.
+        assertEquals(
+            filtered.map { it.url },
+            creditsStandby(filtered, "cdn-a.example").map { it.url },
+        )
+        val standby = refreshShadowStandby(filtered, "cdn-b.example")
+        assertEquals(listOf("https://cdn-c.example/ep.m3u8"), standby.map { it.url })
+        assertTrue(
+            refreshShadowShouldPersist(
+                candidate = standby,
+                liveUrls = filtered.map { it.url },
+                existingShadow = null,
+            ),
+        )
+        assertFalse(
+            refreshShadowShouldPersist(
+                candidate = filtered,
+                liveUrls = filtered.map { it.url },
+                existingShadow = null,
+            ),
+        )
+        // Real armLiveShadow runner-up wins over late refresh probe.
+        assertFalse(
+            refreshShadowShouldPersist(
+                candidate = standby,
+                liveUrls = filtered.map { it.url },
+                existingShadow = listOf(source("https://cdn-shadow.example/ep.m3u8")),
             ),
         )
     }

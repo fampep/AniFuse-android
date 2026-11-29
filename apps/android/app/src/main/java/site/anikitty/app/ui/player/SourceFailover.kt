@@ -110,6 +110,59 @@ internal fun clearFailUrlLatch(stamp: Array<String?>) {
     stamp[0] = null
 }
 
+/** Dead-host set passed into exhausted refresh — avoids re-racing known CDNs. */
+data class PlayerRefreshContext(
+    val playingHost: String,
+    val deadHosts: Set<String>,
+)
+
+/** Normalize and union the live host with every host already marked dead. */
+internal fun refreshBlockedHosts(playingHost: String, deadHosts: Set<String>): Set<String> {
+    val blocked = deadHosts.mapNotNull(::normalizePlaybackHostToken).toMutableSet()
+    normalizePlaybackHostToken(playingHost)?.let { blocked += it }
+    return blocked
+}
+
+private fun normalizePlaybackHostToken(token: String): String? {
+    val trimmed = token.trim()
+    if (trimmed.isEmpty()) return null
+    val host = if (trimmed.contains("://")) playbackHost(trimmed) else trimmed.lowercase()
+    return host.takeIf { it.isNotEmpty() }
+}
+
+internal enum class PlayerFailoverMode {
+    /** Probed runner-up on a different CDN — swap without a live resolve. */
+    ShadowInstant,
+    /** Every mirror dead — cold race across providers. */
+    ColdResolve,
+}
+
+internal data class FailoverGlassCopy(
+    val title: String,
+    val subtitle: String,
+)
+
+internal fun failoverGlassCopy(mode: PlayerFailoverMode, hostHint: String?): FailoverGlassCopy =
+    FailoverGlassCopy(
+        title = failoverGlassTitle(mode, hostHint),
+        subtitle = failoverGlassSubtitle(mode),
+    )
+
+internal fun failoverGlassTitle(mode: PlayerFailoverMode, hostHint: String?): String {
+    val host = hostHint?.trim()?.takeIf { it.isNotEmpty() }
+    return when (mode) {
+        PlayerFailoverMode.ShadowInstant ->
+            if (host != null) "Switching to standby · $host" else "Switching to standby"
+        PlayerFailoverMode.ColdResolve ->
+            if (host != null) "Fresh stream · skipping $host" else "Looking for a fresh stream…"
+    }
+}
+
+internal fun failoverGlassSubtitle(mode: PlayerFailoverMode): String = when (mode) {
+    PlayerFailoverMode.ShadowInstant -> "Instant shadow lane — no resolve"
+    PlayerFailoverMode.ColdResolve -> "Probing the next healthy CDN"
+}
+
 /** Host of a playable URL, lowercased, without port or userinfo. */
 internal fun playbackHost(url: String): String {
     val afterScheme = url.substringAfter("://", url)
