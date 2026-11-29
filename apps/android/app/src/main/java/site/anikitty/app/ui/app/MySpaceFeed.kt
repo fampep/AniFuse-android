@@ -64,6 +64,7 @@ import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
+import site.anikitty.app.data.anilist.pendingFavouriteLocalSummaries
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.markEpisode
@@ -96,21 +97,22 @@ internal fun HistoryFeed(
     val aniListSync = remember(context) {
         (context.applicationContext as AnikittyApp).aniListSync
     }
-    val pendingFavouriteCount by aniListSync.observeFavouritePendingCount()
-        .collectAsState(initial = 0)
+    val pendingFavouriteStamp by aniListSync.observeFavouritePendingStamp()
+        .collectAsState(initial = "")
     var favourites by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var librarySort by rememberSaveable { mutableStateOf("recent") }
     var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(accessToken, pendingFavouriteCount, history) {
+    LaunchedEffect(accessToken, pendingFavouriteStamp, history) {
         val token = accessToken
         if (token.isNullOrBlank()) {
             favourites = emptyList()
             return@LaunchedEffect
         }
-        val remoteFavs = runCatching { aniList.favourites(token) }.getOrDefault(emptyList())
-        val pendingDesired = aniListSync.pendingFavouriteDesiredById()
-        val localById = LinkedHashMap<Int, AnimeSummary>(history.size + remoteFavs.size)
+        val pendingRows = aniListSync.pendingFavouriteRows()
+        val pendingDesired = pendingRows.associate { it.anilistId to it.desiredFavourite }
+        val localById = LinkedHashMap<Int, AnimeSummary>(history.size + pendingRows.size)
+        localById.putAll(pendingFavouriteLocalSummaries(pendingRows))
         for (entry in history) {
             localById[entry.anilistId] = AnimeSummary(
                 id = entry.anilistId,
@@ -122,6 +124,7 @@ internal fun HistoryFeed(
                 malId = entry.malId,
             )
         }
+        val remoteFavs = runCatching { aniList.favourites(token) }.getOrDefault(favourites)
         for (fav in remoteFavs) localById[fav.id] = fav
         favourites = mySpaceOverlayPendingFavourites(
             remote = remoteFavs,

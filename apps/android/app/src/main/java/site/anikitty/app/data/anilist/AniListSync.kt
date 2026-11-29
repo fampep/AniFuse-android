@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import site.anikitty.app.data.local.PendingAniListFavourite
 import site.anikitty.app.data.local.PendingAniListFavouriteDao
 import site.anikitty.app.data.local.PendingAniListPush
@@ -528,15 +529,26 @@ class AniListSync(
     /**
      * Queue a favourite heart offline-first. Glass already flipped; Sync · N /
      * interactive drain lands ToggleFavourite only when remote disagrees.
+     * [title] / cover / malId seed MySpace Favourites when history has no row.
      */
-    suspend fun pushFavourite(anilistId: Int, desiredFavourite: Boolean): Boolean {
+    suspend fun pushFavourite(
+        anilistId: Int,
+        desiredFavourite: Boolean,
+        title: String = "",
+        coverImageUrl: String? = null,
+        malId: Int? = null,
+    ): Boolean {
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0) return false
+        val existing = pendingFavourites.get(anilistId)
         pendingFavourites.upsert(
             PendingAniListFavourite(
                 anilistId = anilistId,
                 desiredFavourite = desiredFavourite,
                 updatedAtEpochMs = System.currentTimeMillis(),
+                title = title.trim().ifEmpty { existing?.title.orEmpty() },
+                coverImageUrl = coverImageUrl ?: existing?.coverImageUrl,
+                malId = malId ?: existing?.malId,
             ),
         )
         drainPendingPushes(interactive = true)
@@ -547,11 +559,21 @@ class AniListSync(
     suspend fun pendingFavourite(anilistId: Int): Boolean? =
         pendingFavourites.get(anilistId)?.desiredFavourite
 
+    /** Queued favourite rows — MySpace Favourites overlay + local summaries. */
+    suspend fun pendingFavouriteRows(): List<PendingAniListFavourite> = pendingFavourites.all()
+
     /** All queued desired hearts — MySpace Favourites overlay. */
     suspend fun pendingFavouriteDesiredById(): Map<Int, Boolean> =
         pendingFavourites.all().associate { it.anilistId to it.desiredFavourite }
 
-    /** Glass Sync · N already folds this in; MySpace keys shelf refresh on it. */
+    /**
+     * Shelf refresh key — COUNT(*) alone misses desired flips that REPLACE the
+     * same anilistId. Stamp includes desired bit + updatedAt.
+     */
+    fun observeFavouritePendingStamp(): Flow<String> =
+        pendingFavourites.observeAll().map { rows -> pendingFavouriteShelfStamp(rows) }
+
+    /** Glass Sync · N already folds this in; prefer [observeFavouritePendingStamp] for shelves. */
     fun observeFavouritePendingCount(): Flow<Int> = pendingFavourites.observeCount()
 }
 
@@ -723,6 +745,32 @@ internal fun mySpaceCompletedPushPlan(
 ): MySpaceCompletedPush {
     val total = (knownEpisodes?.takeIf { it > 0 } ?: progress).coerceAtLeast(1)
     return MySpaceCompletedPush(episode = total, totalEpisodes = total)
+}
+
+/** Compose key for MySpace Favourites — flips when desired or stamp changes. */
+internal fun pendingFavouriteShelfStamp(rows: List<PendingAniListFavourite>): String =
+    rows.sortedBy { it.anilistId }.joinToString("|") {
+        "${it.anilistId}:${if (it.desiredFavourite) 1 else 0}:${it.updatedAtEpochMs}"
+    }
+
+/** Seed Favourites posters from queued hearts when history / MediaList lack a row. */
+internal fun pendingFavouriteLocalSummaries(
+    rows: List<PendingAniListFavourite>,
+): Map<Int, AnimeSummary> {
+    val out = LinkedHashMap<Int, AnimeSummary>(rows.size)
+    for (row in rows) {
+        val title = row.title.trim().takeIf { it.isNotEmpty() } ?: continue
+        out[row.anilistId] = AnimeSummary(
+            id = row.anilistId,
+            title = title,
+            coverImageUrl = row.coverImageUrl,
+            episodes = null,
+            format = null,
+            averageScore = null,
+            malId = row.malId,
+        )
+    }
+    return out
 }
 
 /**
