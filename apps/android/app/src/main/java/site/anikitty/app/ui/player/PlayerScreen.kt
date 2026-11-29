@@ -5955,61 +5955,6 @@ private fun ShelfAction(
     }
 }
 
-private data class PlayerBundle(
-    val player: ExoPlayer,
-    val trackSelector: DefaultTrackSelector,
-    val pipeline: PlaybackPipeline,
-    val bandwidth: ReseedableBandwidthMeter,
-    val network: AbrNetworkClass = AbrNetworkClass.Wifi,
-    val loadControl: LiveAbrLoadControl? = null,
-)
-
-private data class PlayerClock(
-    val positionMs: Long,
-    val durationMs: Long,
-    val playing: Boolean,
-    val state: Int,
-    val playWhenReady: Boolean,
-    val bufferedMs: Long = 0L,
-)
-
-private fun playerClock(player: Player): PlayerClock = PlayerClock(
-    positionMs = player.currentPosition.coerceAtLeast(0L),
-    durationMs = player.duration,
-    playing = player.isPlaying,
-    state = player.playbackState,
-    playWhenReady = player.playWhenReady,
-    bufferedMs = player.bufferedPosition.coerceAtLeast(0L),
-)
-
-private fun formatPlayerClock(ms: Long): String {
-    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
-    val hours = total / 3600
-    val minutes = (total % 3600) / 60
-    val seconds = total % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
-    }
-}
-
-private fun shortQuality(label: String): String {
-    val m = Regex("""(\d{3,4}p)""", RegexOption.IGNORE_CASE).find(label)
-    return m?.groupValues?.get(1) ?: label.take(12)
-}
-
-private fun resizeLabel(mode: Int): String = when (mode) {
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Fill"
-    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch"
-    else -> "Fit"
-}
-
-private fun menuQualityValue(raw: String): String {
-    val parts = raw.split(" · ")
-    return if (parts.size == 2) "${parts[0]} (${parts[1]})" else raw
-}
-
 @Composable
 private fun PlayerMenuSectionLabel(label: String) {
     Text(
@@ -6437,18 +6382,6 @@ private fun capturePlayerFrame(context: android.content.Context, playerView: Pla
     )
 }
 
-private fun formatClock(ms: Long): String {
-    val total = TimeUnit.MILLISECONDS.toSeconds(ms.coerceAtLeast(0L))
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-    } else {
-        String.format(Locale.US, "%d:%02d", m, s)
-    }
-}
-
 private class LoudnessHold {
     var effect: android.media.audiofx.LoudnessEnhancer? = null
     var session: Int = androidx.media3.common.C.AUDIO_SESSION_ID_UNSET
@@ -6460,23 +6393,6 @@ private class LoudnessHold {
         session = androidx.media3.common.C.AUDIO_SESSION_ID_UNSET
         gain = Int.MIN_VALUE
     }
-}
-
-internal fun formatClockPadded(ms: Long): String {
-    val total = TimeUnit.MILLISECONDS.toSeconds(ms.coerceAtLeast(0L))
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-    } else {
-        String.format(Locale.US, "%02d:%02d", m, s)
-    }
-}
-
-private fun formatDurationMinutes(ms: Long): String {
-    val minutes = TimeUnit.MILLISECONDS.toMinutes(ms.coerceAtLeast(0L)).coerceAtLeast(1L)
-    return if (minutes == 1L) "1 minute" else "$minutes minutes"
 }
 
 private const val DEFAULT_UA = DOWNLOAD_USER_AGENT
