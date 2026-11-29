@@ -131,8 +131,12 @@ internal fun castMidCastIdentityHeight(
 }
 
 /**
- * Skip mid-cast reload when join-live Auto adopts a locked TV, or when the
- * relay ceiling is already what the receiver holds.
+ * Skip mid-cast reload when:
+ * - join-live Auto adopted a **locked** TV (loaded > 0) — keep that ceiling, or
+ * - the relay key already matches what the receiver holds.
+ *
+ * Uncapped Auto (loaded 0) must still reload when relay moves (Wi‑Fi→LTE)
+ * even after join-live, so [abrNetworkCastMaxHeight] applies.
  */
 internal fun castMidCastShouldSkipReload(
     joinLiveAdopt: Boolean,
@@ -140,10 +144,11 @@ internal fun castMidCastShouldSkipReload(
     loadedHeight: Int,
     relayHeight: Int?,
 ): Boolean {
-    val identity = castMidCastIdentityHeight(chipHeight, relayHeight, joinLiveAdopt)
-    if (castHeightMatches(loadedHeight, identity, adoptAuto = joinLiveAdopt)) return true
-    if (joinLiveAdopt) return false
-    return !castRelayCeilingChanged(castHeightKey(loadedHeight), castHeightKey(relayHeight))
+    val chip = castHeightKey(chipHeight)
+    val loaded = castHeightKey(loadedHeight)
+    val relay = castHeightKey(relayHeight)
+    if (joinLiveAdopt && chip == 0 && loaded > 0) return true
+    return !castRelayCeilingChanged(loaded, relay)
 }
 
 /**

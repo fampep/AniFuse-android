@@ -948,6 +948,15 @@ class CastLifetimeTest {
                 relayHeight = 480,
             ),
         )
+        // Join-live onto uncapped Auto must still reclamp Wi‑Fi→LTE (0 → 720).
+        assertFalse(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = true,
+                chipHeight = null,
+                loadedHeight = 0,
+                relayHeight = 720,
+            ),
+        )
         // Without join, Auto Wi‑Fi→LTE must reclamp (0 → 720).
         assertFalse(
             castMidCastShouldSkipReload(
