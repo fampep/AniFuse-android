@@ -43,10 +43,12 @@ jobs:
           echo "jwt=$jwt" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
+        # Repo is public — clone without auth. JWT is Bearer-only and breaks
+        # actions/checkout basic-auth; elevated writes use JWT later.
         uses: actions/checkout@v4
         with:
           ref: main
-          token: ${{ steps.jwt.outputs.jwt }}
+          persist-credentials: false
 
       - name: Next dev version
         id: ver
@@ -144,7 +146,9 @@ jobs:
           set -euo pipefail
           git config user.name "forgejo-actions[bot]"
           git config user.email "forgejo-actions@noreply.local"
-          git remote set-url origin "http://oauth2:${FORGEJO_TOKEN}@127.0.0.1:3000/anifuse/anifuse-android.git"
+          # JWT must be Bearer, not embedded basic-auth
+          git remote set-url origin "http://127.0.0.1:3000/anifuse/anifuse-android.git"
+          git config --local http.extraHeader "AUTHORIZATION: Bearer ${FORGEJO_TOKEN}"
           built="$(git rev-parse HEAD)"
           stable="${{ steps.ver.outputs.stable }}"
           made_version_commit=false
