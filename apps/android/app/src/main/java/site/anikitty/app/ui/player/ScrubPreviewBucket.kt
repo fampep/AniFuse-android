@@ -79,6 +79,14 @@ internal fun scrubPreviewCommittedPlateKey(
     return previousPlateKey
 }
 
+/**
+ * Chapter footer/tint position for the committed plate. Pin to [plateKey]
+ * so Intro→Credits chrome cannot race ahead of a retained crop; -1 while
+ * cold so shimmer stays untinted until the first decode lands.
+ */
+internal fun scrubPreviewCommittedChapterMs(plateKey: Long): Long =
+    if (plateKey >= 0L) plateKey else -1L
+
 /** Only wipe when the finger leaves the bar — never on a decode miss. */
 internal fun scrubPreviewShouldClear(scrubbing: Boolean, scrubBucketMs: Long): Boolean =
     !scrubbing || scrubBucketMs < 0L

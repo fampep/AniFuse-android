@@ -100,6 +100,10 @@ class ScrubPreviewBucketTest {
                 previousPlateKey = -1L,
             ),
         )
+        // Chapter chrome pins to the committed plate, not the live finger.
+        assertEquals(0L, scrubPreviewCommittedChapterMs(0L))
+        assertEquals(3_000L, scrubPreviewCommittedChapterMs(3_000L))
+        assertEquals(-1L, scrubPreviewCommittedChapterMs(-1L))
     }
 
     @Test

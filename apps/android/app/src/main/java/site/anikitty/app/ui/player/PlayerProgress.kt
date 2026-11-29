@@ -236,12 +236,15 @@ internal fun LiveTimeline(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (scrubbing && durationMs > 0L) {
+                val chapterMs = scrubPreviewCommittedChapterMs(plateKey)
                 SeekPreview(
                     fraction = scrubValue,
+                    // Clock stays live under the finger; chapter chrome pins
+                    // to the committed plate so footer/tint cannot race a miss.
                     timeLabel = formatClockPadded(shown),
                     frame = frame,
-                    chapterLabel = scrubChapterLabel(skipTimes, shown),
-                    chapterKind = scrubChapterKind(skipTimes, shown),
+                    chapterLabel = scrubChapterLabel(skipTimes, chapterMs),
+                    chapterKind = scrubChapterKind(skipTimes, chapterMs),
                     frameKey = plateKey,
                 )
             }
