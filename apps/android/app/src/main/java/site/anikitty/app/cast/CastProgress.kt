@@ -108,8 +108,9 @@ internal fun commitCastProgress(
 /**
  * How far a cast progress tick may go.
  * [LocalOnly] keeps Room / Continue honest during Sources·Quality·next-ep
- * prepare (receiver clock still advances; AniList stays deferred until settle).
- * [LocalAndAniList] is the settled path — GraphQL may push.
+ * prepare. Episode completions still push AniList immediately — deferring
+ * them loses the mark once Room is already past the watched episode.
+ * [LocalAndAniList] is the settled path (same flush; policy kept for callers).
  */
 internal enum class CastProgressFlush {
     Skip,

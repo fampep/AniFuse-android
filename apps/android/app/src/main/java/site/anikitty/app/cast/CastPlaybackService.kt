@@ -152,7 +152,6 @@ class CastPlaybackService : Service() {
         val duration = helper.receiverDurationMs()
         if (position <= 0L) return
         val app = applicationContext as? AnikittyApp ?: return
-        val pushAniList = policy == CastProgressFlush.LocalAndAniList
         progress.execute {
             val written = runCatching {
                 runBlocking {
@@ -166,16 +165,17 @@ class CastPlaybackService : Service() {
                         now = System.currentTimeMillis(),
                     ) ?: return@runBlocking null
                     dao.upsert(next)
-                    if (pushAniList) {
-                        val report = castProgressToReport(before, next, target.episode)
-                        if (report != null && helper.reportedThrough < report && app.aniListAuth.isLinked) {
-                            val pushed = app.aniListSync.pushProgress(
-                                anilistId = target.anilistId,
-                                episode = report,
-                                totalEpisodes = target.totalEpisodes.takeIf { it > 0 },
-                            )
-                            if (pushed) helper.reportedThrough = report
-                        }
+                    // Completions always push — LocalOnly Room advance during
+                    // prepare would otherwise skip GraphQL forever (row already
+                    // past watched episode when settle arrives).
+                    val report = castProgressToReport(before, next, target.episode)
+                    if (report != null && helper.reportedThrough < report && app.aniListAuth.isLinked) {
+                        val pushed = app.aniListSync.pushProgress(
+                            anilistId = target.anilistId,
+                            episode = report,
+                            totalEpisodes = target.totalEpisodes.takeIf { it > 0 },
+                        )
+                        if (pushed) helper.reportedThrough = report
                     }
                     next
                 }

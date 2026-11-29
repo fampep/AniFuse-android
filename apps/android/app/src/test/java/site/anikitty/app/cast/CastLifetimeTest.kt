@@ -305,7 +305,7 @@ class CastLifetimeTest {
         assertTrue(castServiceOwnsProgress(casting = true, loadInFlight = false))
         assertFalse(castServiceOwnsProgress(casting = true, loadInFlight = true))
         assertFalse(castServiceOwnsProgress(casting = false, loadInFlight = false))
-        // Mid-cast prepare — Room still flushes; AniList waits for settle.
+        // Mid-cast prepare — Room still flushes; completions still report.
         assertEquals(
             CastProgressFlush.LocalOnly,
             castProgressFlushPolicy(
@@ -315,6 +315,17 @@ class CastLifetimeTest {
                 playing = playing,
             ),
         )
+        // Credits during prepare — report must fire even under LocalOnly.
+        val beforeCredits = WatchHistoryEntity(7, "Serial", null, 3, 1_000L, 1_400_000L, 1L)
+        val afterCredits = castHistoryUpdate(
+            existing = beforeCredits,
+            target = onThatEpisode.copy(outroStartMs = 1_300_000L),
+            positionMs = 1_320_000L,
+            durationMs = 1_400_000L,
+            now = 99L,
+        )
+        assertEquals(4, afterCredits?.episode)
+        assertEquals(3, castProgressToReport(beforeCredits, afterCredits!!, watchedEpisode = 3))
         assertEquals(
             CastProgressFlush.LocalAndAniList,
             castProgressFlushPolicy(
