@@ -161,6 +161,22 @@ internal fun castPhoneShouldApplyMedia(
 ): Boolean = !castPhoneShouldStayQuiet(casting, handoff, pending, receiverReady)
 
 /**
+ * Caption SoftReplace/HardReload only when phone Exo already holds [wantUrl].
+ * Cast-end must not mutate a pre-cast READY item before playlist setMediaItem;
+ * bake captions into that apply instead.
+ */
+internal fun castPhoneCaptionAttachAllowed(
+    applyMedia: Boolean,
+    liveUri: String?,
+    wantUrl: String?,
+): Boolean {
+    if (!applyMedia) return false
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    val live = liveUri?.takeIf { it.isNotBlank() } ?: return false
+    return live == want
+}
+
+/**
  * Phone setMediaItem start after cast-end / playlist apply.
  * [resumeAtMs] is cleared to 0 after the first resume seek — cast-end must
  * open at the live [playheadMs]/[positionMs], not rewind the episode.

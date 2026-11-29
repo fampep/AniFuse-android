@@ -299,6 +299,28 @@ class CastAttachTest {
             0L,
             castPhoneApplyStartMs(resumeAtMs = 0L, positionMs = 0L, playheadMs = 0L),
         )
+        // Caption attach waits until phone Exo holds the live playlist URL.
+        assertFalse(
+            castPhoneCaptionAttachAllowed(
+                applyMedia = true,
+                liveUri = "https://cdn/old.m3u8",
+                wantUrl = "https://cdn/new.m3u8",
+            ),
+        )
+        assertFalse(
+            castPhoneCaptionAttachAllowed(
+                applyMedia = false,
+                liveUri = "https://cdn/new.m3u8",
+                wantUrl = "https://cdn/new.m3u8",
+            ),
+        )
+        assertTrue(
+            castPhoneCaptionAttachAllowed(
+                applyMedia = true,
+                liveUri = "https://cdn/new.m3u8",
+                wantUrl = "https://cdn/new.m3u8",
+            ),
+        )
     }
 
     @Test

@@ -145,6 +145,7 @@ import site.anikitty.app.cast.CAST_PLAYHEAD_CONFIRM_SLACK_MS
 import site.anikitty.app.cast.castBlanksPhoneSurface
 import site.anikitty.app.cast.castHandoffChromeVisible
 import site.anikitty.app.cast.castPhoneApplyStartMs
+import site.anikitty.app.cast.castPhoneCaptionAttachAllowed
 import site.anikitty.app.cast.castPhoneShouldApplyMedia
 import site.anikitty.app.cast.castPhoneShouldStayQuiet
 import site.anikitty.app.cast.castReceiverNeedsSeek
@@ -1104,27 +1105,15 @@ fun PlayerScreen(
             delay(50)
         }
     }
-    LaunchedEffect(
-        player,
-        librarySubtitles,
-        playbackSource?.url,
-        isCasting,
-        castAttachStarted,
-        castPending,
-        castMediaCommitted,
-        castClientGaveUp,
-    ) {
-        // Settled cast / receiver-ready — skip phone SoftReplace/HardReload.
-        if (
-            !castPhoneShouldApplyMedia(
-                casting = isCasting,
-                handoff = castAttachStarted && !isCasting && !castClientGaveUp,
-                pending = castPending && !castClientGaveUp,
-                receiverReady = castMediaCommitted,
-            )
-        ) {
-            return@LaunchedEffect
-        }
+    // Do NOT key quiet inputs — cast-end would SoftReplace the pre-cast READY
+    // item before playlist setMediaItem. Gate only; bake captions on apply.
+    LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
+        val applyMedia = castPhoneShouldApplyMedia(
+            casting = isCasting,
+            handoff = castAttachStarted && !isCasting && !castClientGaveUp,
+            pending = castPending && !castClientGaveUp,
+            receiverReady = castMediaCommitted,
+        )
         val exo = player ?: return@LaunchedEffect
         val tracks = librarySubtitles
         if (tracks.isEmpty()) {
@@ -1135,6 +1124,15 @@ fun PlayerScreen(
             return@LaunchedEffect
         }
         var expectedUri = playbackSource?.url ?: return@LaunchedEffect
+        if (
+            !castPhoneCaptionAttachAllowed(
+                applyMedia = applyMedia,
+                liveUri = exo.currentMediaItem?.localConfiguration?.uri?.toString(),
+                wantUrl = expectedUri,
+            )
+        ) {
+            return@LaunchedEffect
+        }
         val configs = tracks.mapIndexedNotNull { index, track ->
             subtitleConfig(track, default = index == 0)
         }
