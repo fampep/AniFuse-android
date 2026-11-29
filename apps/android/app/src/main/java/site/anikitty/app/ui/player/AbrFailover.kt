@@ -35,6 +35,17 @@ internal fun abrFailoverStatusPill(phase: AbrFailoverPhase): String? = when (pha
 internal fun abrFailoverCapBitrate(seedBitrate: Int): Int =
     seedBitrate.coerceIn(500_000, 2_400_000).coerceAtMost(1_200_000)
 
+/**
+ * Clamp a Cap/Soft/Climb rung under the live network class ceiling so a
+ * metered/LTE CDN death cannot thrash-climb above what Idle rebind allows.
+ * Wi‑Fi stays uncapped ([abrNetworkLiveMaxVideoBitrate] → MAX).
+ */
+internal fun abrFailoverCappedBitrate(rung: Int, network: AbrNetworkClass): Int {
+    val ceiling = abrNetworkLiveMaxVideoBitrate(network)
+    if (ceiling == Int.MAX_VALUE) return rung.coerceAtLeast(0)
+    return rung.coerceIn(0, ceiling)
+}
+
 /** Race-dock RTT that already proves the new CDN — skip the Cap rung. */
 internal const val ABR_HOT_RTT_MS = 120L
 
