@@ -265,6 +265,52 @@ class RebufferGlassTest {
     }
 
     @Test
+    fun phoneFailDeferGlassNoteWinsOverGenericRebufferDuringRefresh() {
+        val phoneMidRefresh = PlayerBufferingGlassInput(
+            recoveryNote = null,
+            isCasting = false,
+            castPending = false,
+            castSeekArmedAt = 0L,
+            phoneSeekArmedAt = 0L,
+            nowMs = 50_000L,
+            playingOffline = false,
+            offlineRetried = false,
+            shadowLeaveReady = false,
+            shadowStandbyReady = true,
+            phoneTrickleStallAgeMs = SHADOW_STALL_MS - 500L,
+            castTrickleStallAgeMs = -1L,
+            sourceIndex = 0,
+            playlistSize = 1,
+            refreshingSources = true,
+            settleAfterResolve = false,
+            failoverMode = PlayerFailoverMode.ShadowInstant,
+            failoverHostHint = "edge.example",
+        )
+        assertEquals(
+            "Switching to standby · edge.example",
+            playerBufferingGlassLabel(phoneMidRefresh),
+        )
+        val phoneColdResolve = phoneMidRefresh.copy(
+            failoverMode = PlayerFailoverMode.ColdResolve,
+            failoverHostHint = null,
+            phoneTrickleStallAgeMs = SHADOW_STALL_MS - 400L,
+        )
+        assertEquals("Looking for a fresh stream…", playerBufferingGlassLabel(phoneColdResolve))
+        val phoneSettle = phoneMidRefresh.copy(
+            refreshingSources = false,
+            settleAfterResolve = true,
+            failoverMode = null,
+            failoverHostHint = null,
+        )
+        assertEquals("Looking for a fresh stream…", playerBufferingGlassLabel(phoneSettle))
+        val phoneSeekGrace = phoneMidRefresh.copy(
+            phoneSeekArmedAt = 10_000L,
+            nowMs = 10_000L + PHONE_SEEK_STALL_GRACE_MS - 50L,
+        )
+        assertEquals("Catching up…", playerBufferingGlassLabel(phoneSeekGrace))
+    }
+
+    @Test
     fun castFailDeferGlassNoteWinsOverGenericCastBuffering() {
         val castSettle = PlayerBufferingGlassInput(
             recoveryNote = null,

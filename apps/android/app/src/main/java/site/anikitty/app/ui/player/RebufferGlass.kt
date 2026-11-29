@@ -88,11 +88,10 @@ internal fun foldCastTrickleStallAgeMs(
 ): Long = foldTrickleStallAgeMs(stalled, stallSince, nowMs)
 
 /**
- * Paint cast failover defer copy while [castFailShouldDefer] holds
- * failCastSource during refresh/settle — before generic cast trickle budget,
- * mirroring [offlineRebufferGlassNote] for theater + PiP buffering pills.
+ * Paint phone/cast failover defer copy while refresh/settle owns recovery —
+ * before generic trickle budget, mirroring [offlineRebufferGlassNote].
  */
-internal fun castFailDeferGlassNote(
+internal fun failDeferGlassNote(
     refreshingSources: Boolean,
     settleAfterResolve: Boolean,
     failoverHostHint: String? = null,
@@ -106,6 +105,19 @@ internal fun castFailDeferGlassNote(
     }
     return failoverGlassTitle(mode, failoverHostHint)
 }
+
+/** @see [failDeferGlassNote] */
+internal fun castFailDeferGlassNote(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    failoverHostHint: String? = null,
+    failoverMode: PlayerFailoverMode? = null,
+): String? = failDeferGlassNote(
+    refreshingSources = refreshingSources,
+    settleAfterResolve = settleAfterResolve,
+    failoverHostHint = failoverHostHint,
+    failoverMode = failoverMode,
+)
 
 /** Cast always walks/shadows on trip — glass may show "Switching soon". */
 internal fun castRebufferGlassLabel(
@@ -170,6 +182,12 @@ internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String
                 stallAgeMs = input.phoneTrickleStallAgeMs,
                 budgetMs = budget,
             )?.let { return it }
+            failDeferGlassNote(
+                refreshingSources = input.refreshingSources,
+                settleAfterResolve = input.settleAfterResolve,
+                failoverHostHint = input.failoverHostHint,
+                failoverMode = input.failoverMode,
+            )?.let { return it }
             return rebufferGlassLabel(
                 stallAgeMs = input.phoneTrickleStallAgeMs,
                 budgetMs = budget,
@@ -182,7 +200,7 @@ internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String
             ) ?: playlistBufferingFallback(input.sourceIndex, input.playlistSize)
         }
         else -> {
-            castFailDeferGlassNote(
+            failDeferGlassNote(
                 refreshingSources = input.refreshingSources,
                 settleAfterResolve = input.settleAfterResolve,
                 failoverHostHint = input.failoverHostHint,

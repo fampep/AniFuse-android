@@ -5350,8 +5350,9 @@ fun PlayerScreen(
                                     playlistSize = playlist.size,
                                     refreshingSources = refreshingSources,
                                     settleAfterResolve = settleAfterResolve,
-                                    failoverHostHint = playbackHost(source?.url.orEmpty())
-                                        .takeIf { it.isNotEmpty() }
+                                    failoverHostHint = failoverGlass?.hostHint
+                                        ?: playbackHost(source?.url.orEmpty())
+                                            .takeIf { it.isNotEmpty() }
                                         ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
                                     failoverMode = failoverGlass?.mode,
                                 ),
