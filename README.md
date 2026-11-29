@@ -86,7 +86,7 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 | Channel | Get it | Notes |
 | --- | --- | --- |
 | **Stable** | [Releases on Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
-| **Dev** | [Rolling APK](http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk) or newest prerelease on [Releases](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Latest push to `main`. Can break. |
+| **Dev** | [Rolling APK](http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk) or newest prerelease on [Releases](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Built only when a maintainer runs **Release** on Forgejo. Can break. |
 
 Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there.
 
@@ -141,7 +141,7 @@ Names follow [uBlock Origin](https://github.com/gorhill/uBlock/releases). Tag an
 | Channel | Name | Example | When |
 | --- | --- | --- | --- |
 | Stable | `x.y.z` | `1.2.13` | Manual: Release workflow with **stable**, or a commit message containing `[stable]` |
-| Dev / alpha | `x.y.zbN` | `1.2.13b0` | Every other push to `main`. Prerelease. `b` counts up from `0` |
+| Dev / alpha | `x.y.zbN` | `1.2.13b0` | Manual: Forgejo Actions → **Release** (stable unchecked). Prerelease. `b` counts up from `0` |
 
 After stable `1.2.12`, next dev builds are `1.2.13b0`, `1.2.13b1`, … Cutting stable publishes `1.2.13`, then `main` moves to `1.2.14b0`.
 
@@ -175,7 +175,7 @@ cd apps/android
 
 Release APK: `apps/android/app/build/outputs/apk/release/`.
 
-Pull requests on Forgejo run unit tests, a debug APK, and lint. Pushes to `main` re-run tests and publish the release APK.
+Pull requests on Forgejo build a debug APK. Dev/stable APKs publish only when someone runs the **Release** workflow on Forgejo — not on every commit.
 
 Clone:
 

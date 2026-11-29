@@ -1,16 +1,14 @@
 name: Release
 
-# Every push to main publishes the next dev/alpha prerelease.
-# Names follow uBlock Origin: dev is 1.2.13b0, stable is 1.2.13.
-# The tag and the release title are that version, with no "v" prefix.
+# Manual only — never auto-publish on push.
+# Run from Forgejo Actions → Release → Run workflow when a new
+# dev (x.y.zbN) or stable (x.y.z) release is requested.
 # Forgejo: no GitHub `permissions:` key — use Authorized Integrations (JWT).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       stable:
-        description: Cut stable x.y.z from the current dev line (1.2.13bN becomes 1.2.13), then bump main to the next dev
+        description: Cut stable x.y.z from the current dev line (1.2.13bN becomes 1.2.13), then bump main to the next dev. Leave false for a normal new dev release.
         type: boolean
         default: false
 
@@ -22,7 +20,6 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Authorized Integration JWT
