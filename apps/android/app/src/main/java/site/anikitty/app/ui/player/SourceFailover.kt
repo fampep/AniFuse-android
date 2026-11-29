@@ -142,10 +142,14 @@ internal data class FailoverGlassCopy(
     val subtitle: String,
 )
 
-internal fun failoverGlassCopy(mode: PlayerFailoverMode, hostHint: String?): FailoverGlassCopy =
+internal fun failoverGlassCopy(
+    mode: PlayerFailoverMode,
+    hostHint: String?,
+    prefetchHot: Boolean = false,
+): FailoverGlassCopy =
     FailoverGlassCopy(
         title = failoverGlassTitle(mode, hostHint),
-        subtitle = failoverGlassSubtitle(mode),
+        subtitle = failoverGlassSubtitle(mode, prefetchHot),
     )
 
 internal fun failoverGlassTitle(mode: PlayerFailoverMode, hostHint: String?): String {
@@ -158,8 +162,13 @@ internal fun failoverGlassTitle(mode: PlayerFailoverMode, hostHint: String?): St
     }
 }
 
-internal fun failoverGlassSubtitle(mode: PlayerFailoverMode): String = when (mode) {
-    PlayerFailoverMode.ShadowInstant -> "Instant shadow lane — no resolve"
+internal fun failoverGlassSubtitle(
+    mode: PlayerFailoverMode,
+    prefetchHot: Boolean = false,
+): String = when (mode) {
+    PlayerFailoverMode.ShadowInstant ->
+        if (prefetchHot) "Shadow buffer hot — near-zero rebuffer"
+        else "Instant shadow lane — no resolve"
     PlayerFailoverMode.ColdResolve -> "Probing the next healthy CDN"
 }
 

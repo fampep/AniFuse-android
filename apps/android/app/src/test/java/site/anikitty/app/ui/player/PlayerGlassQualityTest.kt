@@ -186,6 +186,10 @@ class PlayerGlassQualityTest {
             "AniPM · 1080p · SUB · failover",
             glassShadowStandbyMeta("AniPM", "1080p", "SUB"),
         )
+        assertEquals(
+            "AniPM · 1080p · SUB · failover · buffered",
+            glassShadowStandbyMeta("AniPM", "1080p", "SUB", prefetchHot = true),
+        )
         assertEquals("Failover standby", glassShadowStandbyMeta(null, null, null))
         assertEquals(
             "ani.pm · 1080p · SUB · STANDBY · 55ms",
@@ -193,6 +197,15 @@ class PlayerGlassQualityTest {
                 baseParts = listOf("ani.pm", "1080p · SUB"),
                 shadowReady = true,
                 standbyLatencyMs = 55L,
+            ),
+        )
+        assertEquals(
+            "ani.pm · 1080p · SUB · STANDBY · 55ms · BUF",
+            glassTheaterStatusWithShadow(
+                baseParts = listOf("ani.pm", "1080p · SUB"),
+                shadowReady = true,
+                standbyLatencyMs = 55L,
+                prefetchHot = true,
             ),
         )
         assertEquals(

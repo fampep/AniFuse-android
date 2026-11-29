@@ -483,6 +483,12 @@ class SourceFailoverTest {
         val shadow = failoverGlassCopy(PlayerFailoverMode.ShadowInstant, "cdn-b.example")
         assertEquals("Switching to standby · cdn-b.example", shadow.title)
         assertEquals("Instant shadow lane — no resolve", shadow.subtitle)
+        val hot = failoverGlassCopy(
+            PlayerFailoverMode.ShadowInstant,
+            "cdn-b.example",
+            prefetchHot = true,
+        )
+        assertEquals("Shadow buffer hot — near-zero rebuffer", hot.subtitle)
         val cold = failoverGlassCopy(PlayerFailoverMode.ColdResolve, "cdn-dead.example")
         assertEquals("Fresh stream · skipping cdn-dead.example", cold.title)
         assertEquals("Probing the next healthy CDN", cold.subtitle)

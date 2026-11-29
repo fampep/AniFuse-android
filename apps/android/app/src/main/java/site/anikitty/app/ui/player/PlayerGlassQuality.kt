@@ -355,25 +355,29 @@ internal fun glassShadowStandbyMeta(
     serverName: String?,
     quality: String?,
     audio: String?,
+    prefetchHot: Boolean = false,
 ): String {
     val base = glassSourceMetaLine(serverName, quality, audio)
-    return if (base.isBlank()) "Failover standby" else "$base · failover"
+    val core = if (base.isBlank()) "Failover standby" else "$base · failover"
+    return if (prefetchHot) "$core · buffered" else core
 }
 
 /**
  * Theater status pill — append STANDBY · ms when a fresh shadow is armed so
- * failover is visible before the Sources sheet opens.
+ * failover is visible before the Sources sheet opens. [prefetchHot] adds · BUF
+ * once the muted shadow ExoPlayer has a warm window in ShadowStandbyCache.
  */
 internal fun glassTheaterStatusWithShadow(
     baseParts: List<String>,
     shadowReady: Boolean,
     standbyLatencyMs: Long?,
+    prefetchHot: Boolean = false,
 ): String {
     val parts = ArrayList<String>(baseParts.size + 1)
     for (part in baseParts) {
         if (part.isNotBlank()) parts += part
     }
-    if (shadowReady) parts += glassShadowStandbyLabel(standbyLatencyMs)
+    if (shadowReady) parts += glassShadowStandbyPrefetchLabel(standbyLatencyMs, prefetchHot)
     return parts.joinToString(" · ")
 }
 

@@ -27,6 +27,7 @@ import site.anikitty.app.ui.theme.PlayerChrome
 internal data class PlayerFailoverGlassState(
     val mode: PlayerFailoverMode,
     val hostHint: String? = null,
+    val prefetchHot: Boolean = false,
 )
 
 @Composable
@@ -36,9 +37,10 @@ internal fun PlayerFailoverGlassPlate(
     hostHint: String?,
     hapticOnShow: Boolean,
     modifier: Modifier = Modifier,
+    prefetchHot: Boolean = false,
 ) {
     val view = LocalView.current
-    val copy = failoverGlassCopy(mode, hostHint)
+    val copy = failoverGlassCopy(mode, hostHint, prefetchHot = prefetchHot)
     LaunchedEffect(visible, mode) {
         if (visible && hapticOnShow && mode == PlayerFailoverMode.ColdResolve) {
             KittyHaptics.perform(view, KittyHaptics.Kind.Error)

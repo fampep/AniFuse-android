@@ -832,7 +832,9 @@ fun PlayerScreen(
         val topFactory = when {
             playbackLocal -> DefaultDataSource.Factory(context)
             playbackHlsOffline -> cacheDataSourceFactory(context, anilistId, episode, pipeline.strip)
-            else -> pipeline.strip
+            // Live + shadow ExoPlayer share ShadowStandbyCache so a warmed
+            // standby CDN (or next-ep master) is already on disk at swap.
+            else -> shadowStandbyCacheDataSourceFactory(context, pipeline.strip)
         }
         // Network-class + Race-dock RTT ladder — Wi‑Fi climbs fast; metered
         // holds more buffer and seeds a lower rung. Media3 requires
@@ -887,6 +889,15 @@ fun PlayerScreen(
                 playbackParameters = PlaybackParameters(playbackSpeed)
             }
         PlayerBundle(exo, selector, pipeline, bandwidth, network, loadControl)
+    }
+    // Muted secondary ExoPlayer — warms standby CDN / next-ep into the shared
+    // LRU cache. Released with the episode so it cannot leak across sessions.
+    val shadowPrefetcher = remember(anilistId, episode) {
+        ShadowStandbyPrefetcher(context.applicationContext)
+    }
+    var shadowPrefetchHot by remember(anilistId, episode) { mutableStateOf(false) }
+    DisposableEffect(shadowPrefetcher) {
+        onDispose { shadowPrefetcher.release() }
     }
     val player = playerBundle?.player
     val trackSelector = playerBundle?.trackSelector
@@ -1620,11 +1631,15 @@ fun PlayerScreen(
         // not the still-playing dead CDN.
         val standbyHint = shadowHost?.takeIf { it.isNotBlank() }
             ?: playbackHost(next.firstOrNull()?.url.orEmpty()).takeIf { it.isNotEmpty() }
+        val prefetchWasHot = shadowPrefetcher.isHot() &&
+            shadowPrefetchUrlsMatch(shadowPrefetcher.currentUrl(), next.firstOrNull()?.url)
         shadowList = emptyList()
         shadowHost = null
         shadowAt = 0L
         shadowArmedHost = null
         offlineRetried = false
+        shadowPrefetcher.clear()
+        shadowPrefetchHot = false
         // Stop remapping the next CDN through the corrupt progressive file.
         if (leaveOffline) sessionStartedOffline = false
         resumeAtMs = resumeMs
@@ -1632,7 +1647,11 @@ fun PlayerScreen(
         playhead.ms = resumeMs
         didSeekStart = false
         allowHistoryFallback = false
-        failoverGlass = PlayerFailoverGlassState(PlayerFailoverMode.ShadowInstant, standbyHint)
+        failoverGlass = PlayerFailoverGlassState(
+            mode = PlayerFailoverMode.ShadowInstant,
+            hostHint = standbyHint,
+            prefetchHot = prefetchWasHot,
+        )
         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
         // Phone or cast — abort in-flight recoverExhausted so playlist=fresh
         // cannot overwrite the standby.
@@ -2513,6 +2532,93 @@ fun PlayerScreen(
     var castLoadedEpisode by remember { mutableIntStateOf(episode) }
     LaunchedEffect(episode, isCasting) {
         if (!isCasting) castLoadedEpisode = episode
+    }
+
+    // Phone: muted shadow ExoPlayer warms standby CDN / next-ep into the
+    // shared LRU so swapToShadow and credits autoplay skip a cold CDN trip.
+    val latestShadowList by rememberUpdatedState(shadowList)
+    val latestWarmedNext by rememberUpdatedState(warmedNext)
+    val latestShadowReady by rememberUpdatedState(shadowReadyNow())
+    val latestAbrNetwork by rememberUpdatedState(liveAbrNetwork)
+    val latestIsCasting by rememberUpdatedState(isCasting)
+    LaunchedEffect(anilistId, episode, shadowPrefetcher) {
+        while (isActive) {
+            val standby = latestShadowList.firstOrNull()
+            val nextLead = if (latestWarmedNext && anilistId > 0) {
+                PlayableWarmCache.peek(anilistId, episode + 1, audio)?.firstOrNull()
+            } else {
+                null
+            }
+            val lane = shadowPrefetchLane(
+                casting = latestIsCasting,
+                network = latestAbrNetwork,
+                standbyReady = latestShadowReady,
+                standbyUrl = standby?.url,
+                nextUrl = nextLead?.url,
+                nearCredits = latestWarmedNext,
+            )
+            when (lane) {
+                ShadowPrefetchLane.Hold -> {
+                    shadowPrefetcher.clear()
+                    shadowPrefetchHot = false
+                }
+                ShadowPrefetchLane.StandbyCdn -> {
+                    if (standby == null) {
+                        shadowPrefetcher.clear()
+                        shadowPrefetchHot = false
+                    } else {
+                        val liveMs = latestPlayer?.currentPosition?.takeIf { it > 0L }
+                            ?: latestPosition.ms
+                        val seek = shadowPrefetchSeekMs(lane, liveMs)
+                        val urlChanged =
+                            !shadowPrefetchUrlsMatch(shadowPrefetcher.currentUrl(), standby.url) ||
+                                shadowPrefetcher.currentLane() != lane
+                        val needsReseek = !urlChanged && shadowPrefetchNeedsReseek(
+                            lane = lane,
+                            playheadMs = liveMs,
+                            shadowPositionMs = shadowPrefetcher.positionMs(),
+                            shadowBufferedMs = shadowPrefetcher.bufferedDurationMs(),
+                        )
+                        when {
+                            urlChanged -> shadowPrefetcher.warm(
+                                target = ShadowPrefetchTarget(
+                                    lane = lane,
+                                    source = standby,
+                                    anilistId = anilistId,
+                                    episode = episode,
+                                ),
+                                seekMs = seek,
+                            )
+                            needsReseek -> shadowPrefetcher.reseek(seek)
+                        }
+                        shadowPrefetchHot = shadowPrefetcher.isHot()
+                    }
+                }
+                ShadowPrefetchLane.NextEpisode -> {
+                    if (nextLead == null) {
+                        shadowPrefetcher.clear()
+                        shadowPrefetchHot = false
+                    } else {
+                        if (
+                            !shadowPrefetchUrlsMatch(shadowPrefetcher.currentUrl(), nextLead.url) ||
+                            shadowPrefetcher.currentLane() != lane
+                        ) {
+                            shadowPrefetcher.warm(
+                                target = ShadowPrefetchTarget(
+                                    lane = lane,
+                                    source = nextLead,
+                                    anilistId = anilistId,
+                                    episode = episode + 1,
+                                ),
+                                seekMs = 0L,
+                            )
+                        }
+                        shadowPrefetchHot = shadowPrefetcher.isHot()
+                    }
+                }
+            }
+            delay(1_200L)
+        }
     }
 
     // Race-dock STANDBY is armed for the phone — also warm the cast playlist
@@ -4208,8 +4314,12 @@ fun PlayerScreen(
                                     serverName = standby.serverName,
                                     quality = standby.quality,
                                     audio = standby.audio,
+                                    prefetchHot = shadowPrefetchHot,
                                 ),
-                                rttLabel = glassShadowStandbyLabel(standbyRtt),
+                                rttLabel = glassShadowStandbyPrefetchLabel(
+                                    standbyRtt,
+                                    prefetchHot = shadowPrefetchHot,
+                                ),
                                 selected = false,
                                 onClick = {
                                     // Same resume policy as pickQuality — not stale positionMs.
@@ -5270,6 +5380,7 @@ fun PlayerScreen(
             mode = failoverMode,
             hostHint = failoverHostHint,
             hapticOnShow = refreshingSources,
+            prefetchHot = failoverGlass?.prefetchHot == true,
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 28.dp),
@@ -5452,6 +5563,7 @@ fun PlayerScreen(
                                 ),
                                 shadowReady = shadowReadyNow(),
                                 standbyLatencyMs = PlaybackHostHealth.latencyMs(shadowHost.orEmpty()),
+                                prefetchHot = shadowPrefetchHot,
                             )
                         },
                         playing = playing,
