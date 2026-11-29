@@ -505,6 +505,13 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
         episodeAffinity.recentHosts(limit = limit)
 
     /**
+     * Last-good CDN for this episode — download 403 retarget and shadow
+     * inherit prefer it over a cold sibling.
+     */
+    fun episodeLastHost(anilistId: Int, episode: Int, audio: String): String? =
+        episodeAffinity.recall(anilistId, episode, audio)?.host
+
+    /**
      * host → providerId for affinity seeds so a successful HEAD rebinds
      * [PlaybackHostHealth.noteProviderCdn] and Race dock LEAD · ms updates.
      */

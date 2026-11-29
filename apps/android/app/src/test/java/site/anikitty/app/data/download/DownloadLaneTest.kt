@@ -74,6 +74,54 @@ class DownloadLaneTest {
     }
 
     @Test
+    fun inheritPrefersHealthAndEpisodeAffinityOverPlaylistOrder() {
+        val current = "https://cdn-a.example/play.m3u8"
+        val mid = PlayableSource(url = "https://cdn-mid.example/b.m3u8")
+        val hot = PlayableSource(url = "https://cdn-hot.example/c.m3u8")
+        val scores = mapOf("cdn-mid.example" to 100, "cdn-hot.example" to 900)
+        assertEquals(
+            hot.url,
+            inheritDownloadSource(
+                currentUrl = current,
+                cached = listOf(mid, hot),
+                resolved = emptyList(),
+                score = { scores[it] ?: 0 },
+            )?.url,
+        )
+        assertEquals(
+            listOf("cdn.episode", "cdn.binge"),
+            downloadAffinityHosts(
+                episodeHost = "cdn.episode",
+                bingeHosts = listOf("cdn.binge", "cdn.episode"),
+                avoidingHost = "cdn-a.example",
+            ),
+        )
+        // Affinity beats a colder healthy mirror.
+        assertEquals(
+            mid.url,
+            inheritDownloadSource(
+                currentUrl = current,
+                cached = listOf(hot, mid),
+                resolved = emptyList(),
+                affinityHosts = listOf("cdn-mid.example"),
+                score = { scores[it] ?: 0 },
+            )?.url,
+        )
+        // Sunk affinity must not outrank a healthy mirror (−1000 + 2500).
+        assertEquals(-1_000, downloadInheritRankScore("cdn-mid.example", listOf("cdn-mid.example"), -1_000))
+        assertEquals(
+            hot.url,
+            inheritDownloadSource(
+                currentUrl = current,
+                cached = listOf(mid, hot),
+                resolved = emptyList(),
+                affinityHosts = listOf("cdn-mid.example"),
+                score = { if (it == "cdn-mid.example") -1_000 else scores[it] ?: 0 },
+            )?.url,
+        )
+    }
+
+    @Test
     fun glassPhaseChipsAndTapActionsRouteTheShelf() {
         assertEquals(
             "WAITING",
