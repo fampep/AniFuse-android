@@ -40,6 +40,20 @@ class AniListCache(context: Context) {
         return body.also { memory[key] = Entry(it, at) }
     }
 
+    /**
+     * Last-good body ignoring TTL. Does not delete expired disk entries —
+     * Favourites / MediaList network-miss must still paint the wall.
+     */
+    fun getStale(key: String): String? {
+        migrateLegacyIfNeeded()
+        memory[key]?.let { return it.body }
+        val file = fileFor(key)
+        if (!file.isFile) return null
+        val body = runCatching { file.readText() }.getOrNull() ?: return null
+        val at = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+        return body.also { memory[key] = Entry(it, at) }
+    }
+
     fun put(key: String, body: String) {
         migrateLegacyIfNeeded()
         val now = System.currentTimeMillis()
