@@ -345,6 +345,20 @@ internal fun glassTheaterStatusWithShadow(
     return parts.joinToString(" · ")
 }
 
+/** Center glass plate while recoverExhausted owns the overlay. */
+internal fun glassRefreshOverlayTitle(hostHint: String?): String {
+    val host = hostHint?.trim().orEmpty()
+    return if (host.isEmpty()) "Looking for a fresh stream…" else "Switching source · $host"
+}
+
+/**
+ * Meta under the refresh plate. Armed / promoting standby is a handoff, not
+ * a cold CDN probe — the amateur "Probing the next healthy CDN" line lied
+ * whenever shadowList was already hot.
+ */
+internal fun glassRefreshOverlayMeta(shadowReady: Boolean): String =
+    if (shadowReady) "Handing off to standby" else "Probing the next healthy CDN"
+
 /**
  * Index of [selectedId] in chip ids (case-insensitive). Missing → 0 so Auto /
  * first chip remains the scroll/focus fallback.

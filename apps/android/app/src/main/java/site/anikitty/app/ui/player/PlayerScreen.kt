@@ -5120,6 +5120,7 @@ fun PlayerScreen(
                 )
             }
             val hostHint = deadHosts.lastOrNull()?.takeIf { it.isNotBlank() }
+            val standbyLive = shadowReadyNow()
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -5129,13 +5130,13 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    if (hostHint != null) "Switching source · $hostHint" else "Looking for a fresh stream…",
+                    glassRefreshOverlayTitle(hostHint),
                     color = PlayerChrome.Paper,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                 )
                 Text(
-                    "Probing the next healthy CDN",
+                    glassRefreshOverlayMeta(standbyLive),
                     color = PlayerChrome.Graphite,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp),
