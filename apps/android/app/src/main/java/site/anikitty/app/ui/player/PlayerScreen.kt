@@ -3527,7 +3527,13 @@ fun PlayerScreen(
                         val stalled = clock.playWhenReady &&
                             !clock.playing &&
                             clock.state == Player.STATE_BUFFERING
-                        val budget = shadowStallBudgetMs(shadowReadyNow())
+                        val offlineHold = offlinePlaybackHoldsSource(playingOffline)
+                        val shadowLeaveReady = shadowReadyNow(leaveOffline = true)
+                        val budget = if (offlineHold) {
+                            offlineCacheStallBudgetMs(shadowLeaveReady)
+                        } else {
+                            shadowStallBudgetMs(shadowReadyNow())
+                        }
                         val tick = trickleStallTick(
                             prevBuffered = stallBuffered,
                             stallSince = stallSince,
@@ -3543,10 +3549,48 @@ fun PlayerScreen(
                             stallSince = tick.stallSince,
                             nowMs = nowMs,
                         )
+                        if (tick.trip && offlineHold) {
+                            // Zombie BUFFERING on file:// / HLS-cache never fires
+                            // onPlayerError — mirror the offline error hold/leave
+                            // path instead of sitting on a spinner forever.
+                            stallSince = 0L
+                            phoneTrickleStallAgeMs = -1L
+                            val resumeMs = phonePlaybackLiveMs(
+                                playerPositionMs = pos,
+                                positionMs = positionMs,
+                                playheadMs = playhead.ms,
+                                resumeAtMs = resumeAtMs,
+                            )
+                            when (
+                                val action = offlineCacheStallAction(
+                                    offlineRetried = offlineRetried,
+                                    shadowLeaveReady = shadowLeaveReady,
+                                )
+                            ) {
+                                OfflineCacheStallAction.HoldRetry -> {
+                                    offlineRetried = true
+                                    recoveryNote = offlineCacheStallRecoveryNote(action)
+                                    runCatching {
+                                        p.seekTo(resumeMs)
+                                        p.prepare()
+                                        p.playWhenReady = true
+                                    }
+                                }
+                                OfflineCacheStallAction.LeaveShadow -> {
+                                    if (!swapToShadow(resumeMs, leaveOffline = true)) {
+                                        recoveryNote = offlineCacheStallRecoveryNote(
+                                            OfflineCacheStallAction.None,
+                                        )
+                                    }
+                                }
+                                OfflineCacheStallAction.None -> {
+                                    recoveryNote = offlineCacheStallRecoveryNote(action)
+                                }
+                            }
+                        } else if (tick.trip) {
                         // Trickle past budget → walk / shadow / fresh resolve.
                         // Never gate only on healthy peers — Race-score last mirror
                         // mid-list with deadHosts full must still recoverExhausted.
-                        if (tick.trip && !offlinePlaybackHoldsSource(playingOffline)) {
                         stallSince = 0L
                         val failoverLive = phonePlaybackLiveMs(
                             playerPositionMs = pos,

@@ -51,6 +51,43 @@ internal fun liveShadowLeaveOfflineAllowed(
     leaveOffline: Boolean,
 ): Boolean = leaveOffline
 
+/**
+ * Offline / HLS-cache BUFFERING that never surfaces as onPlayerError still
+ * trips the trickle detector — handle it here instead of bailing silently.
+ */
+internal enum class OfflineCacheStallAction {
+    /** First trip: seek+prepare on the same local/cache item. */
+    HoldRetry,
+    /** Hold spent + armed CDN: leaveOffline swap. */
+    LeaveShadow,
+    /** Hold spent, no standby — surface note; never live walk / cold resolve. */
+    None,
+}
+
+/**
+ * Pure policy for zombie offline stalls. Live path stays on the full
+ * sourceFailover / recoverExhausted chain when [playingOffline] is false.
+ */
+internal fun offlineCacheStallAction(
+    offlineRetried: Boolean,
+    shadowLeaveReady: Boolean,
+): OfflineCacheStallAction = when {
+    !offlineRetried -> OfflineCacheStallAction.HoldRetry
+    shadowLeaveReady -> OfflineCacheStallAction.LeaveShadow
+    else -> OfflineCacheStallAction.None
+}
+
+/** Glass / recovery chip while an offline stall hold is active. */
+internal fun offlineCacheStallRecoveryNote(action: OfflineCacheStallAction): String? = when (action) {
+    OfflineCacheStallAction.HoldRetry -> "Offline · retry"
+    OfflineCacheStallAction.LeaveShadow -> "Switching source"
+    OfflineCacheStallAction.None -> "Offline · stall"
+}
+
+/** Stall budget while on cache — match shadow-ready so leave feels instant. */
+internal fun offlineCacheStallBudgetMs(shadowLeaveReady: Boolean): Long =
+    shadowStallBudgetMs(standbyFresh = shadowLeaveReady)
+
 /** Host identity for shadow arm/swap — progressive local always uses [LOCAL_SHADOW_HOST]. */
 internal fun shadowPlayingHost(url: String, playbackLocal: Boolean): String {
     if (playbackLocal) return LOCAL_SHADOW_HOST
