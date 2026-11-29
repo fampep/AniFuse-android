@@ -105,6 +105,40 @@ internal fun shadowStandbyReady(
     return standbyAgeMs in 0..freshMs
 }
 
+/**
+ * Mid-refresh warm LANE_SHADOW must promote into [shadowList] + swapToShadow —
+ * burning it as the fresh playlist leaves ShadowOnly with an empty standby
+ * after PlayableWarmCache.take already consumed the lane.
+ */
+internal enum class RefreshShadowWarmUse {
+    /** Install into shadowList and swapToShadow. */
+    PromoteToShadow,
+    /** No shadow lane — use STANDBY / cold refresh as playlist. */
+    PlaylistFallback,
+}
+
+internal fun refreshShadowWarmUse(
+    inMemoryShadowReady: Boolean,
+    warmShadowNonEmpty: Boolean,
+): RefreshShadowWarmUse {
+    if (inMemoryShadowReady) return RefreshShadowWarmUse.PlaylistFallback
+    if (warmShadowNonEmpty) return RefreshShadowWarmUse.PromoteToShadow
+    return RefreshShadowWarmUse.PlaylistFallback
+}
+
+/** Drop same-host mirrors so a promoted warm lane can pass shadowStandbyReady. */
+internal fun refreshShadowPromoteCandidates(
+    warm: List<String>,
+    playingHost: String,
+    hostOf: (String) -> String,
+): List<String> {
+    val playing = playingHost.trim().lowercase()
+    return warm.filter { url ->
+        val host = hostOf(url).trim().lowercase()
+        host.isNotEmpty() && host != playing
+    }
+}
+
 internal fun shadowStallBudgetMs(standbyFresh: Boolean): Long =
     if (standbyFresh) SHADOW_STALL_MS else COLD_STALL_MS
 

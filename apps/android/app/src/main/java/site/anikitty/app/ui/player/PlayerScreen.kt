@@ -1996,23 +1996,44 @@ fun PlayerScreen(
                     return@launch
                 }
                 val playing = playbackHost(source?.url.orEmpty())
-                val cached = if (anilistId > 0) {
-                    val shadowLane = PlayableWarmCache.take(
+                // LANE_SHADOW → promote into shadowList + swap. Burning it as
+                // the fresh playlist left mid-refresh ShadowOnly with nothing.
+                val shadowLane = if (anilistId > 0) {
+                    PlayableWarmCache.take(
                         anilistId = anilistId,
                         episode = episode,
                         audio = audio,
                         lane = PlayableWarmCache.LANE_SHADOW,
                     ).orEmpty()
-                    if (shadowLane.isNotEmpty()) {
-                        shadowLane
-                    } else {
-                        PlayableWarmCache.take(
-                            anilistId = anilistId,
-                            episode = episode,
-                            audio = audio,
-                            lane = PlayableWarmCache.LANE_STANDBY,
-                        ).orEmpty()
+                } else {
+                    emptyList()
+                }
+                val armedShadow = shadowLane.filter { candidate ->
+                    val host = playableHost(candidate.url)
+                    host.isNotEmpty() && host != playing
+                }
+                if (
+                    refreshShadowWarmUse(
+                        inMemoryShadowReady = shadowReadyNow(),
+                        warmShadowNonEmpty = armedShadow.isNotEmpty(),
+                    ) == RefreshShadowWarmUse.PromoteToShadow
+                ) {
+                    shadowList = armedShadow
+                    shadowHost = playableHost(armedShadow.first().url).ifBlank { null }
+                    shadowAt = System.currentTimeMillis()
+                    if (swapToShadow(resumeMs)) {
+                        refreshingSources = false
+                        settleAfterResolve = true
+                        return@launch
                     }
+                }
+                val cached = if (anilistId > 0) {
+                    PlayableWarmCache.take(
+                        anilistId = anilistId,
+                        episode = episode,
+                        audio = audio,
+                        lane = PlayableWarmCache.LANE_STANDBY,
+                    ).orEmpty()
                 } else {
                     emptyList()
                 }

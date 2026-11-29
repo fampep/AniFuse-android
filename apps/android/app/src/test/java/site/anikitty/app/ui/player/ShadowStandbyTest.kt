@@ -64,6 +64,37 @@ class ShadowStandbyTest {
     }
 
     @Test
+    fun refreshPromotesWarmShadowInsteadOfBurningPlaylist() {
+        assertEquals(
+            RefreshShadowWarmUse.PromoteToShadow,
+            refreshShadowWarmUse(inMemoryShadowReady = false, warmShadowNonEmpty = true),
+        )
+        assertEquals(
+            RefreshShadowWarmUse.PlaylistFallback,
+            refreshShadowWarmUse(inMemoryShadowReady = true, warmShadowNonEmpty = true),
+        )
+        assertEquals(
+            RefreshShadowWarmUse.PlaylistFallback,
+            refreshShadowWarmUse(inMemoryShadowReady = false, warmShadowNonEmpty = false),
+        )
+        assertEquals(
+            listOf("https://cdn-b/a.m3u8"),
+            refreshShadowPromoteCandidates(
+                warm = listOf("https://cdn-a/a.m3u8", "https://cdn-b/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ),
+        )
+        assertTrue(
+            refreshShadowPromoteCandidates(
+                warm = listOf("https://cdn-a/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun armAllowsHlsCacheButSwapWaitsUntilOfflineEnds() {
         assertTrue(liveShadowArmAllowed(playbackLocal = false))
         assertFalse(liveShadowArmAllowed(playbackLocal = true, playingOffline = false))
