@@ -2524,8 +2524,16 @@ private fun TitleDetailScreen(
             else -> 1
         }
         audio = watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub"
-        listStatus = history?.listStatus
-        listBadge = listStatusBadge(history?.listStatus)
+        // Pending unlist must seed before media() — a stale listEntry body
+        // must not snap the chip back while SYNC · N still owns the delete.
+        val pendingDeleteSeed = aniListSync.isPendingDelete(anime.id)
+        if (pendingDeleteSeed) {
+            listStatus = null
+            listBadge = null
+        } else {
+            listStatus = history?.listStatus
+            listBadge = listStatusBadge(history?.listStatus)
+        }
         // Room owns offline stars until AniList media confirms (or pending drains).
         listScore = history?.listScore ?: 0
         // Pending heart must seed before media() — a failed/skipped fetch must
@@ -2549,14 +2557,20 @@ private fun TitleDetailScreen(
                             baseFavourite = full.isFavourite,
                             pendingDesired = pendingFav,
                         )
-                        full.listState?.let { entry ->
-                            listStatus = entry.status
-                            listBadge = listStatusBadge(entry.status)
-                            // Pending score still in the offline queue wins over
-                            // a stale Media listEntry body. Room covers the
-                            // offline-no-media path via the seed above.
-                            val pendingScore = aniListSync.pendingScore(anime.id)
-                            listScore = pendingScore ?: entry.score
+                        val pendingDelete = aniListSync.isPendingDelete(anime.id)
+                        if (pendingDelete) {
+                            listStatus = null
+                            listBadge = null
+                        } else {
+                            full.listState?.let { entry ->
+                                listStatus = entry.status
+                                listBadge = listStatusBadge(entry.status)
+                                // Pending score still in the offline queue wins over
+                                // a stale Media listEntry body. Room covers the
+                                // offline-no-media path via the seed above.
+                                val pendingScore = aniListSync.pendingScore(anime.id)
+                                listScore = pendingScore ?: entry.score
+                            }
                         }
                         val freshMax = full.episodeItems().size.coerceAtLeast(1)
                         val requested = initialEpisode?.coerceAtLeast(1)
@@ -2621,36 +2635,28 @@ private fun TitleDetailScreen(
             listBadge = null
             return
         }
-        val token = aniListAuth.accessToken ?: run {
+        if (aniListAuth.accessToken.isNullOrBlank()) {
             status = "Sign in to edit your list"
             return
         }
         if (listBusy) return
-        val previous = listStatus
         listBusy = true
         listStatus = null
         listBadge = null
         scope.launch {
-            val lookup = aniList.lookupListEntryId(token, detail.id)
-            val ok = lookup.fold(
-                onSuccess = { id -> id == null || aniList.deleteListEntry(token, id) },
-                onFailure = { false },
-            )
-            listBusy = false
-            if (ok) {
-                historyDao.get(detail.id)?.let { existing ->
-                    historyDao.upsert(
-                        existing.copy(
-                            listStatus = null,
-                            updatedAtEpochMs = System.currentTimeMillis(),
-                        ),
-                    )
-                }
-            } else {
-                listStatus = previous
-                listBadge = listStatusBadge(previous)
-                status = "Could not update your list"
+            // Local-first — Room owns the cleared chip before AniList answers.
+            historyDao.get(detail.id)?.let { existing ->
+                historyDao.upsert(
+                    existing.copy(
+                        listStatus = null,
+                        updatedAtEpochMs = System.currentTimeMillis(),
+                    ),
+                )
             }
+            // Pending after drain is offline success — SYNC · N owns it.
+            // Never restore the chip on a network miss.
+            aniListSync.pushDelete(detail.id)
+            listBusy = false
         }
     }
 
