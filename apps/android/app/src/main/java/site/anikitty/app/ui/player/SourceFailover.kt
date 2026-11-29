@@ -51,20 +51,32 @@ internal fun failUrlShouldSuppress(stampedUrl: String?, currentUrl: String?): Bo
     return stamped == current
 }
 
+/** True for http(s) Media3 items — excludes offline `file:` / content remaps. */
+internal fun playerUrlIsRemoteHttp(url: String): Boolean {
+    val trimmed = url.trim()
+    return trimmed.startsWith("https://", ignoreCase = true) ||
+        trimmed.startsWith("http://", ignoreCase = true)
+}
+
 /**
- * True when Media3 is still failing a URL we already stamped after the
- * playlist moved on. Requires [stampedFailUrl] so offline `file:` / HLS-cache
- * URIs that differ from raw [playlistUrl] are not treated as stale forever.
+ * True when Media3 is still failing a remote URL after the playlist moved on.
+ * Offline remaps never count ([playingOffline] or non-http player URI) so
+ * progressive `file:` / HLS-cache signatures are not treated as stale forever.
+ *
+ * Does not require a fail-URL stamp: the stamp clears as soon as the playlist
+ * advances, and suppress-before-stale would also short-circuit while the stamp
+ * still matches the dead player URI.
  */
 internal fun phoneFailStalePlayerShouldShadowOnly(
     playerUrl: String?,
     playlistUrl: String?,
-    stampedFailUrl: String?,
+    playingOffline: Boolean = false,
 ): Boolean {
+    if (playingOffline) return false
     val player = playerUrl?.takeIf { it.isNotBlank() } ?: return false
     val playlist = playlistUrl?.takeIf { it.isNotBlank() } ?: return false
     if (player == playlist) return false
-    return failUrlShouldSuppress(stampedFailUrl, player)
+    return playerUrlIsRemoteHttp(player)
 }
 
 /** Host of a playable URL, lowercased, without port or userinfo. */

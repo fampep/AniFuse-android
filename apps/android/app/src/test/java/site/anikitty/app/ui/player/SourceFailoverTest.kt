@@ -78,36 +78,41 @@ class SourceFailoverTest {
         assertFalse(failUrlShouldSuppress(null, "https://cdn/a"))
         assertFalse(failUrlShouldSuppress("https://cdn/a", null))
         assertFalse(failUrlShouldSuppress("  ", "https://cdn/a"))
-        // Playlist advanced; Media3 still failing the stamped dead item.
+        // Playlist advanced; Media3 still on the dead remote URI (stamp optional).
         assertTrue(
             phoneFailStalePlayerShouldShadowOnly(
                 playerUrl = "https://cdn/dead",
                 playlistUrl = "https://cdn/fresh",
-                stampedFailUrl = "https://cdn/dead",
             ),
         )
         assertFalse(
             phoneFailStalePlayerShouldShadowOnly(
                 playerUrl = "https://cdn/same",
                 playlistUrl = "https://cdn/same",
-                stampedFailUrl = "https://cdn/same",
             ),
         )
-        // Offline file: vs https source — not stale without a matching stamp.
+        // Offline file: vs https source — never stale.
         assertFalse(
             phoneFailStalePlayerShouldShadowOnly(
                 playerUrl = "file:///data/ep.mp4",
                 playlistUrl = "https://cdn/ep.mp4",
-                stampedFailUrl = null,
+            ),
+        )
+        assertFalse(
+            phoneFailStalePlayerShouldShadowOnly(
+                playerUrl = "https://cdn/dead",
+                playlistUrl = "https://cdn/fresh",
+                playingOffline = true,
             ),
         )
         assertFalse(
             phoneFailStalePlayerShouldShadowOnly(
                 playerUrl = null,
                 playlistUrl = "https://cdn/a",
-                stampedFailUrl = "https://cdn/a",
             ),
         )
+        assertTrue(playerUrlIsRemoteHttp("https://cdn/a"))
+        assertFalse(playerUrlIsRemoteHttp("file:///data/ep.mp4"))
     }
 
     @Test
