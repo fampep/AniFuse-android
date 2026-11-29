@@ -144,6 +144,17 @@ internal fun phoneErrorDuringSettleShouldDefer(
     freshResolveHeld: Boolean,
 ): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
 
+/** Cast failCastSource / applyPlaybackError defer matches phone during overlay. */
+internal fun castFailShouldDefer(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    freshResolveHeld: Boolean,
+): Boolean = phoneErrorDuringSettleShouldDefer(
+    refreshingSources,
+    settleAfterResolve,
+    freshResolveHeld,
+)
+
 /** Shadow mid-refresh is safe; shadow after settle would blame the new first row. */
 internal fun phoneSettleAllowsShadowSwap(
     refreshingSources: Boolean,
