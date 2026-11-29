@@ -24,6 +24,12 @@ class PlayerGlassQualityTest {
         assertFalse(glassChipRowClaimsInitialFocusAt(index = 1, selectedIndex = 0))
         assertTrue(glassChipRowClaimsInitialFocusAt(index = 3, selectedIndex = 3))
         assertFalse(glassChipRowClaimsInitialFocusAt(index = -1, selectedIndex = 0))
+        // Duplicate ids stay distinct under key(id+index).
+        assertTrue(
+            glassChipRowItemKey("lang:en|english", 0) !=
+                glassChipRowItemKey("lang:en|english", 1),
+        )
+        assertEquals("0\u0000auto", glassChipRowItemKey("auto", 0))
         val widths = listOf(80f, 90f, 90f, 90f, 90f)
         // Selected already fully visible → 0.
         assertEquals(

@@ -337,6 +337,13 @@ internal fun glassChipRowClaimsInitialFocusAt(index: Int, selectedIndex: Int): B
     index >= 0 && index == selectedIndex
 
 /**
+ * Compose key for a chip — id alone collides when Cast sidecar captions emit
+ * duplicate language+label rows; index keeps siblings distinct while id still
+ * moves identity across sticky insert/drop.
+ */
+internal fun glassChipRowItemKey(id: String, index: Int): String = "$index\u0000$id"
+
+/**
  * Scroll X so [selectedIndex] is fully visible (prefer centered when the chip
  * is narrower than the viewport). Empty / invalid inputs → 0.
  */
@@ -408,9 +415,9 @@ internal fun GlassResolutionChipRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { index, (id, label) ->
-            // Key by id so sticky insert/drop does not keep MenuFocusGate on
-            // the wrong slot when the selected chip moves index.
-            key(id) {
+            // Key by id+index so sticky insert/drop moves identity with the
+            // selected chip, while duplicate caption ids stay distinct.
+            key(glassChipRowItemKey(id, index)) {
                 GlassResolutionChip(
                     label = glassResolutionChipLabel(label),
                     selected = id.equals(selectedId, ignoreCase = true),
