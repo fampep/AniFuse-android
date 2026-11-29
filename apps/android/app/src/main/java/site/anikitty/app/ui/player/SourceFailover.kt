@@ -78,6 +78,14 @@ internal fun nextHealthySource(
 }
 
 /**
+ * True when a trickle stall must not call [recoverExhausted] again —
+ * an in-flight fresh resolve already owns the overlay; a second trip would
+ * fail the CAS and paint `error`, hiding the player.
+ */
+internal fun stallExhaustedShouldDeferToRefresh(refreshingSources: Boolean): Boolean =
+    refreshingSources
+
+/**
  * True when a stall / error swap can still reach another healthy host —
  * including mirrors **earlier** in the playlist after a Race-score jump to
  * a later row. Forward-only `size > index + 1` left those peers untried.

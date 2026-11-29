@@ -114,6 +114,12 @@ class SourceFailoverTest {
     }
 
     @Test
+    fun exhaustedStallDefersWhileRefreshOverlayOwns() {
+        assertTrue(stallExhaustedShouldDeferToRefresh(refreshingSources = true))
+        assertFalse(stallExhaustedShouldDeferToRefresh(refreshingSources = false))
+    }
+
+    @Test
     fun stallCanWalkEarlierPeersAfterScoreJump() {
         val urls = listOf(
             "https://cdn-a.example/a.m3u8",

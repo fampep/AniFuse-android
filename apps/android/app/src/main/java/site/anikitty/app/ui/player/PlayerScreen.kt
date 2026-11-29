@@ -1754,7 +1754,10 @@ fun PlayerScreen(
     fun recoverExhausted(message: String, resumeMs: Long, fromCast: Boolean) {
         if (swapToShadow(resumeMs)) return
         val refresh = onRefreshSources
-        if (refresh != null && freshResolve.compareAndSet(false, true)) {
+        if (refresh != null) {
+            // Second stall trip while refresh is in flight — keep player +
+            // overlay; do not paint error (cast uses castFailUrl for the same).
+            if (!freshResolve.compareAndSet(false, true)) return
             refreshingSources = true
             error = null
             resumeAtMs = resumeMs
@@ -3043,7 +3046,7 @@ fun PlayerScreen(
                                 didSeekStart = false
                                 allowHistoryFallback = false
                                 sourceIndex = next
-                            } else {
+                            } else if (!stallExhaustedShouldDeferToRefresh(refreshingSources)) {
                                 recoverExhausted(
                                     message = "Stream stalled",
                                     resumeMs = decision.resumeMs,
