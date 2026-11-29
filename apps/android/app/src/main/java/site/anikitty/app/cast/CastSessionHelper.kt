@@ -257,10 +257,17 @@ class CastSessionHelper private constructor(
      */
     internal fun reclampRelayCeiling(maxVideoHeight: Int?) {
         if (!casting || isLoadInFlight()) return
+        val previousKey = loadedItem?.height ?: playingItem?.height
+        val nextKey = castHeightKey(maxVideoHeight)
         relay.republishCeiling(maxVideoHeight)
-        val key = castHeightKey(maxVideoHeight)
-        playingItem?.let { playingItem = it.copy(height = key) }
-        loadedItem?.let { loadedItem = it.copy(height = key) }
+        if (previousKey != null && previousKey != nextKey) {
+            relay.reclampWarmSlots(previousKey, nextKey)
+            synchronized(warmKeysLock) {
+                warmKeys = castWarmKeysRetag(warmKeys, previousKey, nextKey)
+            }
+        }
+        playingItem?.let { playingItem = it.copy(height = nextKey) }
+        loadedItem?.let { loadedItem = it.copy(height = nextKey) }
     }
 
     /** Helper warm-key count — sibling Sources fill free [CAST_WARM_SLOT_CAP] slots. */

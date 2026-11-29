@@ -2872,6 +2872,9 @@ fun PlayerScreen(
         shadowList.firstOrNull()?.url,
         source?.url,
         selectedVideoId,
+        liveAbrNetwork,
+        abrPhase,
+        castHeightKey(castMaxHeight()),
     ) {
         if (!isCasting) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect
@@ -2904,6 +2907,9 @@ fun PlayerScreen(
         audio,
         source?.url,
         selectedVideoId,
+        liveAbrNetwork,
+        abrPhase,
+        castHeightKey(castMaxHeight()),
     ) {
         if (!isCasting || !warmedNext || anilistId <= 0) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect
@@ -3137,6 +3143,9 @@ fun PlayerScreen(
         hostHealthTick,
         shadowHost,
         shadowList.firstOrNull()?.url,
+        liveAbrNetwork,
+        abrPhase,
+        castHeightKey(castMaxHeight()),
     ) {
         if (!isCasting) return@LaunchedEffect
         val helper = castHelper ?: return@LaunchedEffect

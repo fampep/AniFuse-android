@@ -407,6 +407,46 @@ internal fun castWarmKeyDrop(
 }
 
 /**
+ * STANDBY / N+1 prefetch stamps [castWarmHeightKey] under the live relay
+ * ceiling — same net ladder as [castEffectiveMaxHeight], including mid-hold
+ * Wi‑Fi return while Cap/Soft/Climb owns the phone track selector.
+ */
+internal fun castPrefetchMaxHeight(
+    selectedHeight: Int?,
+    network: AbrNetworkClass,
+): Int? = castEffectiveMaxHeight(selectedHeight = selectedHeight, network = network)
+
+/**
+ * When the settled relay reclamps (LTE cap → Wi‑Fi uncapped), retag helper
+ * warm keys so [castWarmKeyMatches] agrees with the lifted ceiling without
+ * a cold CDN master trip.
+ */
+internal fun castWarmKeysRetag(
+    keys: Map<String, Int>,
+    fromHeightKey: Int,
+    toHeightKey: Int,
+): Map<String, Int> {
+    if (fromHeightKey == toHeightKey) return keys
+    return keys.mapValues { (_, key) -> if (key == fromHeightKey) toHeightKey else key }
+}
+
+/** Mirror relay reclamp onto prefetch warm keys during AbrFailover hold. */
+internal fun castWarmKeysShouldRetagOnRelayReclamp(
+    loadedRelayKey: Int,
+    nextRelayKey: Int,
+    nextRelayRank: Int,
+    loadedRelayRank: Int,
+    phase: AbrFailoverPhase,
+): Boolean = castMidCastShouldReclampRelayNotReload(
+    phase = phase,
+    loadedRelayKey = loadedRelayKey,
+    nextRelayKey = nextRelayKey,
+    nextRelayRank = nextRelayRank,
+    loadedRelayRank = loadedRelayRank,
+    chipUnchanged = true,
+)
+
+/**
  * Helper [warmKeys] alone are not enough — the relay slot body must still
  * be present. Keys-hit without body is a false warm (force CDN refetch).
  */

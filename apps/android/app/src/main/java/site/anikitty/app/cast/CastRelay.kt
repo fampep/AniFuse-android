@@ -423,6 +423,20 @@ class CastRelay(context: Context) {
         }
     }
 
+    /**
+     * Network upgrade during AbrFailover hold — STANDBY / N+1 warm slots keep
+     * uncapped CDN bodies; retag height keys so prepare matches the reclamped
+     * relay ceiling.
+     */
+    fun reclampWarmSlots(fromHeightKey: Int, toHeightKey: Int) {
+        if (fromHeightKey == toHeightKey) return
+        synchronized(warmLock) {
+            warmSlots = warmSlots.map { slot ->
+                if (slot.heightKey == fromHeightKey) slot.copy(heightKey = toHeightKey) else slot
+            }
+        }
+    }
+
     fun stop() {
         running = false
         runCatching { server?.close() }
