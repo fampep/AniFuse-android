@@ -4,10 +4,61 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerGlassQualityTest {
+    @Test
+    fun chipRowStickyScrollAndFocusPreferSelected() {
+        val ids = listOf("auto", "1080p", "720p", "480p", "360p")
+        assertEquals(0, glassChipRowSelectedIndex(ids, "auto"))
+        assertEquals(3, glassChipRowSelectedIndex(ids, "480p"))
+        assertEquals(4, glassChipRowSelectedIndex(ids, "360P"))
+        assertEquals(0, glassChipRowSelectedIndex(ids, "missing"))
+        assertTrue(glassChipRowClaimsInitialFocus(selected = true))
+        assertFalse(glassChipRowClaimsInitialFocus(selected = false))
+        val widths = listOf(80f, 90f, 90f, 90f, 90f)
+        // Selected already fully visible → 0.
+        assertEquals(
+            0,
+            glassChipRowScrollOffsetPx(
+                selectedIndex = 0,
+                chipWidthsPx = widths,
+                spacingPx = 8f,
+                viewportPx = 360f,
+            ),
+        )
+        // Last chip past a narrow viewport → scroll so it stays visible.
+        val last = glassChipRowScrollOffsetPx(
+            selectedIndex = 4,
+            chipWidthsPx = widths,
+            spacingPx = 8f,
+            viewportPx = 200f,
+        )
+        assertTrue(last > 0)
+        // Empty widths / zero viewport → 0.
+        assertEquals(
+            0,
+            glassChipRowScrollOffsetPx(
+                selectedIndex = 1,
+                chipWidthsPx = emptyList(),
+                spacingPx = 8f,
+                viewportPx = 200f,
+            ),
+        )
+        assertEquals(
+            0,
+            glassChipRowScrollOffsetPx(
+                selectedIndex = 1,
+                chipWidthsPx = widths,
+                spacingPx = 8f,
+                viewportPx = 0f,
+            ),
+        )
+    }
+
     @Test
     fun resolutionChipLabelsStayCompact() {
         assertEquals("Auto", glassResolutionChipLabel("Auto (best available)"))

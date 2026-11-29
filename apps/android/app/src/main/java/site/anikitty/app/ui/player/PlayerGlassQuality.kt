@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -311,6 +314,52 @@ internal fun glassTheaterStatusWithShadow(
     return parts.joinToString(" · ")
 }
 
+/**
+ * Index of [selectedId] in chip ids (case-insensitive). Missing → 0 so Auto /
+ * first chip remains the scroll/focus fallback.
+ */
+internal fun glassChipRowSelectedIndex(ids: List<String>, selectedId: String): Int {
+    val want = selectedId.trim().lowercase()
+    if (want.isEmpty()) return 0
+    val hit = ids.indexOfFirst { it.trim().lowercase() == want }
+    return if (hit >= 0) hit else 0
+}
+
+/** Only the selected chip may claim MenuFocusGate — mirrors episode discs. */
+internal fun glassChipRowClaimsInitialFocus(selected: Boolean): Boolean = selected
+
+/**
+ * Scroll X so [selectedIndex] is fully visible (prefer centered when the chip
+ * is narrower than the viewport). Empty / invalid inputs → 0.
+ */
+internal fun glassChipRowScrollOffsetPx(
+    selectedIndex: Int,
+    chipWidthsPx: List<Float>,
+    spacingPx: Float,
+    viewportPx: Float,
+    paddingStartPx: Float = 0f,
+): Int {
+    if (selectedIndex < 0 || chipWidthsPx.isEmpty() || viewportPx <= 0f) return 0
+    val index = selectedIndex.coerceIn(0, chipWidthsPx.lastIndex)
+    var start = paddingStartPx
+    for (i in 0 until index) {
+        start += chipWidthsPx[i].coerceAtLeast(0f) + spacingPx.coerceAtLeast(0f)
+    }
+    val width = chipWidthsPx[index].coerceAtLeast(0f)
+    val end = start + width
+    val contentEnd = chipWidthsPx.foldIndexed(paddingStartPx) { i, acc, w ->
+        acc + w.coerceAtLeast(0f) + if (i < chipWidthsPx.lastIndex) spacingPx.coerceAtLeast(0f) else 0f
+    }
+    val maxScroll = (contentEnd + paddingStartPx - viewportPx).coerceAtLeast(0f)
+    if (width >= viewportPx) return start.coerceIn(0f, maxScroll).toInt()
+    // Prefer center; clamp so the chip stays fully inside the viewport.
+    val centered = start - (viewportPx - width) / 2f
+    val minKeepVisible = (end - viewportPx).coerceAtLeast(0f)
+    val maxKeepVisible = start.coerceAtLeast(0f)
+    val target = centered.coerceIn(minKeepVisible, maxKeepVisible)
+    return target.coerceIn(0f, maxScroll).toInt()
+}
+
 @Composable
 internal fun GlassResolutionChipRow(
     options: List<Pair<String, String>>,
@@ -319,20 +368,48 @@ internal fun GlassResolutionChipRow(
     modifier: Modifier = Modifier,
 ) {
     val television = isTelevision()
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val spacingPx = with(density) { 8.dp.toPx() }
+    val paddingStartPx = with(density) { 12.dp.toPx() }
+    var viewportPx by remember { mutableStateOf(0f) }
+    var widthsTick by remember { mutableStateOf(0) }
+    val optionIds = options.map { it.first }
+    val chipWidths = remember(optionIds) { MutableList(optionIds.size) { 0f } }
+    val selectedIndex = glassChipRowSelectedIndex(optionIds, selectedId)
+    LaunchedEffect(selectedId, optionIds, viewportPx, widthsTick, television) {
+        if (television || viewportPx <= 0f) return@LaunchedEffect
+        if (chipWidths.any { it <= 0f }) return@LaunchedEffect
+        val target = glassChipRowScrollOffsetPx(
+            selectedIndex = selectedIndex,
+            chipWidthsPx = chipWidths.toList(),
+            spacingPx = spacingPx,
+            viewportPx = viewportPx,
+            paddingStartPx = paddingStartPx,
+        )
+        if (scroll.value != target) scroll.scrollTo(target)
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { viewportPx = it.width.toFloat() }
             // Horizontal scroll eats D-pad left/right on TV — phone only.
-            .horizontalScroll(rememberScrollState(), enabled = !television)
+            .horizontalScroll(scroll, enabled = !television)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        options.forEach { (id, label) ->
+        options.forEachIndexed { index, (id, label) ->
             GlassResolutionChip(
                 label = glassResolutionChipLabel(label),
-                selected = id == selectedId,
+                selected = id.equals(selectedId, ignoreCase = true),
                 onClick = { onSelect(id) },
+                onWidthPx = { w ->
+                    if (index in chipWidths.indices && chipWidths[index] != w) {
+                        chipWidths[index] = w
+                        widthsTick++
+                    }
+                },
             )
         }
     }
@@ -343,6 +420,7 @@ internal fun GlassResolutionChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onWidthPx: ((Float) -> Unit)? = null,
 ) {
     val view = LocalView.current
     val shape = RoundedCornerShape(999.dp)
@@ -354,7 +432,8 @@ internal fun GlassResolutionChip(
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
-            .menuInitialFocus()
+            .onSizeChanged { onWidthPx?.invoke(it.width.toFloat()) }
+            .menuInitialFocus(enabled = glassChipRowClaimsInitialFocus(selected))
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .clip(shape)
             .background(
@@ -414,7 +493,7 @@ internal fun GlassSourceCard(
         modifier = cardModifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
-            .menuInitialFocus()
+            .menuInitialFocus(enabled = glassChipRowClaimsInitialFocus(selected))
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .then(plate)
             .clickable(role = Role.Button) {
