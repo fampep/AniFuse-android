@@ -363,13 +363,25 @@ class PlayerGlassQualityTest {
             VideoOption(id = "480p", label = "480p", height = 480),
         )
         assertEquals("480p", rematchVideoId("720p", highOnly))
-        // Only higher rungs → keep lock so MaxVideoSize still parses.
+        // Only higher rungs → climb so emergency low rematch recovers.
         val only1080 = listOf(
             VideoOption(id = "auto", label = "Auto (best available)"),
             VideoOption(id = "1080p", label = "1080p · Full HD", height = 1080),
         )
-        assertEquals("720p", rematchVideoId("720p", only1080))
-        // Sheet synthesizes a locked chip when the ladder lacks it.
+        assertEquals("1080p", rematchVideoId("720p", only1080))
+        // Rematch-down then climb: 1080 → 480-only → 480; then 720+1080 → 720.
+        val only480 = listOf(
+            VideoOption(id = "auto", label = "Auto (best available)"),
+            VideoOption(id = "480p", label = "480p", height = 480),
+        )
+        assertEquals("480p", rematchVideoId("1080p", only480))
+        val recovered = listOf(
+            VideoOption(id = "auto", label = "Auto (best available)"),
+            VideoOption(id = "1080p", label = "1080p · Full HD", height = 1080),
+            VideoOption(id = "720p", label = "720p · HD", height = 720),
+        )
+        assertEquals("720p", rematchVideoId("480p", recovered))
+        // Sheet synthesizes a locked chip when the ladder lacks the selection.
         val sheet = stickyGlassResolutions(
             options = only1080,
             selectedId = "720p",

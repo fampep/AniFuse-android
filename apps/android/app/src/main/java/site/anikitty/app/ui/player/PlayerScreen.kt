@@ -5742,7 +5742,9 @@ internal fun stickyGlassResolutions(
  * Rematch a locked height after a source swap. A transient Auto-only ladder
  * must not unlock the user into Auto — keep [previous] so MaxVideoSize still
  * parses from the id. When a real ladder exists without the exact rung, pick
- * the closest lower-or-equal height; if every rung is higher, keep previous.
+ * the closest lower-or-equal height; if every rung is higher, climb to the
+ * closest above so an emergency low rematch does not stay stuck under a
+ * recovered host's MaxVideoSize / castMaxHeight ceiling.
  */
 internal fun rematchVideoId(previous: String, options: List<VideoOption>): String {
     if (previous == "auto") return "auto"
@@ -5752,7 +5754,9 @@ internal fun rematchVideoId(previous: String, options: List<VideoOption>): Strin
         options.firstOrNull { it.height == height }?.id?.let { return it }
         // Closest lower-or-equal height if the exact rung disappeared after a source switch.
         options.filter { it.height in 1..height }.maxByOrNull { it.height }?.id?.let { return it }
-        // No usable ladder yet, or only higher rungs — keep the lock.
+        // Recovery host only offers higher rungs — climb to the nearest above.
+        options.filter { it.height > height }.minByOrNull { it.height }?.id?.let { return it }
+        // No usable ladder yet — keep the lock.
         return previous
     }
     return "auto"
