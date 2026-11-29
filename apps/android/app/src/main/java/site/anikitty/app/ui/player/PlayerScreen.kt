@@ -655,7 +655,7 @@ fun PlayerScreen(
     }
     // Provider sidecars first; SubtitleLibrary.peek fills gaps so warm
     // prefetches paint before a cold CDN listing arrives.
-    var librarySubtitles by remember(anilistId, episode) {
+    val librarySubtitlesState = remember(anilistId, episode) {
         mutableStateOf(
             mergeSubtitleTracks(
                 source?.subtitles.orEmpty(),
@@ -663,7 +663,9 @@ fun PlayerScreen(
             ),
         )
     }
-    var captionsLoading by remember(anilistId, episode) { mutableStateOf(false) }
+    var librarySubtitles by librarySubtitlesState
+    val captionsLoadingState = remember(anilistId, episode) { mutableStateOf(false) }
+    var captionsLoading by captionsLoadingState
     val downloadDao = remember {
         (context.applicationContext as AnikittyApp).database.episodeDownloadDao()
     }
@@ -971,31 +973,12 @@ fun PlayerScreen(
     val liveAbrNetwork = abr.liveAbrNetwork
     val abrNetwork = liveAbrNetwork
     val abrPhase = abr.abrPhase
-    // The video is already playing. Captions arrive on their own and are added
-    // without building a new player.
-    var ccPhase by remember(anilistId, episode) {
+    // Caption fetch + late attach — PlayerSubtitleAttachEffects owns the Media3
+    // SoftReplace / HardReload path; PlayerScreen only holds the shared state.
+    val ccPhaseState = remember(anilistId, episode) {
         mutableStateOf(SubtitleAttachPhase.Idle)
     }
-    LaunchedEffect(anilistId, episode, source?.url) {
-        val provider = source?.subtitles.orEmpty()
-        // Preserve peek null (unknown) vs empty (known miss) — do not .orEmpty() first.
-        val peeked = SubtitleLibrary.peek(anilistId, episode)
-        librarySubtitles = captionsAfterPeek(provider, peeked)
-        if (shouldFetchLibraryCaptions(peeked, anilistId, episode)) {
-            captionsLoading = true
-            ccPhase = SubtitleAttachPhase.Fetch
-            val beforeUrls = librarySubtitles.map { it.url }
-            val fetched = libraryCaptionsOrEmpty(anilistId, episode)
-            val merged = mergeSubtitleTracks(provider, fetched)
-            librarySubtitles = merged
-            captionsLoading = false
-            // Ready when the listing did not grow — attach will not restart.
-            ccPhase = subtitleAttachPhaseAfterFetch(beforeUrls, merged)
-        } else {
-            captionsLoading = false
-            if (librarySubtitles.isEmpty()) ccPhase = SubtitleAttachPhase.Idle
-        }
-    }
+    var ccPhase by ccPhaseState
     var castMediaCommitted by remember { mutableStateOf(false) }
     LaunchedEffect(castHelper, castAttachStarted, castPending, isCasting) {
         if (isCasting) {
@@ -1013,122 +996,28 @@ fun PlayerScreen(
             delay(50)
         }
     }
-    // Do NOT key quiet inputs — cast-end would SoftReplace the pre-cast READY
-    // item before playlist setMediaItem. Gate only; bake captions on apply.
-    LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
-        val applyMedia = castPhoneShouldApplyMedia(
-            casting = isCasting,
-            handoff = castAttachStarted && !isCasting && !castClientGaveUp,
-            pending = castPending && !castClientGaveUp,
-            receiverReady = castMediaCommitted,
-        )
-        val exo = player ?: return@LaunchedEffect
-        val tracks = librarySubtitles
-        if (tracks.isEmpty()) {
-            // Library fetch still in flight — keep CC · WARM; do not wipe Fetch.
-            if (ccPhase != SubtitleAttachPhase.Fetch) {
-                ccPhase = SubtitleAttachPhase.Idle
-            }
-            return@LaunchedEffect
-        }
-        var expectedUri = playbackSource?.url ?: return@LaunchedEffect
-        if (
-            !castPhoneCaptionAttachAllowed(
-                applyMedia = applyMedia,
-                liveUri = exo.currentMediaItem?.localConfiguration?.uri?.toString(),
-                wantUrl = expectedUri,
-            )
-        ) {
-            ccPhase = subtitleAttachPhaseAfterSkip(hadTracks = true, current = ccPhase)
-            return@LaunchedEffect
-        }
-        val configs = tracks.mapIndexedNotNull { index, track ->
-            subtitleConfig(track, default = index == 0)
-        }
-        if (configs.isEmpty()) {
-            if (ccPhase != SubtitleAttachPhase.Fetch) {
-                ccPhase = SubtitleAttachPhase.Idle
-            }
-            return@LaunchedEffect
-        }
-        val nextUris = configs.map { it.uri.toString() }
-        // Attach as soon as buffering/ready — 2s ceiling, not a 6s READY wait.
-        // Stay in the loop while IDLE; prepare() often starts IDLE for a beat.
-        var guard = 0
-        while (guard < SUBTITLE_ATTACH_MAX_POLLS && !subtitleAttachMayProceed(exo.playbackState)) {
-            delay(SUBTITLE_ATTACH_POLL_MS)
-            guard++
-        }
-        var rearms = 0
-        while (true) {
-            // Re-read after the poll — a pre-poll snapshot can soft-replace a dead
-            // CDN URI back into the player after a successful failover.
-            val live = exo.currentMediaItem ?: run {
-                ccPhase = SubtitleAttachPhase.Idle
-                return@LaunchedEffect
-            }
-            val liveUri = live.localConfiguration?.uri?.toString()
-            val already = live.localConfiguration?.subtitleConfigurations.orEmpty()
-                .map { it.uri.toString() }
-            val action = subtitleAttachAction(
-                expectedUri = expectedUri,
-                liveUri = liveUri,
-                liveItemPresent = true,
-                existingUris = already,
-                nextUris = nextUris,
-                playbackState = exo.playbackState,
-                itemIndex = exo.currentMediaItemIndex,
-                mediaItemCount = exo.mediaItemCount,
-            )
-            when (action) {
-                SubtitleAttachAction.None -> {
-                    // Bake-in already carried captions — clear CC · WARM.
-                    subtitleAttachPhaseAfterAction(action, ccPhase)?.let { ccPhase = it }
-                    return@LaunchedEffect
-                }
-                SubtitleAttachAction.ReArm -> {
-                    if (rearms >= SUBTITLE_ATTACH_MAX_REARMS) {
-                        ccPhase = SubtitleAttachPhase.Idle
-                        return@LaunchedEffect
-                    }
-                    val nextExpected = subtitleAttachUriKey(liveUri)
-                    if (nextExpected.isEmpty()) {
-                        ccPhase = SubtitleAttachPhase.Idle
-                        return@LaunchedEffect
-                    }
-                    ccPhase = subtitleAttachPhaseDuringRearm(ccPhase)
-                    expectedUri = nextExpected
-                    rearms++
-                    continue
-                }
-                SubtitleAttachAction.SoftReplace,
-                SubtitleAttachAction.HardReload,
-                -> {
-                    subtitleAttachPhaseAfterAction(action, ccPhase)?.let { ccPhase = it }
-                    val resume = exo.playWhenReady
-                    playbackSource?.let { playerBundle?.pipeline?.apply(it) }
-                    val updated = live.buildUpon().setSubtitleConfigurations(configs).build()
-                    when (action) {
-                        SubtitleAttachAction.SoftReplace ->
-                            exo.replaceMediaItem(exo.currentMediaItemIndex, updated)
-                        SubtitleAttachAction.HardReload -> {
-                            exo.setMediaItem(updated, false)
-                            exo.prepare()
-                            exo.playWhenReady = resume
-                        }
-                        else -> Unit
-                    }
-                    // Track groups can be empty for one tick after replace — re-assert
-                    // the user's caption pick the same way Cast does after late sidecars.
-                    trackSelector?.let { selector ->
-                        applyTextSelection(selector, selectedTextId, textOptions, subsEnabled)
-                    }
-                    ccPhase = SubtitleAttachPhase.Ready
-                    return@LaunchedEffect
-                }
-            }
-        }
-    }
+    PlayerSubtitleAttachEffects(
+        anilistId = anilistId,
+        episode = episode,
+        providerSubtitles = source?.subtitles.orEmpty(),
+        sourceUrl = source?.url,
+        librarySubtitles = librarySubtitlesState,
+        captionsLoading = captionsLoadingState,
+        ccPhase = ccPhaseState,
+        player = player,
+        trackSelector = trackSelector,
+        pipeline = playerBundle?.pipeline,
+        playbackSource = playbackSource,
+        isCasting = isCasting,
+        castAttachStarted = castAttachStarted,
+        castPending = castPending,
+        castClientGaveUp = castClientGaveUp,
+        castMediaCommitted = castMediaCommitted,
+        selectedTextId = selectedTextId,
+        textOptions = textOptions,
+        subsEnabled = subsEnabled,
+        onApplyTextSelection = ::applyTextSelection,
+    )
     // Kaa uses one master for Sub and Dub, so the player is not rebuilt.
     // The preference still has to move onto the English or Japanese rendition.
     // A leftover in-file override outranks that preference, so Auto clears it.
@@ -1244,7 +1133,7 @@ fun PlayerScreen(
         // only covers tracks that arrive after prepare.
         val captionTracks = playbackSubtitleTracks(playing.subtitles, librarySubtitles)
         val configs = captionTracks.mapIndexedNotNull { index, track ->
-            subtitleConfig(track, default = index == 0)
+            subtitleConfiguration(track, default = index == 0)
         }
         if (configs.isNotEmpty()) {
             itemBuilder.setSubtitleConfigurations(configs)
@@ -6149,22 +6038,6 @@ private fun ShelfAction(
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint)
         }
     }
-}
-
-@OptIn(UnstableApi::class)
-private fun subtitleConfig(
-    track: SubtitleTrack,
-    default: Boolean = false,
-): MediaItem.SubtitleConfiguration? {
-    val uri = track.playableUri() ?: return null
-    val mime = track.resolvedMime()
-    return MediaItem.SubtitleConfiguration.Builder(uri)
-        .setMimeType(mime)
-        .setLanguage(track.language ?: "en")
-        .setLabel(track.label)
-        .setSelectionFlags(if (default) C.SELECTION_FLAG_DEFAULT else 0)
-        .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
-        .build()
 }
 
 private data class PlayerBundle(
