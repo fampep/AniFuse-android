@@ -13,8 +13,13 @@ import site.anikitty.app.data.download.EpisodeDownloadDao
 import site.anikitty.app.data.download.EpisodeDownloadEntity
 
 @Database(
-    entities = [WatchHistoryEntity::class, PendingAniListPush::class, EpisodeDownloadEntity::class],
-    version = 8,
+    entities = [
+        WatchHistoryEntity::class,
+        PendingAniListPush::class,
+        PendingAniListFavourite::class,
+        EpisodeDownloadEntity::class,
+    ],
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,9 +27,25 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun pendingAniListPushDao(): PendingAniListPushDao
 
+    abstract fun pendingAniListFavouriteDao(): PendingAniListFavouriteDao
+
     abstract fun episodeDownloadDao(): EpisodeDownloadDao
 
     companion object {
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pending_anilist_favourite (
+                        anilistId INTEGER NOT NULL PRIMARY KEY,
+                        desiredFavourite INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE pending_anilist_push ADD COLUMN score INTEGER")
@@ -104,6 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 )
                 .fallbackToDestructiveMigration()
                 .build()

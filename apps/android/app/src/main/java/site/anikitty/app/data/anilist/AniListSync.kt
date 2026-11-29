@@ -13,6 +13,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import site.anikitty.app.data.local.PendingAniListFavourite
+import site.anikitty.app.data.local.PendingAniListFavouriteDao
 import site.anikitty.app.data.local.PendingAniListPush
 import site.anikitty.app.data.local.PendingAniListPushDao
 import site.anikitty.app.data.local.WatchHistoryDao
@@ -29,6 +33,7 @@ class AniListSync(
     private val auth: AniListAuthStore,
     private val historyDao: WatchHistoryDao,
     private val pendingPushes: PendingAniListPushDao,
+    private val pendingFavourites: PendingAniListFavouriteDao,
     /** Disk live-source recall for a title whose Continue frontier jumped. */
     private val onTitleFrontierAdvance: (anilistId: Int) -> Unit = {},
 ) {
@@ -240,8 +245,10 @@ class AniListSync(
         // stale episode is accepted.
         val drainStartedAt = System.currentTimeMillis()
         val rows = pendingPushesForDrain(pendingPushes.all()) { it.updatedAtEpochMs }
-        if (rows.isEmpty()) return 0
         var sent = 0
+        if (rows.isEmpty()) {
+            return drainPendingFavouritesUnlocked()
+        }
         for (range in pendingPushChunks(rows.size, chunkSize = aniListPushChunkSize(interactive))) {
             val chunk = rows.subList(range.first, range.last + 1)
             val items = chunk.map { row ->
@@ -352,6 +359,39 @@ class AniListSync(
             }
             // Total misses stay queued for the next drain.
         }
+        sent += drainPendingFavouritesUnlocked()
+        return sent
+    }
+
+    /**
+     * Desired favourite bits: probe live isFavourite, ToggleFavourite only when
+     * remote disagrees, clear when matched or after a successful flip. Mid-flight
+     * re-taps keep a newer updatedAt and stay queued.
+     */
+    private suspend fun drainPendingFavouritesUnlocked(): Int {
+        val token = auth.accessToken ?: return 0
+        if (token.isBlank()) return 0
+        val drainStartedAt = System.currentTimeMillis()
+        val rows = pendingPushesForDrain(pendingFavourites.all()) { it.updatedAtEpochMs }
+        if (rows.isEmpty()) return 0
+        var sent = 0
+        for (row in rows) {
+            val remote = runCatching { aniList.isFavourite(token, row.anilistId) }.getOrNull()
+                ?: continue
+            val action = aniListFavouriteDrainAction(remote, row.desiredFavourite)
+            when (action) {
+                AniListFavouriteDrainAction.ClearMatched -> {
+                    clearFavouriteIfUnchanged(row, drainStartedAt)
+                    sent++
+                }
+                AniListFavouriteDrainAction.Toggle -> {
+                    val ok = runCatching { aniList.toggleFavourite(token, row.anilistId) }.isSuccess
+                    if (!ok) continue
+                    clearFavouriteIfUnchanged(row, drainStartedAt)
+                    sent++
+                }
+            }
+        }
         return sent
     }
 
@@ -375,8 +415,28 @@ class AniListSync(
         }
     }
 
-    /** Live glass chip — how many offline marks still owe AniList. */
-    fun observePendingCount(): kotlinx.coroutines.flow.Flow<Int> = pendingPushes.observeCount()
+    private suspend fun clearFavouriteIfUnchanged(
+        row: PendingAniListFavourite,
+        drainStartedAt: Long,
+    ) {
+        val queued = pendingFavourites.get(row.anilistId) ?: return
+        if (
+            shouldDeletePendingFavourite(
+                queuedUpdatedAtEpochMs = queued.updatedAtEpochMs,
+                pushStartedAtEpochMs = drainStartedAt,
+                queuedDesired = queued.desiredFavourite,
+                sentDesired = row.desiredFavourite,
+            )
+        ) {
+            pendingFavourites.delete(row.anilistId)
+        }
+    }
+
+    /** Live glass chip — offline list marks + favourite toggles still owing AniList. */
+    fun observePendingCount(): Flow<Int> = combine(
+        pendingPushes.observeCount(),
+        pendingFavourites.observeCount(),
+    ) { listCount, favCount -> listCount + favCount }
 
     /**
      * Queue first, then drain in a multi-alias batch. Offline binge marks never
@@ -464,6 +524,28 @@ class AniListSync(
 
     /** Pending score still owed to AniList for this title, if any. */
     suspend fun pendingScore(anilistId: Int): Int? = pendingPushes.get(anilistId)?.score
+
+    /**
+     * Queue a favourite heart offline-first. Glass already flipped; Sync · N /
+     * interactive drain lands ToggleFavourite only when remote disagrees.
+     */
+    suspend fun pushFavourite(anilistId: Int, desiredFavourite: Boolean): Boolean {
+        if (auth.accessToken.isNullOrBlank()) return false
+        if (anilistId <= 0) return false
+        pendingFavourites.upsert(
+            PendingAniListFavourite(
+                anilistId = anilistId,
+                desiredFavourite = desiredFavourite,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+        drainPendingPushes(interactive = true)
+        return pushProgressLanded(stillPending = pendingFavourites.get(anilistId) != null)
+    }
+
+    /** Pending desired favourite for this title, if any. */
+    suspend fun pendingFavourite(anilistId: Int): Boolean? =
+        pendingFavourites.get(anilistId)?.desiredFavourite
 }
 
 /**
@@ -731,6 +813,43 @@ internal fun shouldDeletePendingPush(
     if (queuedScore != sentScore) return false
     return true
 }
+
+/**
+ * Drop a favourite drain row only when desired bit and stamp still match what
+ * this flight sent. A newer heart tap keeps the queue.
+ */
+internal fun shouldDeletePendingFavourite(
+    queuedUpdatedAtEpochMs: Long,
+    pushStartedAtEpochMs: Long,
+    queuedDesired: Boolean,
+    sentDesired: Boolean,
+): Boolean {
+    if (queuedUpdatedAtEpochMs > pushStartedAtEpochMs) return false
+    if (queuedDesired != sentDesired) return false
+    return true
+}
+
+/** Drain step for one pending favourite against live AniList isFavourite. */
+internal enum class AniListFavouriteDrainAction {
+    ClearMatched,
+    Toggle,
+}
+
+internal fun aniListFavouriteDrainAction(
+    remoteFavourite: Boolean,
+    desiredFavourite: Boolean,
+): AniListFavouriteDrainAction =
+    if (remoteFavourite == desiredFavourite) {
+        AniListFavouriteDrainAction.ClearMatched
+    } else {
+        AniListFavouriteDrainAction.Toggle
+    }
+
+/** Glass heart while a desired favourite is still queued. */
+internal fun aniListFavouriteOptimistic(
+    baseFavourite: Boolean,
+    pendingDesired: Boolean?,
+): Boolean = pendingDesired ?: baseFavourite
 
 /**
  * A failed save used to still rewrite the phone. A later frontier (mark watched

@@ -790,6 +790,23 @@ class AniListClient(
         parseMedia(media, detail = true)
     }
 
+    /** Live favourite bit for one title — drain compares before ToggleFavourite. */
+    suspend fun isFavourite(accessToken: String, animeId: Int): Boolean? = withContext(Dispatchers.IO) {
+        val graphql = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: ANIME) { id isFavourite }
+            }
+        """.trimIndent()
+        val payload = JSONObject()
+            .put("query", graphql)
+            .put("variables", JSONObject().put("id", animeId))
+            .toString()
+        val body = execute(payload, accessToken)
+        val media = JSONObject(body).optJSONObject("data")?.optJSONObject("Media")
+            ?: return@withContext null
+        media.optBoolean("isFavourite", false)
+    }
+
     /** AniList favourite toggle. Throws when the request fails. */
     suspend fun toggleFavourite(accessToken: String, animeId: Int) = withContext(Dispatchers.IO) {
         val graphql = """

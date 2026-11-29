@@ -83,6 +83,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             aniListAuth,
             database.watchHistoryDao(),
             database.pendingAniListPushDao(),
+            database.pendingAniListFavouriteDao(),
             onTitleFrontierAdvance = streamServers::forgetLiveTitle,
         )
         SubtitleLibrary.install(this)

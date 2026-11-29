@@ -120,6 +120,7 @@ import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.anilist.AniListSync
 import site.anikitty.app.data.anilist.AniListSyncPhase
+import site.anikitty.app.data.anilist.aniListFavouriteOptimistic
 import site.anikitty.app.data.anilist.aniListSyncResultLabel
 import site.anikitty.app.data.anilist.anilistShouldStampSyncFailure
 import site.anikitty.app.data.anilist.AnimeEpisodeItem
@@ -2535,7 +2536,13 @@ private fun TitleDetailScreen(
                 .onSuccess { full ->
                     if (full != null) {
                         detail = full
-                        favourite = full.isFavourite
+                        // Pending heart still in the offline queue wins over a
+                        // stale Media isFavourite body.
+                        val pendingFav = aniListSync.pendingFavourite(anime.id)
+                        favourite = aniListFavouriteOptimistic(
+                            baseFavourite = full.isFavourite,
+                            pendingDesired = pendingFav,
+                        )
                         full.listState?.let { entry ->
                             listStatus = entry.status
                             listBadge = listStatusBadge(entry.status)
@@ -2788,12 +2795,13 @@ private fun TitleDetailScreen(
             favourite = !favourite
             return
         }
-        val token = aniListAuth.accessToken ?: return
+        if (aniListAuth.accessToken.isNullOrBlank()) return
         val next = !favourite
         favourite = next
         scope.launch {
-            val ok = runCatching { aniList.toggleFavourite(token, detail.id) }.isSuccess
-            if (!ok) favourite = !next
+            // Pending after drain is offline success — SYNC · N owns it.
+            // Never roll the heart back on a network miss.
+            aniListSync.pushFavourite(detail.id, next)
         }
     }
 
