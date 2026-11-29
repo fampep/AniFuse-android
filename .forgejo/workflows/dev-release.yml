@@ -148,14 +148,19 @@ jobs:
       - name: Commit version
         id: commit
         env:
-          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          # Classic write token (Actions secret). Authorized Integration JWTs
+          # authenticate the API, but git HTTP ignored http.extraHeader config
+          # and prompted for a username inside the job container.
+          FORGEJO_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "forgejo-actions[bot]"
           git config user.email "forgejo-actions@noreply.local"
-          # JWT must be Bearer, not embedded basic-auth
-          git remote set-url origin "http://127.0.0.1:3000/anifuse/anifuse-android.git"
-          git config --local http.extraHeader "AUTHORIZATION: Bearer ${FORGEJO_TOKEN}"
+          ORIGIN="http://127.0.0.1:3000/anifuse/anifuse-android.git"
+          git remote set-url origin "$ORIGIN"
+          git_auth() {
+            git -c "http.extraHeader=Authorization: Bearer ${FORGEJO_TOKEN}" "$@"
+          }
           built="$(git rev-parse HEAD)"
           stable="${{ steps.ver.outputs.stable }}"
           made_version_commit=false
@@ -178,12 +183,12 @@ jobs:
               printf '%s\n' "$built"
             fi
           }
-          if git push origin HEAD:main; then
+          if git_auth push origin HEAD:main; then
             echo "sha=$(release_sha)" >> "$GITHUB_OUTPUT"
             echo "pushed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git fetch --depth=50 origin main
+          git_auth fetch --depth=50 origin main
           if git merge-base --is-ancestor "$built" origin/main \
             && git log --format=%s "$built"..origin/main | grep -qv '\[skip ci\]'; then
             echo "main moved past ${built} with a new commit. That push has its own release."
@@ -207,7 +212,7 @@ jobs:
             echo "Could not replay the version commit onto main."
             exit 1
           fi
-          git push origin HEAD:main
+          git_auth push origin HEAD:main
           echo "sha=$(release_sha)" >> "$GITHUB_OUTPUT"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
@@ -215,7 +220,7 @@ jobs:
         if: steps.commit.outputs.pushed == 'true'
         id: notes
         env:
-          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          FORGEJO_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
           API: http://127.0.0.1:3000/api/v1
           REPO: anifuse/anifuse-android
         run: |
@@ -260,7 +265,7 @@ jobs:
       - name: Publish release
         if: steps.commit.outputs.pushed == 'true'
         env:
-          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          FORGEJO_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
           API: http://127.0.0.1:3000/api/v1
           REPO: anifuse/anifuse-android
         run: |
@@ -320,7 +325,7 @@ jobs:
       - name: Mirror releases to anikitty.moe
         if: steps.commit.outputs.pushed == 'true'
         env:
-          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          FORGEJO_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
           SITE_ROOT: /var/www/anikitty.moe
           FORGEJO_API: http://127.0.0.1:3000/api/v1
           PUBLIC_BASE: https://anikitty.moe
