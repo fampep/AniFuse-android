@@ -5,6 +5,8 @@ package site.anikitty.app.cast
 
 import android.content.Context
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.ui.player.AbrNetworkClass
+import site.anikitty.app.ui.player.abrNetworkCastMaxHeight
 
 /**
  * One Chromecast session for the process. The player screen borrows it and
@@ -77,6 +79,79 @@ internal fun castAudioKey(audio: String?): String = audio?.trim()?.lowercase().o
 
 /** Normalize a Quality chip into the Cast item key. 0 = Auto. */
 internal fun castHeightKey(height: Int?): Int = height?.takeIf { it > 0 } ?: 0
+
+/**
+ * Quality chip → height for Cast identity. Auto stays null/0 so join-live
+ * can adopt a locked TV. Network caps must not enter this path.
+ */
+internal fun castSelectedChipHeight(
+    selectedVideoId: String,
+    optionHeight: Int?,
+): Int? {
+    if (selectedVideoId.trim().equals("auto", ignoreCase = true)) return null
+    return optionHeight?.takeIf { it > 0 }
+        ?: selectedVideoId.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+}
+
+/**
+ * Cast relay height for Auto / locked Quality under the live network class.
+ * Auto uses the net cap; a locked chip also clamps under the net so 1080p
+ * on LTE cannot outrun the phone uplink.
+ */
+internal fun castEffectiveMaxHeight(
+    selectedHeight: Int?,
+    network: AbrNetworkClass,
+): Int? {
+    val selected = selectedHeight?.takeIf { it > 0 }
+    val net = abrNetworkCastMaxHeight(network)
+    return when {
+        selected == null -> net
+        net == null -> selected
+        else -> minOf(selected, net)
+    }
+}
+
+/** Mid-cast LE must only reload when the relay ceiling key actually moves. */
+internal fun castRelayCeilingChanged(previousKey: Int, nextKey: Int): Boolean =
+    previousKey != nextKey
+
+/**
+ * After join-live Auto, mid-cast must compare chip height (0) — not the relay
+ * net cap — so adoptAuto can keep a locked TV. Non-join uses the relay key so
+ * Wi‑Fi→LTE Auto still reclamps.
+ */
+internal fun castMidCastIdentityHeight(
+    chipHeight: Int?,
+    relayHeight: Int?,
+    joinLiveAdopt: Boolean,
+): Int {
+    val chip = castHeightKey(chipHeight)
+    val relay = castHeightKey(relayHeight)
+    return if (joinLiveAdopt && chip == 0) chip else relay
+}
+
+/**
+ * Skip mid-cast reload when:
+ * - one-shot join-live Auto adopted a locked TV (loaded > 0) — caller must
+ *   clear the mid-cast latch after this returns true (keep the session
+ *   join-live latch so late history resume cannot seek the live TV), or
+ * - the relay key already matches what the receiver holds.
+ *
+ * Never treat a prior net-cap write (loaded == old relay) as a permanent
+ * user lock — once the mid-cast join is consumed, only relay equality skips.
+ */
+internal fun castMidCastShouldSkipReload(
+    joinLiveAdopt: Boolean,
+    chipHeight: Int?,
+    loadedHeight: Int,
+    relayHeight: Int?,
+): Boolean {
+    val chip = castHeightKey(chipHeight)
+    val loaded = castHeightKey(loadedHeight)
+    val relay = castHeightKey(relayHeight)
+    if (joinLiveAdopt && chip == 0 && loaded > 0) return true
+    return !castRelayCeilingChanged(loaded, relay)
+}
 
 /**
  * Height match for Cast identity. Exact match always wins. [adoptAuto] lets a

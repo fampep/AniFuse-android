@@ -168,6 +168,14 @@ class AbrNetworkLadderTest {
     }
 
     @Test
+    fun castMaxHeightNullOnWifi_480Metered_720Cellular_360Offline() {
+        assertEquals(null, abrNetworkCastMaxHeight(AbrNetworkClass.Wifi))
+        assertEquals(720, abrNetworkCastMaxHeight(AbrNetworkClass.UnmeteredCellular))
+        assertEquals(480, abrNetworkCastMaxHeight(AbrNetworkClass.Metered))
+        assertEquals(360, abrNetworkCastMaxHeight(AbrNetworkClass.Offline))
+    }
+
+    @Test
     fun wifiClearsLiveCapWhenIdle() {
         assertTrue(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Idle))
         assertFalse(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Cap))

@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.ui.player.AbrNetworkClass
 
 // castHeightKey / castSameItem / CastItemKey / castJoin live in CastLifetime.kt
 class CastLifetimeTest {
@@ -871,6 +872,118 @@ class CastLifetimeTest {
         assertEquals(
             "Connecting to your TV",
             castTheaterWarmHint(pending = true, connecting = false, warmReady = false),
+        )
+    }
+
+    @Test
+    fun effectiveHeightAutoUsesNetworkCap() {
+        assertEquals(null, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.Wifi))
+        assertEquals(720, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.UnmeteredCellular))
+        assertEquals(480, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.Metered))
+        assertEquals(360, castEffectiveMaxHeight(selectedHeight = null, network = AbrNetworkClass.Offline))
+    }
+
+    @Test
+    fun effectiveHeightLockedClampsUnderNetwork() {
+        assertEquals(480, castEffectiveMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.Metered))
+        assertEquals(720, castEffectiveMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.UnmeteredCellular))
+        assertEquals(360, castEffectiveMaxHeight(selectedHeight = 720, network = AbrNetworkClass.Offline))
+        assertEquals(480, castEffectiveMaxHeight(selectedHeight = 480, network = AbrNetworkClass.Metered))
+    }
+
+    @Test
+    fun effectiveHeightWifiKeepsSelectedLock() {
+        assertEquals(1080, castEffectiveMaxHeight(selectedHeight = 1080, network = AbrNetworkClass.Wifi))
+        assertEquals(720, castEffectiveMaxHeight(selectedHeight = 720, network = AbrNetworkClass.Wifi))
+        assertEquals(null, castEffectiveMaxHeight(selectedHeight = 0, network = AbrNetworkClass.Wifi))
+    }
+
+    @Test
+    fun selectedChipHeightKeepsAutoNullForJoinLive() {
+        assertEquals(null, castSelectedChipHeight(selectedVideoId = "auto", optionHeight = 1080))
+        assertEquals(720, castSelectedChipHeight(selectedVideoId = "720p", optionHeight = 720))
+        assertEquals(1080, castSelectedChipHeight(selectedVideoId = "1080p", optionHeight = null))
+        // Cellular Auto identity stays 0 so adoptAuto can join a locked TV.
+        val chip = castSelectedChipHeight(selectedVideoId = "auto", optionHeight = null)
+        val relay = castEffectiveMaxHeight(chip, AbrNetworkClass.Metered)
+        assertEquals(null, chip)
+        assertEquals(480, relay)
+        assertEquals(0, castHeightKey(chip))
+        assertTrue(
+            castSameItem(
+                CastItemKey(anilistId = 1, episode = 1, url = "http://a", audio = "ja", height = 1080),
+                CastItemKey(anilistId = 1, episode = 1, url = "http://a", audio = "ja", height = castHeightKey(chip)),
+                adoptAutoHeight = true,
+            ),
+        )
+    }
+
+    @Test
+    fun relayCeilingChangedOnlyWhenKeyMoves() {
+        assertFalse(castRelayCeilingChanged(720, 720))
+        assertTrue(castRelayCeilingChanged(0, 720))
+        assertTrue(castRelayCeilingChanged(1080, 720))
+        // 720p lock on Wi‑Fi→LTE: effective stays 720 — no mid-cast reload.
+        val wifi = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.Wifi))
+        val lte = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.UnmeteredCellular))
+        assertFalse(castRelayCeilingChanged(wifi, lte))
+    }
+
+    @Test
+    fun joinLiveAutoSkipsReloadAgainstLockedTv() {
+        // Chip Auto + metered relay 480 must still adopt a 1080 lock after join.
+        assertEquals(
+            0,
+            castMidCastIdentityHeight(
+                chipHeight = null,
+                relayHeight = 480,
+                joinLiveAdopt = true,
+            ),
+        )
+        assertTrue(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = true,
+                chipHeight = null,
+                loadedHeight = 1080,
+                relayHeight = 480,
+            ),
+        )
+        // Join-live onto uncapped Auto must still reclamp Wi‑Fi→LTE (0 → 720).
+        assertFalse(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = true,
+                chipHeight = null,
+                loadedHeight = 0,
+                relayHeight = 720,
+            ),
+        )
+        // Without join, Auto Wi‑Fi→LTE must reclamp (0 → 720).
+        assertFalse(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = false,
+                chipHeight = null,
+                loadedHeight = 0,
+                relayHeight = 720,
+            ),
+        )
+        // Unchanged 720 lock across class flip — skip.
+        assertTrue(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = false,
+                chipHeight = 720,
+                loadedHeight = 720,
+                relayHeight = 720,
+            ),
+        )
+        // After join latch is consumed, a prior net-cap write (720) must still
+        // reclamp when relay drops to metered 480 — not latch as a user lock.
+        assertFalse(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = false,
+                chipHeight = null,
+                loadedHeight = 720,
+                relayHeight = 480,
+            ),
         )
     }
 }

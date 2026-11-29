@@ -128,7 +128,11 @@ import site.anikitty.app.cast.castAudioKey
 import site.anikitty.app.cast.CAST_CAPTION_PUSH_MAX_POLLS
 import site.anikitty.app.cast.CAST_CAPTION_PUSH_POLL_MS
 import site.anikitty.app.cast.castCaptionKey
+import site.anikitty.app.cast.castEffectiveMaxHeight
 import site.anikitty.app.cast.castHeightKey
+import site.anikitty.app.cast.castMidCastIdentityHeight
+import site.anikitty.app.cast.castMidCastShouldSkipReload
+import site.anikitty.app.cast.castSelectedChipHeight
 import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castVolumeFromGesture
 import site.anikitty.app.cast.castJoin
@@ -561,8 +565,16 @@ fun PlayerScreen(
     var castSeekArmedAt by remember { mutableLongStateOf(0L) }
     /** The receiver client never appeared. Further retries stay off and the phone plays. */
     var castClientGaveUp by remember { mutableStateOf(false) }
-    /** This screen joined a receiver that was already playing this episode. */
+    /**
+     * This screen joined a receiver already playing this episode — keep for the
+     * whole session so a late startPositionMs cannot seek the live TV.
+     */
     var castJoinedLive by remember { mutableStateOf(false) }
+    /**
+     * One-shot mid-cast adopt: Auto may keep a locked TV once, then clear so
+     * later network reclamps still fire. Independent of [castJoinedLive].
+     */
+    var castJoinLiveMidCast by remember { mutableStateOf(false) }
     val castAlive = remember { AtomicBoolean(true) }
     val castLoadHooks = remember { AtomicReference<CastLoadHooks?>(null) }
     /** Bumped each loadOntoCast so a stale warm+load cannot overwrite a newer playhead. */
@@ -1710,6 +1722,7 @@ fun PlayerScreen(
         castPlayheadRequested = false
         castClockStale = false
         castJoinedLive = false
+        castJoinLiveMidCast = false
         if (hint != null) castHint = hint
         pushMute()
         if (!release.playOnPhone) return
@@ -2270,12 +2283,16 @@ fun PlayerScreen(
 
     LaunchedEffect(anilistId, episode) { castLoadRetry = 0 }
 
-    fun castMaxHeight(): Int? {
+    /** Chip height only — Auto stays null so join-live can adopt a locked TV. */
+    fun castSelectedHeight(): Int? {
         val id = selectedVideoId
-        if (id == "auto") return null
-        val fromOpt = videoOptions.firstOrNull { it.id == id }?.height?.takeIf { it > 0 }
-        return fromOpt ?: id.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+        val fromOpt = videoOptions.firstOrNull { it.id == id }?.height
+        return castSelectedChipHeight(selectedVideoId = id, optionHeight = fromOpt)
     }
+
+    /** Relay ceiling — Auto / locked chips clamped under liveAbrNetwork. */
+    fun castMaxHeight(): Int? =
+        castEffectiveMaxHeight(selectedHeight = castSelectedHeight(), network = liveAbrNetwork)
 
     fun loadOntoCast(helper: CastSessionHelper, src: PlayableSource) {
         if (!castAlive.get()) return
@@ -2366,7 +2383,8 @@ fun PlayerScreen(
                 episode = latestEpisode,
                 url = src.url,
                 audio = castAudioKey(src.audioLanguage),
-                height = castHeightKey(castMaxHeight()),
+                // Chip height (not net cap) — cellular Auto must stay 0 to adopt.
+                height = castHeightKey(castSelectedHeight()),
             ),
             // Phone Auto adopts the TV's existing Quality lock across reopen.
             adoptAutoHeight = true,
@@ -2386,6 +2404,7 @@ fun PlayerScreen(
         castAttachStarted = true
         castPending = false
         castJoinedLive = true
+        castJoinLiveMidCast = true
         castClientGaveUp = false
         val live = helper.receiverPositionMs()
         if (live > 0L) {
@@ -2763,10 +2782,11 @@ fun PlayerScreen(
         }
     }
 
-    // When quality, episode, audio language, or the resolution ceiling changes
-    // mid-cast, push a new load. A shared master keeps the same URL, so lang
-    // and height have to be their own keys. The first load is the attach above.
-    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId) {
+    // When quality, episode, audio language, or the relay ceiling changes
+    // mid-cast, push a new load. Key the effective ceiling (not raw network
+    // class) so Wi‑Fi→LTE with an unchanged clamp does not rebuffer the TV.
+    val castRelayCeilingKey = castHeightKey(castMaxHeight())
+    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId, castRelayCeilingKey) {
         if (!isCasting) return@LaunchedEffect
         // Stop the phone before the new item loads. The local player is rebuilt
         // for the new episode and would otherwise start playing beside the TV.
@@ -2777,21 +2797,44 @@ fun PlayerScreen(
         val helper = castHelper ?: return@LaunchedEffect
         val src = source ?: return@LaunchedEffect
         val ceiling = castMaxHeight()
+        val chipHeight = castSelectedHeight()
+        // Chip height for join-live Auto identity (0); relay for net reclamps.
         val screenItem = CastItemKey(
             anilistId = anilistId,
             episode = episode,
             url = src.url,
             audio = castAudioKey(src.audioLanguage),
-            height = castHeightKey(ceiling),
+            height = castMidCastIdentityHeight(
+                chipHeight = chipHeight,
+                relayHeight = ceiling,
+                joinLiveAdopt = castJoinLiveMidCast,
+            ),
         )
-        // Joining a receiver that is already playing this item must not load it again.
         val alreadyThere = helper.playingItem?.takeIf { !helper.isLoadInFlight() } ?: helper.loadedItem
-        if (castJoinedLive && castSameItem(alreadyThere, screenItem)) {
+        val samePlaylist = castSameItem(
+            alreadyThere?.copy(height = 0),
+            screenItem.copy(height = 0),
+        )
+        if (
+            samePlaylist &&
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = castJoinLiveMidCast,
+                chipHeight = chipHeight,
+                loadedHeight = castHeightKey(alreadyThere?.height),
+                relayHeight = ceiling,
+            )
+        ) {
+            // One-shot mid-cast only — keep castJoinedLive so late history
+            // resume cannot seek the live receiver (especially when live
+            // position was still 0 and castSentPositionMs was never stamped).
+            castJoinLiveMidCast = false
             castLoadedEpisode = episode
             castLoadedKey = castSourceKey()
             castPlayheadRequested = false
             return@LaunchedEffect
         }
+        // Consume mid-cast join before reload so a later class flip reclamps Auto.
+        castJoinLiveMidCast = false
         val sameEpisode = castLoadedEpisode == episode
         val pos = if (sameEpisode) {
             helper.castPlayer.currentPosition.coerceAtLeast(0L)
