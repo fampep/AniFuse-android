@@ -4,8 +4,9 @@
 package site.anikitty.app.ui.app
 
 /**
- * Glass Race dock labels — LEAD stays on the selected chip; everyone else
- * shows live CDN pulse so the dock drives the resolve race, not just decoration.
+ * Glass Race dock labels — selection chrome still marks ownership, but a
+ * cold / sunk lead must read DOWN so the dock tells the truth about resolve
+ * health instead of painting LEAD · stale-ms over a soft-blocked provider.
  */
 internal fun raceDockPulseLabel(
     selected: Boolean,
@@ -13,9 +14,8 @@ internal fun raceDockPulseLabel(
     score: Int,
     latencyMs: Long?,
 ): String? = when {
-    // Lead still owns the chip, but surface the live RTT so the dock feels wired.
-    selected -> raceDockLeadLabel(latencyMs)
     cold || score < 0 -> "DOWN"
+    selected -> raceDockLeadLabel(latencyMs)
     latencyMs != null && latencyMs > 0L -> "${latencyMs.coerceAtMost(9_999L)}ms"
     score > 0 -> "HOT"
     else -> null
@@ -31,8 +31,8 @@ internal fun raceDockPulseKind(
     score: Int,
     latencyMs: Long?,
 ): String = when {
-    selected -> "lead"
     cold || score < 0 -> "down"
+    selected -> "lead"
     latencyMs != null && latencyMs > 0L -> "rtt"
     score > 0 -> "hot"
     else -> "none"

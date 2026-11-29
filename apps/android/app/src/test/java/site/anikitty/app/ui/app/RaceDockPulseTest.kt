@@ -9,15 +9,30 @@ import org.junit.Test
 
 class RaceDockPulseTest {
     @Test
-    fun leadWinsOverEveryPulse() {
+    fun selectedDownBeatsStaleLead() {
+        // Soft-blocked lead must not paint LEAD · stale-ms over a dead provider.
         assertEquals(
-            "LEAD · 40ms",
+            "DOWN",
             raceDockPulseLabel(selected = true, cold = true, score = -1, latencyMs = 40L),
         )
+        assertEquals(
+            "down",
+            raceDockPulseKind(selected = true, cold = true, score = -1, latencyMs = 40L),
+        )
+        assertEquals(
+            "DOWN",
+            raceDockPulseLabel(selected = true, cold = false, score = -1_000, latencyMs = 12L),
+        )
+        // Healthy selected still owns LEAD.
         assertEquals(
             "LEAD",
             raceDockPulseLabel(selected = true, cold = false, score = 0, latencyMs = null),
         )
+        assertEquals(
+            "LEAD · 40ms",
+            raceDockPulseLabel(selected = true, cold = false, score = 0, latencyMs = 40L),
+        )
+        assertEquals("lead", raceDockPulseKind(selected = true, cold = false, score = 0, latencyMs = 40L))
         assertEquals("LEAD · 12ms", raceDockLeadLabel(12L))
         assertEquals("STANDBY", raceDockStandbyLabel(null))
         assertEquals("STANDBY · 55ms", raceDockStandbyLabel(55L))
