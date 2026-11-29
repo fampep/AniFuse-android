@@ -59,14 +59,40 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
  */
 object KittyDock {
     var shown by mutableStateOf(true)
+    private var accum = 0f
+    private var nextFlip = 0L
 
+    /**
+     * Hide / reveal with hysteresis so a fling does not thrash the glass dock.
+     * Down-scroll must clear [HIDE_AFTER]; up-scroll [SHOW_AFTER]. Flips cool
+     * down so StageSlider / LazyList do not fight every frame.
+     */
     fun onDelta(dy: Float) {
-        if (dy < -10f) shown = false
-        else if (dy > 10f) shown = true
+        if (dy == 0f) return
+        if ((dy < 0f && accum > 0f) || (dy > 0f && accum < 0f)) accum = 0f
+        accum += dy
+        val now = android.os.SystemClock.uptimeMillis()
+        val canFlip = now >= nextFlip
+        when {
+            canFlip && shown && accum < -HIDE_AFTER -> {
+                shown = false
+                accum = 0f
+                nextFlip = now + COOLDOWN_MS
+            }
+            canFlip && !shown && accum > SHOW_AFTER -> {
+                shown = true
+                accum = 0f
+                nextFlip = now + COOLDOWN_MS
+            }
+        }
         if (kotlin.math.abs(dy) > 14f) {
             KittyAttention.nudge(0f, if (dy < 0f) -0.4f else 0.4f)
         }
     }
+
+    private const val HIDE_AFTER = 48f
+    private const val SHOW_AFTER = 36f
+    private const val COOLDOWN_MS = 220L
 }
 
 object KittyAttention {

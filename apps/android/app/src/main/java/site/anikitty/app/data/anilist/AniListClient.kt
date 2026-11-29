@@ -800,19 +800,37 @@ class AniListClient(
 
     /** Live favourite bit for one title — drain compares before ToggleFavourite. */
     suspend fun isFavourite(accessToken: String, animeId: Int): Boolean? = withContext(Dispatchers.IO) {
-        val graphql = """
-            query (${'$'}id: Int) {
-              Media(id: ${'$'}id, type: ANIME) { id isFavourite }
+        isFavourites(accessToken, listOf(animeId))[animeId]
+    }
+
+    /**
+     * Batched favourite probes. One GraphQL round-trip for the pending drain
+     * instead of serial Media lookups that crawl Sync · N under rate limits.
+     */
+    suspend fun isFavourites(
+        accessToken: String,
+        animeIds: List<Int>,
+    ): Map<Int, Boolean> = withContext(Dispatchers.IO) {
+        val ids = animeIds.distinct().filter { it > 0 }
+        if (ids.isEmpty()) return@withContext emptyMap()
+        buildMap {
+            for (chunk in ids.chunked(20)) {
+                val aliases = chunk.mapIndexed { index, id ->
+                    "m$index: Media(id: $id, type: ANIME) { id isFavourite }"
+                }.joinToString("\n")
+                val body = execute(
+                    JSONObject().put("query", "query {\n$aliases\n}").toString(),
+                    accessToken,
+                )
+                val data = JSONObject(body).optJSONObject("data") ?: continue
+                for (index in chunk.indices) {
+                    val media = data.optJSONObject("m$index") ?: continue
+                    val id = media.optInt("id", 0)
+                    if (id <= 0) continue
+                    put(id, media.optBoolean("isFavourite", false))
+                }
             }
-        """.trimIndent()
-        val payload = JSONObject()
-            .put("query", graphql)
-            .put("variables", JSONObject().put("id", animeId))
-            .toString()
-        val body = execute(payload, accessToken)
-        val media = JSONObject(body).optJSONObject("data")?.optJSONObject("Media")
-            ?: return@withContext null
-        media.optBoolean("isFavourite", false)
+        }
     }
 
     /** AniList favourite toggle. Throws when the request fails. */

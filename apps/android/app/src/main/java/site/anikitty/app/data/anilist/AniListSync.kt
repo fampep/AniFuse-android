@@ -391,10 +391,13 @@ class AniListSync(
         val drainStartedAt = System.currentTimeMillis()
         val rows = pendingPushesForDrain(pendingFavourites.all()) { it.updatedAtEpochMs }
         if (rows.isEmpty()) return 0
+        val remotes = runCatching {
+            aniList.isFavourites(token, rows.map { it.anilistId })
+        }.getOrDefault(emptyMap())
+        if (remotes.isEmpty()) return 0
         var sent = 0
         for (row in rows) {
-            val remote = runCatching { aniList.isFavourite(token, row.anilistId) }.getOrNull()
-                ?: continue
+            val remote = remotes[row.anilistId] ?: continue
             val action = aniListFavouriteDrainAction(remote, row.desiredFavourite)
             when (action) {
                 AniListFavouriteDrainAction.ClearMatched -> {

@@ -1634,9 +1634,28 @@ private fun DockOverlay(
     val reduced = prefersReducedMotion()
     androidx.compose.runtime.LaunchedEffect(selectedId) { KittyDock.shown = true }
     val shift by animateDpAsState(
-        targetValue = if (KittyDock.shown) 0.dp else 180.dp,
-        animationSpec = if (reduced) snap() else tween(220, easing = FastOutSlowInEasing),
+        targetValue = if (KittyDock.shown) 0.dp else 96.dp,
+        animationSpec = if (reduced) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.86f,
+                stiffness = 380f,
+            )
+        },
         label = "dock",
+    )
+    val veil by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (KittyDock.shown) 1f else 0f,
+        animationSpec = if (reduced) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.9f,
+                stiffness = 420f,
+            )
+        },
+        label = "dock-veil",
     )
     KittyBottomNav(
         tabs = tabs,
@@ -1644,7 +1663,12 @@ private fun DockOverlay(
         profileTabId = "profile",
         profileImageUrl = profileImageUrl,
         onSelect = onSelect,
-        modifier = modifier.graphicsLayer { translationY = shift.toPx() },
+        modifier = modifier.graphicsLayer {
+            translationY = shift.toPx()
+            alpha = 0.35f + 0.65f * veil
+            scaleX = 0.94f + 0.06f * veil
+            scaleY = 0.94f + 0.06f * veil
+        },
     )
 }
 
@@ -1708,11 +1732,25 @@ private fun HomeFeed(
             return@LaunchedEffect
         }
         val known = (trending + seasonal).associateBy { it.id }
-        // Live site scrape — Anikoto home widgets — not the hosted AniFuse API.
-        val siteItems = runCatching {
-            streamServers.anikotoLatestUpdates(kind = "all")
-        }.getOrDefault(emptyList())
-        val mapped = if (siteItems.isNotEmpty()) {
+        // Prefer the aggregated resolver feed; Anikoto scrape + AniList schedule
+        // stay soft fallbacks when the API is empty or unreachable.
+        val apiItems = runCatching { anifuseApi.latest(limit = 40) }.getOrDefault(emptyList())
+        val mapped = if (apiItems.isNotEmpty()) {
+            site.anikitty.app.data.anifuse.AnifuseLatestMapper.toSlots(
+                items = apiItems,
+                aniList = aniList,
+                known = known,
+            )
+        } else {
+            emptyList()
+        }
+        val siteItems = if (mapped.isEmpty()) {
+            runCatching { streamServers.anikotoLatestUpdates(kind = "all") }
+                .getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val siteMapped = if (siteItems.isNotEmpty()) {
             site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
                 items = siteItems,
                 audio = "sub",
@@ -1722,18 +1760,28 @@ private fun HomeFeed(
         } else {
             emptyList()
         }
-        val dubMapped = if (siteItems.isNotEmpty()) {
-            site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
+        val dubMapped = when {
+            siteItems.isNotEmpty() -> site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
                 items = siteItems.filter { it.latestDub > 0 },
                 audio = "dub",
                 aniList = aniList,
                 known = known,
             )
-        } else {
-            emptyList()
+            else -> runCatching {
+                streamServers.anikotoLatestUpdates(kind = "all")
+            }.getOrDefault(emptyList()).let { dubSite ->
+                if (dubSite.isEmpty()) emptyList()
+                else site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
+                    items = dubSite.filter { it.latestDub > 0 },
+                    audio = "dub",
+                    aniList = aniList,
+                    known = known,
+                )
+            }
         }
-        if (mapped.isNotEmpty()) {
-            airingToday = mapped
+        val subRail = mapped.ifEmpty { siteMapped }
+        if (subRail.isNotEmpty()) {
+            airingToday = subRail
             latestDub = dubMapped
         } else {
             val now = System.currentTimeMillis() / 1000L
