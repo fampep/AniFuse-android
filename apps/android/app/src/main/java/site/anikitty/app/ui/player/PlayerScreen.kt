@@ -570,6 +570,8 @@ fun PlayerScreen(
     var phoneSeekArmedAt by remember { mutableLongStateOf(0L) }
     /** Age of the active phone trickle-stall window; −1 when idle or seek grace. */
     var phoneTrickleStallAgeMs by remember { mutableLongStateOf(-1L) }
+    /** Cast trickle-stall age for glass budget; cleared on cast seek grace / pending. */
+    var castTrickleStallAgeMs by remember { mutableLongStateOf(-1L) }
     /** The receiver client never appeared. Further retries stay off and the phone plays. */
     var castClientGaveUp by remember { mutableStateOf(false) }
     /**
@@ -3673,6 +3675,7 @@ fun PlayerScreen(
                     // Wipe pre-seek stall so the first post-grace tick starts a
                     // fresh budget instead of tripping on an aged stallSince.
                     if (seekSuppressing) {
+                        castTrickleStallAgeMs = -1L
                         val cleared = castSeekGraceClearsStall(
                             seekSuppressing = true,
                             stallBuffered = stallBuffered,
@@ -3705,10 +3708,16 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
+                        castTrickleStallAgeMs = foldCastTrickleStallAgeMs(
+                            stalled = stalled,
+                            stallSince = tick.stallSince,
+                            nowMs = nowMs,
+                        )
                         // Phone soft-stall parity: settle → defer; mid-refresh →
                         // shadow only; otherwise failCastSource (shadow → walk).
                         if (tick.trip) {
                             stallSince = 0L
+                            castTrickleStallAgeMs = -1L
                             val liveMs = maxOf(pos, resumeAtMs)
                             when (
                                 castTrickleStallAction(
@@ -3736,6 +3745,8 @@ fun PlayerScreen(
                                 }
                             }
                         }
+                    } else {
+                        castTrickleStallAgeMs = -1L
                     }
                 }
                 val d = if (trustCastClock) rawDur else 0L
@@ -5324,10 +5335,14 @@ fun PlayerScreen(
                             recoveryNote
                                 ?: run {
                                     val nowMs = System.currentTimeMillis()
-                                    val seekSuppressing = !isCasting &&
+                                    val phoneSeekSuppressing = !isCasting &&
                                         phoneSeekSuppressesStall(phoneSeekArmedAt, nowMs)
+                                    val castSeekGrace = isCasting && (
+                                        castPending ||
+                                            castSeekSuppressesStall(castSeekArmedAt, nowMs)
+                                        )
                                     when {
-                                        seekSuppressing -> "Catching up…"
+                                        phoneSeekSuppressing || castSeekGrace -> "Catching up…"
                                         !isCasting -> {
                                             val offlineHold = offlinePlaybackHoldsSource(playingOffline)
                                             val shadowLeaveReady = shadowReadyNow(leaveOffline = true)
@@ -5339,7 +5354,7 @@ fun PlayerScreen(
                                             rebufferGlassLabel(
                                                 stallAgeMs = phoneTrickleStallAgeMs,
                                                 budgetMs = budget,
-                                                seekGrace = seekSuppressing,
+                                                seekGrace = phoneSeekSuppressing,
                                                 switchingAllowed = rebufferGlassSwitchingAllowed(
                                                     offlineHold = offlineHold,
                                                     offlineRetried = offlineRetried,
@@ -5351,9 +5366,18 @@ fun PlayerScreen(
                                                 else -> "Buffering"
                                             }
                                         }
-                                        playlist.size > 1 ->
-                                            "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
-                                        else -> "Buffering"
+                                        else -> {
+                                            val budget = castStallBudgetMs(shadowReadyNow())
+                                            castRebufferGlassLabel(
+                                                stallAgeMs = castTrickleStallAgeMs,
+                                                budgetMs = budget,
+                                                seekGrace = castSeekGrace,
+                                            ) ?: when {
+                                                playlist.size > 1 ->
+                                                    "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
+                                                else -> "Buffering"
+                                            }
+                                        }
                                     }
                                 },
                             color = Color.White,

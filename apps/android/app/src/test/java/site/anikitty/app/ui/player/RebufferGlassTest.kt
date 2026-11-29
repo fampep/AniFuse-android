@@ -140,5 +140,33 @@ class RebufferGlassTest {
         assertEquals(-1L, foldPhoneTrickleStallAgeMs(stalled = false, stallSince = 5_000L, nowMs = 6_000L))
         assertEquals(-1L, foldPhoneTrickleStallAgeMs(stalled = true, stallSince = 0L, nowMs = 6_000L))
         assertEquals(400L, foldPhoneTrickleStallAgeMs(stalled = true, stallSince = 5_000L, nowMs = 5_400L))
+        assertEquals(400L, foldCastTrickleStallAgeMs(stalled = true, stallSince = 5_000L, nowMs = 5_400L))
+    }
+
+    @Test
+    fun castRebufferGlassUsesCastBudgetAndAlwaysSwitchingSoon() {
+        assertEquals(
+            "Buffering",
+            castRebufferGlassLabel(
+                stallAgeMs = 500L,
+                budgetMs = CAST_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+        assertEquals(
+            "Switching soon",
+            castRebufferGlassLabel(
+                stallAgeMs = CAST_STALL_MS - 500L,
+                budgetMs = CAST_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+        assertNull(
+            castRebufferGlassLabel(
+                stallAgeMs = 500L,
+                budgetMs = CAST_STALL_MS,
+                seekGrace = true,
+            ),
+        )
     }
 }

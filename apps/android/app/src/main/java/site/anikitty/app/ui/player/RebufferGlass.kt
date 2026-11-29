@@ -45,7 +45,32 @@ internal fun foldPhoneTrickleStallAgeMs(
     stalled: Boolean,
     stallSince: Long,
     nowMs: Long,
+): Long = foldTrickleStallAgeMs(stalled, stallSince, nowMs)
+
+/** Shared phone/cast trickle-stall age fold for glass budget copy. */
+internal fun foldTrickleStallAgeMs(
+    stalled: Boolean,
+    stallSince: Long,
+    nowMs: Long,
 ): Long {
     if (!stalled || stallSince <= 0L) return -1L
     return (nowMs - stallSince).coerceAtLeast(0L)
 }
+
+internal fun foldCastTrickleStallAgeMs(
+    stalled: Boolean,
+    stallSince: Long,
+    nowMs: Long,
+): Long = foldTrickleStallAgeMs(stalled, stallSince, nowMs)
+
+/** Cast always walks/shadows on trip — glass may show "Switching soon". */
+internal fun castRebufferGlassLabel(
+    stallAgeMs: Long,
+    budgetMs: Long,
+    seekGrace: Boolean,
+): String? = rebufferGlassLabel(
+    stallAgeMs = stallAgeMs,
+    budgetMs = budgetMs,
+    seekGrace = seekGrace,
+    switchingAllowed = true,
+)
