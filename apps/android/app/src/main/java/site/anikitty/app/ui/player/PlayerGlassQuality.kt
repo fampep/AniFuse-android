@@ -173,11 +173,38 @@ internal fun glassSourcesMappedCdn(
 }
 
 /**
+ * Playlist sibling preferred for Sources [HostHealthProbe.kickRemembered].
+ * Highest Race-dock [scoreOf] wins; equal scores keep the earlier playlist
+ * index so a HOT mirror later in resolve order still leads the probe wave.
+ */
+internal fun glassSourcesPlaylistPreferredHost(
+    playlistHosts: List<String>,
+    playing: String,
+    mapped: String,
+    scoreOf: (String) -> Int = { 0 },
+): String? {
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase().orEmpty()
+    val candidates = ArrayList<String>(playlistHosts.size)
+    for (host in playlistHosts) {
+        val key = clean(host)
+        if (key.isEmpty() || key == playing || key == mapped) continue
+        candidates += key
+    }
+    if (candidates.isEmpty()) return null
+    return candidates.withIndex().minWithOrNull(
+        compareByDescending<IndexedValue<String>> { scoreOf(it.value) }
+            .thenBy { it.index },
+    )?.value
+}
+
+/**
  * Preferred host for Sources-sheet [HostHealthProbe.kickRemembered].
  * A site hostname (ani.pm brand page) with no live RTT must not win over
  * STANDBY, sibling playlist edges, or binge affinity seeds — those paint
  * LEAD · ms. Mapped CDN only wins when it itself has a live RTT sample;
  * a brand-page [noteProviderCdn] binding is treated as cold.
+ * Playlist peers prefer Race score ([scoreOf]), not forward resolve order.
  */
 internal fun glassSourcesPreferredHost(
     playingHost: String?,
@@ -187,6 +214,7 @@ internal fun glassSourcesPreferredHost(
     playlistHosts: List<String> = emptyList(),
     affinityHosts: List<String> = emptyList(),
     shadowHost: String? = null,
+    scoreOf: (String) -> Int = { 0 },
 ): String? {
     fun clean(raw: String?): String =
         raw?.trim()?.lowercase().orEmpty()
@@ -204,10 +232,12 @@ internal fun glassSourcesPreferredHost(
     val shadow = clean(shadowHost)
     if (shadow.isNotEmpty()) return shadow
 
-    for (host in playlistHosts) {
-        val key = clean(host)
-        if (key.isNotEmpty() && key != playing && key != mapped) return key
-    }
+    glassSourcesPlaylistPreferredHost(
+        playlistHosts = playlistHosts,
+        playing = playing,
+        mapped = mapped,
+        scoreOf = scoreOf,
+    )?.let { return it }
     for (host in affinityHosts) {
         val key = clean(host)
         if (key.isNotEmpty() && key != playing && key != mapped) return key
