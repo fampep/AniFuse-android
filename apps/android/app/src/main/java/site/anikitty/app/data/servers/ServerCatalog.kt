@@ -32,9 +32,9 @@ import site.anikitty.app.data.extensions.StoreListing
 import site.anikitty.app.data.extensions.prepareStoreInstall
 
 /**
- * Stream sources = live on-device site extensions (Anikoto, Gotaku, …) plus
- * any community HTTP extensions the user installs. Playback races those
- * sites directly — the hosted AniFuse API is no longer in the chain.
+ * Stream sources = live on-device site scrapers (Anikoto, Gotaku, …) plus
+ * any community HTTP extensions the user installs, with the hosted AniFuse
+ * API as a last-seat parachute so a total on-device miss still plays.
  */
 class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = AnifuseApiStore(context)) {
     private val prefs = context.getSharedPreferences("anikitty_servers", Context.MODE_PRIVATE)
@@ -125,16 +125,13 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
         extensions.enableAll()
         extensions.ensureEnabled(bundledSiteIds)
         scope.launch {
-            combine(extensions.installed, extensions.disabled) { installed, _ ->
+            combine(extensions.installed, extensions.disabled, apiStore.baseUrl) { installed, _, _ ->
                 installed
             }.collect { installed ->
                 _resolvers.value = buildResolvers(installed)
                 ensureSelectionValid()
             }
         }
-        // Retained so Settings can still show/self-host the optional API URL.
-        // Playback no longer rebuilds when the endpoint changes.
-        apiStore.baseUrl
     }
 
     fun select(id: String) {
@@ -471,7 +468,28 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
                     isRetiredExtension(it.id, it.name, it.siteUrl)
             }
             .map { HttpExtensionResolver(it) }
-        return fromSites + fromExt
+        // Hosted parallel resolve last — parachute when every on-device scraper misses.
+        return fromSites + fromExt + listOf(hostedAnifuseResolver())
+    }
+
+    /** Live [AnifuseApiStore.baseUrl] → /v1/resolve, rebuilt whenever the endpoint changes. */
+    private fun hostedAnifuseResolver(): StreamResolver {
+        val base = apiStore.baseUrl.value
+        return HttpExtensionResolver(
+            ExtensionManifest(
+                apiVersion = ExtensionManifest.SUPPORTED_API,
+                id = ANIFUSE_EXTENSION_ID,
+                name = "AniFuse API",
+                version = "hosted",
+                description = "Hosted parallel resolve across every healthy site.",
+                author = "AniFuse",
+                homepage = base,
+                baseUrl = base,
+                resolvePath = ExtensionManifest.DEFAULT_RESOLVE_PATH,
+                iconUrl = "https://www.google.com/s2/favicons?domain=anikitty.moe&sz=128",
+                siteUrl = base,
+            ),
+        )
     }
 
     private fun readSelectedId(): String {

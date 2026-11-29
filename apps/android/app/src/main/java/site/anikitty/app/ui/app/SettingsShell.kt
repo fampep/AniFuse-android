@@ -1490,7 +1490,7 @@ private fun AnifuseApiSettingsCard(
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             )
             Text(
-                "Optional. Live site extensions handle playback. Keep HTTPS if you self-host this API for experiments; plain HTTP is only for local testing.",
+                "On-device scrapers lead. This hosted API is the last-seat parachute (and powers Latest / provider health). Default is https://anikitty.moe — plain HTTP is only for local testing.",
                 color = palette.muted,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),

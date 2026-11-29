@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class AnifuseApiStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private val _baseUrl = MutableStateFlow(normalize(prefs.getString(KEY_BASE_URL, null)))
+    private val _baseUrl = MutableStateFlow(readInitialBaseUrl())
     val baseUrl: StateFlow<String> = _baseUrl.asStateFlow()
 
     fun setBaseUrl(raw: String) {
@@ -36,8 +36,22 @@ class AnifuseApiStore(context: Context) {
     /** True when the user changed the endpoint away from the hosted demo. */
     val isCustom: Boolean get() = _baseUrl.value != DEFAULT_BASE_URL
 
+    private fun readInitialBaseUrl(): String {
+        val stored = prefs.getString(KEY_BASE_URL, null)
+        val normalized = normalize(stored)
+        // Dead sslip demo cert — migrate anyone still pinned there onto anikitty.moe.
+        if (isLegacyDemoHost(normalized)) {
+            prefs.edit().remove(KEY_BASE_URL).apply()
+            return DEFAULT_BASE_URL
+        }
+        return normalized
+    }
+
     companion object {
-        const val DEFAULT_BASE_URL = "https://143-246-203-212.sslip.io"
+        /** Live hosted resolver + provider board (Caddy → :8080 on the AniFuse VPS). */
+        const val DEFAULT_BASE_URL = "https://anikitty.moe"
+        /** Pre-brand demo host — TLS broke after Caddy dropped the sslip site block. */
+        const val LEGACY_DEMO_BASE_URL = "https://143-246-203-212.sslip.io"
         private const val PREFS = "anikitty_anifuse"
         private const val KEY_BASE_URL = "base_url"
 
@@ -51,7 +65,17 @@ class AnifuseApiStore(context: Context) {
             } else {
                 "https"
             }
-            return "$scheme://${noScheme.trimEnd('/')}"
+            val normalized = "$scheme://${noScheme.trimEnd('/')}"
+            return if (isLegacyDemoHost(normalized)) DEFAULT_BASE_URL else normalized
+        }
+
+        fun isLegacyDemoHost(url: String): Boolean {
+            val host = url.trim().lowercase()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore('/')
+                .substringBefore(':')
+            return host == "143-246-203-212.sslip.io"
         }
     }
 }

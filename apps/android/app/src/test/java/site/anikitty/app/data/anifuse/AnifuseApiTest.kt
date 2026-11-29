@@ -14,13 +14,27 @@ class AnifuseApiTest {
     @Test
     fun normalizeKeepsHttpsAndStripsTrailingSlashes() {
         assertEquals(
-            "https://143-246-203-212.sslip.io",
-            AnifuseApiStore.normalize("https://143-246-203-212.sslip.io/"),
+            "https://anikitty.moe",
+            AnifuseApiStore.normalize("https://anikitty.moe/"),
         )
         assertEquals(
-            "https://143-246-203-212.sslip.io",
-            AnifuseApiStore.normalize("   https://143-246-203-212.sslip.io//  "),
+            "https://anikitty.moe",
+            AnifuseApiStore.normalize("   https://anikitty.moe//  "),
         )
+    }
+
+    @Test
+    fun normalizeMigratesLegacySslipDemoOntoAnikitty() {
+        assertEquals(
+            AnifuseApiStore.DEFAULT_BASE_URL,
+            AnifuseApiStore.normalize(AnifuseApiStore.LEGACY_DEMO_BASE_URL),
+        )
+        assertEquals(
+            AnifuseApiStore.DEFAULT_BASE_URL,
+            AnifuseApiStore.normalize("https://143-246-203-212.sslip.io/"),
+        )
+        assertTrue(AnifuseApiStore.isLegacyDemoHost(AnifuseApiStore.LEGACY_DEMO_BASE_URL))
+        assertFalse(AnifuseApiStore.isLegacyDemoHost("https://anikitty.moe"))
     }
 
     @Test

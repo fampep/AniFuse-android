@@ -7,7 +7,7 @@ package site.anikitty.app.ui.player
 internal const val SHADOW_FRESH_MS = 8L * 60L * 1000L
 
 /** Let the primary's first segments leave before the shadow probe opens its own connection. */
-internal const val SHADOW_ARM_DELAY_MS = 400L
+internal const val SHADOW_ARM_DELAY_MS = 220L
 
 /**
  * Progressive file:// may race resolve while the download plays — retry an
