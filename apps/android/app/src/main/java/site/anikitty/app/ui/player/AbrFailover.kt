@@ -133,6 +133,25 @@ internal fun abrFailoverShouldReseed(previousHost: String?, nextHost: String?): 
 }
 
 /**
+ * ShadowOnly / refresh promote flips [playbackHost] before Exo/Cast URI
+ * settles. Cap must not Soft→Climb→clearReseed while the meter still
+ * samples the dead edge (or empty) against the standby's first segments.
+ */
+internal fun abrFailoverHoldThroughSettle(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): Boolean = refreshingSources || settleAfterResolve
+
+/** Soft/Climb/clearReseed only after refresh overlay + settle latch clear. */
+internal fun abrFailoverMayRelease(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): Boolean = !abrFailoverHoldThroughSettle(refreshingSources, settleAfterResolve)
+
+/** Poll while Cap waits out settle — short enough to release ASAP. */
+internal const val ABR_SETTLE_POLL_MS = 200L
+
+/**
  * Wraps [DefaultBandwidthMeter] so a CDN failover can stamp a sane estimate
  * until the soft-release window ends. Without this, [getBitrateEstimate] still
  * reports the dead host and ABR fights the max-bitrate cap.

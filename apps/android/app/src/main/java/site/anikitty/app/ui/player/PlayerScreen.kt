@@ -977,6 +977,13 @@ fun PlayerScreen(
     // release and leave maxVideoBitrate stuck for the rest of the episode.
     var bitrateCappedForHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var abrPhase by remember(anilistId, episode) { mutableStateOf(AbrFailoverPhase.Idle) }
+    // Hoisted above Cap LE — Soft/Climb must wait out refresh + settle.
+    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
+    // After a successful exhausted refresh, hold the latch until phone
+    // setMediaItem swaps off the dead URL — otherwise a late stall /
+    // onPlayerError from the still-loaded source re-enters recoverExhausted
+    // and can flash error over the new playlist.
+    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
 
     // Mid-episode Wi‑Fi ↔ metered/cell — maxVideoBitrate without rebuilding
     // ExoPlayer. Ceiling only (no estimate reseed) so LTE can still downswitch.
@@ -1025,6 +1032,8 @@ fun PlayerScreen(
     val latestVideoId by rememberUpdatedState(selectedVideoId)
     val latestVideoOptions by rememberUpdatedState(videoOptions)
     val latestAbrNetwork by rememberUpdatedState(liveAbrNetwork)
+    val latestRefreshingSources by rememberUpdatedState(refreshingSources)
+    val latestSettleAfterResolve by rememberUpdatedState(settleAfterResolve)
     LaunchedEffect(playbackHost, trackSelector, bandwidthMeter) {
         val selector = trackSelector ?: return@LaunchedEffect
         val meter = bandwidthMeter
@@ -1050,9 +1059,7 @@ fun PlayerScreen(
             // Race dock / resolve may already know this CDN is hot — do not
             // punish a proven pipe with a full Cap dwell from the dead host.
             val hostRtt = PlaybackHostHealth.latencyMs(playbackHost)
-            if (!abrFailoverSkipCap(hostRtt)) {
-                // Cap clamp at Cap start — Soft/Climb re-read latestAbrNetwork
-                // after each delay so metered mid-ladder does not keep Wi-Fi rungs.
+            fun applyCapHold() {
                 val cap = abrFailoverCappedBitrate(
                     abrFailoverCapBitrate(seed),
                     latestAbrNetwork,
@@ -1062,9 +1069,31 @@ fun PlayerScreen(
                 selector.parameters = selector.parameters.buildUpon()
                     .setMaxVideoBitrate(cap)
                     .build()
+            }
+            // ShadowOnly / refresh flips playlist host before URI settles —
+            // stay Cap until overlay + settle latch clear (hot RTT too).
+            suspend fun awaitSettleRelease(): Boolean {
+                while (
+                    abrFailoverHoldThroughSettle(
+                        latestRefreshingSources,
+                        latestSettleAfterResolve,
+                    )
+                ) {
+                    applyCapHold()
+                    delay(ABR_SETTLE_POLL_MS)
+                    if (trackSelector !== selector) return false
+                }
+                return true
+            }
+            if (!abrFailoverSkipCap(hostRtt)) {
+                // Cap clamp at Cap start — Soft/Climb re-read latestAbrNetwork
+                // after each delay so metered mid-ladder does not keep Wi-Fi rungs.
+                applyCapHold()
                 delay(abrFailoverHoldMs(seed, hostRtt))
                 if (trackSelector !== selector) return@LaunchedEffect
             }
+            // SkipCap still waits here when ShadowOnly settle holds the dead URI.
+            if (!awaitSettleRelease()) return@LaunchedEffect
             // Soft release, then a second climb — uncapping immediately thrash-climbs
             // on a cold meter after a CDN swap. Clamp under the live network ceiling.
             abrPhase = AbrFailoverPhase.Soft
@@ -1078,6 +1107,7 @@ fun PlayerScreen(
                 .build()
             delay(abrFailoverReleaseHoldMs(hostRtt))
             if (trackSelector !== selector) return@LaunchedEffect
+            if (!awaitSettleRelease()) return@LaunchedEffect
             abrPhase = AbrFailoverPhase.Climb
             val climb = abrFailoverCappedBitrate(abrFailoverClimbBitrate(seed), latestAbrNetwork)
             meter?.reseed(climb.toLong().coerceAtLeast(100_000L))
@@ -1085,6 +1115,8 @@ fun PlayerScreen(
                 .setMaxVideoBitrate(climb)
                 .build()
             delay(abrFailoverClimbHoldMs(hostRtt))
+            if (trackSelector !== selector) return@LaunchedEffect
+            if (!awaitSettleRelease()) return@LaunchedEffect
             if (trackSelector === selector) {
                 meter?.clearReseed()
                 // End on the live network ceiling — never blind MAX on cell.
@@ -1833,6 +1865,7 @@ fun PlayerScreen(
     // setMediaItem swaps off the dead URL — otherwise a late stall /
     // onPlayerError from the still-loaded source re-enters recoverExhausted
     // and can flash error over the new playlist.
+    // refreshingSources / settleAfterResolve are declared above the Cap effect.
     LaunchedEffect(settleAfterResolve, playbackSource?.url, isCasting, castHelper) {
         if (!settleAfterResolve) return@LaunchedEffect
         val want = playbackSource?.url
