@@ -122,8 +122,6 @@ import site.anikitty.app.cast.CastLoadHooks
 import site.anikitty.app.cast.CastPlaybackService
 import site.anikitty.app.cast.CastProgressTarget
 import site.anikitty.app.cast.CastSessionHelper
-import site.anikitty.app.cast.CastStartup
-import site.anikitty.app.cast.CAST_STILL_STARTING
 import site.anikitty.app.cast.castAudioKey
 import site.anikitty.app.cast.CAST_CAPTION_PUSH_MAX_POLLS
 import site.anikitty.app.cast.CAST_CAPTION_PUSH_POLL_MS
@@ -137,6 +135,7 @@ import site.anikitty.app.cast.castMidCastShouldSkipReload
 import site.anikitty.app.cast.castRelayCeilingRank
 import site.anikitty.app.cast.castSelectedChipHeight
 import site.anikitty.app.cast.castShouldPushCaptions
+import site.anikitty.app.cast.castSubtitleApplyArgs
 import site.anikitty.app.cast.castVolumeFromGesture
 import site.anikitty.app.cast.castJoin
 import site.anikitty.app.cast.castSameItem
@@ -556,6 +555,15 @@ fun PlayerScreen(
     var castWarmReady by remember { mutableStateOf(false) }
     /** The current session already loaded this source, so a later callback does not restart it. */
     var castAttachStarted by remember { mutableStateOf(false) }
+    val castSession = rememberPlayerCastHelperSession(
+        context = context,
+        isCasting = isCasting,
+        castAttachStarted = castAttachStarted,
+        castPending = castPending,
+    )
+    val castHelper = castSession.helper
+    val castRouteReason = castSession.routeReason
+    val castMediaCommitted = castSession.mediaCommitted
     /** Identity of the load already sent. A quality, audio, or failover change replaces it. */
     var castLoadedKey by remember { mutableStateOf<String?>(null) }
     /** Playhead passed to the last cast load. A saved resume that arrives later can move past it. */
@@ -717,23 +725,6 @@ fun PlayerScreen(
         }
     } else {
         null
-    }
-    var castUnavailable by remember { mutableStateOf(CastStartup.reason) }
-    var castHelper by remember { mutableStateOf<CastSessionHelper?>(null) }
-    // Helper null while CastContext is still booting is "starting", not unavailable.
-    val castRouteReason = when {
-        castUnavailable != null -> castUnavailable
-        castHelper == null -> CAST_STILL_STARTING
-        else -> null
-    }
-    DisposableEffect(Unit) {
-        val stop = CastStartup.listen { next ->
-            castUnavailable = next
-            if (next == null && castHelper == null) {
-                castHelper = CastLifetime.obtain(context.applicationContext)
-            }
-        }
-        onDispose(stop)
     }
     val requestNotifications = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -979,23 +970,6 @@ fun PlayerScreen(
         mutableStateOf(SubtitleAttachPhase.Idle)
     }
     var ccPhase by ccPhaseState
-    var castMediaCommitted by remember { mutableStateOf(false) }
-    LaunchedEffect(castHelper, castAttachStarted, castPending, isCasting) {
-        if (isCasting) {
-            castMediaCommitted = true
-            return@LaunchedEffect
-        }
-        if (!castAttachStarted && !castPending) {
-            castMediaCommitted = false
-            return@LaunchedEffect
-        }
-        while (true) {
-            val ready = castHelper?.hasMediaCommitted() == true
-            castMediaCommitted = ready
-            if (ready) return@LaunchedEffect
-            delay(50)
-        }
-    }
     PlayerSubtitleAttachEffects(
         anilistId = anilistId,
         episode = episode,
@@ -1184,33 +1158,25 @@ fun PlayerScreen(
 
     fun syncCastSubtitles() {
         val helper = castHelper ?: return
-        val enabled = latestSubsEnabled && latestSelectedTextId != "off"
-        if (!enabled) {
-            helper.applySubtitles(enabled = false)
-            return
-        }
         val pickId = latestSelectedTextId
         val auto = pickId == "auto"
         val option = when {
             auto -> latestTextOptions.firstOrNull { it.id != "off" && it.id != "auto" }
             else -> latestTextOptions.firstOrNull { it.id == pickId }
         }
-        val matched = latestLibrarySubtitles.firstOrNull { track ->
-            option != null && track.label.equals(option.label, ignoreCase = true)
-        }
-        // Auto means English first, matching the on-device track selector. A
-        // label-only row (Signs, Forced) still stays label-only.
-        val englishTrack = latestLibrarySubtitles.firstOrNull { track ->
-            track.language?.trim()?.substringBefore('-')?.equals("en", ignoreCase = true) == true ||
-                track.label.contains("english", ignoreCase = true)
-        }
-        val language = when {
-            auto && englishTrack != null -> "en"
-            else -> matched?.language?.trim()?.takeIf { it.isNotEmpty() }
-                ?: languageFromTextOptionId(option?.id ?: pickId)
-        }
-        val label = if (auto && englishTrack != null) englishTrack.label else option?.label ?: matched?.label
-        helper.applySubtitles(enabled = true, language = language, label = label)
+        val apply = castSubtitleApplyArgs(
+            enabled = latestSubsEnabled && pickId != "off",
+            selectedTextId = pickId,
+            optionLabel = option?.label,
+            optionId = option?.id ?: pickId,
+            librarySubtitles = latestLibrarySubtitles,
+            languageFromOptionId = ::languageFromTextOptionId,
+        )
+        helper.applySubtitles(
+            enabled = apply.enabled,
+            language = apply.language,
+            label = apply.label,
+        )
     }
 
     fun pushMute() {
@@ -2200,7 +2166,7 @@ fun PlayerScreen(
         castSentPositionMs = pos
         castPlayheadRequested = true
         // Do not pause yet — phoneQuietNow waits for hasMediaCommitted().
-        castMediaCommitted = false
+        castSession.markMediaPending()
         isCasting = false
         castHint = "Connecting to your TV"
         controlsVisible = true

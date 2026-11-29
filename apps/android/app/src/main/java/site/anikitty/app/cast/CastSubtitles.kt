@@ -156,6 +156,45 @@ internal fun castDeviceVolumeSnapshot(
 internal fun castHeldAfterRead(held: Float, snap: CastDeviceVolumeSnapshot): Float =
     if (snap.fromSession) snap.level else held
 
+/** Args for [CastSessionHelper.applySubtitles] from phone caption chrome. */
+internal data class CastSubtitleApply(
+    val enabled: Boolean,
+    val language: String?,
+    val label: String?,
+)
+
+/**
+ * Map phone caption pick onto Cast language/label. Auto prefers an English
+ * sidecar; concrete chips match by label then language-from-id.
+ */
+internal fun castSubtitleApplyArgs(
+    enabled: Boolean,
+    selectedTextId: String,
+    optionLabel: String?,
+    optionId: String,
+    librarySubtitles: List<SubtitleTrack>,
+    languageFromOptionId: (String?) -> String?,
+): CastSubtitleApply {
+    if (!enabled || selectedTextId == "off") {
+        return CastSubtitleApply(enabled = false, language = null, label = null)
+    }
+    val auto = selectedTextId == "auto"
+    val matched = librarySubtitles.firstOrNull { track ->
+        optionLabel != null && track.label.equals(optionLabel, ignoreCase = true)
+    }
+    val englishTrack = librarySubtitles.firstOrNull { track ->
+        track.language?.trim()?.substringBefore('-')?.equals("en", ignoreCase = true) == true ||
+            track.label.contains("english", ignoreCase = true)
+    }
+    val language = when {
+        auto && englishTrack != null -> "en"
+        else -> matched?.language?.trim()?.takeIf { it.isNotEmpty() }
+            ?: languageFromOptionId(optionId)
+    }
+    val label = if (auto && englishTrack != null) englishTrack.label else optionLabel ?: matched?.label
+    return CastSubtitleApply(enabled = true, language = language, label = label)
+}
+
 /** Stable identity for the sidecar list last given to the receiver. */
 internal fun castCaptionKey(tracks: List<SubtitleTrack>): String =
     tracks.joinToString("\n") { it.url }
