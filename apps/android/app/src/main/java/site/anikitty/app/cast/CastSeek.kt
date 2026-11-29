@@ -68,3 +68,18 @@ fun playPlayerCastAware(player: Player?, helper: CastSessionHelper?) {
 fun pausePlayerCastAware(player: Player?, helper: CastSessionHelper?) {
     setPlayWhenReadyCastAware(player, helper, playWhenReady = false)
 }
+
+/**
+ * Run a CastPlayer media-queue mutation through the session PendingResult gate
+ * when [helper] owns the cast session. Local-only callers ignore [helper].
+ */
+fun runMediaMutationCastAware(
+    helper: CastSessionHelper?,
+    mutation: () -> Unit,
+) {
+    if (helper != null) {
+        helper.runGatedMediaMutation(mutation)
+        return
+    }
+    mutation()
+}

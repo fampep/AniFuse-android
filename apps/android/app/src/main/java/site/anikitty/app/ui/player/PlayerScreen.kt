@@ -2818,6 +2818,8 @@ fun PlayerScreen(
         }
         // Prefetch the next master before prepare — Sources / Quality mid-cast
         // must not pay a cold CDN trip while the settled factories stay live.
+        // helper.load → start commits setMediaItem through CastPendingResultGate
+        // so quality·source reloads cannot race gated seek/speed/pause.
         castHint = castTheaterSwitchHint(warming = true, ready = false)
         val warmed = withContext(Dispatchers.IO) {
             helper.prefetchForCastSwitch(src, ceiling)
@@ -2980,6 +2982,8 @@ fun PlayerScreen(
 
     // Captions often arrive after the receiver is already playing. Push the
     // sidecar files onto that item instead of leaving the TV without them.
+    // pushLibrarySubtitles SoftReplace goes through CastPendingResultGate so
+    // late caption replaceMediaItem cannot race gated seek/speed/pause.
     // Key on isCasting too — a session that becomes ready after library fill
     // must still sync the phone caption set. Do not clear castSentSubtitleKey
     // on isCasting=false alone: loadOntoCast drops that flag while the key is

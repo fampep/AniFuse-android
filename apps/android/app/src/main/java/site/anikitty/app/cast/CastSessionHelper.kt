@@ -63,8 +63,9 @@ class CastSessionHelper private constructor(
     private val main = Handler(Looper.getMainLooper())
     private var transportSettleRunnable: Runnable? = null
     /**
-     * Serializes CastPlayer seek / playWhenReady / playback speed so rapid
-     * transport taps cannot overlap Cast SDK PendingResults (ExoPlayer #5053).
+     * Serializes CastPlayer seek / playWhenReady / playback speed / media-queue
+     * mutations so rapid transport taps and mid-cast quality·source·caption
+     * loads cannot overlap Cast SDK PendingResults (ExoPlayer #5053).
      */
     private val transportGate: CastPendingResultGate
     private val generation = AtomicInteger(0)
@@ -507,25 +508,30 @@ class CastSessionHelper private constructor(
      * The library answered after the receiver was already playing. Add the
      * sidecar files without tearing down the phone relay.
      * False when this session cannot take a new media item yet.
+     *
+     * Queue mutation runs through [transportGate] so SoftReplace cannot race
+     * gated seek / speed / pause (ExoPlayer #5053).
      */
     fun pushLibrarySubtitles(tracks: List<SubtitleTrack>, positionMs: Long): Boolean {
         if (!casting || tracks.isEmpty()) return false
         val current = castPlayer.currentMediaItem ?: return false
         val relayed = relay.attachSubtitles(tracks) ?: return false
         val item = current.buildUpon().setSubtitleConfigurations(subtitleConfigurations(relayed)).build()
-        val index = castPlayer.currentMediaItemIndex
         val seekMs = castLateCaptionSeekMs(positionMs)
         // Soft replace avoids a full idle→prepare blackout, but CastPlayer's
-        // queue insert/remove drops the playhead — stamp it back immediately.
-        if (castCanReplaceMediaItem(castPlayer.playbackState, index, castPlayer.mediaItemCount)) {
-            castPlayer.replaceMediaItem(index, item)
-            seekTo(seekMs)
-        } else {
-            castPlayer.setMediaItem(item, seekMs)
-            castPlayer.prepare()
+        // queue insert/remove drops the playhead — stamp it back via the gate.
+        runGatedMediaMutation {
+            val index = castPlayer.currentMediaItemIndex
+            if (castCanReplaceMediaItem(castPlayer.playbackState, index, castPlayer.mediaItemCount)) {
+                castPlayer.replaceMediaItem(index, item)
+                seekTo(seekMs)
+            } else {
+                castPlayer.setMediaItem(item, seekMs)
+                castPlayer.prepare()
+            }
+            castPlayer.volume = heldVolume
+            setPlayWhenReady(true)
         }
-        castPlayer.volume = heldVolume
-        setPlayWhenReady(true)
         // Replace attaches sidecar files but does not select them — without
         // this the TV stays caption-dark until the user toggles captions.
         pushActiveTextTracks()
@@ -534,6 +540,17 @@ class CastSessionHelper private constructor(
             if (!closed.get() && casting) pushActiveTextTracks()
         }
         return true
+    }
+
+    /**
+     * Run a CastPlayer media-queue mutation through the single-flight
+     * PendingResult gate. Mid-cast quality / source / caption SoftReplace
+     * must use this (or [pushLibrarySubtitles] / [load]) instead of calling
+     * [castPlayer].replaceMediaItem / setMediaItem directly.
+     */
+    fun runGatedMediaMutation(mutation: () -> Unit) {
+        if (closed.get()) return
+        transportGate.runMediaMutation(mutation)
     }
 
     /**
@@ -1003,12 +1020,16 @@ class CastSessionHelper private constructor(
             .getOrNull()
             ?.coerceAtLeast(0L)
             ?: positionMs.coerceAtLeast(0L)
-        castPlayer.setMediaItem(item, seekMs)
-        castPlayer.prepare()
-        castPlayer.volume = heldVolume
+        // Quality / source / first-attach loads share the transport gate with
+        // seek·speed·pause so setMediaItem cannot overlap a live PendingResult.
+        runGatedMediaMutation {
+            castPlayer.setMediaItem(item, seekMs)
+            castPlayer.prepare()
+            castPlayer.volume = heldVolume
+            mediaCommittedTicket.set(ticket)
+            watchLoad(client, ticket)
+        }
         setPlayWhenReady(true)
-        mediaCommittedTicket.set(ticket)
-        watchLoad(client, ticket)
         Log.i(
             TAG,
             "Cast load requested ${playback.url} subs=${subs.size} captions=${heldSubtitlesOn}",

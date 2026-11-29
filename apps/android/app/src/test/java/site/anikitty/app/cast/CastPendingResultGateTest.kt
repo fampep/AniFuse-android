@@ -15,6 +15,7 @@ class CastPendingResultGateTest {
         val seeks = mutableListOf<Long>()
         val playWhenReady = mutableListOf<Boolean>()
         val speeds = mutableListOf<Float>()
+        val mediaMutations = mutableListOf<String>()
         private val timers = mutableMapOf<Long, Long>()
 
         val gate = CastPendingResultGate(
@@ -116,14 +117,17 @@ class CastPendingResultGateTest {
         h.gate.seekTo(2_000L)
         h.gate.setPlayWhenReady(false)
         h.gate.setPlaybackSpeed(1.5f)
+        h.gate.runMediaMutation { h.mediaMutations += "stale" }
         h.gate.reset()
         assertFalse(h.gate.isBusy)
         assertNull(h.gate.queuedSeekMs)
         assertFalse(h.gate.hasQueuedPlayWhenReady)
         assertNull(h.gate.queuedPlaybackSpeed)
+        assertFalse(h.gate.hasQueuedMediaMutation)
 
         h.gate.seekTo(3_000L)
         assertEquals(listOf(1_000L, 3_000L), h.seeks)
+        assertTrue(h.mediaMutations.isEmpty())
     }
 
     @Test
@@ -204,5 +208,91 @@ class CastPendingResultGateTest {
         h.advanceTo(550L)
         h.gate.setPlaybackSpeed(9f)
         assertEquals(listOf(CAST_PLAYBACK_SPEED_MIN, CAST_PLAYBACK_SPEED_MAX), h.speeds)
+    }
+
+    @Test
+    fun firstMediaMutationFiresImmediatelyAndCoalescesLatest() {
+        val h = Harness()
+        h.gate.runMediaMutation { h.mediaMutations += "720p" }
+        assertEquals(listOf("720p"), h.mediaMutations)
+        assertTrue(h.gate.isBusy)
+
+        // Mid-cast quality / source / caption SoftReplace while PendingResult live.
+        h.gate.runMediaMutation { h.mediaMutations += "1080p" }
+        h.gate.runMediaMutation { h.mediaMutations += "source-b" }
+        h.gate.runMediaMutation { h.mediaMutations += "captions" }
+        assertEquals(listOf("720p"), h.mediaMutations)
+        assertTrue(h.gate.hasQueuedMediaMutation)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("720p", "captions"), h.mediaMutations)
+        assertFalse(h.gate.hasQueuedMediaMutation)
+        assertTrue(h.gate.isBusy)
+    }
+
+    @Test
+    fun mediaMutationQueuedBehindSeekFlushesFirstThenTransport() {
+        val h = Harness()
+        h.gate.seekTo(8_000L)
+        h.gate.runMediaMutation { h.mediaMutations += "replace" }
+        h.gate.setPlayWhenReady(true)
+        h.gate.setPlaybackSpeed(1.25f)
+        assertEquals(listOf(8_000L), h.seeks)
+        assertTrue(h.mediaMutations.isEmpty())
+        assertTrue(h.gate.hasQueuedMediaMutation)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("replace"), h.mediaMutations)
+        assertTrue(h.playWhenReady.isEmpty())
+        assertTrue(h.speeds.isEmpty())
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf(true), h.playWhenReady)
+        assertTrue(h.speeds.isEmpty())
+
+        h.advanceTo(1_650L)
+        assertEquals(listOf(1.25f), h.speeds)
+        assertTrue(h.gate.isBusy)
+
+        h.advanceTo(2_200L)
+        assertFalse(h.gate.isBusy)
+    }
+
+    @Test
+    fun mediaMutationDuringBusySpeedDoesNotRacePendingResult() {
+        val h = Harness()
+        h.gate.setPlaybackSpeed(1.5f)
+        h.gate.runMediaMutation { h.mediaMutations += "quality" }
+        h.gate.runMediaMutation { h.mediaMutations += "quality-final" }
+        assertEquals(listOf(1.5f), h.speeds)
+        assertTrue(h.mediaMutations.isEmpty())
+        assertTrue(h.gate.hasQueuedMediaMutation)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("quality-final"), h.mediaMutations)
+        assertTrue(h.speeds.size == 1)
+    }
+
+    @Test
+    fun nestedSeekInsideMediaMutationQueuesAfterFlight() {
+        val h = Harness()
+        h.gate.runMediaMutation {
+            h.mediaMutations += "soft-replace"
+            // Same-thread reentrant: SoftReplace stamps playhead via the gate.
+            h.gate.seekTo(42_000L)
+            h.gate.setPlayWhenReady(true)
+        }
+        assertEquals(listOf("soft-replace"), h.mediaMutations)
+        assertEquals(42_000L, h.gate.queuedSeekMs)
+        assertTrue(h.gate.hasQueuedPlayWhenReady)
+        assertTrue(h.seeks.isEmpty())
+        assertTrue(h.playWhenReady.isEmpty())
+
+        h.advanceTo(550L)
+        assertEquals(listOf(42_000L), h.seeks)
+        assertTrue(h.playWhenReady.isEmpty())
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf(true), h.playWhenReady)
     }
 }

@@ -41,5 +41,8 @@ class CastSeekTest {
         )
         playPlayerCastAware(player = null, helper = null)
         pausePlayerCastAware(player = null, helper = null)
+        var ran = false
+        runMediaMutationCastAware(helper = null) { ran = true }
+        assertEquals(true, ran)
     }
 }

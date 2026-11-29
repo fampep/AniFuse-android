@@ -5,10 +5,10 @@ package site.anikitty.app.cast
 
 /**
  * How long a Cast remote command owns the gate before the next coalesced
- * seek / playWhenReady / playback-speed may fire. Media3 CastPlayer stamps a
- * PendingResult callback per play/pause/seek/rate; a second call before that
- * result lands races the Cast SDK state machine (ExoPlayer #5053 —
- * "Results have already been set").
+ * seek / playWhenReady / playback-speed / media-queue mutation may fire.
+ * Media3 CastPlayer stamps a PendingResult callback per play/pause/seek/rate
+ * and per queue replace/load; a second call before that result lands races the
+ * Cast SDK state machine (ExoPlayer #5053 — "Results have already been set").
  */
 internal const val CAST_TRANSPORT_SETTLE_MS = 550L
 
@@ -20,12 +20,14 @@ internal const val CAST_TRANSPORT_SETTLE_MS = 550L
 internal const val CAST_TRANSPORT_MIN_SETTLE_MS = 120L
 
 /**
- * Single-flight gate for CastPlayer seek / playWhenReady / playback rate.
+ * Single-flight gate for CastPlayer seek / playWhenReady / playback rate /
+ * media-queue mutations ([replaceMediaItem] / [setMediaItem]).
  *
  * While a remote command is in flight, further taps coalesce to the latest
- * desired seek position, playWhenReady, and playback speed. When the flight
- * settles (timeout or a late receiver status tick), work flushes in order —
- * seek, then playWhenReady, then speed — never two overlapping PendingResults.
+ * desired seek position, playWhenReady, playback speed, and media mutation.
+ * When the flight settles (timeout or a late receiver status tick), work
+ * flushes in order — media, then seek, then playWhenReady, then speed —
+ * never two overlapping PendingResults.
  */
 internal class CastPendingResultGate(
     private val executeSeek: (Long) -> Unit,
@@ -43,14 +45,19 @@ internal class CastPendingResultGate(
     private var flightStartedAtMs = 0L
     private var timerToken = 0L
 
+    private var pendingMediaMutation: (() -> Unit)? = null
     private var pendingSeekMs: Long? = null
     private var hasPendingPlayWhenReady = false
     private var pendingPlayWhenReady = false
     private var pendingPlaybackSpeed: Float? = null
 
-    /** True while a remote seek, playWhenReady, or speed owns the Cast PendingResult slot. */
+    /** True while a remote command owns the Cast PendingResult slot. */
     val isBusy: Boolean
         get() = synchronized(lock) { busy }
+
+    /** Whether a media-queue mutation is waiting behind the current flight. */
+    val hasQueuedMediaMutation: Boolean
+        get() = synchronized(lock) { pendingMediaMutation != null }
 
     /** Latest coalesced seek waiting for a free flight, or null. */
     val queuedSeekMs: Long?
@@ -63,6 +70,22 @@ internal class CastPendingResultGate(
     /** Latest coalesced playback speed waiting for a free flight, or null. */
     val queuedPlaybackSpeed: Float?
         get() = synchronized(lock) { pendingPlaybackSpeed }
+
+    /**
+     * Enqueue a CastPlayer media-queue mutation ([replaceMediaItem] /
+     * [setMediaItem]+prepare). Rapid quality / source / caption switches
+     * coalesce to the latest [mutation] — only one PendingResult at a time.
+     *
+     * Nested [seekTo] / [setPlayWhenReady] / [setPlaybackSpeed] from inside
+     * [mutation] are safe (same-thread reentrant lock) and land after this
+     * flight settles.
+     */
+    fun runMediaMutation(mutation: () -> Unit) {
+        synchronized(lock) {
+            pendingMediaMutation = mutation
+            dispatchLocked()
+        }
+    }
 
     fun seekTo(positionMs: Long) {
         val landed = positionMs.coerceAtLeast(0L)
@@ -105,6 +128,7 @@ internal class CastPendingResultGate(
         synchronized(lock) {
             if (token != null && token != timerToken) return
             if (!busy &&
+                pendingMediaMutation == null &&
                 pendingSeekMs == null &&
                 !hasPendingPlayWhenReady &&
                 pendingPlaybackSpeed == null
@@ -119,6 +143,7 @@ internal class CastPendingResultGate(
         synchronized(lock) {
             busy = false
             flightStartedAtMs = 0L
+            pendingMediaMutation = null
             pendingSeekMs = null
             hasPendingPlayWhenReady = false
             pendingPlayWhenReady = false
@@ -131,6 +156,13 @@ internal class CastPendingResultGate(
 
     private fun dispatchLocked() {
         if (busy) return
+        val media = pendingMediaMutation
+        if (media != null) {
+            pendingMediaMutation = null
+            beginFlightLocked()
+            media()
+            return
+        }
         val seek = pendingSeekMs
         if (seek != null) {
             pendingSeekMs = null
