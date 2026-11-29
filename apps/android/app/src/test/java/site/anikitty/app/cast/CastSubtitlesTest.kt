@@ -5,6 +5,7 @@ package site.anikitty.app.cast
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import site.anikitty.app.data.servers.SubtitleTrack
@@ -205,5 +206,41 @@ class CastSubtitlesTest {
             com.google.android.gms.cast.TextTrackStyle.WINDOW_TYPE_NORMAL,
             style.windowType,
         )
+    }
+
+    @Test
+    fun mediaInfoWithoutCustomDataRebuildsMediaItem() {
+        assertTrue(castCanUseStockMediaItemRoundTrip(customDataPresent = true))
+        assertFalse(castCanUseStockMediaItemRoundTrip(customDataPresent = false))
+        val spec = castRebuiltMediaSpec(
+            contentUrl = "http://192.168.1.10:8765/play.m3u8",
+            contentId = "http://192.168.1.10:8765/play.m3u8",
+            contentType = CAST_HLS_CONTENT_TYPE,
+            title = "Spy x Family",
+            subtitle = "Episode 7",
+        )
+        requireNotNull(spec)
+        assertEquals("http://192.168.1.10:8765/play.m3u8", spec.uri)
+        assertEquals(CAST_HLS_CONTENT_TYPE, spec.mimeType)
+        assertEquals("Spy x Family", spec.title)
+        assertEquals("Episode 7", spec.subtitle)
+    }
+
+    @Test
+    fun mediaInfoRoundTripFallsBackToContentIdAndInfersHlsMime() {
+        val spec = castRebuiltMediaSpec(
+            contentUrl = null,
+            contentId = "http://phone.local/cast/master.m3u8",
+            contentType = null,
+            title = null,
+            subtitle = null,
+        )
+        requireNotNull(spec)
+        assertEquals("http://phone.local/cast/master.m3u8", spec.uri)
+        assertEquals(
+            androidx.media3.common.MimeTypes.APPLICATION_M3U8,
+            spec.mimeType,
+        )
+        assertNull(castRebuiltMediaSpec(null, null, null, null, null))
     }
 }

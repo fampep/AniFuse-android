@@ -1182,12 +1182,16 @@ private class RelayMediaItemConverter(
             preferLanguage = captionLanguage.get(),
             preferLabel = captionLabel.get(),
         )
+        // Stock conversion always stamps Media3 customData. CastPlayer later
+        // round-trips queue items through toMediaItem, which asserts customData
+        // is present — dropping it here crashed the process mid-cast.
+        val stock = fallback.toMediaQueueItem(mediaItem)
+        val stockInfo = stock.media ?: return stock
+        val customData = stockInfo.customData
         // Progressive mp4 still goes through the stock converter — but we must
         // attach WebVTT MediaTracks ourselves for HLS, because the custom
         // MediaInfo path used to drop every SubtitleConfiguration.
         if (!hls) {
-            val stock = fallback.toMediaQueueItem(mediaItem)
-            val stockInfo = stock.media ?: return stock
             if (tracks.isEmpty()) return stock
             val info = MediaInfo.Builder(stockInfo.contentId)
                 .setContentUrl(stockInfo.contentUrl ?: stockInfo.contentId)
@@ -1196,6 +1200,7 @@ private class RelayMediaItemConverter(
                 .setMetadata(stockInfo.metadata)
                 .setStreamDuration(stockInfo.streamDuration)
                 .setMediaTracks(tracks)
+                .apply { if (customData != null) setCustomData(customData) }
                 .build()
             return castQueueItem(info, active)
         }
@@ -1218,6 +1223,7 @@ private class RelayMediaItemConverter(
             .setContentType(CAST_HLS_CONTENT_TYPE)
             .setMetadata(metadata)
             .setMediaTracks(tracks)
+            .apply { if (customData != null) setCustomData(customData) }
             .apply {
                 when (content.pack) {
                     "fmp4" -> {
@@ -1234,7 +1240,39 @@ private class RelayMediaItemConverter(
         return castQueueItem(info, active)
     }
 
-    override fun toMediaItem(mediaQueueItem: MediaQueueItem): MediaItem = fallback.toMediaItem(mediaQueueItem)
+    override fun toMediaItem(mediaQueueItem: MediaQueueItem): MediaItem {
+        val media = mediaQueueItem.media ?: return MediaItem.EMPTY
+        // DefaultMediaItemConverter.checkNotNull(customData) — a queue item from
+        // an older session / foreign sender / pre-fix relay load must not kill
+        // the process when CastPlayer rebuilds its timeline on status update.
+        if (media.customData == null) {
+            return castMediaItemFromMediaInfo(
+                contentUrl = media.contentUrl,
+                contentId = media.contentId,
+                contentType = media.contentType,
+                title = media.metadata?.getString(
+                    com.google.android.gms.cast.MediaMetadata.KEY_TITLE,
+                ),
+                subtitle = media.metadata?.getString(
+                    com.google.android.gms.cast.MediaMetadata.KEY_SUBTITLE,
+                ),
+            )
+        }
+        return runCatching { fallback.toMediaItem(mediaQueueItem) }.getOrElse {
+            Log.w(TAG, "Cast MediaItem round-trip failed; reconstructing from MediaInfo", it)
+            castMediaItemFromMediaInfo(
+                contentUrl = media.contentUrl,
+                contentId = media.contentId,
+                contentType = media.contentType,
+                title = media.metadata?.getString(
+                    com.google.android.gms.cast.MediaMetadata.KEY_TITLE,
+                ),
+                subtitle = media.metadata?.getString(
+                    com.google.android.gms.cast.MediaMetadata.KEY_SUBTITLE,
+                ),
+            )
+        }
+    }
 }
 
 /**

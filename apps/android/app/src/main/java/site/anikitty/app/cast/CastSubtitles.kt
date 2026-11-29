@@ -5,6 +5,8 @@ package site.anikitty.app.cast
 
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import com.google.android.gms.cast.MediaTrack
 import com.google.android.gms.cast.TextTrackStyle
 import site.anikitty.app.data.servers.SubtitleTrack
@@ -327,3 +329,77 @@ internal fun castFontScaleFromSp(sizeSp: Float, baselineSp: Float = 18f): Float 
     val base = baselineSp.coerceAtLeast(1f)
     return (sizeSp / base).coerceIn(0.5f, 2.5f)
 }
+
+/**
+ * Pure rebuild of MediaInfo fields when Cast customData is missing. JVM unit
+ * tests exercise this without android.net.Uri; [castMediaItemFromMediaInfo]
+ * wraps it for CastPlayer.
+ */
+internal data class CastRebuiltMediaSpec(
+    val uri: String,
+    val mediaId: String,
+    val mimeType: String,
+    val title: String?,
+    val subtitle: String?,
+)
+
+/**
+ * DefaultMediaItemConverter.toMediaItem asserts MediaInfo.customData is
+ * non-null. Relay HLS loads used to omit it, so the first receiver status
+ * update crashed CastPlayer. Prefer stock customData on load; this rebuilds a
+ * usable MediaItem when customData is still missing.
+ */
+internal fun castRebuiltMediaSpec(
+    contentUrl: String?,
+    contentId: String?,
+    contentType: String?,
+    title: String?,
+    subtitle: String?,
+): CastRebuiltMediaSpec? {
+    val uri = contentUrl?.takeIf { it.isNotBlank() }
+        ?: contentId?.takeIf { it.isNotBlank() }
+        ?: return null
+    val mime = contentType?.takeIf { it.isNotBlank() }
+        ?: if (uri.contains(".m3u8", ignoreCase = true)) {
+            MimeTypes.APPLICATION_M3U8
+        } else {
+            MimeTypes.VIDEO_MP4
+        }
+    return CastRebuiltMediaSpec(
+        uri = uri,
+        mediaId = contentId?.takeIf { it.isNotBlank() } ?: uri,
+        mimeType = mime,
+        title = title?.takeIf { it.isNotBlank() },
+        subtitle = subtitle?.takeIf { it.isNotBlank() },
+    )
+}
+
+internal fun castMediaItemFromMediaInfo(
+    contentUrl: String?,
+    contentId: String?,
+    contentType: String?,
+    title: String?,
+    subtitle: String?,
+): MediaItem {
+    val spec = castRebuiltMediaSpec(contentUrl, contentId, contentType, title, subtitle)
+        ?: return MediaItem.EMPTY
+    val metadata = MediaMetadata.Builder()
+        .apply {
+            spec.title?.let { setTitle(it) }
+            spec.subtitle?.let {
+                setSubtitle(it)
+                setArtist(it)
+            }
+        }
+        .build()
+    return MediaItem.Builder()
+        .setUri(spec.uri)
+        .setMediaId(spec.mediaId)
+        .setMimeType(spec.mimeType)
+        .setMediaMetadata(metadata)
+        .build()
+}
+
+/** True when stock DefaultMediaItemConverter can safely round-trip the item. */
+internal fun castCanUseStockMediaItemRoundTrip(customDataPresent: Boolean): Boolean =
+    customDataPresent
