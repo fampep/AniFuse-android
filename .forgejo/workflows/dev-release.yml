@@ -306,3 +306,14 @@ jobs:
           assets=("$apk")
           [ -f docs/brand/anikitty-icon-512.png ] && assets+=(docs/brand/anikitty-icon-512.png)
           create_release "$version" "$version" notes.md "$prerelease" "${assets[@]}"
+
+      - name: Mirror releases to anikitty.moe
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          SITE_ROOT: /var/www/anikitty.moe
+          FORGEJO_API: http://127.0.0.1:3000/api/v1
+          PUBLIC_BASE: https://anikitty.moe
+        run: |
+          set -euo pipefail
+          node scripts/sync-site-releases.mjs

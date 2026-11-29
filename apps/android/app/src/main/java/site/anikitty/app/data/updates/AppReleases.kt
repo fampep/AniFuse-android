@@ -94,9 +94,9 @@ class AppReleaseClient(
 ) {
     suspend fun load(): List<PublishedBuild> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("https://api.github.com/repos/fampep/AniFuse-android/releases?per_page=30")
+            .url("https://anikitty.moe/api/releases.json")
             .header("User-Agent", "AniFuse")
-            .header("Accept", "application/vnd.github+json")
+            .header("Accept", "application/json")
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Releases returned ${response.code}")
@@ -369,7 +369,7 @@ private fun JSONArray?.apkUrl(): String? {
 }
 
 private val PR_LINE = Regex(
-    """^\*\s+(.+?)\s+by\s+@\S+\s+in\s+(https://github\.com/\S+/pull/(\d+))\s*$""",
+    """^\*\s+(.+?)\s+by\s+@\S+\s+in\s+(https://(?:github\.com|git\.anikitty\.moe)/\S+/(?:pulls?|pull)/(\d+))\s*$""",
 )
 
 sealed class InstallDecision {
