@@ -1749,18 +1749,25 @@ fun PlayerScreen(
     // onPlayerError from the still-loaded source re-enters recoverExhausted
     // and can flash error over the new playlist.
     var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
-    LaunchedEffect(settleAfterResolve, playbackSource?.url) {
+    LaunchedEffect(settleAfterResolve, playbackSource?.url, isCasting, castHelper) {
         if (!settleAfterResolve) return@LaunchedEffect
         val want = playbackSource?.url
-        val deadline = System.currentTimeMillis() + 5_000L
+        val castingNow = isCasting || castHelper?.casting == true
+        val deadline = System.currentTimeMillis() + settleLatchDeadlineMs(castingNow)
         while (isActive && settleAfterResolve) {
-            val live = player?.currentMediaItem?.localConfiguration?.uri?.toString()
-            if (want != null && live == want) {
-                settleAfterResolve = false
-                freshResolve.set(false)
-                return@LaunchedEffect
-            }
-            if (System.currentTimeMillis() >= deadline) {
+            val helper = castHelper
+            if (
+                castSettleLatchShouldClear(
+                    settleAfterResolve = true,
+                    isCasting = isCasting || helper?.casting == true,
+                    phoneUri = player?.currentMediaItem?.localConfiguration?.uri?.toString(),
+                    wantUrl = want,
+                    castPlayingUrl = helper?.playingItem?.url,
+                    castLoadedUrl = helper?.loadedItem?.url,
+                    loadInFlight = helper?.isLoadInFlight() == true,
+                    deadlinePassed = System.currentTimeMillis() >= deadline,
+                )
+            ) {
                 settleAfterResolve = false
                 freshResolve.set(false)
                 return@LaunchedEffect
@@ -1937,6 +1944,34 @@ fun PlayerScreen(
     }
 
     fun failCastSource(message: String, liveMs: Long) {
+        // Soft trickle Defers during settle; hard fail Defers only while the
+        // predecessor is still live — abortLoad-cleared want loads FailCast.
+        val wantUrl = latestSources.getOrNull(latestSourceIndex)?.url
+        val helper = castHelper
+        when (
+            castFailSourceAction(
+                refreshingSources = refreshingSources,
+                settleAfterResolve = settleAfterResolve,
+                wantUrl = wantUrl,
+                castPlayingUrl = helper?.playingItem?.url,
+                castLoadedUrl = helper?.loadedItem?.url,
+            )
+        ) {
+            CastTrickleAction.Defer -> return
+            CastTrickleAction.ShadowOnly -> {
+                val decision = sourceFailover(
+                    index = latestSourceIndex,
+                    count = latestSources.size,
+                    livePositionMs = liveMs,
+                    heldResumeMs = resumeAtMs,
+                    historyMs = latestStartPositionMs,
+                    allowHistory = latestAllowHistory,
+                )
+                swapToShadow(decision.resumeMs)
+                return
+            }
+            CastTrickleAction.FailCast -> Unit
+        }
         val currentUrl = latestSources.getOrNull(latestSourceIndex)?.url
         if (failUrlShouldSuppress(castFailUrl[0], currentUrl)) return
         castFailUrl[0] = currentUrl
@@ -3307,14 +3342,36 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
-                        // Always enter on trip — failCastSource walks peers or
-                        // recoverExhausted when deadHosts owns every mirror.
+                        // Phone soft-stall parity: settle → defer; mid-refresh →
+                        // shadow only; otherwise failCastSource (shadow → walk).
                         if (tick.trip) {
                             stallSince = 0L
-                            failCastSource(
-                                message = "Stream stalled on Chromecast",
-                                liveMs = maxOf(pos, resumeAtMs),
-                            )
+                            val liveMs = maxOf(pos, resumeAtMs)
+                            when (
+                                castTrickleStallAction(
+                                    refreshingSources = refreshingSources,
+                                    settleAfterResolve = settleAfterResolve,
+                                )
+                            ) {
+                                CastTrickleAction.Defer -> Unit
+                                CastTrickleAction.ShadowOnly -> {
+                                    val decision = sourceFailover(
+                                        index = latestSourceIndex,
+                                        count = latestSources.size,
+                                        livePositionMs = liveMs,
+                                        heldResumeMs = resumeAtMs,
+                                        historyMs = latestStartPositionMs,
+                                        allowHistory = latestAllowHistory,
+                                    )
+                                    swapToShadow(decision.resumeMs)
+                                }
+                                CastTrickleAction.FailCast -> {
+                                    failCastSource(
+                                        message = "Stream stalled on Chromecast",
+                                        liveMs = liveMs,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

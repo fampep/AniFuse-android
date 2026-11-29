@@ -186,6 +186,129 @@ internal fun settleStallShouldSinkPlaylistHost(settleAfterResolve: Boolean): Boo
     !settleAfterResolve
 
 /**
+ * Cast trickle-stall recovery — same settle / refresh / shadow ladder as phone
+ * soft-stall. [FailCast] is the only path that may stamp castFailUrl and walk
+ * peers; settle must never sink the fresh first host, and mid-refresh may only
+ * hand off to an armed standby.
+ */
+internal enum class CastTrickleAction {
+    /** Settle latch — wait for Cast load / setMediaItem. */
+    Defer,
+    /** Mid-refresh with (or without) standby — try shadow, never walk. */
+    ShadowOnly,
+    /** Steady cast — failCastSource (shadow → peers → recoverExhausted). */
+    FailCast,
+}
+
+internal fun castTrickleStallAction(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): CastTrickleAction {
+    if (!settleStallShouldSinkPlaylistHost(settleAfterResolve)) {
+        return CastTrickleAction.Defer
+    }
+    if (phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)) {
+        return CastTrickleAction.ShadowOnly
+    }
+    if (stallExhaustedShouldDeferToRefresh(refreshingSources, settleAfterResolve)) {
+        return CastTrickleAction.Defer
+    }
+    return CastTrickleAction.FailCast
+}
+
+/**
+ * Settle hard-fail: receiver still shows the predecessor CDN. Late errors
+ * must Defer. Cleared URLs after abortLoad of the want host are NOT
+ * predecessor — those FailCast so a dead first load still walks peers.
+ */
+internal fun castFailIsPredecessorStillLive(
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+): Boolean {
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    val live = castPlayingUrl?.takeIf { it.isNotBlank() }
+        ?: castLoadedUrl?.takeIf { it.isNotBlank() }
+        ?: return false
+    return live != want
+}
+
+/**
+ * Hard cast fail ladder. Soft trickle keeps [castTrickleStallAction] (Defer
+ * on settle). Hard fail during settle only Defers while the predecessor is
+ * still live; want match or cleared abortLoad URLs → FailCast.
+ */
+internal fun castFailSourceAction(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+): CastTrickleAction {
+    if (!settleAfterResolve) {
+        return castTrickleStallAction(refreshingSources, settleAfterResolve = false)
+    }
+    if (castFailIsPredecessorStillLive(wantUrl, castPlayingUrl, castLoadedUrl)) {
+        return CastTrickleAction.Defer
+    }
+    return CastTrickleAction.FailCast
+}
+
+/**
+ * Cast settle authority — receiver media must match [wantUrl] with no load
+ * in flight. Phone Exo URI is not enough while casting: quiet phone
+ * setMediaItem clears the latch early and the next trickle sinks standby.
+ */
+internal fun castSettleMediaMatches(
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+    loadInFlight: Boolean,
+): Boolean {
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    if (loadInFlight) return false
+    val live = castPlayingUrl?.takeIf { it.isNotBlank() }
+        ?: castLoadedUrl?.takeIf { it.isNotBlank() }
+        ?: return false
+    return live == want
+}
+
+internal const val SETTLE_LATCH_MS = 5_000L
+internal const val CAST_SETTLE_LATCH_MS = 8_000L
+
+internal fun settleLatchDeadlineMs(isCasting: Boolean): Long =
+    if (isCasting) CAST_SETTLE_LATCH_MS else SETTLE_LATCH_MS
+
+/**
+ * Clear settleAfterResolve when the active surface holds [wantUrl], or the
+ * deadline elapsed. Casting waits on Cast playing/loaded; phone waits on Exo.
+ */
+internal fun castSettleLatchShouldClear(
+    settleAfterResolve: Boolean,
+    isCasting: Boolean,
+    phoneUri: String?,
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+    loadInFlight: Boolean,
+    deadlinePassed: Boolean,
+): Boolean {
+    if (!settleAfterResolve) return false
+    if (deadlinePassed) return true
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    return if (isCasting) {
+        castSettleMediaMatches(
+            wantUrl = want,
+            castPlayingUrl = castPlayingUrl,
+            castLoadedUrl = castLoadedUrl,
+            loadInFlight = loadInFlight,
+        )
+    } else {
+        !phoneUri.isNullOrBlank() && phoneUri == want
+    }
+}
+
+/**
  * Phone or cast shadow mid-refresh must bump recoverGen so the in-flight
  * recoverExhausted cannot overwrite the standby playlist.
  */
