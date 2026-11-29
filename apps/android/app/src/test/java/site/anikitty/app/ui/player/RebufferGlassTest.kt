@@ -1,0 +1,92 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.player
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RebufferGlassTest {
+
+    @Test
+    fun rebufferGlassGraceReturnsNull() {
+        assertNull(
+            rebufferGlassLabel(
+                stallAgeMs = 500L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = true,
+            ),
+        )
+    }
+
+    @Test
+    fun rebufferGlassIdleReturnsNull() {
+        assertNull(
+            rebufferGlassLabel(
+                stallAgeMs = -1L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+    }
+
+    @Test
+    fun rebufferGlassEarlyStallIsBuffering() {
+        assertEquals(
+            "Buffering",
+            rebufferGlassLabel(
+                stallAgeMs = 400L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+        assertEquals(
+            "Buffering",
+            rebufferGlassLabel(
+                stallAgeMs = SHADOW_STALL_MS - 1_001L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+    }
+
+    @Test
+    fun rebufferGlassLastSecondIsSwitchingSoon() {
+        assertEquals(
+            "Switching soon",
+            rebufferGlassLabel(
+                stallAgeMs = SHADOW_STALL_MS - 1_000L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+        assertEquals(
+            "Switching soon",
+            rebufferGlassLabel(
+                stallAgeMs = SHADOW_STALL_MS - 500L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+    }
+
+    @Test
+    fun rebufferGlassPastBudgetStillSwitchingSoon() {
+        assertEquals(
+            "Switching soon",
+            rebufferGlassLabel(
+                stallAgeMs = SHADOW_STALL_MS + 200L,
+                budgetMs = SHADOW_STALL_MS,
+                seekGrace = false,
+            ),
+        )
+    }
+
+    @Test
+    fun foldPhoneTrickleStallAgeMs() {
+        assertEquals(-1L, foldPhoneTrickleStallAgeMs(stalled = false, stallSince = 5_000L, nowMs = 6_000L))
+        assertEquals(-1L, foldPhoneTrickleStallAgeMs(stalled = true, stallSince = 0L, nowMs = 6_000L))
+        assertEquals(400L, foldPhoneTrickleStallAgeMs(stalled = true, stallSince = 5_000L, nowMs = 5_400L))
+    }
+}

@@ -564,6 +564,8 @@ fun PlayerScreen(
     /** Wall clock of the last Cast seek — suppresses trickle during seek rebuffer. */
     var castSeekArmedAt by remember { mutableLongStateOf(0L) }
     var phoneSeekArmedAt by remember { mutableLongStateOf(0L) }
+    /** Age of the active phone trickle-stall window; −1 when idle or seek grace. */
+    var phoneTrickleStallAgeMs by remember { mutableLongStateOf(-1L) }
     /** The receiver client never appeared. Further retries stay off and the phone plays. */
     var castClientGaveUp by remember { mutableStateOf(false) }
     /**
@@ -3407,6 +3409,7 @@ fun PlayerScreen(
                         nowMs = nowMs,
                     )
                     if (seekSuppressing) {
+                        phoneTrickleStallAgeMs = -1L
                         val cleared = phoneSeekGraceClearsStall(
                             seekSuppressing = true,
                             stallBuffered = stallBuffered,
@@ -3430,6 +3433,11 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
+                        phoneTrickleStallAgeMs = foldPhoneTrickleStallAgeMs(
+                            stalled = stalled,
+                            stallSince = tick.stallSince,
+                            nowMs = nowMs,
+                        )
                         // Trickle past budget → walk / shadow / fresh resolve.
                         // Never gate only on healthy peers — Race-score last mirror
                         // mid-list with deadHosts full must still recoverExhausted.
@@ -5128,15 +5136,27 @@ fun PlayerScreen(
                         )
                         Text(
                             recoveryNote
-                                ?: when {
-                                    !isCasting &&
-                                        phoneSeekSuppressesStall(
-                                            phoneSeekArmedAt,
-                                            System.currentTimeMillis(),
-                                        ) -> "Catching up…"
-                                    playlist.size > 1 ->
-                                        "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
-                                    else -> "Buffering"
+                                ?: run {
+                                    val nowMs = System.currentTimeMillis()
+                                    val seekSuppressing = !isCasting &&
+                                        phoneSeekSuppressesStall(phoneSeekArmedAt, nowMs)
+                                    when {
+                                        seekSuppressing -> "Catching up…"
+                                        !isCasting -> {
+                                            rebufferGlassLabel(
+                                                stallAgeMs = phoneTrickleStallAgeMs,
+                                                budgetMs = shadowStallBudgetMs(shadowReadyNow()),
+                                                seekGrace = seekSuppressing,
+                                            ) ?: when {
+                                                playlist.size > 1 ->
+                                                    "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
+                                                else -> "Buffering"
+                                            }
+                                        }
+                                        playlist.size > 1 ->
+                                            "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
+                                        else -> "Buffering"
+                                    }
                                 },
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
