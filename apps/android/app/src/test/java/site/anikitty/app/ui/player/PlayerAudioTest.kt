@@ -29,4 +29,36 @@ class PlayerAudioTest {
         assertEquals(options[0].id, rematchAudioId(options[0].id, options))
         assertEquals("auto", rematchAudioId("lang:en|en", options))
     }
+
+    @Test
+    fun rematchSticksLanguageAcrossIdRewriteAndEmptyPulse() {
+        val rewritten = listOf(
+            AudioOption(id = "lang:ja|japanese · stereo", label = "Japanese · Stereo"),
+        )
+        assertEquals(
+            rewritten[0].id,
+            rematchAudioId("lang:ja|ja · stereo", rewritten),
+        )
+        val byLabel = listOf(
+            AudioOption(id = "label:commentary", label = "Commentary"),
+        )
+        assertEquals(
+            byLabel[0].id,
+            rematchAudioId("label:commentary", byLabel),
+        )
+        val previous = listOf(
+            AudioOption(id = "lang:ja|ja · stereo", label = "JA · Stereo"),
+        )
+        val kept = stickyAudioLadder(fresh = emptyList(), previous = previous)
+        assertEquals(previous, kept)
+        assertEquals(previous[0].id, rematchAudioId(previous[0].id, kept))
+        assertEquals(
+            emptyList<AudioOption>(),
+            stickyAudioLadder(fresh = emptyList(), previous = emptyList()),
+        )
+        assertEquals(
+            rewritten,
+            stickyAudioLadder(fresh = rewritten, previous = previous),
+        )
+    }
 }

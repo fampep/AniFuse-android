@@ -2963,12 +2963,15 @@ fun PlayerScreen(
                 videoOptions = keptVids
                 selectedVideoId = rematchVideoId(selectedVideoId, keptVids)
                 val audios = buildAudioOptions(tracks)
-                audioOptions = audios
-                selectedAudioId = rematchAudioId(selectedAudioId, audios)
+                // Host swap can pulse empty audio groups — keep prior rows so
+                // rematch does not unlock JA into Auto mid-failover.
+                val keptAudios = stickyAudioLadder(fresh = audios, previous = audioOptions)
+                audioOptions = keptAudios
+                selectedAudioId = rematchAudioId(selectedAudioId, keptAudios)
                 if (activeSelector != null) {
                     applyTextSelection(activeSelector, selectedTextId, options, subsEnabled)
                     applyVideoSelection(activeSelector, selectedVideoId, keptVids)
-                    applyAudioSelection(activeSelector, selectedAudioId, audios)
+                    applyAudioSelection(activeSelector, selectedAudioId, keptAudios)
                 }
             }
 
@@ -5993,9 +5996,35 @@ internal fun buildAudioOptions(tracks: Tracks): List<AudioOption> {
     return out
 }
 
+/** Keep prior in-file audio rows across a transient empty tracks pulse. */
+internal fun stickyAudioLadder(
+    fresh: List<AudioOption>,
+    previous: List<AudioOption>,
+): List<AudioOption> = if (fresh.isNotEmpty()) fresh else previous
+
+/**
+ * Rematch locked audio after a source swap — lang:/label: sticky like text.
+ * Exact id → same lang prefix → label → Auto (never invent a wrong language).
+ */
 internal fun rematchAudioId(previous: String, options: List<AudioOption>): String {
     if (previous == "auto") return "auto"
     if (options.any { it.id == previous }) return previous
+    val lang = previous.removePrefix("lang:").substringBefore("|").takeIf {
+        previous.startsWith("lang:")
+    }
+    if (!lang.isNullOrBlank()) {
+        options.firstOrNull { it.id.startsWith("lang:$lang") }?.id?.let { return it }
+    }
+    val labelKey = when {
+        previous.startsWith("label:") -> previous.removePrefix("label:")
+        previous.startsWith("lang:") -> previous.substringAfter("|", "")
+        else -> previous
+    }
+    if (labelKey.isNotBlank()) {
+        options.firstOrNull {
+            it.id == "label:$labelKey" || it.label.equals(labelKey, ignoreCase = true)
+        }?.id?.let { return it }
+    }
     return "auto"
 }
 
