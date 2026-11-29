@@ -86,6 +86,15 @@ internal fun stallExhaustedShouldDeferToRefresh(refreshingSources: Boolean): Boo
     refreshingSources
 
 /**
+ * CAS miss in recoverExhausted: defer only while a refresh coroutine still
+ * owns the overlay. After that coroutine finishes the fresh-resolve latch
+ * must be false — if it is still true the latch is stale (network hit used
+ * to skip the clear) and the miss must reclaim so a later stall can recover.
+ */
+internal fun recoverExhaustedCasMissShouldDefer(refreshingSources: Boolean): Boolean =
+    refreshingSources
+
+/**
  * True when a stall / error swap can still reach another healthy host —
  * including mirrors **earlier** in the playlist after a Race-score jump to
  * a later row. Forward-only `size > index + 1` left those peers untried.

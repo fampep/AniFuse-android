@@ -1755,9 +1755,15 @@ fun PlayerScreen(
         if (swapToShadow(resumeMs)) return
         val refresh = onRefreshSources
         if (refresh != null) {
-            // Second stall trip while refresh is in flight — keep player +
-            // overlay; do not paint error (cast uses castFailUrl for the same).
-            if (!freshResolve.compareAndSet(false, true)) return
+            // In-flight refresh owns the overlay — keep player, do not paint
+            // error (cast uses castFailUrl for the same). A finished resolve
+            // that forgot to clear leaves a stale latch: reclaim so a later
+            // stall can still fresh-resolve or paint.
+            if (!freshResolve.compareAndSet(false, true)) {
+                if (recoverExhaustedCasMissShouldDefer(refreshingSources)) return
+                freshResolve.set(false)
+                if (!freshResolve.compareAndSet(false, true)) return
+            }
             refreshingSources = true
             error = null
             resumeAtMs = resumeMs
@@ -1811,6 +1817,8 @@ fun PlayerScreen(
                 refreshingSources = false
                 if (hasNewPlayableUrls(playlist.map { it.url }, fresh.map { it.url })) {
                     if (warmed.isNotEmpty()) {
+                        // Release early so a concurrent stall can re-enter
+                        // while the playlist swap settles.
                         freshResolve.set(false)
                         recoveryNote = "Switching source"
                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
@@ -1820,6 +1828,10 @@ fun PlayerScreen(
                     error = message
                     if (fromCast) handEpisodeBackToPhone(message, receiverStillPlaying = false)
                 }
+                // Network hit and error path both release the latch — a later
+                // exhausted stall must be able to CAS again (warmed already
+                // released above; set(false) is idempotent).
+                freshResolve.set(false)
             }
             return
         }

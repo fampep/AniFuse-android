@@ -120,6 +120,14 @@ class SourceFailoverTest {
     }
 
     @Test
+    fun exhaustedCasMissReclaimsAfterFinishedResolve() {
+        // In-flight overlay — keep deferring (do not paint error).
+        assertTrue(recoverExhaustedCasMissShouldDefer(refreshingSources = true))
+        // Finished resolve left a stale latch — reclaim and continue.
+        assertFalse(recoverExhaustedCasMissShouldDefer(refreshingSources = false))
+    }
+
+    @Test
     fun stallCanWalkEarlierPeersAfterScoreJump() {
         val urls = listOf(
             "https://cdn-a.example/a.m3u8",
