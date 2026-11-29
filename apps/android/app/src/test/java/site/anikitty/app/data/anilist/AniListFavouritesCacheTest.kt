@@ -27,13 +27,8 @@ class AniListFavouritesCacheTest {
 
     @Test
     fun parseFavouritesBodyHappyPathAndMissingNodes() {
-        val body = """
-            {"data":{"Viewer":{"favourites":{"anime":{"nodes":[
-              {"id":11,"title":{"romaji":"A"}},
-              {"id":12},
-              {"id":13,"title":{"romaji":"B"}}
-            ]}}}}
-        """.trimIndent()
+        val body =
+            """{"data":{"Viewer":{"favourites":{"anime":{"nodes":[{"id":11,"title":{"romaji":"A"}},{"id":12},{"id":13,"title":{"romaji":"B"}}]}}}}"""
         val parsed = parseFavouritesBody(body) { node ->
             val id = node.optInt("id")
             val title = node.optJSONObject("title")?.optString("romaji").orEmpty()
