@@ -2525,6 +2525,8 @@ private fun TitleDetailScreen(
         audio = watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub"
         listStatus = history?.listStatus
         listBadge = listStatusBadge(history?.listStatus)
+        // Room owns offline stars until AniList media confirms (or pending drains).
+        listScore = history?.listScore ?: 0
         favourite = anime.isFavourite
         if (sampleHistory != null) {
             detailLoading = false
@@ -2536,8 +2538,12 @@ private fun TitleDetailScreen(
                         favourite = full.isFavourite
                         full.listState?.let { entry ->
                             listStatus = entry.status
-                            listScore = entry.score
                             listBadge = listStatusBadge(entry.status)
+                            // Pending score still in the offline queue wins over
+                            // a stale Media listEntry body. Room covers the
+                            // offline-no-media path via the seed above.
+                            val pendingScore = aniListSync.pendingScore(anime.id)
+                            listScore = pendingScore ?: entry.score
                         }
                         val freshMax = full.episodeItems().size.coerceAtLeast(1)
                         val requested = initialEpisode?.coerceAtLeast(1)
@@ -2730,25 +2736,50 @@ private fun TitleDetailScreen(
 
     fun applyScore(point: Int) {
         if (site.anikitty.app.data.demo.DemoLibrary.find(detail.id) != null) {
-            listScore = if (listScore / 10 == point) 0 else point * 10
+            listScore = site.anikitty.app.data.anilist.titleScoreToggle(listScore, point)
             return
         }
-        val token = aniListAuth.accessToken ?: run {
+        if (aniListAuth.accessToken.isNullOrBlank()) {
             status = "Sign in to save a score"
             return
         }
         if (listBusy) return
-        val nextScore = if (listScore / 10 == point) 0 else point * 10
-        val previous = listScore
+        val nextScore = site.anikitty.app.data.anilist.titleScoreToggle(listScore, point)
         listBusy = true
         listScore = nextScore
         scope.launch {
-            val ok = aniList.saveList(token, detail.id, score = nextScore)
-            listBusy = false
-            if (!ok) {
-                listScore = previous
-                status = "Could not save your score"
+            // Local-first — Room owns the stars before AniList answers.
+            val existing = historyDao.get(detail.id)
+            val now = System.currentTimeMillis()
+            if (existing != null) {
+                historyDao.upsert(
+                    existing.copy(
+                        listScore = nextScore,
+                        title = detail.title,
+                        coverImageUrl = detail.coverImageUrl ?: existing.coverImageUrl,
+                        updatedAtEpochMs = now,
+                    ),
+                )
+            } else {
+                historyDao.upsert(
+                    WatchHistoryEntity(
+                        anilistId = detail.id,
+                        title = detail.title,
+                        coverImageUrl = detail.coverImageUrl,
+                        episode = lastWatchedEp.coerceAtLeast(1),
+                        positionMs = 0L,
+                        durationMs = 0L,
+                        updatedAtEpochMs = now,
+                        listStatus = listStatus,
+                        malId = detail.malId,
+                        listScore = nextScore,
+                    ),
+                )
             }
+            // Pending after drain is offline success — SYNC · N owns it.
+            // Never roll stars back on a network miss.
+            aniListSync.pushScore(detail.id, nextScore)
+            listBusy = false
         }
     }
 

@@ -9,9 +9,12 @@ package site.anikitty.app.data.anilist
  */
 internal data class AniListBatchPushItem(
     val mediaId: Int,
-    /** Null = status-only SaveMediaListEntry (live saveList parity). */
+    /** Null = status/score-only SaveMediaListEntry (live saveList parity). */
     val progress: Int?,
-    val status: String,
+    /** Null = omit status (score-only live saveList parity). */
+    val status: String?,
+    /** Null = omit score; otherwise 0–100. */
+    val score: Int? = null,
 )
 
 /** Chunk size that stays under AniList's complexity budget while cutting ~700ms×N waits. */
@@ -111,19 +114,26 @@ internal fun buildSaveProgressBatchMutation(items: List<AniListBatchPushItem>): 
     require(items.isNotEmpty())
     val body = buildString {
         items.forEachIndexed { index, item ->
-            val status = item.status.trim().uppercase().ifBlank { "CURRENT" }
             append("e")
             append(index)
             append(": SaveMediaListEntry(mediaId: ")
             append(item.mediaId)
-            append(", status: ")
-            append(status)
-            // Omit progress so PAUSED / PLANNING / DROPPED / airing Done
-            // match live saveList and never invent or rewind AniList counts.
+            val status = item.status?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+            if (status != null) {
+                append(", status: ")
+                append(status)
+            }
+            // Omit progress so PAUSED / PLANNING / DROPPED / airing Done /
+            // score-only match live saveList and never invent or rewind counts.
             val progress = item.progress
             if (progress != null) {
                 append(", progress: ")
                 append(progress.coerceAtLeast(0))
+            }
+            val score = item.score
+            if (score != null) {
+                append(", score: ")
+                append(score.coerceIn(0, 100))
             }
             append(") { id }\n")
         }

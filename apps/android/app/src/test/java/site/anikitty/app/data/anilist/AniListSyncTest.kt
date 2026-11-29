@@ -255,6 +255,117 @@ class AniListSyncTest {
     }
 
     @Test
+    fun pushScorePlanIsScoreOnlyUntilProgressCoalesces() {
+        val scoreOnly = PendingAniListPush(
+            anilistId = 1,
+            episode = 0,
+            totalEpisodes = null,
+            updatedAtEpochMs = 1L,
+            score = 80,
+            scoreOnly = true,
+        )
+        assertTrue(aniListDrainScoreOnly(scoreOnly))
+        assertEquals(
+            AniListPushPlan(progress = null, status = null, score = 80),
+            aniListDrainPushPlan(scoreOnly),
+        )
+        // Clear score (0) is still a real push — omit progress/status.
+        assertEquals(
+            AniListPushPlan(progress = null, status = null, score = 0),
+            aniListDrainPushPlan(scoreOnly.copy(score = 0)),
+        )
+        // Coalesced watch clears scoreOnly — progress + score land together.
+        val withWatch = scoreOnly.copy(
+            episode = 5,
+            totalEpisodes = 12,
+            scoreOnly = false,
+        )
+        assertFalse(aniListDrainScoreOnly(withWatch))
+        assertEquals(
+            AniListPushPlan(progress = 5, status = "CURRENT", score = 80),
+            aniListDrainPushPlan(withWatch),
+        )
+        // Status-only + score still omits progress for seeded Plan.
+        val planScore = scoreOnly.copy(
+            episode = 1,
+            status = "PLANNING",
+            scoreOnly = false,
+        )
+        assertEquals(
+            AniListPushPlan(progress = null, status = "PLANNING", score = 80),
+            aniListDrainPushPlan(planScore),
+        )
+    }
+
+    @Test
+    fun titleScoreToggleClearsActiveRung() {
+        assertEquals(80, titleScoreToggle(currentScore = 0, point = 8))
+        assertEquals(0, titleScoreToggle(currentScore = 80, point = 8))
+        assertEquals(50, titleScoreToggle(currentScore = 80, point = 5))
+        assertEquals(100, titleScoreToggle(currentScore = 0, point = 10))
+    }
+
+    @Test
+    fun scoreOnlyHistoryFlushKeepsEpisodeAndStatus() {
+        val local = history(episode = 8, positionMs = 12_000L, durationMs = 1_400_000L)
+            .copy(listScore = 40)
+        val after = historyAfterAniListPush(
+            local,
+            progress = null,
+            status = null,
+            score = 90,
+        )
+        assertEquals(90, after.listScore)
+        assertEquals(8, after.episode)
+        assertEquals("CURRENT", after.listStatus)
+        assertEquals(12_000L, after.positionMs)
+    }
+
+    @Test
+    fun mergedPullKeepsPendingScoreWhenMediaListHasNone() {
+        val local = history(episode = 4, positionMs = 0L, durationMs = 0L)
+            .copy(listScore = 70)
+        val merged = mergedPullEntry(
+            existing = local,
+            anilistId = 7,
+            title = "Serial",
+            coverImageUrl = null,
+            malId = 42,
+            remoteProgress = 4,
+            remoteStatus = "CURRENT",
+            pendingProgress = null,
+            pendingScore = 90,
+            syncedAtEpochMs = 50L,
+        )
+        assertEquals(90, merged.listScore)
+        assertEquals(4, merged.episode)
+    }
+
+    @Test
+    fun midDrainScoreChangeSurvivesClear() {
+        assertFalse(
+            shouldDeletePendingPush(
+                queuedUpdatedAtEpochMs = 100L,
+                pushStartedAtEpochMs = 200L,
+                queuedEpisode = 5,
+                sentEpisode = 5,
+                queuedScore = 90,
+                sentScore = 70,
+            ),
+        )
+        assertTrue(
+            shouldDeletePendingPush(
+                queuedUpdatedAtEpochMs = 100L,
+                pushStartedAtEpochMs = 200L,
+                queuedEpisode = 5,
+                sentEpisode = 5,
+                queuedScore = 70,
+                sentScore = 70,
+            ),
+        )
+    }
+
+    @Test
     fun mySpaceOverlayKeepsOfflineCompletedAndRemovals() {
         val remote = listOf(
             AniListMediaListEntry(
