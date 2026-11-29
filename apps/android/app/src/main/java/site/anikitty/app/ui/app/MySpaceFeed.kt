@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.anilist.favouritesLookupUserId
 import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
 import site.anikitty.app.data.anilist.pendingFavouriteLocalSummaries
 import site.anikitty.app.data.local.WatchHistoryDao
@@ -86,6 +87,7 @@ internal fun HistoryFeed(
     aniList: AniListClient,
     aniListLinked: Boolean,
     accessToken: String?,
+    storedUserId: Int = 0,
     syncLabel: String?,
     onSync: () -> Unit,
     onOpen: (AnimeSummary) -> Unit,
@@ -103,7 +105,7 @@ internal fun HistoryFeed(
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var librarySort by rememberSaveable { mutableStateOf("recent") }
     var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(accessToken, pendingFavouriteStamp, history) {
+    LaunchedEffect(accessToken, storedUserId, pendingFavouriteStamp, history) {
         val token = accessToken
         if (token.isNullOrBlank()) {
             favourites = emptyList()
@@ -124,10 +126,10 @@ internal fun HistoryFeed(
                 malId = entry.malId,
             )
         }
-        // Bootstrap key (userId 0) paints last-good offline. A live viewer id
-        // then revalidates the per-user shelf.
+        // Stored user id paints last-good offline. A live viewer id revalidates.
         val remoteFavs = runCatching {
-            var shelf = aniList.favourites(token, userId = 0)
+            val offlineId = favouritesLookupUserId(liveUserId = 0, storedUserId = storedUserId)
+            var shelf = aniList.favourites(token, userId = offlineId)
             runCatching {
                 val userId = aniList.viewer(token)?.id?.takeIf { it > 0 } ?: return@runCatching
                 shelf = aniList.favourites(token, userId = userId)

@@ -847,21 +847,16 @@ class AniListClient(
         userId: Int = 0,
         forceRefresh: Boolean = false,
     ): List<AnimeSummary> = withContext(Dispatchers.IO) {
+        // Never alias under favourites:v1:0 — that leaks across AniList accounts.
+        // Offline callers must pass the stored auth userId (see favouritesLookupUserId).
         val key = favouritesCacheKey(userId)
-        val bootstrapKey = favouritesCacheKey(0)
         // Capture before fresh get() deletes an expired disk body.
         val staleBody = cache?.getStale(key)
-            ?: if (userId > 0) cache?.getStale(bootstrapKey) else null
         if (forceRefresh) {
             cache?.invalidate(key)
         } else {
             cache?.get(key, AniListCache.TTL_LIST_MS)?.let { cached ->
                 return@withContext parseFavouritesBody(cached) { parseMedia(it) }
-            }
-            if (userId > 0) {
-                cache?.get(bootstrapKey, AniListCache.TTL_LIST_MS)?.let { cached ->
-                    return@withContext parseFavouritesBody(cached) { parseMedia(it) }
-                }
             }
         }
         val graphql = """
@@ -893,8 +888,6 @@ class AniListClient(
             )
         }
         cache?.put(key, body)
-        // Alias under v1:0 so airplane can load without a live viewer id.
-        if (userId > 0) cache?.put(bootstrapKey, body)
         parseFavouritesBody(body) { parseMedia(it) }
     }
 
@@ -1321,3 +1314,13 @@ internal fun favouritesResolveFromCacheOrLive(
     live: Result<List<AnimeSummary>>,
     cached: List<AnimeSummary>?,
 ): List<AnimeSummary> = live.getOrNull() ?: cached.orEmpty()
+
+/**
+ * Offline favourites key — prefer a live Viewer id, else the encrypted
+ * auth-store userId. Never fall back to a shared 0 key (cross-account leak).
+ */
+internal fun favouritesLookupUserId(liveUserId: Int, storedUserId: Int): Int = when {
+    liveUserId > 0 -> liveUserId
+    storedUserId > 0 -> storedUserId
+    else -> 0
+}

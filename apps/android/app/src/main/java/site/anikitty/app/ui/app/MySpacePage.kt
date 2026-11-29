@@ -110,6 +110,7 @@ import site.anikitty.app.data.anilist.AniListMediaListEntry
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.anilist.AniListViewer
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.anilist.favouritesLookupUserId
 import site.anikitty.app.data.anilist.mySpaceBulkCompletedProgress
 import site.anikitty.app.data.anilist.mySpaceCompletedPushPlan
 import site.anikitty.app.data.anilist.mySpaceEffectiveRemovedIds
@@ -132,6 +133,8 @@ fun MySpaceFeed(
     demo: Boolean = false,
     aniListLinked: Boolean,
     accessToken: String?,
+    /** Encrypted auth-store userId — offline favourites key when viewer() is down. */
+    storedUserId: Int = 0,
     accountLabel: String,
     syncLabel: String?,
     pendingPushCount: Int = 0,
@@ -360,8 +363,11 @@ fun MySpaceFeed(
         try {
             // Paint last-good favourites before viewer — airplane must not
             // blank the wall waiting on an uncached profile GraphQL.
-            favourites = runCatching { aniList.favourites(token, userId = 0) }
-                .getOrDefault(favourites)
+            val offlineId = favouritesLookupUserId(liveUserId = 0, storedUserId = storedUserId)
+            if (offlineId > 0) {
+                favourites = runCatching { aniList.favourites(token, userId = offlineId) }
+                    .getOrDefault(favourites)
+            }
             val profile = runCatching { aniList.viewer(token) }.getOrNull()
                 ?: return@LaunchedEffect
             viewer = profile

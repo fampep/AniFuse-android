@@ -707,6 +707,7 @@ fun LocalFirstApp(
                     demo = demo,
                     aniListLinked = aniListAuth.isLinked && !demo,
                     accessToken = if (demo) null else aniListAuth.accessToken,
+                    storedUserId = if (demo) 0 else aniListAuth.userId,
                     accountLabel = accountLabel,
                     syncLabel = syncLabel,
                     pendingPushCount = pendingPushCount,

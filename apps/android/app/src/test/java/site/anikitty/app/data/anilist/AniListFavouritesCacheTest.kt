@@ -65,10 +65,12 @@ class AniListFavouritesCacheTest {
     }
 
     @Test
-    fun bootstrapKeyLetsAirplaneSkipLiveViewerId() {
-        assertEquals("favourites:v1:0", favouritesCacheKey(0))
-        // Scoped put also aliases under 0 — offline read uses bootstrap first.
-        assertTrue(favouritesCacheKey(42).startsWith("favourites:v1:"))
+    fun lookupUserIdPrefersLiveThenStoredNeverSharedZero() {
+        assertEquals(42, favouritesLookupUserId(liveUserId = 42, storedUserId = 7))
+        assertEquals(7, favouritesLookupUserId(liveUserId = 0, storedUserId = 7))
+        assertEquals(0, favouritesLookupUserId(liveUserId = 0, storedUserId = 0))
+        // No shared favourites:v1:0 alias — offline needs a real stored id.
+        assertTrue(favouritesCacheKey(7) != favouritesCacheKey(0))
         val stale = listOf(summary(9, "Stale"))
         assertEquals(
             stale,

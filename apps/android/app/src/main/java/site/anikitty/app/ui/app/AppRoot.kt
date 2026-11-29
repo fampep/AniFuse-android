@@ -151,6 +151,9 @@ fun AppRoot(
             onSignedOut = {
                 session.clear()
                 aniListAuth.clear()
+                // Drop favourites/mediaList bodies so the next account cannot
+                // paint the previous wall from AniListCache.
+                aniList.invalidateCache()
                 PairedDeviceStore(context).setLocalSession(null, null)
                 signedIn = false
                 demo = false
@@ -206,6 +209,7 @@ fun AppRoot(
                 } else {
                     session.clear()
                     aniListAuth.clear()
+                    aniList.invalidateCache()
                     PairedDeviceStore(context).setLocalSession(null, null)
                     signedIn = false
                 }
