@@ -92,6 +92,35 @@ class ShadowStandbyTest {
                 hostOf = { url -> url.substringAfter("://").substringBefore("/") },
             ).isEmpty(),
         )
+        // Mid-refresh cold standby kicks arm-once; settle must not.
+        assertTrue(
+            refreshShouldRearmShadow(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                shadowReady = false,
+            ),
+        )
+        assertFalse(
+            refreshShouldRearmShadow(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                shadowReady = true,
+            ),
+        )
+        assertFalse(
+            refreshShouldRearmShadow(
+                refreshingSources = true,
+                settleAfterResolve = true,
+                shadowReady = false,
+            ),
+        )
+        assertFalse(
+            refreshShouldRearmShadow(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                shadowReady = false,
+            ),
+        )
     }
 
     @Test

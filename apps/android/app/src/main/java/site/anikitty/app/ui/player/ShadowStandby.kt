@@ -139,6 +139,17 @@ internal fun refreshShadowPromoteCandidates(
     }
 }
 
+/**
+ * Mid-refresh with a cold standby — clear the arm-once latch so
+ * [shadowArm] re-probes while the overlay owns the episode. Settle must
+ * not re-arm (playlist is already fresh).
+ */
+internal fun refreshShouldRearmShadow(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    shadowReady: Boolean,
+): Boolean = refreshingSources && !settleAfterResolve && !shadowReady
+
 internal fun shadowStallBudgetMs(standbyFresh: Boolean): Long =
     if (standbyFresh) SHADOW_STALL_MS else COLD_STALL_MS
 

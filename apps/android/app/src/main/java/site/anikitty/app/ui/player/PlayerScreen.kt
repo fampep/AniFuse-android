@@ -1581,7 +1581,16 @@ fun PlayerScreen(
         shadowAt = System.currentTimeMillis()
     }
     val latestArmShadow by rememberUpdatedState(onArmShadow)
-    LaunchedEffect(ready, source?.url, anilistId, episode, playbackLocal, playingOffline) {
+    // shadowArmedHost is a key so mid-refresh re-arm (null latch) re-probes.
+    LaunchedEffect(
+        ready,
+        source?.url,
+        anilistId,
+        episode,
+        playbackLocal,
+        playingOffline,
+        shadowArmedHost,
+    ) {
         if (!ready || !liveShadowArmAllowed(playbackLocal, playingOffline)) return@LaunchedEffect
         val sourceUrl = source?.url.orEmpty()
         val host = shadowPlayingHost(sourceUrl, playbackLocal)
@@ -1987,6 +1996,17 @@ fun PlayerScreen(
             playhead.ms = resumeMs
             didSeekStart = false
             allowHistoryFallback = false
+            // Cold standby mid-refresh — drop arm-once so READY arm re-probes
+            // while the overlay owns (ShadowOnly needs a live peer).
+            if (
+                refreshShouldRearmShadow(
+                    refreshingSources = true,
+                    settleAfterResolve = false,
+                    shadowReady = shadowReadyNow(),
+                )
+            ) {
+                shadowArmedHost = null
+            }
             downloadScope.launch {
                 if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
@@ -2026,6 +2046,16 @@ fun PlayerScreen(
                         settleAfterResolve = true
                         return@launch
                     }
+                }
+                // Promote miss — keep re-arm latch clear for the overlay window.
+                if (
+                    refreshShouldRearmShadow(
+                        refreshingSources = refreshingSources,
+                        settleAfterResolve = settleAfterResolve,
+                        shadowReady = shadowReadyNow(),
+                    )
+                ) {
+                    shadowArmedHost = null
                 }
                 val cached = if (anilistId > 0) {
                     PlayableWarmCache.take(
