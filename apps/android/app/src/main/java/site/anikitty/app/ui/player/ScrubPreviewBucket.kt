@@ -103,6 +103,36 @@ internal fun scrubPreviewWarmOnScrubStartOnly(
     previousScrubbing: Boolean,
 ): Boolean = scrubbing && !previousScrubbing
 
+/** Finger-up / seek commit — one shot warmAround at the landed fraction. */
+internal fun scrubPreviewWarmOnScrubCommitOnly(
+    scrubbing: Boolean,
+    previousScrubbing: Boolean,
+): Boolean = !scrubbing && previousScrubbing
+
+/** Committed scrub position for [ThumbnailLoader.warmAround]. */
+internal fun scrubPreviewScrubCommitWarmMs(
+    fraction: Float,
+    durationMs: Long,
+): Long? {
+    if (durationMs <= 0L) return null
+    return (fraction.coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs)
+}
+
+/** Backoff between commit-warm retries after a VTT / sprite miss. */
+internal fun scrubPreviewCommitWarmRetryMs(): Long = 400L
+
+/** Max commit-warm attempts so a permanent miss cannot spin forever. */
+internal fun scrubPreviewCommitWarmRetryBudget(): Int = 8
+
+/**
+ * Finger-lift must clear [lastDragWarmMs] before any commit-warm delay.
+ * A nearby re-scrub cancels the retry loop mid-[delay]/[warmAround]; a
+ * stale stamp would then block the 48ms drag rewarm for 20s — the miss
+ * case those retries exist to cover.
+ */
+internal fun scrubPreviewMustClearDragWarmBeforeSuspend(scrubbing: Boolean): Boolean =
+    !scrubbing
+
 /**
  * Playhead to prefetch before scrub. Null when duration or playhead is
  * unknown — cold mid-episode resume must not invent a target.
