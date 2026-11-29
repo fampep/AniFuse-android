@@ -157,6 +157,9 @@ import site.anikitty.app.ui.components.KittyDock
 import site.anikitty.app.ui.components.rememberDockScroll
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyNavTab
+import site.anikitty.app.cast.CastNowPlaying
+import site.anikitty.app.cast.CastResumeRoute
+import site.anikitty.app.ui.cast.CastMiniControllerHost
 import site.anikitty.app.ui.player.PlayerScreen
 import site.anikitty.app.ui.tv.TvShell
 import site.anikitty.app.ui.tv.isTelevision
@@ -305,6 +308,24 @@ fun LocalFirstApp(
         } else {
             screen = Screen.Tabs
         }
+    }
+
+    /** Return to cast theater — join-live; do not reload the TV item. */
+    fun reopenCastTheater() {
+        val route = CastNowPlaying.resume ?: return
+        val sources = route.sources.ifEmpty {
+            site.anikitty.app.data.servers.PlayableWarmCache.peek(
+                anilistId = route.anilistId,
+                episode = route.episode,
+                audio = route.audio,
+            ).orEmpty()
+        }
+        if (sources.isEmpty()) {
+            openDetail(route.anime, route.episode, autoPlay = true)
+            return
+        }
+        KittyDock.shown = true
+        screen = Screen.Player(route.anime, route.episode, sources)
     }
 
     // Apply OAuth callbacks at app-root (not only Account). Custom Tabs / singleTop
@@ -525,6 +546,7 @@ fun LocalFirstApp(
                         screen = Screen.Tabs
                         tab = id
                     },
+                    onExpandCast = { reopenCastTheater() },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -548,6 +570,7 @@ fun LocalFirstApp(
                         screen = Screen.Tabs
                         tab = id
                     },
+                    onExpandCast = { reopenCastTheater() },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -576,6 +599,14 @@ fun LocalFirstApp(
                         }
                     },
                 )
+                if (!isTelevision()) {
+                    CastAwayChrome(
+                        onExpandCast = { reopenCastTheater() },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 24.dp),
+                    )
+                }
             }
             shellHandled = true
         }
@@ -592,6 +623,7 @@ fun LocalFirstApp(
                         screen = Screen.Tabs
                         tab = id
                     },
+                    onExpandCast = { reopenCastTheater() },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -604,6 +636,14 @@ fun LocalFirstApp(
                     store = anifuseStore,
                     onBack = { screen = Screen.Tabs },
                 )
+                if (!isTelevision()) {
+                    CastAwayChrome(
+                        onExpandCast = { reopenCastTheater() },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 24.dp),
+                    )
+                }
             }
             shellHandled = true
         }
@@ -915,6 +955,18 @@ fun LocalFirstApp(
                 mutableStateOf(
                     context.getSharedPreferences("anikitty_watch", android.content.Context.MODE_PRIVATE)
                         .getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub",
+                )
+            }
+            // Resume route outlives PlayerScreen so the mini bar can reopen theater.
+            LaunchedEffect(current.anime.id, current.episode, current.sources, playerAudio) {
+                CastNowPlaying.bindResume(
+                    CastResumeRoute(
+                        anime = current.anime,
+                        episode = current.episode,
+                        sources = current.sources,
+                        audio = playerAudio,
+                        isMovie = current.anime.format.equals("MOVIE", ignoreCase = true),
+                    ),
                 )
             }
             // Last language a resolve actually loaded. Optimistic UI updates
@@ -1239,8 +1291,19 @@ fun LocalFirstApp(
                     // Drop an in-flight resolve before leaving, or it can save
                     // the language and open the player again.
                     abandonPlayerResolve()
-                    // Return to detail for this title without wiping related back-stack.
-                    screen = Screen.Detail(current.anime, current.episode)
+                    val castingAway = CastNowPlaying.snapshot != null ||
+                        site.anikitty.app.cast.CastLifetime.current()?.casting == true ||
+                        site.anikitty.app.cast.CastLifetime.current()?.isLoadInFlight() == true
+                    if (castingAway) {
+                        // Browse Home while the TV keeps playing — mini bar is the remote.
+                        KittyDock.shown = true
+                        detailBackStack = emptyList()
+                        tab = "home"
+                        screen = Screen.Tabs
+                    } else {
+                        // Return to detail for this title without wiping related back-stack.
+                        screen = Screen.Detail(current.anime, current.episode)
+                    }
                 },
                 onDismiss = {
                     abandonPlayerResolve()
@@ -1615,6 +1678,7 @@ fun LocalFirstApp(
                     }
                     tab = id
                 },
+                onExpandCast = { reopenCastTheater() },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -1629,10 +1693,13 @@ private fun DockOverlay(
     selectedId: String,
     profileImageUrl: String?,
     onSelect: (String) -> Unit,
+    onExpandCast: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val reduced = prefersReducedMotion()
     val view = LocalView.current
+    val castSnapshot = CastNowPlaying.snapshot
+    val showCastBar = CastNowPlaying.miniBarVisible(playerOpen = false)
     androidx.compose.runtime.LaunchedEffect(selectedId) { KittyDock.shown = true }
     // One Tick per scroll-driven flip — tab reselect that forces shown=true
     // without a flipEpoch bump stays quiet.
@@ -1665,18 +1732,41 @@ private fun DockOverlay(
         },
         label = "dock-veil",
     )
-    KittyBottomNav(
-        tabs = tabs,
-        selectedId = selectedId,
-        profileTabId = "profile",
-        profileImageUrl = profileImageUrl,
-        onSelect = onSelect,
-        modifier = modifier.graphicsLayer {
-            translationY = shift.toPx()
-            alpha = 0.18f + 0.82f * veil
-            scaleX = 0.94f + 0.06f * veil
-            scaleY = 0.94f + 0.06f * veil
-        },
+    // Cast remote stays put when the dock hides on scroll — Netflix/YouTube pattern.
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CastMiniControllerHost(
+            visible = showCastBar || castSnapshot != null,
+            onExpand = onExpandCast,
+        )
+        KittyBottomNav(
+            tabs = tabs,
+            selectedId = selectedId,
+            profileTabId = "profile",
+            profileImageUrl = profileImageUrl,
+            onSelect = onSelect,
+            modifier = Modifier.graphicsLayer {
+                translationY = shift.toPx()
+                alpha = 0.18f + 0.82f * veil
+                scaleX = 0.94f + 0.06f * veil
+                scaleY = 0.94f + 0.06f * veil
+            },
+        )
+    }
+}
+
+/** Cast remote on shell screens that do not mount KittyDock. */
+@Composable
+private fun CastAwayChrome(
+    onExpandCast: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CastMiniControllerHost(
+        visible = CastNowPlaying.snapshot != null,
+        onExpand = onExpandCast,
+        modifier = modifier,
     )
 }
 

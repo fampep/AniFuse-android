@@ -119,6 +119,8 @@ import site.anikitty.app.cast.CastItemKey
 import site.anikitty.app.cast.CastJoin
 import site.anikitty.app.cast.CastLifetime
 import site.anikitty.app.cast.CastLoadHooks
+import site.anikitty.app.cast.CastNowPlaying
+import site.anikitty.app.cast.CastNowPlayingSnapshot
 import site.anikitty.app.cast.CastPlaybackService
 import site.anikitty.app.cast.CastProgressTarget
 import site.anikitty.app.cast.CastSessionHelper
@@ -1519,6 +1521,21 @@ fun PlayerScreen(
         pushMute()
         isCasting = true
         castHint = null
+        // Hoist now-playing before leaveTheater so Home shows the remote bar.
+        CastNowPlaying.publish(
+            CastNowPlayingSnapshot(
+                anilistId = anilistId,
+                title = title,
+                episode = episode,
+                coverImageUrl = fallbackArt,
+                isMovie = isMovie,
+                playing = true,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                muted = muted,
+                buffering = buffering,
+            ),
+        )
         val helper = castHelper
         val requested = castPlayheadRequested
         // Keep the asked clock for the confirm loop — cleared once aligned.
@@ -1527,6 +1544,38 @@ fun PlayerScreen(
         } else if (!requested) {
             castPlayheadRequested = false
         }
+    }
+
+    // Keep the app-level cast remote in sync while the theater is open.
+    // Leaving PlayerScreen must NOT clear this — CastLifetime keeps the TV.
+    LaunchedEffect(
+        isCasting,
+        title,
+        episode,
+        anilistId,
+        fallbackArt,
+        isMovie,
+        playing,
+        muted,
+        positionMs,
+        durationMs,
+        buffering,
+    ) {
+        if (!isCasting) return@LaunchedEffect
+        CastNowPlaying.publish(
+            CastNowPlayingSnapshot(
+                anilistId = anilistId,
+                title = title,
+                episode = episode,
+                coverImageUrl = fallbackArt,
+                isMovie = isMovie,
+                playing = playing,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                muted = muted,
+                buffering = buffering,
+            ),
+        )
     }
 
     // Multi-tick confirm — receiver often lands ~1–2s off after settleReady.

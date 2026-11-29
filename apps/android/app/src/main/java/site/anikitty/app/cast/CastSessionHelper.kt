@@ -1316,6 +1316,8 @@ class CastSessionHelper private constructor(
         clearProgress()
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
         CastPlaybackService.demoteIfIdle()
+        // Browse-away mini bar must drop when the TV session dies.
+        CastNowPlaying.clear()
     }
 
     /** Stop the relay and tell the receiver to leave, including from the shade. */
