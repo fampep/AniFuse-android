@@ -137,9 +137,12 @@ class CastSessionHelper private constructor(
     private val screens = AtomicInteger(0)
     private var statusCallback: RemoteMediaClient.Callback? = null
     private val playbackEndedListener = CastListenerSlot<() -> Unit>()
+    /** Mid-cast CDN death after settle — browse-away SoftReplace without theater. */
+    private val playbackFailedListener = CastListenerSlot<(String) -> Unit>()
     private val availabilityListener = CastListenerSlot<SessionAvailabilityListener>()
     private val loadHooks = CastListenerSlot<CastLoadHooks>()
     private var sessionWatchInstalled = false
+    private val failNotified = AtomicBoolean(false)
 
     /** Item the receiver was given, including a load that has not settled yet. */
     @Volatile internal var loadedItem: CastItemKey? = null
@@ -397,6 +400,19 @@ class CastSessionHelper private constructor(
     /** Drops [listener] only while it is still the one the player installed. */
     fun clearPlaybackEndedListener(listener: () -> Unit) {
         playbackEndedListener.clear(listener)
+    }
+
+    /**
+     * Fires once per settled item when the receiver hits a media error after
+     * playback started. Browse-away SoftReplace owns this when theater has
+     * detached; theater may also listen while [hasScreen].
+     */
+    fun setPlaybackFailedListener(listener: ((String) -> Unit)?) {
+        playbackFailedListener.set(listener)
+    }
+
+    fun clearPlaybackFailedListener(listener: (String) -> Unit) {
+        playbackFailedListener.clear(listener)
     }
 
     fun setAvailabilityListener(listener: SessionAvailabilityListener?) {
@@ -1192,6 +1208,7 @@ class CastSessionHelper private constructor(
     ) {
         loadSettled.set(false)
         endedNotified.set(false)
+        failNotified.set(false)
         statusCallback?.let { previous -> runCatching { client.unregisterCallback(previous) } }
         var baselineIdle = true
         var sawPlayback = false
@@ -1209,6 +1226,12 @@ class CastSessionHelper private constructor(
                     // still the current status until this load leaves idle.
                     if (sawPlayback && castPlaybackFinished(status.playerState, status.idleReason)) {
                         notifyPlaybackEnded(ticket)
+                    } else if (
+                        sawPlayback &&
+                        status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
+                        status.idleReason == MediaStatus.IDLE_REASON_ERROR
+                    ) {
+                        notifyPlaybackFailed("Chromecast lost this stream", ticket)
                     }
                     return
                 }
@@ -1244,11 +1267,26 @@ class CastSessionHelper private constructor(
                     "Cast media error type=${error.type} reason=${error.reason} code=$codeText " +
                         "url=${ticketItem.get()?.second?.url}",
                 )
-                settleError(shown, ticket)
+                if (!loadSettled.get()) {
+                    settleError(shown, ticket)
+                } else {
+                    notifyPlaybackFailed(shown, ticket)
+                }
             }
         }
         statusCallback = callback
         client.registerCallback(callback)
+    }
+
+    private fun notifyPlaybackFailed(message: String, ticket: Int) {
+        if (!failNotified.compareAndSet(false, true)) return
+        Log.w(TAG, "Cast settled item failed: $message")
+        main.post {
+            if (closed.get() || settledTicket.get() != ticket) return@post
+            if (activeLoadTicket.get() != 0) return@post
+            playbackFailedListener.current?.invoke(message)
+            serviceWatch?.onItemFailed(message)
+        }
     }
 
     private fun notifyPlaybackEnded(ticket: Int) {

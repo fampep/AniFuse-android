@@ -33,6 +33,8 @@ internal object CastAwayBinge {
     @Volatile var onRequestNext: (() -> Unit)? = null
     @Volatile var onWarmNext: (() -> Unit)? = null
     @Volatile var onArmCredits: ((playingHost: String?) -> Unit)? = null
+    /** Mid-cast CDN death while theater is closed — SoftReplace standby/next. */
+    @Volatile var onMediaFailed: ((message: String) -> Unit)? = null
 
     private val nextTriggered = AtomicBoolean(false)
     private var lastAutoSkippedKey: String? = null
@@ -72,6 +74,7 @@ internal object CastAwayBinge {
         onRequestNext = null
         onWarmNext = null
         onArmCredits = null
+        onMediaFailed = null
     }
 
     /** Manual Skip Intro / Recap / Credits from the mini remote. */

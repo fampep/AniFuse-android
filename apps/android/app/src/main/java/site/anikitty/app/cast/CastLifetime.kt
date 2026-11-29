@@ -734,6 +734,8 @@ internal fun castRelayDiscardShouldStop(
 internal interface CastServiceWatch {
     fun onSessionEnded()
     fun onItemFinished()
+    /** Settled item died mid-stream — browse-away SoftReplace may catch this. */
+    fun onItemFailed(message: String) {}
 }
 
 /** Screen callbacks for one load. Clearing the token drops them after the screen is gone. */

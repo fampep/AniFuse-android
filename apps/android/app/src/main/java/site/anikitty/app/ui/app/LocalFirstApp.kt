@@ -158,12 +158,24 @@ import site.anikitty.app.ui.components.rememberDockScroll
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyNavTab
 import site.anikitty.app.cast.CastAwayBinge
+import site.anikitty.app.cast.CastAwayHandoff
+import site.anikitty.app.cast.CastAwayHandoffPrefs
+import site.anikitty.app.cast.castAwayCapturePrefs
+import site.anikitty.app.cast.castAwayFailoverIndices
+import site.anikitty.app.cast.castAwayMaySoftReplace
+import site.anikitty.app.cast.castAwayPrepareSource
+import site.anikitty.app.cast.castAwayQueueLoadOrder
 import site.anikitty.app.cast.CastLifetime
 import site.anikitty.app.cast.CastNowPlaying
 import site.anikitty.app.cast.CastNowPlayingSnapshot
 import site.anikitty.app.cast.CastPlaybackService
 import site.anikitty.app.cast.CastProgressTarget
 import site.anikitty.app.cast.CastResumeRoute
+import site.anikitty.app.cast.CastSessionHelper
+import site.anikitty.app.data.servers.PlaybackHostHealth
+import site.anikitty.app.data.servers.PlayableWarmCache
+import site.anikitty.app.data.servers.SubtitleLibrary
+import site.anikitty.app.data.servers.playableHost
 import site.anikitty.app.data.skip.chooseSkip
 import site.anikitty.app.data.skip.malIdFromTitleHint
 import site.anikitty.app.ui.cast.CastMiniControllerHost
@@ -336,8 +348,257 @@ fun LocalFirstApp(
     }
 
     /**
+     * Walk SoftReplace loads through [CastPendingResultGate]-owned
+     * [CastSessionHelper.load]. Captions + Quality ceiling + audio stay on
+     * [prefs] for every attempt. Declared first — Kotlin local fns cannot be
+     * forward-referenced from sibling locals.
+     */
+    fun castAwayLoadWalk(
+        helper: CastSessionHelper,
+        route: CastResumeRoute,
+        episode: Int,
+        sources: List<PlayableSource>,
+        order: List<Int>,
+        orderIndex: Int,
+        positionMs: Long,
+        prefs: CastAwayHandoffPrefs,
+        hasMore: Boolean,
+        settleBinge: Boolean,
+        onExhausted: () -> Unit,
+    ) {
+        if (orderIndex !in order.indices) {
+            onExhausted()
+            return
+        }
+        if (CastLifetime.current() !== helper) {
+            onExhausted()
+            return
+        }
+        val srcIndex = order[orderIndex]
+        val raw = sources.getOrNull(srcIndex) ?: run {
+            onExhausted()
+            return
+        }
+        val library = SubtitleLibrary.peek(route.anilistId, episode).orEmpty()
+        val prepared = castAwayPrepareSource(raw, prefs.audio, library)
+        CastAwayHandoff.advanceTo(srcIndex)
+        helper.applySubtitles(
+            enabled = prefs.captionsOn,
+            language = prefs.captionLanguage,
+            label = prefs.captionLabel,
+        )
+        // Prefetch under the held Quality ceiling before the gated SoftReplace.
+        runCatching { helper.prefetchForCastSwitch(prepared, prefs.maxVideoHeight) }
+        helper.load(
+            source = prepared,
+            title = route.anime.title,
+            episode = episode,
+            positionMs = positionMs,
+            anilistId = route.anilistId,
+            maxVideoHeight = prefs.maxVideoHeight,
+            onReady = {
+                CastAwayHandoff.endFailover()
+                CastAwayHandoff.bindPlaylist(sources, srcIndex)
+                CastAwayHandoff.remember(prefs)
+                val newRoute = route.copy(episode = episode, sources = sources, audio = prefs.audio)
+                CastNowPlaying.bindResume(newRoute)
+                val prior = CastNowPlaying.snapshot
+                CastNowPlaying.publish(
+                    CastNowPlayingSnapshot(
+                        anilistId = route.anilistId,
+                        title = route.anime.title,
+                        episode = episode,
+                        coverImageUrl = route.anime.coverImageUrl ?: prior?.coverImageUrl,
+                        isMovie = route.isMovie,
+                        playing = true,
+                        positionMs = positionMs,
+                        durationMs = helper.receiverDurationMs(),
+                        muted = prior?.muted == true,
+                        buffering = false,
+                    ),
+                )
+                helper.noteProgress(
+                    CastProgressTarget(
+                        anilistId = route.anilistId,
+                        title = route.anime.title,
+                        episode = episode,
+                        totalEpisodes = route.anime.episodes ?: 0,
+                        outroStartMs = prepared.skip.outro?.startMs,
+                    ),
+                )
+                CastPlaybackService.promote(
+                    context.applicationContext,
+                    route.anime.title,
+                    episode,
+                )
+                // Late library captions SoftReplace through the PendingResult gate.
+                val lateCaps = SubtitleLibrary.peek(route.anilistId, episode).orEmpty()
+                if (lateCaps.isNotEmpty()) {
+                    helper.pushLibrarySubtitles(lateCaps, positionMs)
+                }
+                helper.applySubtitles(
+                    enabled = prefs.captionsOn,
+                    language = prefs.captionLanguage,
+                    label = prefs.captionLabel,
+                )
+                if (settleBinge) {
+                    CastAwayBinge.onNextSettled(
+                        nextEpisode = episode,
+                        skip = prepared.skip,
+                        hasNextEpisode = hasMore,
+                    )
+                    scope.launch {
+                        val mal = route.anime.malId
+                            ?: malIdFromTitleHint(route.anime.streamTitleHint())
+                        val stamps = if (mal > 0) {
+                            runCatching {
+                                streamServers.aniSkipStamps(mal, episode)
+                            }.getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                        val merged = chooseSkip(prepared.skip, stamps, 0.0)
+                        CastAwayBinge.syncFromTheater(
+                            episode = episode,
+                            skip = merged,
+                            hasNextEpisode = hasMore,
+                        )
+                        helper.noteProgress(
+                            CastProgressTarget(
+                                anilistId = route.anilistId,
+                                title = route.anime.title,
+                                episode = episode,
+                                totalEpisodes = route.anime.episodes ?: 0,
+                                outroStartMs = merged.outro?.startMs,
+                            ),
+                        )
+                    }
+                }
+            },
+            onError = { err ->
+                val host = playableHost(prepared.url).ifBlank { null }
+                CastAwayHandoff.markDead(host)
+                if (host != null) PlaybackHostHealth.note(host, ok = false)
+                android.util.Log.w(
+                    "AniKittyCast",
+                    "Cast-away SoftReplace failed host=$host — trying next ($err)",
+                )
+                castAwayLoadWalk(
+                    helper = helper,
+                    route = route,
+                    episode = episode,
+                    sources = sources,
+                    order = order,
+                    orderIndex = orderIndex + 1,
+                    positionMs = positionMs,
+                    prefs = prefs,
+                    hasMore = hasMore,
+                    settleBinge = settleBinge,
+                    onExhausted = onExhausted,
+                )
+            },
+        )
+    }
+
+    /** Seed / refresh SoftReplace integrity prefs from the live Cast helper. */
+    fun castAwaySyncHandoff(helper: CastSessionHelper, audio: String) {
+        val prior = CastAwayHandoff.prefs
+        val prefs = castAwayCapturePrefs(
+            audio = audio.ifBlank { prior?.audio ?: "sub" },
+            playingHeight = helper.playingItem?.height,
+            heldHeight = prior?.maxVideoHeight ?: helper.loadedItem?.height,
+            captionsOn = helper.heldSubtitlesOn,
+            captionLanguage = helper.heldSubtitleLanguage ?: prior?.captionLanguage,
+            captionLabel = helper.heldSubtitleLabel ?: prior?.captionLabel,
+        )
+        CastAwayHandoff.remember(prefs)
+        helper.applySubtitles(
+            enabled = prefs.captionsOn,
+            language = prefs.captionLanguage,
+            label = prefs.captionLabel,
+        )
+    }
+
+    /**
+     * SoftReplace the next healthy mirror onto the live Cast session after a
+     * mid-stream CDN death — never drops the TV session or reopens theater.
+     */
+    fun castAwayFailoverLive(message: String) {
+        val route = CastNowPlaying.resume ?: return
+        val helper = CastLifetime.current() ?: return
+        if (!castAwayMaySoftReplace(helper.casting, helper.isLoadInFlight(), helper.hasScreen())) {
+            return
+        }
+        if (CastAwayHandoff.failoverBusy || helper.isLoadInFlight()) return
+        val sources = CastAwayHandoff.playlist.ifEmpty { route.sources }
+        if (sources.isEmpty()) return
+        val playingIndex = CastAwayHandoff.sourceIndex
+        val failedHost = sources.getOrNull(playingIndex)?.url?.let { playableHost(it) }
+        CastAwayHandoff.markDead(failedHost)
+        val standby = PlayableWarmCache.peek(
+            anilistId = route.anilistId,
+            episode = route.episode,
+            audio = CastAwayHandoff.prefs?.audio ?: route.audio,
+            lane = PlayableWarmCache.LANE_STANDBY,
+        )?.firstOrNull()?.url?.let { playableHost(it) }
+            ?: PlayableWarmCache.peek(
+                anilistId = route.anilistId,
+                episode = route.episode,
+                audio = CastAwayHandoff.prefs?.audio ?: route.audio,
+                lane = PlayableWarmCache.LANE_SHADOW,
+            )?.firstOrNull()?.url?.let { playableHost(it) }
+        val order = castAwayFailoverIndices(
+            sources = sources,
+            playingIndex = playingIndex,
+            deadHosts = CastAwayHandoff.deadHosts,
+            standbyHost = standby,
+            scoreOf = { PlaybackHostHealth.score(it) },
+        )
+        if (order.isEmpty()) {
+            android.util.Log.w("AniKittyCast", "Cast-away failover exhausted: $message")
+            return
+        }
+        val prefs = CastAwayHandoff.prefs ?: castAwayCapturePrefs(
+            audio = route.audio,
+            playingHeight = helper.playingItem?.height,
+            heldHeight = null,
+            captionsOn = helper.heldSubtitlesOn,
+            captionLanguage = helper.heldSubtitleLanguage,
+            captionLabel = helper.heldSubtitleLabel,
+        )
+        CastAwayHandoff.remember(prefs)
+        CastAwayHandoff.beginFailover()
+        val positionMs = helper.receiverPositionMs().coerceAtLeast(0L)
+        scope.launch {
+            try {
+                castAwayLoadWalk(
+                    helper = helper,
+                    route = route,
+                    episode = route.episode,
+                    sources = sources,
+                    order = order,
+                    orderIndex = 0,
+                    positionMs = positionMs,
+                    prefs = prefs,
+                    hasMore = CastAwayBinge.hasNext,
+                    settleBinge = false,
+                    onExhausted = {
+                        CastAwayHandoff.endFailover()
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                CastAwayHandoff.endFailover()
+                throw cancelled
+            } catch (_: Exception) {
+                CastAwayHandoff.endFailover()
+            }
+        }
+    }
+
+    /**
      * Queue the next episode onto the live Cast session without opening theater.
-     * Home mini remote + credits auto-advance both land here.
+     * Home mini remote + credits auto-advance both land here. SoftReplace walks
+     * standby/next mirrors on CDN death while preserving caption/Quality/audio.
      */
     fun castAwayQueueNext() {
         val route = CastNowPlaying.resume ?: run {
@@ -361,7 +622,16 @@ fun LocalFirstApp(
                     CastAwayBinge.onNextFailed()
                     return@launch
                 }
-                val audio = route.audio
+                castAwaySyncHandoff(helper, route.audio)
+                val prefs = CastAwayHandoff.prefs ?: castAwayCapturePrefs(
+                    audio = route.audio,
+                    playingHeight = helper.playingItem?.height,
+                    heldHeight = null,
+                    captionsOn = helper.heldSubtitlesOn,
+                    captionLanguage = helper.heldSubtitleLanguage,
+                    captionLabel = helper.heldSubtitleLabel,
+                )
+                val audio = prefs.audio
                 val demoClip = if (demo) {
                     DemoLibrary.clip(context, route.anilistId)
                 } else {
@@ -414,98 +684,34 @@ fun LocalFirstApp(
                         ),
                     )
                 }
-                val src = sources.first()
-                val ceiling = helper.playingItem?.height?.takeIf { it > 0 }
                 val hasMore = released <= 0 || nextEp < released
-                scope.launch {
-                    runCatching {
-                        site.anikitty.app.data.servers.SubtitleLibrary.prefetch(
-                            route.anilistId,
-                            nextEp,
-                        )
-                    }
+                runCatching { SubtitleLibrary.prefetch(route.anilistId, nextEp) }
+                val order = castAwayQueueLoadOrder(
+                    sources = sources,
+                    scoreOf = { PlaybackHostHealth.score(it) },
+                )
+                if (order.isEmpty()) {
+                    CastAwayBinge.onNextFailed()
+                    return@launch
                 }
+                CastAwayHandoff.bindPlaylist(sources, order.first())
                 withContext(Dispatchers.Main) {
                     if (CastLifetime.current() !== helper) {
                         CastAwayBinge.onNextFailed()
                         return@withContext
                     }
-                    helper.load(
-                        source = src,
-                        title = route.anime.title,
+                    castAwayLoadWalk(
+                        helper = helper,
+                        route = route,
                         episode = nextEp,
+                        sources = sources,
+                        order = order,
+                        orderIndex = 0,
                         positionMs = 0L,
-                        anilistId = route.anilistId,
-                        maxVideoHeight = ceiling,
-                        onReady = {
-                            val newRoute = route.copy(episode = nextEp, sources = sources)
-                            CastNowPlaying.bindResume(newRoute)
-                            val prior = CastNowPlaying.snapshot
-                            CastNowPlaying.publish(
-                                CastNowPlayingSnapshot(
-                                    anilistId = route.anilistId,
-                                    title = route.anime.title,
-                                    episode = nextEp,
-                                    coverImageUrl = route.anime.coverImageUrl
-                                        ?: prior?.coverImageUrl,
-                                    isMovie = route.isMovie,
-                                    playing = true,
-                                    positionMs = 0L,
-                                    durationMs = helper.receiverDurationMs(),
-                                    muted = prior?.muted == true,
-                                    buffering = false,
-                                ),
-                            )
-                            helper.noteProgress(
-                                CastProgressTarget(
-                                    anilistId = route.anilistId,
-                                    title = route.anime.title,
-                                    episode = nextEp,
-                                    totalEpisodes = route.anime.episodes ?: 0,
-                                    outroStartMs = src.skip.outro?.startMs,
-                                ),
-                            )
-                            CastPlaybackService.promote(
-                                context.applicationContext,
-                                route.anime.title,
-                                nextEp,
-                            )
-                            CastAwayBinge.onNextSettled(
-                                nextEpisode = nextEp,
-                                skip = src.skip,
-                                hasNextEpisode = hasMore,
-                            )
-                            // Fill AniSkip sides the provider omitted.
-                            scope.launch {
-                                val mal = route.anime.malId
-                                    ?: malIdFromTitleHint(route.anime.streamTitleHint())
-                                val stamps = if (mal > 0) {
-                                    runCatching {
-                                        streamServers.aniSkipStamps(mal, nextEp)
-                                    }.getOrDefault(emptyList())
-                                } else {
-                                    emptyList()
-                                }
-                                val merged = chooseSkip(src.skip, stamps, 0.0)
-                                CastAwayBinge.syncFromTheater(
-                                    episode = nextEp,
-                                    skip = merged,
-                                    hasNextEpisode = hasMore,
-                                )
-                                helper.noteProgress(
-                                    CastProgressTarget(
-                                        anilistId = route.anilistId,
-                                        title = route.anime.title,
-                                        episode = nextEp,
-                                        totalEpisodes = route.anime.episodes ?: 0,
-                                        outroStartMs = merged.outro?.startMs,
-                                    ),
-                                )
-                            }
-                        },
-                        onError = {
-                            CastAwayBinge.onNextFailed()
-                        },
+                        prefs = prefs,
+                        hasMore = hasMore,
+                        settleBinge = true,
+                        onExhausted = { CastAwayBinge.onNextFailed() },
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -525,28 +731,35 @@ fun LocalFirstApp(
             CastAwayBinge.onRequestNext = null
             CastAwayBinge.onWarmNext = null
             CastAwayBinge.onArmCredits = null
+            CastAwayBinge.onMediaFailed = null
             return@LaunchedEffect
         }
         val released = route.anime.releasedEpisodeCount()
         val hasNext = !route.isMovie && (released <= 0 || route.episode < released)
+        val audioPref = CastAwayHandoff.prefs?.audio ?: route.audio
         CastAwayBinge.syncFromTheater(
             episode = route.episode,
             skip = CastAwayBinge.skipTimes,
             hasNextEpisode = hasNext,
         )
+        CastLifetime.current()?.let { castAwaySyncHandoff(it, audioPref) }
+        if (CastAwayHandoff.playlist.isEmpty() && route.sources.isNotEmpty()) {
+            CastAwayHandoff.bindPlaylist(route.sources, 0)
+        }
         CastAwayBinge.onRequestNext = { castAwayQueueNext() }
+        CastAwayBinge.onMediaFailed = { msg -> castAwayFailoverLive(msg) }
         CastAwayBinge.onWarmNext = warm@{
             if (demo || DemoLibrary.find(route.anilistId) != null) return@warm
             scope.launch {
                 runCatching {
-                    site.anikitty.app.data.servers.SubtitleLibrary.prefetch(
+                    SubtitleLibrary.prefetch(
                         route.anilistId,
                         route.episode + 1,
                     )
                     streamServers.resolveWithFailover(
                         anilistId = route.anilistId,
                         episode = route.episode + 1,
-                        audio = route.audio,
+                        audio = audioPref,
                         titleHint = route.anime.streamTitleHint(),
                     )
                 }
@@ -560,27 +773,27 @@ fun LocalFirstApp(
                         streamServers.resolveWithFailover(
                             anilistId = route.anilistId,
                             episode = route.episode + 1,
-                            audio = route.audio,
+                            audio = audioPref,
                             titleHint = route.anime.streamTitleHint(),
                         )
                     }
                     val host = playingHost ?: return@launch
-                    val cached = site.anikitty.app.data.servers.PlayableWarmCache.peek(
+                    val cached = PlayableWarmCache.peek(
                         anilistId = route.anilistId,
                         episode = route.episode,
-                        audio = route.audio,
-                        lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                        audio = audioPref,
+                        lane = PlayableWarmCache.LANE_SHADOW,
                     )
                     val ready = site.anikitty.app.data.servers.creditsStandby(
                         cached.orEmpty(),
                         host,
                     )
                     if (ready.isNotEmpty()) {
-                        site.anikitty.app.data.servers.PlayableWarmCache.put(
+                        PlayableWarmCache.put(
                             anilistId = route.anilistId,
                             episode = route.episode,
-                            audio = route.audio,
-                            lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_STANDBY,
+                            audio = audioPref,
+                            lane = PlayableWarmCache.LANE_STANDBY,
                             sources = ready,
                         )
                     }

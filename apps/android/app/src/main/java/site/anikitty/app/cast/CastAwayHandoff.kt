@@ -1,0 +1,211 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.cast
+
+import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.data.servers.SubtitleTrack
+import site.anikitty.app.data.servers.playableHost
+import site.anikitty.app.data.servers.requestedAudioLanguage
+import site.anikitty.app.ui.player.mergeSubtitleTracks
+import site.anikitty.app.ui.player.nextHealthySource
+import site.anikitty.app.ui.player.playbackHost
+
+/**
+ * Browse-away Cast SoftReplace integrity — caption track, Quality ceiling, and
+ * Sub/Dub preference must survive [castAwayQueueNext] and mid-queue CDN death
+ * without reopening theater.
+ */
+internal data class CastAwayHandoffPrefs(
+    /** Watch-mode Sub/Dub ("sub" / "dub"). */
+    val audio: String,
+    /** Picture height ceiling in px; null/≤0 = Auto. */
+    val maxVideoHeight: Int?,
+    val captionsOn: Boolean,
+    val captionLanguage: String?,
+    val captionLabel: String?,
+)
+
+/**
+ * Process-wide handoff prefs + live playlist cursor for browse-away SoftReplace.
+ * Theater seeds this before leave; queue-next / mid-CDN failover consume it.
+ */
+internal object CastAwayHandoff {
+    @Volatile var prefs: CastAwayHandoffPrefs? = null
+        private set
+
+    /** Sources for the episode currently (or about to be) on the TV. */
+    @Volatile var playlist: List<PlayableSource> = emptyList()
+        private set
+
+    @Volatile var sourceIndex: Int = 0
+        private set
+
+    @Volatile var deadHosts: Set<String> = emptySet()
+        private set
+
+    /** True while a SoftReplace failover walk owns the session. */
+    @Volatile var failoverBusy: Boolean = false
+        private set
+
+    fun remember(prefs: CastAwayHandoffPrefs) {
+        this.prefs = prefs
+    }
+
+    fun bindPlaylist(sources: List<PlayableSource>, playingIndex: Int = 0) {
+        playlist = sources
+        sourceIndex = playingIndex.coerceIn(0, (sources.size - 1).coerceAtLeast(0))
+        deadHosts = emptySet()
+        failoverBusy = false
+    }
+
+    fun markDead(host: String?) {
+        val h = host?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return
+        deadHosts = deadHosts + h
+    }
+
+    fun advanceTo(index: Int) {
+        if (index in playlist.indices) sourceIndex = index
+    }
+
+    fun beginFailover() {
+        failoverBusy = true
+    }
+
+    fun endFailover() {
+        failoverBusy = false
+    }
+
+    fun clear() {
+        prefs = null
+        playlist = emptyList()
+        sourceIndex = 0
+        deadHosts = emptySet()
+        failoverBusy = false
+    }
+}
+
+/**
+ * Capture integrity prefs from the live Cast helper + watch-mode audio.
+ * [playingHeight] wins when the TV already locked a Quality ceiling.
+ */
+internal fun castAwayCapturePrefs(
+    audio: String,
+    playingHeight: Int?,
+    heldHeight: Int?,
+    captionsOn: Boolean,
+    captionLanguage: String?,
+    captionLabel: String?,
+): CastAwayHandoffPrefs {
+    val ceiling = castAwayResolveCeiling(heldHeight, playingHeight)
+    val mode = if (audio.equals("dub", ignoreCase = true)) "dub" else "sub"
+    return CastAwayHandoffPrefs(
+        audio = mode,
+        maxVideoHeight = ceiling,
+        captionsOn = captionsOn,
+        captionLanguage = captionLanguage?.trim()?.takeIf { it.isNotEmpty() },
+        captionLabel = captionLabel?.trim()?.takeIf { it.isNotEmpty() },
+    )
+}
+
+/** Prefer the TV's locked height; fall back to a held theater ceiling. */
+internal fun castAwayResolveCeiling(heldHeight: Int?, playingHeight: Int?): Int? {
+    val live = playingHeight?.takeIf { it > 0 }
+    if (live != null) return live
+    return heldHeight?.takeIf { it > 0 }
+}
+
+/**
+ * Bake Sub/Dub language + library captions into the SoftReplace payload so the
+ * receiver never opens caption-dark or on the wrong audio rendition.
+ */
+internal fun castAwayPrepareSource(
+    source: PlayableSource,
+    audio: String,
+    libraryCaptions: List<SubtitleTrack>,
+): PlayableSource {
+    val lang = source.audioLanguage?.takeIf { it.isNotBlank() }
+        ?: requestedAudioLanguage(audio)
+    val captions = mergeSubtitleTracks(source.subtitles, libraryCaptions)
+    return source.copy(audioLanguage = lang, subtitles = captions)
+}
+
+/**
+ * SoftReplace walk order: prefer a warmed standby host first, then Race-score
+ * the remaining healthy mirrors. [playingIndex] is skipped (already failed).
+ */
+internal fun castAwayFailoverIndices(
+    sources: List<PlayableSource>,
+    playingIndex: Int,
+    deadHosts: Set<String>,
+    standbyHost: String?,
+    scoreOf: (String) -> Int = { 0 },
+): List<Int> {
+    if (sources.isEmpty()) return emptyList()
+    val urls = sources.map { it.url }
+    val standby = standbyHost?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    val first = if (standby != null) {
+        sources.indices.firstOrNull { index ->
+            if (index == playingIndex) return@firstOrNull false
+            val host = playableHost(sources[index].url).ifBlank {
+                playbackHost(sources[index].url)
+            }
+            host == standby && host !in deadHosts
+        }
+    } else {
+        null
+    }
+    val rest = mutableListOf<Int>()
+    var from = playingIndex
+    val blocked = deadHosts.toMutableSet()
+    // Seed the dead set with the failed row so nextHealthySource skips it.
+    urls.getOrNull(playingIndex)?.let { url ->
+        val host = playbackHost(url)
+        if (host.isNotEmpty()) blocked += host
+    }
+    while (true) {
+        val next = nextHealthySource(urls, from, blocked, scoreOf) ?: break
+        if (first == null || next != first) rest += next
+        val host = playbackHost(urls[next])
+        if (host.isNotEmpty()) blocked += host
+        from = next
+    }
+    return if (first != null) listOf(first) + rest else rest
+}
+
+/** Queue-next entry order: Race-score first, then remaining healthy rows. */
+internal fun castAwayQueueLoadOrder(
+    sources: List<PlayableSource>,
+    deadHosts: Set<String> = emptySet(),
+    scoreOf: (String) -> Int = { 0 },
+): List<Int> {
+    if (sources.isEmpty()) return emptyList()
+    val urls = sources.map { it.url }
+    val order = mutableListOf<Int>()
+    var from = -1
+    val blocked = deadHosts.toMutableSet()
+    while (true) {
+        val next = if (from < 0) {
+            sources.indices
+                .filter { playbackHost(urls[it]).let { h -> h.isEmpty() || h !in blocked } }
+                .minWithOrNull(
+                    compareByDescending<Int> { scoreOf(playbackHost(urls[it])) }
+                        .thenBy { it },
+                )
+        } else {
+            nextHealthySource(urls, from, blocked, scoreOf)
+        } ?: break
+        order += next
+        val host = playbackHost(urls[next])
+        if (host.isNotEmpty()) blocked += host
+        from = next
+    }
+    return order
+}
+
+/** True when browse-away may SoftReplace without reopening theater. */
+internal fun castAwayMaySoftReplace(
+    helperCasting: Boolean,
+    loadInFlight: Boolean,
+    hasScreen: Boolean,
+): Boolean = !hasScreen && (helperCasting || loadInFlight)

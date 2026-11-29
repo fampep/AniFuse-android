@@ -1579,13 +1579,47 @@ fun PlayerScreen(
     }
 
     // Browse-away binge inherits skip markers + next-ep from theater before leave.
-    LaunchedEffect(isCasting, episode, skipTimes, onNextEpisode) {
+    // Also stamp caption/Quality/audio integrity so SoftReplace survives leave.
+    LaunchedEffect(
+        isCasting,
+        episode,
+        skipTimes,
+        onNextEpisode,
+        audio,
+        selectedVideoId,
+        castHelper?.heldSubtitlesOn,
+        castHelper?.heldSubtitleLanguage,
+        castHelper?.heldSubtitleLabel,
+        castHelper?.playingItem?.height,
+        sourceIndex,
+        playlist,
+    ) {
         if (!isCasting) return@LaunchedEffect
         site.anikitty.app.cast.CastAwayBinge.syncFromTheater(
             episode = episode,
             skip = skipTimes,
             hasNextEpisode = onNextEpisode != null,
         )
+        val helper = castHelper
+        if (helper != null) {
+            // Inline chip height — castSelectedHeight() is declared later in this
+            // composable and Kotlin locals cannot be forward-referenced.
+            val chipHeight = when {
+                selectedVideoId.trim().equals("auto", ignoreCase = true) -> null
+                else -> videoOptions.firstOrNull { it.id == selectedVideoId }?.height
+                    ?: selectedVideoId.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+            }
+            val prefs = site.anikitty.app.cast.castAwayCapturePrefs(
+                audio = audio,
+                playingHeight = helper.playingItem?.height,
+                heldHeight = chipHeight,
+                captionsOn = helper.heldSubtitlesOn,
+                captionLanguage = helper.heldSubtitleLanguage,
+                captionLabel = helper.heldSubtitleLabel,
+            )
+            site.anikitty.app.cast.CastAwayHandoff.remember(prefs)
+            site.anikitty.app.cast.CastAwayHandoff.bindPlaylist(playlist, sourceIndex)
+        }
     }
 
     // Multi-tick confirm — receiver often lands ~1–2s off after settleReady.

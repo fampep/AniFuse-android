@@ -52,6 +52,21 @@ class CastPlaybackService : Service() {
             helper.stopCasting()
             leaveForeground()
         }
+
+        override fun onItemFailed(message: String) {
+            val helper = CastLifetime.current() ?: return
+            // Theater owns castPlayer / SoftReplace while a screen is attached.
+            if (helper.hasScreen() || helper.isLoadInFlight()) return
+            if (CastAwayHandoff.failoverBusy) return
+            val go = CastAwayBinge.onMediaFailed
+            if (go != null) {
+                go.invoke(message)
+                return
+            }
+            // No SoftReplace parachute — drop the session cleanly.
+            helper.stopCasting()
+            leaveForeground()
+        }
     }
     private val tick = object : Runnable {
         override fun run() {
