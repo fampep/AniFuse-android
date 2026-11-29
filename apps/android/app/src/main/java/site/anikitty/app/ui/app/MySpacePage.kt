@@ -112,6 +112,7 @@ import site.anikitty.app.data.anilist.AniListViewer
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.mySpaceBulkCompletedProgress
 import site.anikitty.app.data.anilist.mySpaceCompletedPushPlan
+import site.anikitty.app.data.anilist.mySpaceEffectiveRemovedIds
 import site.anikitty.app.data.anilist.mySpaceOverlayLocalMarks
 import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
 import site.anikitty.app.data.anilist.pendingFavouriteLocalSummaries
@@ -286,16 +287,13 @@ fun MySpaceFeed(
                         sync.pushProgress(id, plan.episode, plan.totalEpisodes)
                     }
                 } else {
+                    // Local-first — shelves + Room commit before AniList delete.
                     historyDao.delete(id)
                     updated.removeAll { it.media.id == id }
                     removed += id
                     if (token != null) {
-                        val entryId = fromList?.id?.takeIf { it > 0 } ?: aniList.listEntryId(token, id)
-                        if (entryId != null && !aniList.deleteListEntry(token, entryId)) {
-                            remoteFailed++
-                        } else if (entryId != null) {
-                            removed.remove(id)
-                        }
+                        // Pending after drain is offline success — SYNC · N owns it.
+                        sync.pushDelete(id)
                     }
                 }
             }
@@ -316,7 +314,7 @@ fun MySpaceFeed(
     val listStamp = remember(history) {
         history.joinToString("|") { "${it.anilistId}:${it.listStatus}" }
     }
-    LaunchedEffect(accessToken, syncLabel, listStamp, bulkBusy, pendingFavouriteStamp) {
+    LaunchedEffect(accessToken, syncLabel, listStamp, bulkBusy, pendingFavouriteStamp, pendingPushCount) {
         if (bulkBusy) return@LaunchedEffect
         val token = accessToken
         if (!aniListLinked || token.isNullOrBlank()) {
@@ -369,7 +367,9 @@ fun MySpaceFeed(
                 interactive = true,
             )
             val historyById = historyDao.getAll().associateBy { it.anilistId }
-            // Drop removals AniList already caught up on after Sync / push.
+            val sync = (context.applicationContext as AnikittyApp).aniListSync
+            val pendingDeletes = sync.pendingDeleteIds()
+            // Drop session removals AniList already caught up on after Sync / push.
             val stillRemoved = bulkRemovedIds.filter { id ->
                 remote.any { it.media.id == id }
             }.toSet()
@@ -377,7 +377,7 @@ fun MySpaceFeed(
             cloudLists = mySpaceOverlayLocalMarks(
                 remote = remote,
                 historyById = historyById,
-                removedIds = stillRemoved,
+                removedIds = mySpaceEffectiveRemovedIds(stillRemoved, pendingDeletes),
             )
             favourites = overlayFavourites(remoteFavs, remote, historyById)
         } catch (e: CancellationException) {

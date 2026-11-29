@@ -256,6 +256,191 @@ class AniListSyncTest {
     }
 
     @Test
+    fun pushDeletePlanIsDeleteOnlyUntilStatusOrScoreCoalesces() {
+        val deleted = PendingAniListPush(
+            anilistId = 1,
+            episode = 5,
+            totalEpisodes = 12,
+            updatedAtEpochMs = 1L,
+            status = null,
+            score = null,
+            scoreOnly = false,
+            deleteOnly = true,
+        )
+        assertTrue(aniListDrainDeleteOnly(deleted))
+        assertFalse(aniListDrainScoreOnly(deleted))
+        val partition = aniListDrainPartition(listOf(deleted, deleted.copy(deleteOnly = false, score = 80, scoreOnly = true)))
+        assertEquals(1, partition.deletes.size)
+        assertEquals(1, partition.saves.size)
+        assertTrue(partition.deletes.single().deleteOnly)
+        assertFalse(partition.saves.single().deleteOnly)
+        // Status re-list clears deleteOnly — SaveMediaListEntry owns the row.
+        val withStatus = deleted.copy(deleteOnly = false, status = "PLANNING", episode = 1)
+        assertFalse(aniListDrainDeleteOnly(withStatus))
+        assertEquals(
+            AniListPushPlan(progress = null, status = "PLANNING"),
+            aniListDrainPushPlan(withStatus),
+        )
+        // Score re-list clears deleteOnly — score-only save.
+        val withScore = deleted.copy(deleteOnly = false, score = 70, scoreOnly = true, episode = 0)
+        assertFalse(aniListDrainDeleteOnly(withScore))
+        assertTrue(aniListDrainScoreOnly(withScore))
+        assertEquals(
+            AniListPushPlan(progress = null, status = null, score = 70),
+            aniListDrainPushPlan(withScore),
+        )
+    }
+
+    @Test
+    fun deleteDrainOutcomeFromLookup() {
+        assertEquals(
+            AniListDeleteDrainOutcome.AlreadyGone,
+            aniListDeleteDrainOutcome(Result.success(null)),
+        )
+        assertEquals(
+            AniListDeleteDrainOutcome.AlreadyGone,
+            aniListDeleteDrainOutcome(Result.success(0)),
+        )
+        assertEquals(
+            AniListDeleteDrainOutcome.Delete(42),
+            aniListDeleteDrainOutcome(Result.success(42)),
+        )
+        assertEquals(
+            AniListDeleteDrainOutcome.Retry,
+            aniListDeleteDrainOutcome(Result.failure(IllegalStateException("net"))),
+        )
+    }
+
+    @Test
+    fun deleteLocalWipeSkipsMidFlightRelist() {
+        assertTrue(aniListShouldApplyDeleteLocally(null))
+        assertTrue(
+            aniListShouldApplyDeleteLocally(
+                PendingAniListPush(
+                    anilistId = 1,
+                    episode = 0,
+                    totalEpisodes = null,
+                    updatedAtEpochMs = 2L,
+                    deleteOnly = true,
+                ),
+            ),
+        )
+        assertFalse(
+            aniListShouldApplyDeleteLocally(
+                PendingAniListPush(
+                    anilistId = 1,
+                    episode = 1,
+                    totalEpisodes = 12,
+                    updatedAtEpochMs = 2L,
+                    status = "PLANNING",
+                    deleteOnly = false,
+                ),
+            ),
+        )
+        assertFalse(
+            aniListShouldApplyDeleteLocally(
+                PendingAniListPush(
+                    anilistId = 1,
+                    episode = 0,
+                    totalEpisodes = null,
+                    updatedAtEpochMs = 2L,
+                    score = 80,
+                    scoreOnly = true,
+                    deleteOnly = false,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun midDrainDeleteRelistSurvivesClear() {
+        assertFalse(
+            shouldDeletePendingPush(
+                queuedUpdatedAtEpochMs = 100L,
+                pushStartedAtEpochMs = 200L,
+                queuedEpisode = 5,
+                sentEpisode = 5,
+                queuedDeleteOnly = false,
+                sentDeleteOnly = true,
+            ),
+        )
+        assertTrue(
+            shouldDeletePendingPush(
+                queuedUpdatedAtEpochMs = 100L,
+                pushStartedAtEpochMs = 200L,
+                queuedEpisode = 5,
+                sentEpisode = 5,
+                queuedDeleteOnly = true,
+                sentDeleteOnly = true,
+            ),
+        )
+    }
+
+    @Test
+    fun mySpaceOverlayIncludesPendingDeletes() {
+        val pendingDeletes = aniListPendingDeleteIds(
+            listOf(
+                PendingAniListPush(
+                    anilistId = 2,
+                    episode = 0,
+                    totalEpisodes = null,
+                    updatedAtEpochMs = 1L,
+                    deleteOnly = true,
+                ),
+                PendingAniListPush(
+                    anilistId = 9,
+                    episode = 3,
+                    totalEpisodes = 12,
+                    updatedAtEpochMs = 2L,
+                    status = "PAUSED",
+                    deleteOnly = false,
+                ),
+            ),
+        )
+        assertEquals(setOf(2), pendingDeletes)
+        assertEquals(
+            setOf(2, 5),
+            mySpaceEffectiveRemovedIds(sessionRemovedIds = setOf(5), pendingDeleteIds = pendingDeletes),
+        )
+        val remote = listOf(
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 3,
+                media = AnimeSummary(
+                    id = 1,
+                    title = "A",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 10,
+            ),
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 1,
+                media = AnimeSummary(
+                    id = 2,
+                    title = "B",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 20,
+            ),
+        )
+        val merged = mySpaceOverlayLocalMarks(
+            remote = remote,
+            historyById = emptyMap(),
+            removedIds = mySpaceEffectiveRemovedIds(emptySet(), pendingDeletes),
+        )
+        assertEquals(1, merged.size)
+        assertEquals(1, merged.single().media.id)
+        assertTrue(merged.none { it.media.id == 2 })
+    }
+
+    @Test
     fun pushScorePlanIsScoreOnlyUntilProgressCoalesces() {
         val scoreOnly = PendingAniListPush(
             anilistId = 1,

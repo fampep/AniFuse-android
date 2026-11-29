@@ -455,6 +455,14 @@ class AniListClient(
         cache?.clearAll()
     }
 
+    /**
+     * Drop warm MediaList bodies after a successful offline delete when the
+     * entry was already gone (no DeleteMediaListEntry mutation ran).
+     */
+    fun invalidateMediaListCache() {
+        cache?.invalidatePrefix("mediaList:")
+    }
+
     suspend fun trending(
         page: Int = 1,
         perPage: Int = 24,

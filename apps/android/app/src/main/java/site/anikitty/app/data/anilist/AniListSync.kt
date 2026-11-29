@@ -193,8 +193,17 @@ class AniListSync(
             historyDao.getByIds(entryIds).associateBy { it.anilistId }
         }
         val pendingById = pendingPushes.all().associateBy { it.anilistId }
-        val merged = entries.mapIndexed { index, entry ->
+        val pendingDeleteIds = aniListPendingDeleteIds(pendingById.values)
+        val merged = entries.mapIndexedNotNull { index, entry ->
             val media = entry.media
+            // Pending unlist owns the row — never re-apply MediaList status.
+            if (media.id in pendingDeleteIds) {
+                val existing = existingById[media.id] ?: return@mapIndexedNotNull null
+                return@mapIndexedNotNull existing.copy(
+                    listStatus = null,
+                    updatedAtEpochMs = maxOf(existing.updatedAtEpochMs, now - index),
+                )
+            }
             mergedPullEntry(
                 existing = existingById[media.id],
                 anilistId = media.id,
@@ -250,8 +259,15 @@ class AniListSync(
         if (rows.isEmpty()) {
             return drainPendingFavouritesUnlocked()
         }
-        for (range in pendingPushChunks(rows.size, chunkSize = aniListPushChunkSize(interactive))) {
-            val chunk = rows.subList(range.first, range.last + 1)
+        val partitioned = aniListDrainPartition(rows)
+        // Deletes first — never SaveMediaListEntry a title we are unlisting.
+        sent += drainPendingDeletesUnlocked(token, partitioned.deletes, drainStartedAt)
+        val saveRows = partitioned.saves
+        if (saveRows.isEmpty()) {
+            return sent + drainPendingFavouritesUnlocked()
+        }
+        for (range in pendingPushChunks(saveRows.size, chunkSize = aniListPushChunkSize(interactive))) {
+            val chunk = saveRows.subList(range.first, range.last + 1)
             val items = chunk.map { row ->
                 val plan = aniListDrainPushPlan(row)
                 AniListBatchPushItem(
@@ -397,6 +413,61 @@ class AniListSync(
     }
 
     /**
+     * Lookup + DeleteMediaListEntry for [deleteOnly] rows. Already-gone
+     * (null entry id) counts as success and still invalidates mediaList.
+     */
+    private suspend fun drainPendingDeletesUnlocked(
+        token: String,
+        rows: List<PendingAniListPush>,
+        drainStartedAt: Long,
+    ): Int {
+        if (rows.isEmpty()) return 0
+        var sent = 0
+        for (row in rows) {
+            val outcome = aniListDeleteDrainOutcome(
+                lookup = aniList.lookupListEntryId(token, row.anilistId),
+            )
+            when (outcome) {
+                AniListDeleteDrainOutcome.Retry -> continue
+                AniListDeleteDrainOutcome.AlreadyGone -> {
+                    aniList.invalidateMediaListCache()
+                    clearPendingIfUnchanged(row, drainStartedAt)
+                    // Mid-flight re-list keeps its pending save — do not wipe
+                    // the glass/Room chip while SYNC · N still owns that row.
+                    if (aniListShouldApplyDeleteLocally(pendingPushes.get(row.anilistId))) {
+                        applyPendingDeleteLocally(row.anilistId)
+                    }
+                    sent++
+                }
+                is AniListDeleteDrainOutcome.Delete -> {
+                    val ok = aniList.deleteListEntry(token, outcome.entryId)
+                    if (!ok) continue
+                    clearPendingIfUnchanged(row, drainStartedAt)
+                    if (aniListShouldApplyDeleteLocally(pendingPushes.get(row.anilistId))) {
+                        applyPendingDeleteLocally(row.anilistId)
+                    }
+                    sent++
+                }
+            }
+        }
+        return sent
+    }
+
+    /** Clear listStatus after a landed delete — title remove keeps history. */
+    private suspend fun applyPendingDeleteLocally(anilistId: Int) {
+        historyDao.get(anilistId)?.let { row ->
+            if (row.listStatus != null) {
+                historyDao.upsert(
+                    row.copy(
+                        listStatus = null,
+                        updatedAtEpochMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
      * Drop the pending row only when it still matches the episode this drain
      * sent. A newer mark upserted mid-flight keeps its updatedAt / episode.
      */
@@ -410,6 +481,8 @@ class AniListSync(
                 sentEpisode = row.episode,
                 queuedScore = queued.score,
                 sentScore = row.score,
+                queuedDeleteOnly = queued.deleteOnly,
+                sentDeleteOnly = row.deleteOnly,
             )
         ) {
             pendingPushes.delete(row.anilistId)
@@ -449,6 +522,8 @@ class AniListSync(
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0 || episode < 0) return false
         val existing = pendingPushes.get(anilistId)
+        // Re-list clears a pending unlist so SaveMediaListEntry can land.
+        val keepScore = existing?.takeUnless { it.deleteOnly }?.score
         pendingPushes.upsert(
             PendingAniListPush(
                 anilistId = anilistId,
@@ -457,8 +532,9 @@ class AniListSync(
                 updatedAtEpochMs = System.currentTimeMillis(),
                 // Episode marks own CURRENT/COMPLETED via aniListPushPlan.
                 status = null,
-                score = existing?.score,
+                score = keepScore,
                 scoreOnly = false,
+                deleteOnly = false,
             ),
         )
         // Interactive drain — coalesce this mark with anything already queued.
@@ -481,6 +557,7 @@ class AniListSync(
         val normalized = status.trim().uppercase()
         if (normalized.isBlank()) return false
         val existing = pendingPushes.get(anilistId)
+        val keepScore = existing?.takeUnless { it.deleteOnly }?.score
         pendingPushes.upsert(
             PendingAniListPush(
                 anilistId = anilistId,
@@ -488,8 +565,9 @@ class AniListSync(
                 totalEpisodes = totalEpisodes?.takeIf { it > 0 } ?: existing?.totalEpisodes,
                 updatedAtEpochMs = System.currentTimeMillis(),
                 status = normalized,
-                score = existing?.score,
+                score = keepScore,
                 scoreOnly = false,
+                deleteOnly = false,
             ),
         )
         drainPendingPushes(interactive = true)
@@ -506,17 +584,45 @@ class AniListSync(
         if (anilistId <= 0) return false
         val clamped = score.coerceIn(0, 100)
         val existing = pendingPushes.get(anilistId)
-        val scoreOnly = existing == null ||
-            (existing.scoreOnly && existing.status.isNullOrBlank())
+        // Score after unlist re-lists via score-only SaveMediaListEntry.
+        val prior = existing?.takeUnless { it.deleteOnly }
+        val scoreOnly = prior == null ||
+            (prior.scoreOnly && prior.status.isNullOrBlank())
+        pendingPushes.upsert(
+            PendingAniListPush(
+                anilistId = anilistId,
+                episode = prior?.episode ?: 0,
+                totalEpisodes = prior?.totalEpisodes,
+                updatedAtEpochMs = System.currentTimeMillis(),
+                status = prior?.status,
+                score = clamped,
+                scoreOnly = scoreOnly,
+                deleteOnly = false,
+            ),
+        )
+        drainPendingPushes(interactive = true)
+        return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
+    }
+
+    /**
+     * Queue a Remove-from-list offline-first. Glass already cleared the chip /
+     * MySpace shelf; Sync · N drains DeleteMediaListEntry. Replaces any
+     * pending progress/status/score for this title.
+     */
+    suspend fun pushDelete(anilistId: Int): Boolean {
+        if (auth.accessToken.isNullOrBlank()) return false
+        if (anilistId <= 0) return false
+        val existing = pendingPushes.get(anilistId)
         pendingPushes.upsert(
             PendingAniListPush(
                 anilistId = anilistId,
                 episode = existing?.episode ?: 0,
                 totalEpisodes = existing?.totalEpisodes,
                 updatedAtEpochMs = System.currentTimeMillis(),
-                status = existing?.status,
-                score = clamped,
-                scoreOnly = scoreOnly,
+                status = null,
+                score = null,
+                scoreOnly = false,
+                deleteOnly = true,
             ),
         )
         drainPendingPushes(interactive = true)
@@ -524,7 +630,8 @@ class AniListSync(
     }
 
     /** Pending score still owed to AniList for this title, if any. */
-    suspend fun pendingScore(anilistId: Int): Int? = pendingPushes.get(anilistId)?.score
+    suspend fun pendingScore(anilistId: Int): Int? =
+        pendingPushes.get(anilistId)?.takeUnless { it.deleteOnly }?.score
 
     /**
      * Queue a favourite heart offline-first. Glass already flipped; Sync · N /
@@ -575,6 +682,14 @@ class AniListSync(
 
     /** Glass Sync · N already folds this in; prefer [observeFavouritePendingStamp] for shelves. */
     fun observeFavouritePendingCount(): Flow<Int> = pendingFavourites.observeCount()
+
+    /** True when a Remove-from-list is still queued for this title. */
+    suspend fun isPendingDelete(anilistId: Int): Boolean =
+        pendingPushes.get(anilistId)?.deleteOnly == true
+
+    /** Anilist ids with a pending unlist — MySpace overlays these as removed. */
+    suspend fun pendingDeleteIds(): Set<Int> =
+        aniListPendingDeleteIds(pendingPushes.all())
 }
 
 /**
@@ -685,14 +800,89 @@ internal fun aniListDrainStatusOnly(row: PendingAniListPush): Boolean {
  * Cleared by [AniListSync.pushProgress] / [AniListSync.pushListStatus] coalesce.
  */
 internal fun aniListDrainScoreOnly(row: PendingAniListPush): Boolean =
-    row.scoreOnly && row.score != null && row.status.isNullOrBlank()
+    row.scoreOnly && row.score != null && row.status.isNullOrBlank() && !row.deleteOnly
 
 /**
- * Drain plan for one pending row. Stored status overrides CURRENT/COMPLETED
+ * True when drain must DeleteMediaListEntry instead of SaveMediaListEntry.
+ * Cleared by [AniListSync.pushProgress] / [AniListSync.pushListStatus] /
+ * [AniListSync.pushScore] coalesce (re-list).
+ */
+internal fun aniListDrainDeleteOnly(row: PendingAniListPush): Boolean = row.deleteOnly
+
+/**
+ * After a landed DeleteMediaListEntry + [clearPendingIfUnchanged], wipe Room
+ * listStatus only when the delete still owns the queue (cleared or a newer
+ * deleteOnly). A mid-flight re-list (`deleteOnly = false`) keeps its chip.
+ */
+internal fun aniListShouldApplyDeleteLocally(queuedAfterClear: PendingAniListPush?): Boolean =
+    queuedAfterClear == null || queuedAfterClear.deleteOnly
+
+/** Split pending rows so deletes never ride a SaveMediaListEntry batch. */
+internal data class AniListDrainPartition(
+    val deletes: List<PendingAniListPush>,
+    val saves: List<PendingAniListPush>,
+)
+
+internal fun aniListDrainPartition(rows: List<PendingAniListPush>): AniListDrainPartition {
+    if (rows.isEmpty()) return AniListDrainPartition(emptyList(), emptyList())
+    val deletes = ArrayList<PendingAniListPush>(rows.size)
+    val saves = ArrayList<PendingAniListPush>(rows.size)
+    for (row in rows) {
+        if (aniListDrainDeleteOnly(row)) deletes += row else saves += row
+    }
+    return AniListDrainPartition(deletes = deletes, saves = saves)
+}
+
+/** Pending unlist media ids for MySpace / pull overlay. */
+internal fun aniListPendingDeleteIds(rows: Iterable<PendingAniListPush>): Set<Int> =
+    rows.mapNotNullTo(LinkedHashSet()) { row ->
+        if (aniListDrainDeleteOnly(row)) row.anilistId else null
+    }
+
+/**
+ * Session bulk removals plus offline pending deletes — MySpace shelves hide both.
+ */
+internal fun mySpaceEffectiveRemovedIds(
+    sessionRemovedIds: Set<Int>,
+    pendingDeleteIds: Set<Int>,
+): Set<Int> {
+    if (pendingDeleteIds.isEmpty()) return sessionRemovedIds
+    if (sessionRemovedIds.isEmpty()) return pendingDeleteIds
+    return sessionRemovedIds + pendingDeleteIds
+}
+
+/**
+ * Lookup → delete drain step. Network/GraphQL failure retries next drain;
+ * null entry means already off the list (success + invalidate).
+ */
+internal sealed class AniListDeleteDrainOutcome {
+    data object Retry : AniListDeleteDrainOutcome()
+    data object AlreadyGone : AniListDeleteDrainOutcome()
+    data class Delete(val entryId: Int) : AniListDeleteDrainOutcome()
+}
+
+internal fun aniListDeleteDrainOutcome(lookup: Result<Int?>): AniListDeleteDrainOutcome =
+    lookup.fold(
+        onSuccess = { id ->
+            if (id == null || id <= 0) {
+                AniListDeleteDrainOutcome.AlreadyGone
+            } else {
+                AniListDeleteDrainOutcome.Delete(id)
+            }
+        },
+        onFailure = { AniListDeleteDrainOutcome.Retry },
+    )
+
+/**
+ * Drain plan for one pending save row. Stored status overrides CURRENT/COMPLETED
  * from episode. [aniListDrainStatusOnly] rows omit progress; [aniListDrainScoreOnly]
  * rows omit progress and status; coalesced watch marks keep progress + status.
+ * Callers must partition [aniListDrainDeleteOnly] rows out first.
  */
 internal fun aniListDrainPushPlan(row: PendingAniListPush): AniListPushPlan {
+    check(!aniListDrainDeleteOnly(row)) {
+        "deleteOnly rows must drain via DeleteMediaListEntry, not SaveMediaListEntry"
+    }
     val score = row.score?.coerceIn(0, 100)
     if (aniListDrainScoreOnly(row)) {
         return AniListPushPlan(progress = null, status = null, score = score)
@@ -889,10 +1079,19 @@ internal fun shouldDeletePendingPush(
     sentEpisode: Int? = null,
     queuedScore: Int? = null,
     sentScore: Int? = null,
+    queuedDeleteOnly: Boolean? = null,
+    sentDeleteOnly: Boolean? = null,
 ): Boolean {
     if (queuedUpdatedAtEpochMs > pushStartedAtEpochMs) return false
     if (queuedEpisode != null && sentEpisode != null && queuedEpisode != sentEpisode) return false
     if (queuedScore != sentScore) return false
+    if (
+        queuedDeleteOnly != null &&
+        sentDeleteOnly != null &&
+        queuedDeleteOnly != sentDeleteOnly
+    ) {
+        return false
+    }
     return true
 }
 
