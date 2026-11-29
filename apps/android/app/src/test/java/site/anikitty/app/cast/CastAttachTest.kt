@@ -246,6 +246,81 @@ class CastAttachTest {
         assertFalse(castTransportOwnsPlayer(casting = false, mediaCommitted = false))
         assertTrue(castTransportOwnsPlayer(casting = false, mediaCommitted = true))
         assertTrue(castTransportOwnsPlayer(casting = true, mediaCommitted = false))
+        // Apply is the inverse of stayQuiet — settled cast / receiver-ready skip.
+        assertFalse(
+            castPhoneShouldApplyMedia(casting = true, handoff = false, pending = false),
+        )
+        assertFalse(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = true,
+                pending = false,
+                receiverReady = true,
+            ),
+        )
+        assertFalse(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = false,
+                pending = true,
+                receiverReady = true,
+            ),
+        )
+        // Handoff / pending without receiver — phone keeps the episode during connect.
+        assertTrue(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = true,
+                pending = false,
+                receiverReady = false,
+            ),
+        )
+        assertTrue(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = false,
+                pending = true,
+                receiverReady = false,
+            ),
+        )
+        assertTrue(
+            castPhoneShouldApplyMedia(casting = false, handoff = false, pending = false),
+        )
+        // Cast-end re-apply must not rewind when resumeAtMs was cleared to 0.
+        assertEquals(
+            90_000L,
+            castPhoneApplyStartMs(resumeAtMs = 0L, positionMs = 88_000L, playheadMs = 90_000L),
+        )
+        assertEquals(
+            12_000L,
+            castPhoneApplyStartMs(resumeAtMs = 12_000L, positionMs = 0L, playheadMs = 0L),
+        )
+        assertEquals(
+            0L,
+            castPhoneApplyStartMs(resumeAtMs = 0L, positionMs = 0L, playheadMs = 0L),
+        )
+        // Caption attach waits until phone Exo holds the live playlist URL.
+        assertFalse(
+            castPhoneCaptionAttachAllowed(
+                applyMedia = true,
+                liveUri = "https://cdn/old.m3u8",
+                wantUrl = "https://cdn/new.m3u8",
+            ),
+        )
+        assertFalse(
+            castPhoneCaptionAttachAllowed(
+                applyMedia = false,
+                liveUri = "https://cdn/new.m3u8",
+                wantUrl = "https://cdn/new.m3u8",
+            ),
+        )
+        assertTrue(
+            castPhoneCaptionAttachAllowed(
+                applyMedia = true,
+                liveUri = "https://cdn/new.m3u8",
+                wantUrl = "https://cdn/new.m3u8",
+            ),
+        )
     }
 
     @Test

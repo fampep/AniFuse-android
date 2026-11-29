@@ -145,6 +145,52 @@ internal fun castPhoneShouldStayQuiet(
     return receiverReady
 }
 
+/**
+ * Phone Exo applies playlist media only when it owns playback — inverse of
+ * [castPhoneShouldStayQuiet]. Settled cast / receiver-ready handoff let
+ * [CastSessionHelper.load] own URL walks; dual setMediaItem races settle and
+ * burns a second CDN session. Pending/handoff without receiverReady still
+ * apply so the phone keeps the episode during connect. Key phone apply
+ * effects on quiet inputs so cast-end re-applies the live URL.
+ */
+internal fun castPhoneShouldApplyMedia(
+    casting: Boolean,
+    handoff: Boolean,
+    pending: Boolean,
+    receiverReady: Boolean = false,
+): Boolean = !castPhoneShouldStayQuiet(casting, handoff, pending, receiverReady)
+
+/**
+ * Caption SoftReplace/HardReload only when phone Exo already holds [wantUrl].
+ * Cast-end must not mutate a pre-cast READY item before playlist setMediaItem;
+ * bake captions into that apply instead.
+ */
+internal fun castPhoneCaptionAttachAllowed(
+    applyMedia: Boolean,
+    liveUri: String?,
+    wantUrl: String?,
+): Boolean {
+    if (!applyMedia) return false
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    val live = liveUri?.takeIf { it.isNotBlank() } ?: return false
+    return live == want
+}
+
+/**
+ * Phone setMediaItem start after cast-end / playlist apply.
+ * [resumeAtMs] is cleared to 0 after the first resume seek — cast-end must
+ * open at the live [playheadMs]/[positionMs], not rewind the episode.
+ */
+internal fun castPhoneApplyStartMs(
+    resumeAtMs: Long,
+    positionMs: Long,
+    playheadMs: Long,
+): Long = maxOf(
+    resumeAtMs.coerceAtLeast(0L),
+    positionMs.coerceAtLeast(0L),
+    playheadMs.coerceAtLeast(0L),
+)
+
 /** Initial load may open at 0 — catch anything past this slack. */
 internal const val CAST_PLAYHEAD_LOAD_SLACK_MS = 3_000L
 

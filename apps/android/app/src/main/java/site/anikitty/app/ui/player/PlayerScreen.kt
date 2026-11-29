@@ -144,6 +144,9 @@ import site.anikitty.app.cast.castPhoneResumeTarget
 import site.anikitty.app.cast.CAST_PLAYHEAD_CONFIRM_SLACK_MS
 import site.anikitty.app.cast.castBlanksPhoneSurface
 import site.anikitty.app.cast.castHandoffChromeVisible
+import site.anikitty.app.cast.castPhoneApplyStartMs
+import site.anikitty.app.cast.castPhoneCaptionAttachAllowed
+import site.anikitty.app.cast.castPhoneShouldApplyMedia
 import site.anikitty.app.cast.castPhoneShouldStayQuiet
 import site.anikitty.app.cast.castReceiverNeedsSeek
 import site.anikitty.app.cast.castTransportOwnsPlayer
@@ -1086,7 +1089,32 @@ fun PlayerScreen(
             }
         }
     }
+    var castMediaCommitted by remember { mutableStateOf(false) }
+    LaunchedEffect(castHelper, castAttachStarted, castPending, isCasting) {
+        if (isCasting) {
+            castMediaCommitted = true
+            return@LaunchedEffect
+        }
+        if (!castAttachStarted && !castPending) {
+            castMediaCommitted = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            val ready = castHelper?.hasMediaCommitted() == true
+            castMediaCommitted = ready
+            if (ready) return@LaunchedEffect
+            delay(50)
+        }
+    }
+    // Do NOT key quiet inputs — cast-end would SoftReplace the pre-cast READY
+    // item before playlist setMediaItem. Gate only; bake captions on apply.
     LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
+        val applyMedia = castPhoneShouldApplyMedia(
+            casting = isCasting,
+            handoff = castAttachStarted && !isCasting && !castClientGaveUp,
+            pending = castPending && !castClientGaveUp,
+            receiverReady = castMediaCommitted,
+        )
         val exo = player ?: return@LaunchedEffect
         val tracks = librarySubtitles
         if (tracks.isEmpty()) {
@@ -1097,6 +1125,16 @@ fun PlayerScreen(
             return@LaunchedEffect
         }
         var expectedUri = playbackSource?.url ?: return@LaunchedEffect
+        if (
+            !castPhoneCaptionAttachAllowed(
+                applyMedia = applyMedia,
+                liveUri = exo.currentMediaItem?.localConfiguration?.uri?.toString(),
+                wantUrl = expectedUri,
+            )
+        ) {
+            ccPhase = subtitleAttachPhaseAfterSkip(hadTracks = true, current = ccPhase)
+            return@LaunchedEffect
+        }
         val configs = tracks.mapIndexedNotNull { index, track ->
             subtitleConfig(track, default = index == 0)
         }
@@ -1204,25 +1242,10 @@ fun PlayerScreen(
         selector.parameters = next.build()
     }
     val latestPlayer by rememberUpdatedState(player)
-    var castMediaCommitted by remember { mutableStateOf(false) }
-    LaunchedEffect(castHelper, castAttachStarted, castPending, isCasting) {
-        if (isCasting) {
-            castMediaCommitted = true
-            return@LaunchedEffect
-        }
-        if (!castAttachStarted && !castPending) {
-            castMediaCommitted = false
-            return@LaunchedEffect
-        }
-        while (true) {
-            val ready = castHelper?.hasMediaCommitted() == true
-            castMediaCommitted = ready
-            if (ready) return@LaunchedEffect
-            delay(50)
-        }
-    }
     // Transport rides CastPlayer once media is committed — settleReady alone
     // left mid-handoff scrubs on the phone while the TV already had the item.
+    // castMediaCommitted is armed above (before caption attach) so SoftReplace
+    // / HardReload share castPhoneShouldApplyMedia with playlist setMediaItem.
     val castTransportLive = castTransportOwnsPlayer(isCasting, castMediaCommitted)
     val activePlayer: Player? = if (castTransportLive) castHelper?.castPlayer else player
     val phoneQuietNow = castPhoneShouldStayQuiet(
@@ -1251,7 +1274,8 @@ fun PlayerScreen(
     val playhead = remember { Playhead() }
     // Same player, next URL. setMediaItem(item, position) opens at the playhead
     // that existed when the previous CDN died, instead of preparing at zero
-    // and hoping a later seek still has a duration.
+    // and hoping a later seek still has a duration. Quiet inputs are keys so
+    // cast-end / receiver-ready flips re-apply (or skip) the live playlist URL.
     LaunchedEffect(
         player,
         playbackSource?.url,
@@ -1262,12 +1286,36 @@ fun PlayerScreen(
         playbackSource?.subtitles,
         playbackHlsOffline,
         playbackSaved?.hlsStreams,
+        isCasting,
+        castAttachStarted,
+        castPending,
+        castMediaCommitted,
+        castClientGaveUp,
     ) {
+        val handoff = castAttachStarted && !isCasting && !castClientGaveUp
+        val pending = castPending && !castClientGaveUp
+        // Receiver-ready / settled cast — TV owns URL walks; dual apply races settle.
+        if (
+            !castPhoneShouldApplyMedia(
+                casting = isCasting,
+                handoff = handoff,
+                pending = pending,
+                receiverReady = castMediaCommitted,
+            )
+        ) {
+            return@LaunchedEffect
+        }
         val exo = player ?: return@LaunchedEffect
         val playing = playbackSource ?: return@LaunchedEffect
         val bundle = playerBundle ?: return@LaunchedEffect
         bundle.pipeline.apply(playing)
-        val start = resumeAtMs.coerceAtLeast(0L)
+        // Cast-end re-apply: resumeAtMs may be 0 after the first seek — open
+        // at the live playhead/position the receiver left, not episode start.
+        val start = castPhoneApplyStartMs(
+            resumeAtMs = resumeAtMs,
+            positionMs = positionMs,
+            playheadMs = playhead.ms,
+        )
         val itemBuilder = MediaItem.Builder()
             .setUri(playing.url)
             .setMediaId("$anilistId:$episode")
@@ -1290,11 +1338,17 @@ fun PlayerScreen(
         val configs = captionTracks.mapIndexedNotNull { index, track ->
             subtitleConfig(track, default = index == 0)
         }
-        if (configs.isNotEmpty()) itemBuilder.setSubtitleConfigurations(configs)
+        if (configs.isNotEmpty()) {
+            itemBuilder.setSubtitleConfigurations(configs)
+            // Baked into MediaItem — clear CC · WARM without waiting attach LE.
+            if (ccPhase == SubtitleAttachPhase.Fetch) {
+                ccPhase = SubtitleAttachPhase.Ready
+            }
+        }
         val quiet = castPhoneShouldStayQuiet(
             casting = isCasting,
-            handoff = castAttachStarted && !isCasting && !castClientGaveUp,
-            pending = castPending && !castClientGaveUp,
+            handoff = handoff,
+            pending = pending,
             receiverReady = castMediaCommitted,
         )
         exo.setMediaItem(itemBuilder.build(), start)
