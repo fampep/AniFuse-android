@@ -163,6 +163,13 @@ internal fun castStallBudgetMs(standbyFresh: Boolean): Long =
  */
 internal const val CAST_SEEK_STALL_GRACE_MS = 4_500L
 
+/**
+ * After seek / scrub / skip intro, ExoPlayer rebuffer can look like a zombie
+ * trickle for [SHADOW_STALL_MS]. Hold failover slightly longer so healthy seeks
+ * do not walk the playlist.
+ */
+internal const val PHONE_SEEK_STALL_GRACE_MS = 3_200L
+
 /** Cast soft-stall only after the receiver clock belongs to this episode. */
 internal fun castTrickleStallAllowed(
     isCasting: Boolean,
@@ -176,6 +183,13 @@ internal fun castSeekSuppressesStall(
     seekArmedAtMs: Long,
     nowMs: Long,
     graceMs: Long = CAST_SEEK_STALL_GRACE_MS,
+): Boolean = seekArmedAtMs > 0L && nowMs - seekArmedAtMs < graceMs.coerceAtLeast(0L)
+
+/** True while a recent phone seek's rebuffer window is still open. */
+internal fun phoneSeekSuppressesStall(
+    seekArmedAtMs: Long,
+    nowMs: Long,
+    graceMs: Long = PHONE_SEEK_STALL_GRACE_MS,
 ): Boolean = seekArmedAtMs > 0L && nowMs - seekArmedAtMs < graceMs.coerceAtLeast(0L)
 
 internal data class CastStallArm(
@@ -255,6 +269,20 @@ internal fun castSeekGraceClearsStall(
         stallSince = 0L,
     )
 }
+
+/**
+ * Phone seek grace must wipe the pre-seek stall clock — same invariant as
+ * [castSeekGraceClearsStall] on CastPlayer.
+ */
+internal fun phoneSeekGraceClearsStall(
+    seekSuppressing: Boolean,
+    stallBuffered: Long,
+    stallSince: Long,
+): CastStallArm = castSeekGraceClearsStall(
+    seekSuppressing = seekSuppressing,
+    stallBuffered = stallBuffered,
+    stallSince = stallSince,
+)
 
 /**
  * Per-tick buffered advance still counted as a zombie CDN trickle.

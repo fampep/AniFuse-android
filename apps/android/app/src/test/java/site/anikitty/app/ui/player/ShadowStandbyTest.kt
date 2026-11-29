@@ -404,6 +404,60 @@ class ShadowStandbyTest {
     }
 
     @Test
+    fun phoneSeekGraceCoversShadowBudgetAndClearsAgedClock() {
+        assertTrue(PHONE_SEEK_STALL_GRACE_MS > SHADOW_STALL_MS)
+        assertTrue(
+            phoneSeekSuppressesStall(
+                seekArmedAtMs = 1_000L,
+                nowMs = 1_000L + SHADOW_STALL_MS,
+            ),
+        )
+        assertFalse(
+            phoneSeekSuppressesStall(
+                seekArmedAtMs = 1_000L,
+                nowMs = 1_000L + PHONE_SEEK_STALL_GRACE_MS,
+            ),
+        )
+        assertFalse(phoneSeekSuppressesStall(seekArmedAtMs = 0L, nowMs = 5_000L))
+
+        val wiped = phoneSeekGraceClearsStall(
+            seekSuppressing = true,
+            stallBuffered = 900L,
+            stallSince = 1L,
+        )
+        assertEquals(-1L, wiped.stallBuffered)
+        assertEquals(0L, wiped.stallSince)
+        val kept = phoneSeekGraceClearsStall(
+            seekSuppressing = false,
+            stallBuffered = 900L,
+            stallSince = 4_000L,
+        )
+        assertEquals(900L, kept.stallBuffered)
+        assertEquals(4_000L, kept.stallSince)
+
+        val freshArm = trickleStallTick(
+            prevBuffered = wiped.stallBuffered,
+            stallSince = wiped.stallSince,
+            nowBuffered = 900L,
+            nowMs = 20_000L,
+            stalled = true,
+            budgetMs = SHADOW_STALL_MS,
+        )
+        assertFalse(freshArm.trip)
+        assertEquals(20_000L, freshArm.stallSince)
+
+        val trip = trickleStallTick(
+            prevBuffered = freshArm.stallBuffered,
+            stallSince = freshArm.stallSince,
+            nowBuffered = 920L,
+            nowMs = 20_000L + SHADOW_STALL_MS,
+            stalled = true,
+            budgetMs = SHADOW_STALL_MS,
+        )
+        assertTrue(trip.trip)
+    }
+
+    @Test
     fun trickleStallTripsWhenBufferedCreepsUnderEpsilon() {
         // First sample arms the clock.
         val arm = trickleStallTick(

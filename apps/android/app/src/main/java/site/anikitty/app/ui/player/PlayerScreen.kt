@@ -563,6 +563,7 @@ fun PlayerScreen(
     var castLoadRetry by remember { mutableIntStateOf(0) }
     /** Wall clock of the last Cast seek — suppresses trickle during seek rebuffer. */
     var castSeekArmedAt by remember { mutableLongStateOf(0L) }
+    var phoneSeekArmedAt by remember { mutableLongStateOf(0L) }
     /** The receiver client never appeared. Further retries stay off and the phone plays. */
     var castClientGaveUp by remember { mutableStateOf(false) }
     /**
@@ -3400,25 +3401,39 @@ fun PlayerScreen(
                             playerPrefs.edit().putInt("last_video_bitrate", bitrate).apply()
                         }
                     }
-                    val buffered = clock.bufferedMs
-                    val stalled = clock.playWhenReady &&
-                        !clock.playing &&
-                        clock.state == Player.STATE_BUFFERING
-                    val budget = shadowStallBudgetMs(shadowReadyNow())
-                    val tick = trickleStallTick(
-                        prevBuffered = stallBuffered,
-                        stallSince = stallSince,
-                        nowBuffered = buffered,
-                        nowMs = System.currentTimeMillis(),
-                        stalled = stalled,
-                        budgetMs = budget,
+                    val nowMs = System.currentTimeMillis()
+                    val seekSuppressing = phoneSeekSuppressesStall(
+                        seekArmedAtMs = phoneSeekArmedAt,
+                        nowMs = nowMs,
                     )
-                    stallBuffered = tick.stallBuffered
-                    stallSince = tick.stallSince
-                    // Trickle past budget → walk / shadow / fresh resolve.
-                    // Never gate only on healthy peers — Race-score last mirror
-                    // mid-list with deadHosts full must still recoverExhausted.
-                    if (tick.trip && !offlinePlaybackHoldsSource(playingOffline)) {
+                    if (seekSuppressing) {
+                        val cleared = phoneSeekGraceClearsStall(
+                            seekSuppressing = true,
+                            stallBuffered = stallBuffered,
+                            stallSince = stallSince,
+                        )
+                        stallBuffered = cleared.stallBuffered
+                        stallSince = cleared.stallSince
+                    } else {
+                        val buffered = clock.bufferedMs
+                        val stalled = clock.playWhenReady &&
+                            !clock.playing &&
+                            clock.state == Player.STATE_BUFFERING
+                        val budget = shadowStallBudgetMs(shadowReadyNow())
+                        val tick = trickleStallTick(
+                            prevBuffered = stallBuffered,
+                            stallSince = stallSince,
+                            nowBuffered = buffered,
+                            nowMs = nowMs,
+                            stalled = stalled,
+                            budgetMs = budget,
+                        )
+                        stallBuffered = tick.stallBuffered
+                        stallSince = tick.stallSince
+                        // Trickle past budget → walk / shadow / fresh resolve.
+                        // Never gate only on healthy peers — Race-score last mirror
+                        // mid-list with deadHosts full must still recoverExhausted.
+                        if (tick.trip && !offlinePlaybackHoldsSource(playingOffline)) {
                         stallSince = 0L
                         val decision = sourceFailover(
                             index = latestSourceIndex,
@@ -3466,6 +3481,7 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 } else if (isCasting) {
@@ -3567,7 +3583,9 @@ fun PlayerScreen(
                         lastAutoSkippedKey = skipKey
                         // CastPlayer and ExoPlayer share this seek path.
                         runCatching { p.seekTo(safeSeekTarget(iv.endMs, rawDur, durationMs)) }
-                        if (isCasting) castSeekArmedAt = System.currentTimeMillis()
+                        val seekStamp = System.currentTimeMillis()
+                        phoneSeekArmedAt = seekStamp
+                        if (isCasting) castSeekArmedAt = seekStamp
                         playhead.ms = iv.endMs
                     }
                 }
@@ -3807,7 +3825,9 @@ fun PlayerScreen(
         val p = activePlayer ?: return
         val target = safeSeekTarget(p.currentPosition + deltaMs, p.duration, durationMs)
         p.seekTo(target)
-        if (isCasting) castSeekArmedAt = System.currentTimeMillis()
+        val seekStamp = System.currentTimeMillis()
+        phoneSeekArmedAt = seekStamp
+        if (isCasting) castSeekArmedAt = seekStamp
         positionMs = target
         playhead.ms = target
         KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
@@ -3825,7 +3845,9 @@ fun PlayerScreen(
         // Prefer the remote CastPlayer when casting — same skip markers as local.
         val target = safeSeekTarget(endMs, p.duration, durationMs)
         p.seekTo(target)
-        if (isCasting) castSeekArmedAt = System.currentTimeMillis()
+        val seekStamp = System.currentTimeMillis()
+        phoneSeekArmedAt = seekStamp
+        if (isCasting) castSeekArmedAt = seekStamp
         positionMs = target
         playhead.ms = target
         controlsVisible = true
@@ -4629,7 +4651,9 @@ fun PlayerScreen(
                         val raw = (fraction * span).toLong()
                         val landed = safeSeekTarget(raw, activePlayer?.duration ?: span, durationMs)
                         activePlayer?.seekTo(landed)
-                        if (isCasting) castSeekArmedAt = System.currentTimeMillis()
+                        val seekStamp = System.currentTimeMillis()
+                        phoneSeekArmedAt = seekStamp
+                        if (isCasting) castSeekArmedAt = seekStamp
                         positionMs = landed
                         playhead.ms = landed
                         scrubbing = false
@@ -5104,10 +5128,15 @@ fun PlayerScreen(
                         )
                         Text(
                             recoveryNote
-                                ?: if (playlist.size > 1) {
-                                    "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
-                                } else {
-                                    "Buffering"
+                                ?: when {
+                                    !isCasting &&
+                                        phoneSeekSuppressesStall(
+                                            phoneSeekArmedAt,
+                                            System.currentTimeMillis(),
+                                        ) -> "Catching up…"
+                                    playlist.size > 1 ->
+                                        "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
+                                    else -> "Buffering"
                                 },
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
@@ -5480,7 +5509,9 @@ fun PlayerScreen(
                             val raw = (fraction * durationMs).toLong()
                             val target = if (p != null) safeSeekTarget(raw, p.duration, durationMs) else raw.coerceAtLeast(0L)
                             p?.seekTo(target)
-                            if (isCasting) castSeekArmedAt = System.currentTimeMillis()
+                            val seekStamp = System.currentTimeMillis()
+                            phoneSeekArmedAt = seekStamp
+                            if (isCasting) castSeekArmedAt = seekStamp
                             playhead.ms = target
                             positionMs = target
                             scrubbing = false
@@ -5608,7 +5639,9 @@ fun PlayerScreen(
                                 raw.coerceAtLeast(0L)
                             }
                             p?.seekTo(target)
-                            if (isCasting) castSeekArmedAt = System.currentTimeMillis()
+                            val seekStamp = System.currentTimeMillis()
+                            phoneSeekArmedAt = seekStamp
+                            if (isCasting) castSeekArmedAt = seekStamp
                             playhead.ms = target
                             positionMs = target
                             scrubbing = false
