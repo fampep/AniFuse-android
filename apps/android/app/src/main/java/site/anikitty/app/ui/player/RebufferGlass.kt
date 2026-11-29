@@ -55,13 +55,17 @@ internal fun offlineRebufferGlassNote(
     shadowLeaveReady: Boolean,
     stallAgeMs: Long,
     budgetMs: Long,
+    progressiveStandbyArming: Boolean = false,
 ): String? {
     if (!offlineHold || stallAgeMs < 0L) return null
     val action = offlineCacheStallAction(
         offlineRetried = offlineRetried,
         shadowLeaveReady = shadowLeaveReady,
     )
-    return offlineCacheStallRecoveryNote(action)
+    return offlineCacheStallRecoveryNote(
+        action = action,
+        standbyArming = progressiveStandbyArming && action == OfflineCacheStallAction.None,
+    )
 }
 
 /** Live fold of trickle stall wall clock for [rebufferGlassLabel]. */
@@ -151,6 +155,7 @@ internal data class PlayerBufferingGlassInput(
     val settleAfterResolve: Boolean = false,
     val failoverHostHint: String? = null,
     val failoverMode: PlayerFailoverMode? = null,
+    val progressiveStandbyArming: Boolean = false,
 )
 
 /**
@@ -181,6 +186,7 @@ internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String
                 shadowLeaveReady = input.shadowLeaveReady,
                 stallAgeMs = input.phoneTrickleStallAgeMs,
                 budgetMs = budget,
+                progressiveStandbyArming = input.progressiveStandbyArming,
             )?.let { return it }
             failDeferGlassNote(
                 refreshingSources = input.refreshingSources,

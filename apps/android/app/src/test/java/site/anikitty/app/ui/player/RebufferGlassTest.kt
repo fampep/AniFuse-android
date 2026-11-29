@@ -155,6 +155,17 @@ class RebufferGlassTest {
                 budgetMs = COLD_STALL_MS,
             ),
         )
+        assertEquals(
+            "Offline · warming standby",
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = true,
+                shadowLeaveReady = false,
+                stallAgeMs = 1_000L,
+                budgetMs = COLD_STALL_MS,
+                progressiveStandbyArming = true,
+            ),
+        )
     }
 
     @Test
@@ -432,6 +443,14 @@ class RebufferGlassTest {
             phoneTrickleStallAgeMs = SHADOW_STALL_MS - 2_000L,
         )
         assertEquals("Switching source", playerBufferingGlassLabel(offlineLeaveEarly))
+        val offlineWarmingStandby = phoneSwitch.copy(
+            playingOffline = true,
+            offlineRetried = true,
+            shadowLeaveReady = false,
+            phoneTrickleStallAgeMs = COLD_STALL_MS - 2_000L,
+            progressiveStandbyArming = true,
+        )
+        assertEquals("Offline · warming standby", playerBufferingGlassLabel(offlineWarmingStandby))
         val castSwitch = PlayerBufferingGlassInput(
             recoveryNote = null,
             isCasting = true,
