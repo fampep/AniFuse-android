@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -325,8 +326,15 @@ internal fun glassChipRowSelectedIndex(ids: List<String>, selectedId: String): I
     return if (hit >= 0) hit else 0
 }
 
-/** Only the selected chip may claim MenuFocusGate — mirrors episode discs. */
+/** Source cards: only the selected row claims MenuFocusGate. */
 internal fun glassChipRowClaimsInitialFocus(selected: Boolean): Boolean = selected
+
+/**
+ * Chip rows: claim by [selectedIndex] (miss falls back to 0) so TV always has
+ * a D-pad target even when [selectedId] is not in the list yet.
+ */
+internal fun glassChipRowClaimsInitialFocusAt(index: Int, selectedIndex: Int): Boolean =
+    index >= 0 && index == selectedIndex
 
 /**
  * Scroll X so [selectedIndex] is fully visible (prefer centered when the chip
@@ -400,17 +408,22 @@ internal fun GlassResolutionChipRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { index, (id, label) ->
-            GlassResolutionChip(
-                label = glassResolutionChipLabel(label),
-                selected = id.equals(selectedId, ignoreCase = true),
-                onClick = { onSelect(id) },
-                onWidthPx = { w ->
-                    if (index in chipWidths.indices && chipWidths[index] != w) {
-                        chipWidths[index] = w
-                        widthsTick++
-                    }
-                },
-            )
+            // Key by id so sticky insert/drop does not keep MenuFocusGate on
+            // the wrong slot when the selected chip moves index.
+            key(id) {
+                GlassResolutionChip(
+                    label = glassResolutionChipLabel(label),
+                    selected = id.equals(selectedId, ignoreCase = true),
+                    claimInitialFocus = glassChipRowClaimsInitialFocusAt(index, selectedIndex),
+                    onClick = { onSelect(id) },
+                    onWidthPx = { w ->
+                        if (index in chipWidths.indices && chipWidths[index] != w) {
+                            chipWidths[index] = w
+                            widthsTick++
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -421,6 +434,7 @@ internal fun GlassResolutionChip(
     selected: Boolean,
     onClick: () -> Unit,
     onWidthPx: ((Float) -> Unit)? = null,
+    claimInitialFocus: Boolean = glassChipRowClaimsInitialFocus(selected),
 ) {
     val view = LocalView.current
     val shape = RoundedCornerShape(999.dp)
@@ -433,7 +447,7 @@ internal fun GlassResolutionChip(
         maxLines = 1,
         modifier = Modifier
             .onSizeChanged { onWidthPx?.invoke(it.width.toFloat()) }
-            .menuInitialFocus(enabled = glassChipRowClaimsInitialFocus(selected))
+            .menuInitialFocus(enabled = claimInitialFocus)
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .clip(shape)
             .background(

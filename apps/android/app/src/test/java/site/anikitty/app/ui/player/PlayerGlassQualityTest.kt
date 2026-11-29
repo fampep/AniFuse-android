@@ -19,6 +19,11 @@ class PlayerGlassQualityTest {
         assertEquals(0, glassChipRowSelectedIndex(ids, "missing"))
         assertTrue(glassChipRowClaimsInitialFocus(selected = true))
         assertFalse(glassChipRowClaimsInitialFocus(selected = false))
+        // Miss → selectedIndex 0; first chip still claims TV focus.
+        assertTrue(glassChipRowClaimsInitialFocusAt(index = 0, selectedIndex = 0))
+        assertFalse(glassChipRowClaimsInitialFocusAt(index = 1, selectedIndex = 0))
+        assertTrue(glassChipRowClaimsInitialFocusAt(index = 3, selectedIndex = 3))
+        assertFalse(glassChipRowClaimsInitialFocusAt(index = -1, selectedIndex = 0))
         val widths = listOf(80f, 90f, 90f, 90f, 90f)
         // Selected already fully visible → 0.
         assertEquals(
