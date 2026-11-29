@@ -160,6 +160,36 @@ class SourceFailoverTest {
                 freshResolveHeld = false,
             ),
         )
+        // Cast failCastSource / cast applyPlaybackError defer matches phone.
+        assertTrue(
+            castFailShouldDefer(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            castFailShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                freshResolveHeld = false,
+            ),
+        )
+        // Lone freshResolve must NOT defer failCastSource — reclaim needs recoverExhausted.
+        assertFalse(
+            castFailShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = true,
+            ),
+        )
+        assertFalse(
+            castFailShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
         assertTrue(phoneSettleAllowsShadowSwap(refreshingSources = true, settleAfterResolve = false))
         assertFalse(phoneSettleAllowsShadowSwap(refreshingSources = false, settleAfterResolve = true))
         assertFalse(phoneSettleAllowsShadowSwap(refreshingSources = true, settleAfterResolve = true))

@@ -2096,7 +2096,6 @@ fun PlayerScreen(
         }
         val currentUrl = latestSources.getOrNull(latestSourceIndex)?.url
         if (failUrlShouldSuppress(castFailUrl[0], currentUrl)) return
-        castFailUrl[0] = currentUrl
         val decision = sourceFailover(
             index = latestSourceIndex,
             count = latestSources.size,
@@ -2105,6 +2104,22 @@ fun PlayerScreen(
             historyMs = latestStartPositionMs,
             allowHistory = latestAllowHistory,
         )
+        // During refresh/settle do not walk or second recoverExhausted — and do
+        // not stamp castFailUrl (settle's fresh first host must stay walkable).
+        if (
+            castFailShouldDefer(
+                refreshingSources,
+                settleAfterResolve,
+                freshResolve.get(),
+            )
+        ) {
+            if (phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)) {
+                swapToShadow(decision.resumeMs)
+            }
+            return
+        }
+        // Stamp only when this failure actually walks / recovers.
+        castFailUrl[0] = currentUrl
         if (swapToShadow(decision.resumeMs)) return
         val next = nextIndexSkippingDead(fromCast = true)
         if (next != null) {
@@ -2133,11 +2148,10 @@ fun PlayerScreen(
             listOfNotNull(e.message, cause).joinToString(" — ").ifBlank { "Playback failed" },
         )
         val recovery = sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)
-        // Phone has no castFailUrl — during refresh/settle do not walk or paint.
+        // During refresh/settle/freshResolve do not walk, paint, or failCastSource.
         // Shadow only while refreshing (playlist still dead); after settle the
         // playlist is already fresh and shadow would poison the new first host.
         if (
-            !fromCast &&
             phoneErrorDuringSettleShouldDefer(
                 refreshingSources,
                 settleAfterResolve,
@@ -2148,7 +2162,9 @@ fun PlayerScreen(
                 (recovery == SourceRecovery.NextSource || recovery == SourceRecovery.GiveUp) &&
                 phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)
             ) {
-                val leaveOffline = offlinePlaybackHoldsSource(playingOffline) && offlineRetried
+                val leaveOffline = !fromCast &&
+                    offlinePlaybackHoldsSource(playingOffline) &&
+                    offlineRetried
                 // swapToShadow bumps recoverGen + settle when a refresh owns.
                 swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)
             }

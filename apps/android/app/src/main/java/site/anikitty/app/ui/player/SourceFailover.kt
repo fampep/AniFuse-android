@@ -171,6 +171,20 @@ internal fun phoneErrorDuringSettleShouldDefer(
     freshResolveHeld: Boolean,
 ): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
 
+/**
+ * [PlayerScreen.failCastSource] defers only while overlay/settle owns recovery —
+ * same gate as phone stall. Ignores a lone [freshResolveHeld] so stale CAS
+ * latch reclaim via [PlayerScreen.recoverExhausted] can still run.
+ */
+internal fun castFailShouldDefer(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    @Suppress("UNUSED_PARAMETER") freshResolveHeld: Boolean = false,
+): Boolean = stallExhaustedShouldDeferToRefresh(
+    refreshingSources = refreshingSources,
+    settleAfterResolve = settleAfterResolve,
+)
+
 /** Shadow mid-refresh is safe; shadow after settle would blame the new first row. */
 internal fun phoneSettleAllowsShadowSwap(
     refreshingSources: Boolean,
