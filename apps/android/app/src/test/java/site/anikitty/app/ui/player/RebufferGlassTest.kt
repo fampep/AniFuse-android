@@ -125,7 +125,8 @@ class RebufferGlassTest {
                 budgetMs = COLD_STALL_MS,
             ),
         )
-        assertNull(
+        assertEquals(
+            "Switching source",
             offlineRebufferGlassNote(
                 offlineHold = true,
                 offlineRetried = true,
@@ -384,7 +385,7 @@ class RebufferGlassTest {
         val offlineLeaveEarly = offlineLeaveSoon.copy(
             phoneTrickleStallAgeMs = SHADOW_STALL_MS - 2_000L,
         )
-        assertEquals("Buffering", playerBufferingGlassLabel(offlineLeaveEarly))
+        assertEquals("Switching source", playerBufferingGlassLabel(offlineLeaveEarly))
         val castSwitch = PlayerBufferingGlassInput(
             recoveryNote = null,
             isCasting = true,

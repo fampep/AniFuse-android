@@ -45,8 +45,9 @@ internal fun rebufferGlassSwitchingAllowed(
  * before [offlineCacheStallAction] trips, so theater + PiP never sit on a
  * generic "Buffering" lie through a 4.5s zombie stall.
  *
- * [LeaveShadow] mirrors live "Switching soon" and only surfaces in the last
- * second; hold-retry and no-shadow stalls show throughout the stall age.
+ * [LeaveShadow] paints "Switching source" for the full stall age (like
+ * hold-retry); live generic budget may still show "Switching soon" in the
+ * last second when [rebufferGlassSwitchingAllowed] is true.
  */
 internal fun offlineRebufferGlassNote(
     offlineHold: Boolean,
@@ -60,10 +61,6 @@ internal fun offlineRebufferGlassNote(
         offlineRetried = offlineRetried,
         shadowLeaveReady = shadowLeaveReady,
     )
-    if (action == OfflineCacheStallAction.LeaveShadow) {
-        val remaining = budgetMs - stallAgeMs
-        if (budgetMs <= 0L || remaining > 1_000L) return null
-    }
     return offlineCacheStallRecoveryNote(action)
 }
 
