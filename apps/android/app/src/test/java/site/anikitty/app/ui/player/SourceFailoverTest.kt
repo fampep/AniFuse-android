@@ -174,7 +174,8 @@ class SourceFailoverTest {
                 freshResolveHeld = false,
             ),
         )
-        assertTrue(
+        // Lone freshResolve must NOT defer failCastSource — reclaim needs recoverExhausted.
+        assertFalse(
             castFailShouldDefer(
                 refreshingSources = false,
                 settleAfterResolve = false,
