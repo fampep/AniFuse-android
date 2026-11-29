@@ -38,6 +38,72 @@ internal fun resumeStillAhead(armedMs: Long, positionMs: Long): Boolean =
     armedMs > 2_000L && positionMs < armedMs - 1_000L
 
 /**
+ * Failover / standby resume — fold every stamp the user may be waiting on.
+ * ExoPlayer can lag [playerPositionMs] behind [positionMs] / [playheadMs]
+ * while a forward seek is still open. A rewind is the opposite: the player
+ * clock (or a playhead already ratcheted to it) sits ahead of [resumeAtMs],
+ * and max() would store that old time until playback catches it.
+ */
+internal fun phonePlaybackLiveMs(
+    playerPositionMs: Long,
+    positionMs: Long,
+    playheadMs: Long,
+    resumeAtMs: Long,
+): Long {
+    val player = playerPositionMs.coerceAtLeast(0L)
+    val position = positionMs.coerceAtLeast(0L)
+    val playhead = playheadMs.coerceAtLeast(0L)
+    val resume = resumeAtMs.coerceAtLeast(0L)
+    if (resume > 2_000L) {
+        val playerStillPreSeek = player > resume + 1_000L &&
+            playhead <= resume + 1_000L &&
+            position <= resume + 1_500L
+        val playheadInflated = playhead > resume + 1_000L && player <= resume + 1_500L
+        if (playerStillPreSeek || playheadInflated) return resume
+    }
+    return maxOf(player, position, playhead, resume)
+}
+
+/**
+ * Progress-loop clock on phone. Forward seeks hold the higher target until
+ * the player lands. Rewinds publish the seek target while ExoPlayer is still
+ * on the pre-seek clock, then follow the player once it lands — never the
+ * max of the two.
+ */
+internal fun phoneProgressClockMs(
+    rawPlayerMs: Long,
+    positionMs: Long,
+    playheadMs: Long,
+    resumeAtMs: Long,
+    seekGraceActive: Boolean,
+): Long {
+    val raw = rawPlayerMs.coerceAtLeast(0L)
+    val position = positionMs.coerceAtLeast(0L)
+    val playhead = playheadMs.coerceAtLeast(0L)
+    val resume = resumeAtMs.coerceAtLeast(0L)
+    // Restart into the opening. resume <= 2s is not a forward hold, but grace
+    // is open and the stamps sit on the new target while the player clock
+    // is still the old one. Once the gap collapses, follow the player.
+    if (seekGraceActive && resume <= 2_000L && position <= 2_000L && playhead <= 2_000L && raw > playhead + 3_000L) {
+        return maxOf(position, playhead, resume)
+    }
+    val intent = phonePlaybackLiveMs(
+        playerPositionMs = raw,
+        positionMs = position,
+        playheadMs = playhead,
+        resumeAtMs = resume,
+    )
+    if (intent <= 2_000L) return raw
+    if (resume > 2_000L && raw > resume + 1_000L && playhead <= resume + 1_000L) {
+        return resume
+    }
+    if (seekGraceActive || resumeStillAhead(intent, raw)) {
+        return maxOf(raw, intent)
+    }
+    return raw
+}
+
+/**
  * Whether the playhead has moved far enough to write watch history.
  *
  * Forward playback saves every [stepMs]. A rewind does too, so leaving the

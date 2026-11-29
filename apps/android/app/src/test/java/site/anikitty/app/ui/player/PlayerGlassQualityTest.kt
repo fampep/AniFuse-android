@@ -144,9 +144,11 @@ class PlayerGlassQualityTest {
     }
 
     @Test
-    fun standbyResumePrefersLivePlayerOverStalePlayhead() {
-        // Live player wins over a lagging playhead / open-frame stamp.
+    fun standbyResumeNeverRegressesBelowSeekIntent() {
+        // Live player wins when it is ahead of a lagging playhead stamp.
         assertEquals(1_200_000L, glassStandbyResumeMs(1_200_000L, playheadMs = 30_000L))
+        // Forward scrub intent wins when ExoPlayer has not landed yet.
+        assertEquals(900_000L, glassStandbyResumeMs(120_000L, playheadMs = 900_000L))
         // Null / negative player falls back to playhead.
         assertEquals(45_000L, glassStandbyResumeMs(null, playheadMs = 45_000L))
         assertEquals(45_000L, glassStandbyResumeMs(-1L, playheadMs = 45_000L))

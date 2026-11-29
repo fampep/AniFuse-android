@@ -3191,7 +3191,13 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(e: PlaybackException) {
-                val pos = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: playhead.ms
+                val raw = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: playhead.ms
+                val pos = phonePlaybackLiveMs(
+                    playerPositionMs = raw,
+                    positionMs = positionMs,
+                    playheadMs = playhead.ms,
+                    resumeAtMs = resumeAtMs,
+                )
                 applyPlaybackError(activePlayer, e, pos, fromCast = false)
             }
         }
@@ -3386,11 +3392,27 @@ fun PlayerScreen(
                     }
                 }
                 val trustCastClock = (!isCasting || castItemStarted) && !castClockStale
-                val pos = if (trustCastClock) rawPos else playhead.ms
-                if (trustCastClock) {
-                    playhead.ms = rawPos
-                    if (rawDur > 0 && rawDur != durationMs) durationMs = rawDur
+                val seekGraceActive = !isCasting &&
+                    phoneSeekSuppressesStall(
+                        seekArmedAtMs = phoneSeekArmedAt,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                val pos = if (trustCastClock) {
+                    if (isCasting) {
+                        rawPos.also { playhead.ms = it }
+                    } else {
+                        phoneProgressClockMs(
+                            rawPlayerMs = rawPos,
+                            positionMs = positionMs,
+                            playheadMs = playhead.ms,
+                            resumeAtMs = resumeAtMs,
+                            seekGraceActive = seekGraceActive,
+                        ).also { playhead.ms = it }
+                    }
+                } else {
+                    playhead.ms
                 }
+                if (trustCastClock && rawDur > 0 && rawDur != durationMs) durationMs = rawDur
                 if (!isCasting && p is ExoPlayer) {
                     val format = p.videoFormat
                     val height = format?.height ?: 0
@@ -3435,10 +3457,16 @@ fun PlayerScreen(
                         // mid-list with deadHosts full must still recoverExhausted.
                         if (tick.trip && !offlinePlaybackHoldsSource(playingOffline)) {
                         stallSince = 0L
+                        val failoverLive = phonePlaybackLiveMs(
+                            playerPositionMs = pos,
+                            positionMs = positionMs,
+                            playheadMs = playhead.ms,
+                            resumeAtMs = resumeAtMs,
+                        )
                         val decision = sourceFailover(
                             index = latestSourceIndex,
                             count = latestSources.size,
-                            livePositionMs = maxOf(pos, resumeAtMs),
+                            livePositionMs = failoverLive,
                             heldResumeMs = resumeAtMs,
                             historyMs = startPositionMs,
                             allowHistory = allowHistoryFallback,
@@ -3582,11 +3610,16 @@ fun PlayerScreen(
                     if (shouldAuto) {
                         lastAutoSkippedKey = skipKey
                         // CastPlayer and ExoPlayer share this seek path.
-                        runCatching { p.seekTo(safeSeekTarget(iv.endMs, rawDur, durationMs)) }
+                        val landed = safeSeekTarget(iv.endMs, rawDur, durationMs)
+                        runCatching { p.seekTo(landed) }
                         val seekStamp = System.currentTimeMillis()
                         phoneSeekArmedAt = seekStamp
                         if (isCasting) castSeekArmedAt = seekStamp
-                        playhead.ms = iv.endMs
+                        playhead.ms = landed
+                        positionMs = landed
+                        resumeAtMs = landed
+                        didSeekStart = false
+                        allowHistoryFallback = false
                     }
                 }
                 val dur = if (d > 0) d else if (trustCastClock) durationMs else 0L
@@ -3623,7 +3656,8 @@ fun PlayerScreen(
                 }
                 val requestedResume = maxOf(
                     resumeAtMs,
-                    if (!didSeekStart) startPositionMs else 0L,
+                    positionMs,
+                    if (!didSeekStart && allowHistoryFallback) startPositionMs else 0L,
                 )
                 heldResumeMs = reachableResumeMs(
                     armedResumeMs(heldResumeMs, requestedResume),
@@ -3830,6 +3864,9 @@ fun PlayerScreen(
         if (isCasting) castSeekArmedAt = seekStamp
         positionMs = target
         playhead.ms = target
+        resumeAtMs = target
+        didSeekStart = false
+        allowHistoryFallback = false
         KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
         val sameDir = seekFlashMs == 0L ||
             (seekFlashMs > 0L && deltaMs > 0L) ||
@@ -3850,6 +3887,9 @@ fun PlayerScreen(
         if (isCasting) castSeekArmedAt = seekStamp
         positionMs = target
         playhead.ms = target
+        resumeAtMs = target
+        didSeekStart = false
+        allowHistoryFallback = false
         controlsVisible = true
     }
 
@@ -4656,6 +4696,9 @@ fun PlayerScreen(
                         if (isCasting) castSeekArmedAt = seekStamp
                         positionMs = landed
                         playhead.ms = landed
+                        resumeAtMs = landed
+                        didSeekStart = false
+                        allowHistoryFallback = false
                         scrubbing = false
                         gestureDragging = false
                     } else if (dragged && edgeZone != PlayerEdgeZone.Center) {
@@ -5514,6 +5557,9 @@ fun PlayerScreen(
                             if (isCasting) castSeekArmedAt = seekStamp
                             playhead.ms = target
                             positionMs = target
+                            resumeAtMs = target
+                            didSeekStart = false
+                            allowHistoryFallback = false
                             scrubbing = false
                         },
                         castMode = castScreenUp || isCasting,
@@ -5644,6 +5690,9 @@ fun PlayerScreen(
                             if (isCasting) castSeekArmedAt = seekStamp
                             playhead.ms = target
                             positionMs = target
+                            resumeAtMs = target
+                            didSeekStart = false
+                            allowHistoryFallback = false
                             scrubbing = false
                         },
                     )

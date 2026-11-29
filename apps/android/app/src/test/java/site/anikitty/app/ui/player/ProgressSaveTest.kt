@@ -78,4 +78,136 @@ class ProgressSaveTest {
         assertFalse(resumeStillAhead(armedMs = 0L, positionMs = 15_000L))
         assertTrue(progressSaveDue(positionMs = 15_000L, lastSavedMs = 1_200_000L))
     }
+
+    @Test
+    fun phonePlaybackLiveFoldsSeekStamps() {
+        assertEquals(
+            900_000L,
+            phonePlaybackLiveMs(
+                playerPositionMs = 120_000L,
+                positionMs = 900_000L,
+                playheadMs = 880_000L,
+                resumeAtMs = 0L,
+            ),
+        )
+        assertEquals(
+            1_500_000L,
+            phonePlaybackLiveMs(
+                playerPositionMs = 40_000L,
+                positionMs = 0L,
+                playheadMs = 0L,
+                resumeAtMs = 1_500_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun phoneProgressClockHoldsSeekDuringGraceAndUntilLand() {
+        assertEquals(
+            900_000L,
+            phoneProgressClockMs(
+                rawPlayerMs = 200_000L,
+                positionMs = 900_000L,
+                playheadMs = 900_000L,
+                resumeAtMs = 900_000L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            900_000L,
+            phoneProgressClockMs(
+                rawPlayerMs = 200_000L,
+                positionMs = 900_000L,
+                playheadMs = 200_000L,
+                resumeAtMs = 0L,
+                seekGraceActive = false,
+            ),
+        )
+        assertEquals(
+            899_500L,
+            phoneProgressClockMs(
+                rawPlayerMs = 899_500L,
+                positionMs = 900_000L,
+                playheadMs = 899_500L,
+                resumeAtMs = 0L,
+                seekGraceActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun aRewindDoesNotRatchetThePreSeekClock() {
+        assertEquals(
+            120_000L,
+            phonePlaybackLiveMs(
+                playerPositionMs = 600_000L,
+                positionMs = 120_000L,
+                playheadMs = 120_000L,
+                resumeAtMs = 120_000L,
+            ),
+        )
+        assertEquals(
+            120_000L,
+            phonePlaybackLiveMs(
+                playerPositionMs = 120_000L,
+                positionMs = 120_000L,
+                playheadMs = 600_000L,
+                resumeAtMs = 120_000L,
+            ),
+        )
+        assertEquals(
+            120_000L,
+            phoneProgressClockMs(
+                rawPlayerMs = 600_000L,
+                positionMs = 120_000L,
+                playheadMs = 120_000L,
+                resumeAtMs = 120_000L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            120_400L,
+            phoneProgressClockMs(
+                rawPlayerMs = 120_400L,
+                positionMs = 120_000L,
+                playheadMs = 120_000L,
+                resumeAtMs = 120_000L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            130_000L,
+            phoneProgressClockMs(
+                rawPlayerMs = 130_000L,
+                positionMs = 120_000L,
+                playheadMs = 125_000L,
+                resumeAtMs = 120_000L,
+                seekGraceActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun aRestartDuringGracePublishesTheOpeningUntilThePlayerLands() {
+        assertEquals(
+            0L,
+            phoneProgressClockMs(
+                rawPlayerMs = 600_000L,
+                positionMs = 0L,
+                playheadMs = 0L,
+                resumeAtMs = 0L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            2_500L,
+            phoneProgressClockMs(
+                rawPlayerMs = 2_500L,
+                positionMs = 0L,
+                playheadMs = 2_000L,
+                resumeAtMs = 0L,
+                seekGraceActive = true,
+            ),
+        )
+    }
 }
