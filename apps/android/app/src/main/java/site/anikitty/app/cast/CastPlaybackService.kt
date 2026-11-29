@@ -137,12 +137,16 @@ class CastPlaybackService : Service() {
 
     private fun flushProgress() {
         val helper = CastLifetime.current() ?: return
-        // Always write from the receiver while casting — screen-open dual
-        // writers used to stamp the wrong episode / phone playhead.
-        if (!castServiceOwnsProgress(helper.casting, helper.isLoadInFlight())) return
         val playing = helper.playingItem ?: return
         val target = helper.progressTarget ?: return
-        if (!castProgressMatches(target, playing)) return
+        // Room during prepare (LocalOnly); AniList only when settled.
+        val policy = castProgressFlushPolicy(
+            casting = helper.casting,
+            loadInFlight = helper.isLoadInFlight(),
+            target = target,
+            playing = playing,
+        )
+        if (policy == CastProgressFlush.Skip) return
         if (target.anilistId <= 0 || DemoLibrary.find(target.anilistId) != null) return
         val position = helper.receiverPositionMs()
         val duration = helper.receiverDurationMs()
@@ -161,6 +165,9 @@ class CastPlaybackService : Service() {
                         now = System.currentTimeMillis(),
                     ) ?: return@runBlocking null
                     dao.upsert(next)
+                    // Completions always push — LocalOnly Room advance during
+                    // prepare would otherwise skip GraphQL forever (row already
+                    // past watched episode when settle arrives).
                     val report = castProgressToReport(before, next, target.episode)
                     if (report != null && helper.reportedThrough < report && app.aniListAuth.isLinked) {
                         val pushed = app.aniListSync.pushProgress(

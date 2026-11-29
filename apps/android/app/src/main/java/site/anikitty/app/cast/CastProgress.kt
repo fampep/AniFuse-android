@@ -106,9 +106,34 @@ internal fun commitCastProgress(
 }
 
 /**
- * While Chromecast owns the episode, progress always comes from the receiver
- * clock — even with the player screen open. Dual writers used to stamp the
- * navigation episode with a stale phone playhead during handoff.
+ * How far a cast progress tick may go.
+ * [LocalOnly] keeps Room / Continue honest during Sources·Quality·next-ep
+ * prepare. Episode completions still push AniList immediately — deferring
+ * them loses the mark once Room is already past the watched episode.
+ * [LocalAndAniList] is the settled path (same flush; policy kept for callers).
+ */
+internal enum class CastProgressFlush {
+    Skip,
+    LocalOnly,
+    LocalAndAniList,
+}
+
+internal fun castProgressFlushPolicy(
+    casting: Boolean,
+    loadInFlight: Boolean,
+    target: CastProgressTarget?,
+    playing: CastItemKey?,
+): CastProgressFlush {
+    if (!casting || target == null || playing == null) return CastProgressFlush.Skip
+    if (!castProgressMatches(target, playing)) return CastProgressFlush.Skip
+    return if (loadInFlight) CastProgressFlush.LocalOnly else CastProgressFlush.LocalAndAniList
+}
+
+/**
+ * Settled cast owns AniList pushes from the receiver clock.
+ * Dual writers used to stamp the navigation episode with a stale phone
+ * playhead during handoff — AniList still waits for !loadInFlight.
+ * Room writes during prepare use [castProgressFlushPolicy] LocalOnly.
  */
 internal fun castServiceOwnsProgress(
     casting: Boolean,
