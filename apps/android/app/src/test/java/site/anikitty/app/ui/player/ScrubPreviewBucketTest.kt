@@ -240,4 +240,48 @@ class ScrubPreviewBucketTest {
         assertFalse(scrubPreviewShouldPollIndex(scrubbing = false, indexSettled = false))
         assertFalse(scrubPreviewShouldPollIndex(scrubbing = false, indexSettled = true))
     }
+
+    @Test
+    fun decodeRetriesUntilPlateCommits() {
+        assertEquals(48L, scrubPreviewDecodeRetryMs())
+        // Cold plate under a real cue — keep decoding.
+        assertTrue(
+            scrubPreviewShouldRetryDecode(
+                scrubbing = true,
+                scrubKey = 1_000L,
+                plateKey = -1L,
+            ),
+        )
+        // Retain miss — previous plate still under a new cue.
+        assertTrue(
+            scrubPreviewShouldRetryDecode(
+                scrubbing = true,
+                scrubKey = 3_000L,
+                plateKey = 0L,
+            ),
+        )
+        // Committed — stop.
+        assertFalse(
+            scrubPreviewShouldRetryDecode(
+                scrubbing = true,
+                scrubKey = 1_000L,
+                plateKey = 1_000L,
+            ),
+        )
+        // Leave-bar / clear.
+        assertFalse(
+            scrubPreviewShouldRetryDecode(
+                scrubbing = false,
+                scrubKey = 1_000L,
+                plateKey = -1L,
+            ),
+        )
+        assertFalse(
+            scrubPreviewShouldRetryDecode(
+                scrubbing = true,
+                scrubKey = -1L,
+                plateKey = -1L,
+            ),
+        )
+    }
 }

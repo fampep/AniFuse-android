@@ -122,5 +122,8 @@ class ThumbnailVttTest {
         assertEquals(8_000L, thumbnailSpriteMissBackoffMs(4_000L))
         assertEquals(8_000L, thumbnailSpriteMissBackoffMs(8_000L))
         assertEquals(8_000L, thumbnailSpriteMissBackoffMs(16_000L))
+        // Decode-retry misses must not stampede neighbor sprite fetches.
+        assertFalse(thumbnailShouldPrefetchNeighbors(cropHit = false))
+        assertTrue(thumbnailShouldPrefetchNeighbors(cropHit = true))
     }
 }

@@ -53,13 +53,21 @@ internal class ThumbnailLoader(
     private val spriteMissDelayMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val ledgerGen = AtomicLong(0L)
 
+    /**
+     * Decode the plate under [positionMs]. Neighbor sprite prefetch runs only
+     * after a crop hit — a miss must not fire-and-forget [warmNeighborsAsync],
+     * or the 48ms SeekPreview decode-retry loop stampedes [spriteGates] while
+     * the sheet is still in backoff.
+     */
     suspend fun frame(positionMs: Long): Bitmap? = withContext(Dispatchers.IO) {
         ensureIndex()
         val cue = cueAt(cues, positionMs)
         if (cue != null) {
             val bitmap = crop(cue)
-            // Neighbor HTTP must not stall the scrub preview for this cue.
-            warmNeighborsAsync(positionMs)
+            // Same contract as warmAround: neighbors only after a real plate.
+            if (thumbnailShouldPrefetchNeighbors(bitmap != null)) {
+                warmNeighborsAsync(positionMs)
+            }
             return@withContext bitmap
         }
         localFrame(positionMs)
@@ -296,6 +304,13 @@ internal class ThumbnailLoader(
             .build()
     }
 }
+
+/**
+ * Neighbor sprite prefetch after [ThumbnailLoader.frame] / warmAround.
+ * Misses (and the 48ms SeekPreview decode-retry loop) must not enqueue
+ * warmNeighborsAsync — that stampedes [spriteGates] during backoff.
+ */
+internal fun thumbnailShouldPrefetchNeighbors(cropHit: Boolean): Boolean = cropHit
 
 /** True while a sprite miss is still inside its backoff window. */
 internal fun thumbnailSpriteMissStillCooling(nowMs: Long, retryAtMs: Long): Boolean =

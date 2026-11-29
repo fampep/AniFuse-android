@@ -198,3 +198,22 @@ internal fun scrubPreviewShouldPollIndex(
     scrubbing: Boolean,
     indexSettled: Boolean,
 ): Boolean = scrubbing && !indexSettled
+
+/** Cadence for display decode retries — same family as the 48ms drag warm loop. */
+internal fun scrubPreviewDecodeRetryMs(): Long = 48L
+
+/**
+ * True while scrubbing a real cue whose plate has not committed yet.
+ * Keep calling [ThumbnailLoader.frame] so a late warmAround / VTT settle /
+ * sprite backoff expiry can advance [plateKey] instead of leaving glass on
+ * shimmer or a retained neighbor for the rest of the cue.
+ *
+ * [plateKey] == [scrubKey] → committed; stop.
+ * [plateKey] < 0 → still cold; retry.
+ * [plateKey] != [scrubKey] → retain miss; retry.
+ */
+internal fun scrubPreviewShouldRetryDecode(
+    scrubbing: Boolean,
+    scrubKey: Long,
+    plateKey: Long,
+): Boolean = scrubbing && scrubKey >= 0L && plateKey != scrubKey
