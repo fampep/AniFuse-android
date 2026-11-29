@@ -597,6 +597,7 @@ fun PlayerScreen(
                 playlistHosts = playlistHosts,
                 affinityHosts = affinitySeedHosts(),
                 shadowHost = shadowHost,
+                scoreOf = { PlaybackHostHealth.score(it) },
             )
             HostHealthProbe.kickRemembered(
                 preferredHost = preferred,

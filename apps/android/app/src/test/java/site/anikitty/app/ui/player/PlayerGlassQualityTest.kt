@@ -269,6 +269,47 @@ class PlayerGlassQualityTest {
     }
 
     @Test
+    fun playlistPreferredHostPicksHighestRaceScore() {
+        val hosts = listOf("cdn-cold.example", "cdn-hot.example", "cdn-mid.example")
+        assertEquals(
+            "cdn-hot.example",
+            glassSourcesPlaylistPreferredHost(
+                playlistHosts = hosts,
+                playing = "cdn-a.example",
+                mapped = "",
+                scoreOf = {
+                    when (it) {
+                        "cdn-hot.example" -> 900
+                        "cdn-mid.example" -> 400
+                        else -> -1
+                    }
+                },
+            ),
+        )
+        // Equal scores → earlier playlist index.
+        assertEquals(
+            "cdn-cold.example",
+            glassSourcesPlaylistPreferredHost(
+                playlistHosts = hosts,
+                playing = "cdn-a.example",
+                mapped = "",
+                scoreOf = { 10 },
+            ),
+        )
+        // PreferredHost path uses Race score, not forward resolve order.
+        assertEquals(
+            "cdn-hot.example",
+            glassSourcesPreferredHost(
+                playingHost = "cdn-a.example",
+                playingLatencyMs = null,
+                playlistHosts = listOf("cdn-cold.example", "cdn-hot.example"),
+                shadowHost = null,
+                scoreOf = { if (it == "cdn-hot.example") 500 else 0 },
+            ),
+        )
+    }
+
+    @Test
     fun glassSourcesSectionLabelPrefersLiveOverAffinity() {
         assertEquals(
             "Sources · Live race",
