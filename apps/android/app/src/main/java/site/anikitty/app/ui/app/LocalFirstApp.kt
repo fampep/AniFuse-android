@@ -2528,7 +2528,13 @@ private fun TitleDetailScreen(
         listBadge = listStatusBadge(history?.listStatus)
         // Room owns offline stars until AniList media confirms (or pending drains).
         listScore = history?.listScore ?: 0
-        favourite = anime.isFavourite
+        // Pending heart must seed before media() — a failed/skipped fetch must
+        // not snap back to stale catalog isFavourite while SYNC · N still owns it.
+        val pendingFavSeed = aniListSync.pendingFavourite(anime.id)
+        favourite = aniListFavouriteOptimistic(
+            baseFavourite = anime.isFavourite,
+            pendingDesired = pendingFavSeed,
+        )
         if (sampleHistory != null) {
             detailLoading = false
         } else if (!anime.detailLoaded || aniListAuth.isLinked) {
