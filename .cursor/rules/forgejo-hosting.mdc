@@ -9,9 +9,9 @@ AniFuse source of truth is the **self-hosted Forgejo** instance — never GitHub
 
 ## Canonical remote
 
-- **Web:** http://143.246.203.212:3000/anifuse/anifuse-android
-- **Clone / origin:** `http://143.246.203.212:3000/anifuse/anifuse-android.git`
-- **Host:** Forgejo 17.x on VPS `143.246.203.212` (systemd `forgejo.service` + `forgejo-runner.service`)
+- **Web:** https://git.anikitty.moe/anifuse/anifuse-android
+- **Clone / origin:** `https://git.anikitty.moe/anifuse/anifuse-android.git`
+- **Host:** Forgejo 17.x at `https://git.anikitty.moe` (VPS `143.246.203.212`, Caddy TLS) (systemd `forgejo.service` + `forgejo-runner.service`)
 
 ## Hard rules (every session)
 
@@ -29,5 +29,5 @@ AniFuse source of truth is the **self-hosted Forgejo** instance — never GitHub
 ## Auth notes for agents
 
 - Forgejo admin user: `anifuse` (prefer access tokens / Authorized Integrations for automation).
-- Prefer HTTP to `:3000` for push/pull from Windows (OpenSSH KEX may fail against this Debian host).
+- Prefer `https://git.anikitty.moe` (Caddy). Direct `:3000` is localhost-only behind the proxy for push/pull from Windows (OpenSSH KEX may fail against this Debian host).
 - Do not commit tokens, root passwords, or `app.ini` secrets into the repo. Audience values for Authorized Integrations are public and safe to commit.

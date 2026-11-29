@@ -1,6 +1,6 @@
-# Contributing to AniFuse
+﻿# Contributing to AniFuse
 
-AniFuse is an Android app. Pull requests land on `main` on self-hosted Forgejo: [`anifuse/anifuse-android`](http://143.246.203.212:3000/anifuse/anifuse-android). GitHub is not the live source — do not open PRs there.
+AniFuse is an Android app. Pull requests land on `main` on self-hosted Forgejo: [`anifuse/anifuse-android`](https://git.anikitty.moe/anifuse/anifuse-android). GitHub is not the live source — do not open PRs there.
 
 ## What to work on
 

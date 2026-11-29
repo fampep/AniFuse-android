@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
   <img src="docs/brand/anikitty-icon-512.png" alt="AniFuse" width="96" height="96">
 
   <h1>AniFuse</h1>
@@ -7,15 +7,15 @@
   Monochrome glass chrome. Colour stays in the artwork. Progress stays with you.</p>
 
   <p>
-    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/stable-Forgejo_releases-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Stable releases on Forgejo"></a>
-    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/dev-rolling_APK-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Rolling dev APK"></a>
+    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/stable-Forgejo_releases-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Stable releases on Forgejo"></a>
+    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/dev-rolling_APK-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Rolling dev APK"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Apache License 2.0"></a>
     <img src="https://img.shields.io/badge/Android-8%2B-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Android 8 or newer">
   </p>
 
   <p>
-    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/download-stable-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the latest stable release"></a>
-    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/download-dev-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the rolling dev build"></a>
+    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/download-stable-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the latest stable release"></a>
+    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/download-dev-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the rolling dev build"></a>
   </p>
 
   <p>
@@ -25,7 +25,7 @@
   <p>
     <a href="https://t.me/Anikittymoe">Telegram</a>
     ·
-    <a href="http://143.246.203.212:3000/anifuse/anifuse-android/issues">Issues</a>
+    <a href="https://git.anikitty.moe/anifuse/anifuse-android/issues">Issues</a>
     ·
     <a href="CONTRIBUTING.md">Contributing</a>
   </p>
@@ -34,7 +34,7 @@
 > [!IMPORTANT]
 > **Canonical source is self-hosted Forgejo — not GitHub.**
 >
-> **Home:** [http://143.246.203.212:3000/anifuse/anifuse-android](http://143.246.203.212:3000/anifuse/anifuse-android)
+> **Home:** [https://git.anikitty.moe/anifuse/anifuse-android](https://git.anikitty.moe/anifuse/anifuse-android)
 >
 > Code, issues, PRs, Actions, and APK releases live there. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
 
@@ -59,7 +59,7 @@
 >
 > **You are responsible** for the laws where you are, and for the terms of every site an extension opens.
 >
-> **No warranty. Use at your own risk.** Install APKs only from the [releases on this Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android/releases). A file from anywhere else is not this project.
+> **No warranty. Use at your own risk.** Install APKs only from the [releases on this Forgejo](https://git.anikitty.moe/anifuse/anifuse-android/releases). A file from anywhere else is not this project.
 
 ---
 
@@ -73,7 +73,7 @@ AniFuse is a **local-first Android client** (Kotlin, Jetpack Compose, Media3).
 | Deep link | `anikitty://` (kept so existing installs update in place) |
 | Account | AniList on device — there is no AniFuse account |
 | Streams | Live site extensions on the phone (bundled + store). Optional self-hosted resolve API on the same VPS |
-| Source | Self-hosted [Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android) (not GitHub) |
+| Source | Self-hosted [Forgejo](https://git.anikitty.moe/anifuse/anifuse-android) (not GitHub) |
 
 Black-and-white chrome. Anime artwork carries the colour. The floating glass dock is always one thumb away from Home, Discover, Search, Library, and Profile.
 
@@ -85,8 +85,8 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 
 | Channel | Get it | Notes |
 | --- | --- | --- |
-| **Stable** | [Releases on Forgejo](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
-| **Dev** | [Rolling APK](http://143.246.203.212:3000/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk) or newest prerelease on [Releases](http://143.246.203.212:3000/anifuse/anifuse-android/releases) | Built only when a maintainer runs **Release** on Forgejo. Can break. |
+| **Stable** | [Releases on Forgejo](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
+| **Dev** | [Rolling APK](https://git.anikitty.moe/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk) or newest prerelease on [Releases](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Built only when a maintainer runs **Release** on Forgejo. Can break. |
 
 Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there.
 
@@ -180,7 +180,7 @@ Pull requests on Forgejo build a debug APK. Dev/stable APKs publish only when so
 Clone:
 
 ```bash
-git clone http://143.246.203.212:3000/anifuse/anifuse-android.git
+git clone https://git.anikitty.moe/anifuse/anifuse-android.git
 ```
 
 ---
@@ -197,4 +197,4 @@ Copyright 2026 fampep · [Apache License 2.0](LICENSE)
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Questions and bugs → [Forgejo issues](http://143.246.203.212:3000/anifuse/anifuse-android/issues). Chat → [Telegram](https://t.me/Anikittymoe). Support → [Ko-fi](https://ko-fi.com/E6C820K9H8).
+Questions and bugs → [Forgejo issues](https://git.anikitty.moe/anifuse/anifuse-android/issues). Chat → [Telegram](https://t.me/Anikittymoe). Support → [Ko-fi](https://ko-fi.com/E6C820K9H8).
