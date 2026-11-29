@@ -176,6 +176,28 @@ class AbrNetworkLadderTest {
     }
 
     @Test
+    fun failoverUpgradeReclampsWhenIdleRebindBlocked() {
+        assertFalse(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Cap))
+        assertTrue(
+            abrFailoverShouldReclampCeiling(
+                AbrNetworkClass.Metered,
+                AbrNetworkClass.Wifi,
+                AbrFailoverPhase.Cap,
+            ),
+        )
+        val seed = 1_500_000
+        val softOnWifi = abrFailoverCappedBitrate(
+            abrFailoverReleaseBitrate(seed),
+            AbrNetworkClass.Wifi,
+        )
+        val softOnMetered = abrFailoverCappedBitrate(
+            abrFailoverReleaseBitrate(seed),
+            AbrNetworkClass.Metered,
+        )
+        assertTrue(softOnWifi > softOnMetered)
+    }
+
+    @Test
     fun wifiClearsLiveCapWhenIdle() {
         assertTrue(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Idle))
         assertFalse(abrNetworkLiveRebindAllowed(AbrFailoverPhase.Cap))

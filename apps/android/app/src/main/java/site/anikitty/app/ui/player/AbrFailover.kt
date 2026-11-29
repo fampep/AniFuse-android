@@ -148,6 +148,22 @@ internal fun abrFailoverMayRelease(
     settleAfterResolve: Boolean,
 ): Boolean = !abrFailoverHoldThroughSettle(refreshingSources, settleAfterResolve)
 
+/**
+ * While Cap/Soft/Climb owns the ladder, [abrNetworkLiveRebindAllowed] blocks
+ * the Idle rebind path — a Wi‑Fi / unmetered upgrade mid-hold must still raise
+ * [androidx.media3.common.TrackSelectionParameters.maxVideoBitrate]. Downgrades
+ * and Idle defer to the ladder / Idle rebind so we do not fight settle hold.
+ */
+internal fun abrFailoverShouldReclampCeiling(
+    previousNetwork: AbrNetworkClass,
+    nextNetwork: AbrNetworkClass,
+    phase: AbrFailoverPhase,
+): Boolean {
+    if (phase == AbrFailoverPhase.Idle) return false
+    if (previousNetwork == nextNetwork) return false
+    return abrNetworkLiveCeilingBps(nextNetwork) > abrNetworkLiveCeilingBps(previousNetwork)
+}
+
 /** Poll while Cap waits out settle — short enough to release ASAP. */
 internal const val ABR_SETTLE_POLL_MS = 200L
 

@@ -139,4 +139,32 @@ class AbrFailoverTest {
         assertTrue(abrFailoverMayRelease(refreshingSources = false, settleAfterResolve = false))
         assertEquals(200L, ABR_SETTLE_POLL_MS)
     }
+
+    @Test
+    fun shouldReclampCeilingOnlyOnUpgradeDuringFailoverPhases() {
+        val metered = AbrNetworkClass.Metered
+        val cell = AbrNetworkClass.UnmeteredCellular
+        val wifi = AbrNetworkClass.Wifi
+        assertTrue(
+            abrFailoverShouldReclampCeiling(metered, wifi, AbrFailoverPhase.Cap),
+        )
+        assertTrue(
+            abrFailoverShouldReclampCeiling(metered, cell, AbrFailoverPhase.Soft),
+        )
+        assertTrue(
+            abrFailoverShouldReclampCeiling(cell, wifi, AbrFailoverPhase.Climb),
+        )
+        assertFalse(
+            abrFailoverShouldReclampCeiling(wifi, metered, AbrFailoverPhase.Cap),
+        )
+        assertFalse(
+            abrFailoverShouldReclampCeiling(metered, cell, AbrFailoverPhase.Idle),
+        )
+        assertFalse(
+            abrFailoverShouldReclampCeiling(metered, metered, AbrFailoverPhase.Cap),
+        )
+        assertFalse(
+            abrFailoverShouldReclampCeiling(wifi, wifi, AbrFailoverPhase.Soft),
+        )
+    }
 }

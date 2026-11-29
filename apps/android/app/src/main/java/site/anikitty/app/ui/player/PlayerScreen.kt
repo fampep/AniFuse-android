@@ -1032,6 +1032,29 @@ fun PlayerScreen(
             .setMaxVideoBitrate(ceiling)
             .build()
     }
+    var previousLiveAbrNetwork by remember(anilistId, episode) {
+        mutableStateOf(liveAbrNetwork)
+    }
+    LaunchedEffect(liveAbrNetwork, abrPhase, trackSelector, bandwidthMeter) {
+        val selector = trackSelector ?: return@LaunchedEffect
+        val prev = previousLiveAbrNetwork
+        previousLiveAbrNetwork = liveAbrNetwork
+        if (!abrFailoverShouldReclampCeiling(prev, liveAbrNetwork, abrPhase)) {
+            return@LaunchedEffect
+        }
+        val seed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
+        val rung = when (abrPhase) {
+            AbrFailoverPhase.Cap -> abrFailoverCapBitrate(seed)
+            AbrFailoverPhase.Soft -> abrFailoverReleaseBitrate(seed)
+            AbrFailoverPhase.Climb -> abrFailoverClimbBitrate(seed)
+            AbrFailoverPhase.Idle -> return@LaunchedEffect
+        }
+        val reclamped = abrFailoverCappedBitrate(rung, liveAbrNetwork)
+        bandwidthMeter?.reseed(reclamped.toLong().coerceAtLeast(100_000L))
+        selector.parameters = selector.parameters.buildUpon()
+            .setMaxVideoBitrate(reclamped)
+            .build()
+    }
 
     val playbackHost = playableHost(playbackSource?.url.orEmpty())
     val latestVideoId by rememberUpdatedState(selectedVideoId)
