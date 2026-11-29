@@ -949,13 +949,28 @@ fun PlayerScreen(
     val player = playerBundle?.player
     val trackSelector = playerBundle?.trackSelector
     val bandwidthMeter = playerBundle?.bandwidth
-    // Build-time network shapes LoadControl / adaptive factory once. Live
-    // class tracks Wi‑Fi ↔ cell mid-episode so the ceiling can rebind without
-    // rebuilding ExoPlayer.
-    var liveAbrNetwork by remember(playerBundle) {
-        mutableStateOf(playerBundle?.network ?: AbrNetworkClass.Wifi)
-    }
+    // Live ABR ladder (network sample, Idle rebind, Cap→Soft→Climb) lives in
+    // rememberPlayerAbrController — keep PlayerScreen as chrome + wiring.
+    val abr = rememberPlayerAbrController(
+        anilistId = anilistId,
+        episode = episode,
+        context = context,
+        playerPrefs = playerPrefs,
+        initialNetwork = playerBundle?.network ?: AbrNetworkClass.Wifi,
+        trackSelector = trackSelector,
+        bandwidthMeter = bandwidthMeter,
+        loadControl = playerBundle?.loadControl,
+        sourceUrl = source?.url,
+        playbackUrl = playbackSource?.url,
+        refreshingSources = refreshingSources,
+        settleAfterResolve = settleAfterResolve,
+        selectedVideoId = selectedVideoId,
+        videoOptions = videoOptions,
+        onApplyVideoSelection = ::applyVideoSelection,
+    )
+    val liveAbrNetwork = abr.liveAbrNetwork
     val abrNetwork = liveAbrNetwork
+    val abrPhase = abr.abrPhase
     // The video is already playing. Captions arrive on their own and are added
     // without building a new player.
     var ccPhase by remember(anilistId, episode) {
@@ -979,195 +994,6 @@ fun PlayerScreen(
         } else {
             captionsLoading = false
             if (librarySubtitles.isEmpty()) ccPhase = SubtitleAttachPhase.Idle
-        }
-    }
-    // After a CDN failover, cap ABR briefly so the new host is not judged by
-    // the previous pipe's bitrate estimate. Key the effect on the CDN host —
-    // same-host quality/playlist URL swaps must not cancel a mid-flight soft
-    // release and leave maxVideoBitrate stuck for the rest of the episode.
-    var bitrateCappedForHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
-    var abrPhase by remember(anilistId, episode) { mutableStateOf(AbrFailoverPhase.Idle) }
-    // refreshingSources / settleAfterResolve are hoisted above this Cap effect.
-
-    // Mid-episode Wi‑Fi ↔ metered/cell — maxVideoBitrate without rebuilding
-    // ExoPlayer. Ceiling only (no estimate reseed) so LTE can still downswitch.
-    // Skip while AbrFailover Cap/Soft/Climb owns the ladder; when Idle again,
-    // re-apply from the live class.
-    DisposableEffect(playerBundle) {
-        if (playerBundle == null) return@DisposableEffect onDispose {}
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-            ?: return@DisposableEffect onDispose {}
-        val main = Handler(Looper.getMainLooper())
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            private fun refresh() {
-                // Always sample; mutableState no-ops when the class is unchanged.
-                main.post { liveAbrNetwork = abrNetworkClassFor(context) }
-            }
-            override fun onAvailable(network: Network) = refresh()
-            override fun onLost(network: Network) = refresh()
-            override fun onCapabilitiesChanged(
-                network: Network,
-                networkCapabilities: NetworkCapabilities,
-            ) = refresh()
-        }
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        runCatching { cm.registerNetworkCallback(request, callback) }
-        onDispose {
-            runCatching { cm.unregisterNetworkCallback(callback) }
-            main.removeCallbacksAndMessages(null)
-        }
-    }
-    LaunchedEffect(liveAbrNetwork, abrPhase, trackSelector, bandwidthMeter, playerBundle) {
-        val selector = trackSelector ?: return@LaunchedEffect
-        val meter = bandwidthMeter ?: return@LaunchedEffect
-        if (!abrNetworkLiveRebindAllowed(abrPhase)) return@LaunchedEffect
-        // Drop any Cap/Soft leftover force; live path never pins the estimate.
-        // Ceiling is a fixed network-class cap — not last_video_bitrate (ratchet).
-        meter.clearReseed()
-        val ceiling = abrNetworkLiveMaxVideoBitrate(liveAbrNetwork)
-        selector.parameters = selector.parameters.buildUpon()
-            .setMaxVideoBitrate(ceiling)
-            .build()
-        // Live buffer profile — Wi‑Fi ↔ cell mid-episode without rebuilding Exo.
-        val openHost = playableHost(source?.url.orEmpty())
-        val openRtt = openHost.takeIf { it.isNotBlank() }
-            ?.let { PlaybackHostHealth.latencyMs(it) }
-        playerBundle?.loadControl?.rebind(abrLoadControlMs(liveAbrNetwork, openRtt))
-    }
-    var previousLiveAbrNetwork by remember(anilistId, episode) {
-        mutableStateOf(liveAbrNetwork)
-    }
-    LaunchedEffect(liveAbrNetwork, abrPhase, trackSelector, bandwidthMeter) {
-        val selector = trackSelector ?: return@LaunchedEffect
-        val prev = previousLiveAbrNetwork
-        previousLiveAbrNetwork = liveAbrNetwork
-        if (!abrFailoverShouldReclampCeiling(prev, liveAbrNetwork, abrPhase)) {
-            return@LaunchedEffect
-        }
-        val seed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
-        val rung = when (abrPhase) {
-            AbrFailoverPhase.Cap -> abrFailoverCapBitrate(seed)
-            AbrFailoverPhase.Soft -> abrFailoverReleaseBitrate(seed)
-            AbrFailoverPhase.Climb -> abrFailoverClimbBitrate(seed)
-            AbrFailoverPhase.Idle -> return@LaunchedEffect
-        }
-        val reclamped = abrFailoverCappedBitrate(rung, liveAbrNetwork)
-        bandwidthMeter?.reseed(reclamped.toLong().coerceAtLeast(100_000L))
-        selector.parameters = selector.parameters.buildUpon()
-            .setMaxVideoBitrate(reclamped)
-            .build()
-    }
-
-    val playbackHost = playableHost(playbackSource?.url.orEmpty())
-    val latestVideoId by rememberUpdatedState(selectedVideoId)
-    val latestVideoOptions by rememberUpdatedState(videoOptions)
-    val latestAbrNetwork by rememberUpdatedState(liveAbrNetwork)
-    val latestRefreshingSources by rememberUpdatedState(refreshingSources)
-    val latestSettleAfterResolve by rememberUpdatedState(settleAfterResolve)
-    LaunchedEffect(playbackHost, trackSelector, bandwidthMeter) {
-        val selector = trackSelector ?: return@LaunchedEffect
-        val meter = bandwidthMeter
-        if (playbackHost.isBlank()) return@LaunchedEffect
-        val previousHost = bitrateCappedForHost
-        val first = previousHost == null
-        bitrateCappedForHost = playbackHost
-        if (first) return@LaunchedEffect
-        try {
-            if (!abrFailoverShouldReseed(previousHost, playbackHost)) {
-                // Selector/meter rebuild on the same host cancelled any in-flight
-                // soft-cap delay — clear stuck Cap estimate, but keep the live
-                // network ceiling. Blind MAX would wipe cell/metered for the
-                // rest of the episode while abrPhase stays Idle (no rebind).
-                meter?.clearReseed()
-                val ceiling = abrNetworkLiveMaxVideoBitrate(latestAbrNetwork)
-                selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(ceiling)
-                    .build()
-                return@LaunchedEffect
-            }
-            val seed = playerPrefs.getInt("last_video_bitrate", 1_500_000)
-            // Race dock / resolve may already know this CDN is hot — do not
-            // punish a proven pipe with a full Cap dwell from the dead host.
-            val hostRtt = PlaybackHostHealth.latencyMs(playbackHost)
-            fun applyCapHold() {
-                val cap = abrFailoverCappedBitrate(
-                    abrFailoverCapBitrate(seed),
-                    latestAbrNetwork,
-                )
-                abrPhase = AbrFailoverPhase.Cap
-                meter?.reseed(cap.toLong().coerceAtLeast(100_000L))
-                selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(cap)
-                    .build()
-            }
-            // ShadowOnly / refresh flips playlist host before URI settles —
-            // stay Cap until overlay + settle latch clear (hot RTT too).
-            suspend fun awaitSettleRelease(): Boolean {
-                while (
-                    abrFailoverHoldThroughSettle(
-                        latestRefreshingSources,
-                        latestSettleAfterResolve,
-                    )
-                ) {
-                    applyCapHold()
-                    delay(ABR_SETTLE_POLL_MS)
-                    if (trackSelector !== selector) return false
-                }
-                return true
-            }
-            if (!abrFailoverSkipCap(hostRtt)) {
-                // Cap clamp at Cap start — Soft/Climb re-read latestAbrNetwork
-                // after each delay so metered mid-ladder does not keep Wi-Fi rungs.
-                applyCapHold()
-                delay(abrFailoverHoldMs(seed, hostRtt))
-                if (trackSelector !== selector) return@LaunchedEffect
-            }
-            // SkipCap still waits here when ShadowOnly settle holds the dead URI.
-            if (!awaitSettleRelease()) return@LaunchedEffect
-            // Soft release, then a second climb — uncapping immediately thrash-climbs
-            // on a cold meter after a CDN swap. Clamp under the live network ceiling.
-            abrPhase = AbrFailoverPhase.Soft
-            val soft = abrFailoverCappedBitrate(
-                abrFailoverReleaseBitrate(seed),
-                latestAbrNetwork,
-            )
-            meter?.reseed(soft.toLong().coerceAtLeast(100_000L))
-            selector.parameters = selector.parameters.buildUpon()
-                .setMaxVideoBitrate(soft)
-                .build()
-            delay(abrFailoverReleaseHoldMs(hostRtt))
-            if (trackSelector !== selector) return@LaunchedEffect
-            if (!awaitSettleRelease()) return@LaunchedEffect
-            abrPhase = AbrFailoverPhase.Climb
-            val climb = abrFailoverCappedBitrate(abrFailoverClimbBitrate(seed), latestAbrNetwork)
-            meter?.reseed(climb.toLong().coerceAtLeast(100_000L))
-            selector.parameters = selector.parameters.buildUpon()
-                .setMaxVideoBitrate(climb)
-                .build()
-            delay(abrFailoverClimbHoldMs(hostRtt))
-            if (trackSelector !== selector) return@LaunchedEffect
-            if (!awaitSettleRelease()) return@LaunchedEffect
-            if (trackSelector === selector) {
-                meter?.clearReseed()
-                // End on the live network ceiling — never blind MAX on cell.
-                val ceiling = abrNetworkLiveMaxVideoBitrate(latestAbrNetwork)
-                selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(ceiling)
-                    .build()
-            }
-        } finally {
-            // Cancel mid-ladder or natural end — never leave a stale ABR pill.
-            abrPhase = AbrFailoverPhase.Idle
-            // Cap/Soft/Climb only touches bitrate. Re-stamp MaxVideoSize so a
-            // locked height survives the host swap (bitrate buildUpon alone is
-            // not enough if tracks rematched into Auto mid-ladder).
-            val locked = latestVideoId
-            val selectorNow = trackSelector
-            if (selectorNow != null && locked != "auto") {
-                applyVideoSelection(selectorNow, locked, latestVideoOptions)
-            }
         }
     }
     var castMediaCommitted by remember { mutableStateOf(false) }
@@ -6349,32 +6175,6 @@ private data class PlayerBundle(
     val network: AbrNetworkClass = AbrNetworkClass.Wifi,
     val loadControl: LiveAbrLoadControl? = null,
 )
-
-/** Sample active network once at ExoPlayer build for the ABR ladder. */
-private fun abrNetworkClassFor(context: Context): AbrNetworkClass {
-    val cm = context.getSystemService(ConnectivityManager::class.java)
-        ?: return AbrNetworkClass.Offline
-    val network = cm.activeNetwork ?: return AbrNetworkClass.Offline
-    val caps = cm.getNetworkCapabilities(network) ?: return AbrNetworkClass.Offline
-    val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    val activeWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-    val activeVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-    val siblingWifi = cm.allNetworks.any { other ->
-        if (other == network) return@any false
-        val otherCaps = cm.getNetworkCapabilities(other) ?: return@any false
-        otherCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            otherCaps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-    }
-    val isMetered = cm.isActiveNetworkMetered
-    val isWifi = abrWifiLike(
-        activeHasWifiOrEthernet = activeWifi,
-        activeHasVpn = activeVpn,
-        isMetered = isMetered,
-        anyNetworkWifiOrEthernet = siblingWifi,
-    )
-    return abrNetworkClass(hasInternet = hasInternet, isWifi = isWifi, isMetered = isMetered)
-}
 
 private data class PlayerClock(
     val positionMs: Long,

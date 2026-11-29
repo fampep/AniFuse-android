@@ -268,3 +268,29 @@ internal fun abrWifiLike(
     // VPN active: sibling Wi‑Fi/Ethernet is the underlay, or unmetered VPN ≈ home.
     return anyNetworkWifiOrEthernet || !isMetered
 }
+
+/** Sample active network for the ABR ladder (cold open + live rebind). */
+internal fun abrNetworkClassFor(context: android.content.Context): AbrNetworkClass {
+    val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        ?: return AbrNetworkClass.Offline
+    val network = cm.activeNetwork ?: return AbrNetworkClass.Offline
+    val caps = cm.getNetworkCapabilities(network) ?: return AbrNetworkClass.Offline
+    val hasInternet = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    val activeWifi = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+    val activeVpn = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+    val siblingWifi = cm.allNetworks.any { other ->
+        if (other == network) return@any false
+        val otherCaps = cm.getNetworkCapabilities(other) ?: return@any false
+        otherCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+            otherCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+    val isMetered = cm.isActiveNetworkMetered
+    val isWifi = abrWifiLike(
+        activeHasWifiOrEthernet = activeWifi,
+        activeHasVpn = activeVpn,
+        isMetered = isMetered,
+        anyNetworkWifiOrEthernet = siblingWifi,
+    )
+    return abrNetworkClass(hasInternet = hasInternet, isWifi = isWifi, isMetered = isMetered)
+}
