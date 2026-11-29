@@ -38,6 +38,47 @@ internal fun resumeStillAhead(armedMs: Long, positionMs: Long): Boolean =
     armedMs > 2_000L && positionMs < armedMs - 1_000L
 
 /**
+ * Failover / standby resume — fold every stamp the user may be waiting on.
+ * ExoPlayer can lag [playerPositionMs] behind [positionMs] / [playheadMs]
+ * while a post-seek rebuffer is still open.
+ */
+internal fun phonePlaybackLiveMs(
+    playerPositionMs: Long,
+    positionMs: Long,
+    playheadMs: Long,
+    resumeAtMs: Long,
+): Long = maxOf(
+    playerPositionMs.coerceAtLeast(0L),
+    positionMs.coerceAtLeast(0L),
+    playheadMs.coerceAtLeast(0L),
+    resumeAtMs.coerceAtLeast(0L),
+)
+
+/**
+ * Progress-loop clock on phone — never regress below a held seek while grace
+ * is open or the player has not landed on the stamped target.
+ */
+internal fun phoneProgressClockMs(
+    rawPlayerMs: Long,
+    positionMs: Long,
+    playheadMs: Long,
+    resumeAtMs: Long,
+    seekGraceActive: Boolean,
+): Long {
+    val intent = phonePlaybackLiveMs(
+        playerPositionMs = rawPlayerMs,
+        positionMs = positionMs,
+        playheadMs = playheadMs,
+        resumeAtMs = resumeAtMs,
+    )
+    if (intent <= 2_000L) return rawPlayerMs.coerceAtLeast(0L)
+    if (seekGraceActive || resumeStillAhead(intent, rawPlayerMs)) {
+        return maxOf(rawPlayerMs.coerceAtLeast(0L), intent)
+    }
+    return rawPlayerMs.coerceAtLeast(0L)
+}
+
+/**
  * Whether the playhead has moved far enough to write watch history.
  *
  * Forward playback saves every [stepMs]. A rewind does too, so leaving the
