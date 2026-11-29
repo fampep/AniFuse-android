@@ -132,6 +132,21 @@ internal fun subtitleAttachPhaseAfterAction(action: SubtitleAttachAction): Subti
     }
 
 /**
+ * Caption attach skipped (quiet phone / URI mismatch) — Fetch must not
+ * stick CC · WARM. Ready when tracks exist (baked on next setMediaItem);
+ * Idle when the listing is empty.
+ */
+internal fun subtitleAttachPhaseAfterSkip(
+    hadTracks: Boolean,
+    current: SubtitleAttachPhase,
+): SubtitleAttachPhase {
+    if (!hadTracks) {
+        return if (current == SubtitleAttachPhase.Fetch) current else SubtitleAttachPhase.Idle
+    }
+    return SubtitleAttachPhase.Ready
+}
+
+/**
  * After the library round-trip: Idle on a total miss, Fetch only when new
  * tracks arrived (attach must still run), Ready when the listing was unchanged
  * so CC · WARM cannot stick for the rest of the episode.

@@ -1131,6 +1131,7 @@ fun PlayerScreen(
                 wantUrl = expectedUri,
             )
         ) {
+            ccPhase = subtitleAttachPhaseAfterSkip(hadTracks = true, current = ccPhase)
             return@LaunchedEffect
         }
         val configs = tracks.mapIndexedNotNull { index, track ->
@@ -1336,7 +1337,13 @@ fun PlayerScreen(
         val configs = captionTracks.mapIndexedNotNull { index, track ->
             subtitleConfig(track, default = index == 0)
         }
-        if (configs.isNotEmpty()) itemBuilder.setSubtitleConfigurations(configs)
+        if (configs.isNotEmpty()) {
+            itemBuilder.setSubtitleConfigurations(configs)
+            // Baked into MediaItem — clear CC · WARM without waiting attach LE.
+            if (ccPhase == SubtitleAttachPhase.Fetch) {
+                ccPhase = SubtitleAttachPhase.Ready
+            }
+        }
         val quiet = castPhoneShouldStayQuiet(
             casting = isCasting,
             handoff = handoff,

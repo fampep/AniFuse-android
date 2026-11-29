@@ -166,6 +166,28 @@ class SubtitleAttachTest {
             subtitleAttachPhaseAfterAction(SubtitleAttachAction.None),
         )
         assertEquals(null, subtitleAttachPhaseAfterAction(SubtitleAttachAction.ReArm))
+        // Quiet / URI-mismatch skip must not leave CC · WARM stuck.
+        assertEquals(
+            SubtitleAttachPhase.Ready,
+            subtitleAttachPhaseAfterSkip(
+                hadTracks = true,
+                current = SubtitleAttachPhase.Fetch,
+            ),
+        )
+        assertEquals(
+            SubtitleAttachPhase.Fetch,
+            subtitleAttachPhaseAfterSkip(
+                hadTracks = false,
+                current = SubtitleAttachPhase.Fetch,
+            ),
+        )
+        assertEquals(
+            SubtitleAttachPhase.Idle,
+            subtitleAttachPhaseAfterSkip(
+                hadTracks = false,
+                current = SubtitleAttachPhase.Idle,
+            ),
+        )
         assertEquals(
             SubtitleAttachPhase.Idle,
             subtitleAttachPhaseAfterFetch(previousUrls = emptyList(), nextTracks = emptyList()),
