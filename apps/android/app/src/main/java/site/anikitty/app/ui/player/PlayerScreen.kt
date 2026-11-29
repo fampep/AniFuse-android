@@ -3017,8 +3017,11 @@ fun PlayerScreen(
                     )
                     stallBuffered = tick.stallBuffered
                     stallSince = tick.stallSince
+                    val phoneUrls = latestSources.map { it.url }
                     val canWalk = !offlinePlaybackHoldsSource(playingOffline) &&
-                        latestSources.size > latestSourceIndex + 1
+                        failoverHasHealthyPeer(phoneUrls, latestSourceIndex, deadHosts) {
+                            PlaybackHostHealth.score(it)
+                        }
                     // Trickle or frozen buffer past budget → swap before cold resolve.
                     if (tick.trip && (shadowReadyNow() || canWalk)) {
                         stallSince = 0L
@@ -3032,14 +3035,18 @@ fun PlayerScreen(
                         )
                         val failedHost = playbackHost(latestSources.getOrNull(latestSourceIndex)?.url.orEmpty())
                         if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
-                        if (!swapToShadow(decision.resumeMs) && decision.nextIndex != null) {
-                            val next = nextIndexSkippingDead(fromCast = false) ?: decision.nextIndex
-                            resumeAtMs = decision.resumeMs
-                            positionMs = decision.resumeMs
-                            playhead.ms = decision.resumeMs
-                            didSeekStart = false
-                            allowHistoryFallback = false
-                            sourceIndex = next
+                        // Race-score next may be earlier than playlist forward —
+                        // never gate on decision.nextIndex (forward-only).
+                        if (!swapToShadow(decision.resumeMs)) {
+                            val next = nextIndexSkippingDead(fromCast = false)
+                            if (next != null) {
+                                resumeAtMs = decision.resumeMs
+                                positionMs = decision.resumeMs
+                                playhead.ms = decision.resumeMs
+                                didSeekStart = false
+                                allowHistoryFallback = false
+                                sourceIndex = next
+                            }
                         }
                     }
                 } else if (isCasting) {
@@ -3084,7 +3091,12 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
-                        val canWalk = latestSources.size > latestSourceIndex + 1
+                        val castUrls = latestSources.map { it.url }
+                        val canWalk = failoverHasHealthyPeer(
+                            castUrls,
+                            latestSourceIndex,
+                            deadHosts,
+                        ) { PlaybackHostHealth.score(it) }
                         if (tick.trip && (shadowReadyNow() || canWalk)) {
                             stallSince = 0L
                             failCastSource(

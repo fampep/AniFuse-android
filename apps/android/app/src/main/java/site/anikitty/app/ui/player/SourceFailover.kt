@@ -78,6 +78,22 @@ internal fun nextHealthySource(
 }
 
 /**
+ * True when a stall / error swap can still reach another healthy host —
+ * including mirrors **earlier** in the playlist after a Race-score jump to
+ * a later row. Forward-only `size > index + 1` left those peers untried.
+ */
+internal fun failoverHasHealthyPeer(
+    urls: List<String>,
+    fromIndex: Int,
+    deadHosts: Set<String>,
+    scoreOf: (String) -> Int = { 0 },
+): Boolean {
+    val host = urls.getOrNull(fromIndex)?.let(::playbackHost).orEmpty()
+    val blocked = if (host.isEmpty()) deadHosts else deadHosts + host
+    return nextHealthySource(urls, fromIndex, blocked, scoreOf) != null
+}
+
+/**
  * What a playback error is allowed to do.
  * A dead CDN moves on. A decoder glitch after the file was already playing does not.
  */

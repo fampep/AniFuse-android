@@ -4,7 +4,9 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceFailoverTest {
@@ -108,6 +110,30 @@ class SourceFailoverTest {
                     "cdn-warm.example",
                 ),
             ) { scores[it] ?: 0 },
+        )
+    }
+
+    @Test
+    fun stallCanWalkEarlierPeersAfterScoreJump() {
+        val urls = listOf(
+            "https://cdn-a.example/a.m3u8",
+            "https://cdn-b.example/b.m3u8",
+            "https://cdn-zombie.example/c.m3u8",
+        )
+        // On last row — forward-only size>index+1 would refuse; peer check walks back.
+        assertTrue(
+            failoverHasHealthyPeer(urls, fromIndex = 2, deadHosts = emptySet()) { 0 },
+        )
+        assertFalse(
+            failoverHasHealthyPeer(
+                urls,
+                fromIndex = 2,
+                deadHosts = setOf("cdn-a.example", "cdn-b.example"),
+            ) { 0 },
+        )
+        // Mid-list still sees peers (current host treated as blocked for the probe).
+        assertTrue(
+            failoverHasHealthyPeer(urls, fromIndex = 1, deadHosts = emptySet()) { 0 },
         )
     }
 
