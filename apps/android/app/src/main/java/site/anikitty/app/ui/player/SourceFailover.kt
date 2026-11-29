@@ -53,17 +53,103 @@ internal fun playbackHost(url: String): String {
 
 /**
  * Next source whose host has not already failed this episode.
- * Returns null once every remaining host is in [deadHosts] so the player
- * can force a fresh resolve instead of looping a known-dead CDN.
+ * Prefers Race-dock health ([scoreOf] host) over playlist order so a HOT
+ * mirror earlier in the resolve list is not skipped after a forward-only walk.
+ * Equal scores keep the lower playlist index. Returns null once every
+ * remaining host is in [deadHosts] so the player can force a fresh resolve.
  */
-internal fun nextHealthySource(urls: List<String>, fromIndex: Int, deadHosts: Set<String>): Int? {
-    val start = fromIndex + 1
-    if (start !in urls.indices) return null
-    for (index in start until urls.size) {
+internal fun nextHealthySource(
+    urls: List<String>,
+    fromIndex: Int,
+    deadHosts: Set<String>,
+    scoreOf: (String) -> Int = { 0 },
+): Int? {
+    if (urls.isEmpty()) return null
+    val candidates = urls.indices.filter { index ->
+        if (index == fromIndex) return@filter false
         val host = playbackHost(urls[index])
-        if (host.isEmpty() || host !in deadHosts) return index
+        host.isEmpty() || host !in deadHosts
     }
-    return null
+    if (candidates.isEmpty()) return null
+    return candidates.minWithOrNull(
+        compareByDescending<Int> { scoreOf(playbackHost(urls[it])) }
+            .thenBy { it },
+    )
+}
+
+/**
+ * True when a phone stall / late error must not walk the playlist or call
+ * recoverExhausted — an in-flight fresh resolve owns the overlay, or a
+ * successful playlist swap still holds the latch until setMediaItem settles.
+ * Armed shadow swap is still allowed; walking would mark the new first host
+ * dead while the player URI is still the rejected CDN.
+ */
+internal fun stallExhaustedShouldDeferToRefresh(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean = false,
+): Boolean = refreshingSources || settleAfterResolve
+
+/**
+ * Phone applyPlaybackError / stall during refresh/settle must not walk the
+ * playlist or paint error. Shadow is allowed only while [refreshingSources]
+ * (playlist still the dead list). After settle starts the playlist is already
+ * fresh — shadow would poison the new first host.
+ */
+internal fun phoneErrorDuringSettleShouldDefer(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    freshResolveHeld: Boolean,
+): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
+
+/** Shadow mid-refresh is safe; shadow after settle would blame the new first row. */
+internal fun phoneSettleAllowsShadowSwap(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): Boolean = refreshingSources && !settleAfterResolve
+
+/**
+ * During settle the playlist already points at the fresh/standby first host
+ * while the player URI is still the dead CDN. Noting playlist[index] would
+ * Race-score-sink the standby.
+ */
+internal fun settleStallShouldSinkPlaylistHost(settleAfterResolve: Boolean): Boolean =
+    !settleAfterResolve
+
+/**
+ * Phone or cast shadow mid-refresh must bump recoverGen so the in-flight
+ * recoverExhausted cannot overwrite the standby playlist.
+ */
+internal fun shadowSwapAbortsInFlightResolve(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    freshResolveHeld: Boolean,
+): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
+
+/**
+ * CAS miss in recoverExhausted: defer while a refresh coroutine owns the
+ * overlay or while settleAfterResolve holds the latch until the new media
+ * URL loads. Reclaim only when both are false (stale latch after a finished
+ * resolve that forgot to clear) so a later stall can still recover.
+ */
+internal fun recoverExhaustedCasMissShouldDefer(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean = false,
+): Boolean = refreshingSources || settleAfterResolve
+
+/**
+ * True when a stall / error swap can still reach another healthy host —
+ * including mirrors **earlier** in the playlist after a Race-score jump to
+ * a later row. Forward-only `size > index + 1` left those peers untried.
+ */
+internal fun failoverHasHealthyPeer(
+    urls: List<String>,
+    fromIndex: Int,
+    deadHosts: Set<String>,
+    scoreOf: (String) -> Int = { 0 },
+): Boolean {
+    val host = urls.getOrNull(fromIndex)?.let(::playbackHost).orEmpty()
+    val blocked = if (host.isEmpty()) deadHosts else deadHosts + host
+    return nextHealthySource(urls, fromIndex, blocked, scoreOf) != null
 }
 
 /**

@@ -4,7 +4,9 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceFailoverTest {
@@ -55,10 +57,187 @@ class SourceFailoverTest {
         assertEquals("cdn-a.example", playbackHost(urls[0]))
         assertEquals("cdn-a.example", playbackHost(urls[1]))
         assertEquals(2, nextHealthySource(urls, 0, setOf("cdn-a.example")))
-        assertEquals(null, nextHealthySource(urls, 2, setOf("cdn-b.example")))
+        // Playing the last row may still recover an earlier healthy host.
+        assertEquals(0, nextHealthySource(urls, 2, setOf("cdn-b.example")))
         assertEquals(
             null,
             nextHealthySource(urls, 0, setOf("cdn-a.example", "cdn-b.example")),
+        )
+    }
+
+    @Test
+    fun failoverPrefersRaceScoreOverPlaylistOrder() {
+        val urls = listOf(
+            "https://cdn-hot.example/a.m3u8",
+            "https://cdn-mid.example/b.m3u8",
+            "https://cdn-dead.example/c.m3u8",
+            "https://cdn-warm.example/d.m3u8",
+        )
+        val scores = mapOf(
+            "cdn-hot.example" to 900,
+            "cdn-mid.example" to 100,
+            "cdn-warm.example" to 400,
+            "cdn-dead.example" to 50,
+        )
+        // Playing the dead row — HOT earlier in the list must win (not forward-only).
+        assertEquals(
+            0,
+            nextHealthySource(urls, fromIndex = 2, deadHosts = setOf("cdn-dead.example")) {
+                scores[it] ?: 0
+            },
+        )
+        // Higher score beats an earlier playlist index (warm 400 > mid 100).
+        assertEquals(
+            3,
+            nextHealthySource(urls, fromIndex = 0, deadHosts = setOf("cdn-hot.example")) {
+                scores[it] ?: 0
+            },
+        )
+        // Equal scores → stable lower index.
+        assertEquals(
+            0,
+            nextHealthySource(urls, fromIndex = 2, deadHosts = setOf("cdn-dead.example")) { 10 },
+        )
+        // All remaining dead → null.
+        assertNull(
+            nextHealthySource(
+                urls,
+                fromIndex = 0,
+                deadHosts = setOf(
+                    "cdn-hot.example",
+                    "cdn-mid.example",
+                    "cdn-dead.example",
+                    "cdn-warm.example",
+                ),
+            ) { scores[it] ?: 0 },
+        )
+    }
+
+    @Test
+    fun exhaustedStallDefersWhileRefreshOverlayOwns() {
+        assertTrue(stallExhaustedShouldDeferToRefresh(refreshingSources = true))
+        assertFalse(stallExhaustedShouldDeferToRefresh(refreshingSources = false))
+        // Post-swap settle must also defer — late stall from dead URL.
+        assertTrue(
+            stallExhaustedShouldDeferToRefresh(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
+        assertFalse(
+            stallExhaustedShouldDeferToRefresh(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
+        // Settle/refresh: defer walk/paint; shadow only while still refreshing.
+        assertTrue(
+            phoneErrorDuringSettleShouldDefer(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            phoneErrorDuringSettleShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            phoneErrorDuringSettleShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = true,
+            ),
+        )
+        assertFalse(
+            phoneErrorDuringSettleShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(phoneSettleAllowsShadowSwap(refreshingSources = true, settleAfterResolve = false))
+        assertFalse(phoneSettleAllowsShadowSwap(refreshingSources = false, settleAfterResolve = true))
+        assertFalse(phoneSettleAllowsShadowSwap(refreshingSources = true, settleAfterResolve = true))
+        // Settle stall must not sink playlist[0] (already the standby).
+        assertFalse(settleStallShouldSinkPlaylistHost(settleAfterResolve = true))
+        assertTrue(settleStallShouldSinkPlaylistHost(settleAfterResolve = false))
+        // Cast or phone shadow mid-refresh aborts in-flight recoverExhausted.
+        assertTrue(
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = true,
+            ),
+        )
+        assertFalse(
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+    }
+
+    @Test
+    fun exhaustedCasMissReclaimsAfterFinishedResolve() {
+        // In-flight overlay — keep deferring (do not paint error).
+        assertTrue(recoverExhaustedCasMissShouldDefer(refreshingSources = true))
+        // Post-swap settle holds the latch — do not reclaim into a second resolve.
+        assertTrue(
+            recoverExhaustedCasMissShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
+        // Finished resolve left a stale latch — reclaim and continue.
+        assertFalse(
+            recoverExhaustedCasMissShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
+    }
+
+    @Test
+    fun stallCanWalkEarlierPeersAfterScoreJump() {
+        val urls = listOf(
+            "https://cdn-a.example/a.m3u8",
+            "https://cdn-b.example/b.m3u8",
+            "https://cdn-zombie.example/c.m3u8",
+        )
+        // On last row — forward-only size>index+1 would refuse; peer check walks back.
+        assertTrue(
+            failoverHasHealthyPeer(urls, fromIndex = 2, deadHosts = emptySet()) { 0 },
+        )
+        // All peers dead — stall path must still recoverExhausted (not skip trip).
+        assertFalse(
+            failoverHasHealthyPeer(
+                urls,
+                fromIndex = 2,
+                deadHosts = setOf("cdn-a.example", "cdn-b.example"),
+            ) { 0 },
+        )
+        assertFalse(
+            failoverHasHealthyPeer(
+                urls,
+                fromIndex = 1,
+                deadHosts = setOf("cdn-a.example", "cdn-b.example", "cdn-zombie.example"),
+            ) { 0 },
+        )
+        // Mid-list still sees peers (current host treated as blocked for the probe).
+        assertTrue(
+            failoverHasHealthyPeer(urls, fromIndex = 1, deadHosts = emptySet()) { 0 },
         )
     }
 

@@ -256,6 +256,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1709,7 +1710,34 @@ fun PlayerScreen(
 
     val castFailUrl = remember { arrayOfNulls<String>(1) }
     val freshResolve = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    // Bumped when an armed shadow takes over mid-refresh so the in-flight
+    // recoverExhausted coroutine cannot assign playlist over the standby.
+    val recoverGen = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicInteger(0) }
     var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
+    // After a successful exhausted refresh, hold the latch until phone
+    // setMediaItem swaps off the dead URL — otherwise a late stall /
+    // onPlayerError from the still-loaded source re-enters recoverExhausted
+    // and can flash error over the new playlist.
+    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
+    LaunchedEffect(settleAfterResolve, playbackSource?.url) {
+        if (!settleAfterResolve) return@LaunchedEffect
+        val want = playbackSource?.url
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (isActive && settleAfterResolve) {
+            val live = player?.currentMediaItem?.localConfiguration?.uri?.toString()
+            if (want != null && live == want) {
+                settleAfterResolve = false
+                freshResolve.set(false)
+                return@LaunchedEffect
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                settleAfterResolve = false
+                freshResolve.set(false)
+                return@LaunchedEffect
+            }
+            delay(32)
+        }
+    }
 
     fun shadowReadyNow(leaveOffline: Boolean = false): Boolean {
         if (!leaveOffline && !liveShadowSwapAllowed(playbackLocal, playingOffline)) return false
@@ -1733,10 +1761,14 @@ fun PlayerScreen(
         if (!shadowReadyNow(leaveOffline = leaveOffline)) return false
         val next = shadowList
         if (next.isEmpty() || next.map { it.url } == playlist.map { it.url }) return false
-        val host = playbackHost(source?.url.orEmpty())
-        if (host.isNotEmpty()) {
-            deadHosts = if (host in deadHosts) deadHosts else deadHosts + host
-            PlaybackHostHealth.note(host, ok = false)
+        // During settle the playlist row is already the fresh/standby host —
+        // sinking it would Race-score the standby last.
+        if (settleStallShouldSinkPlaylistHost(settleAfterResolve)) {
+            val host = playbackHost(source?.url.orEmpty())
+            if (host.isNotEmpty()) {
+                deadHosts = if (host in deadHosts) deadHosts else deadHosts + host
+                PlaybackHostHealth.note(host, ok = false)
+            }
         }
         shadowList = emptyList()
         shadowHost = null
@@ -1752,6 +1784,19 @@ fun PlayerScreen(
         allowHistoryFallback = false
         recoveryNote = "Switching source"
         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+        // Phone or cast — abort in-flight recoverExhausted so playlist=fresh
+        // cannot overwrite the standby.
+        if (
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = refreshingSources,
+                settleAfterResolve = settleAfterResolve,
+                freshResolveHeld = freshResolve.get(),
+            )
+        ) {
+            recoverGen.incrementAndGet()
+            refreshingSources = false
+            settleAfterResolve = true
+        }
         playlist = next
         return true
     }
@@ -1759,8 +1804,21 @@ fun PlayerScreen(
     fun recoverExhausted(message: String, resumeMs: Long, fromCast: Boolean) {
         if (swapToShadow(resumeMs)) return
         val refresh = onRefreshSources
-        if (refresh != null && freshResolve.compareAndSet(false, true)) {
+        if (refresh != null) {
+            // In-flight refresh / post-swap settle owns the latch — keep
+            // player, do not paint error (cast uses castFailUrl for the same).
+            // A finished resolve that forgot to clear leaves a stale latch:
+            // reclaim so a later stall can still fresh-resolve or paint.
+            if (!freshResolve.compareAndSet(false, true)) {
+                if (recoverExhaustedCasMissShouldDefer(refreshingSources, settleAfterResolve)) {
+                    return
+                }
+                freshResolve.set(false)
+                if (!freshResolve.compareAndSet(false, true)) return
+            }
+            val gen = recoverGen.get()
             refreshingSources = true
+            settleAfterResolve = false
             error = null
             resumeAtMs = resumeMs
             positionMs = resumeMs
@@ -1768,9 +1826,11 @@ fun PlayerScreen(
             didSeekStart = false
             allowHistoryFallback = false
             downloadScope.launch {
+                if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
                     refreshingSources = false
-                    freshResolve.set(false)
+                    settleAfterResolve = true
+                    // Keep freshResolve until media URI matches the standby.
                     return@launch
                 }
                 val playing = playbackHost(source?.url.orEmpty())
@@ -1805,20 +1865,26 @@ fun PlayerScreen(
                         runCatching { refresh() }.getOrNull().orEmpty()
                     }.orEmpty()
                 }
+                if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
                     refreshingSources = false
-                    freshResolve.set(false)
+                    settleAfterResolve = true
                     return@launch
                 }
+                if (recoverGen.get() != gen) return@launch
                 refreshingSources = false
                 if (hasNewPlayableUrls(playlist.map { it.url }, fresh.map { it.url })) {
                     if (warmed.isNotEmpty()) {
-                        freshResolve.set(false)
                         recoveryNote = "Switching source"
                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                     }
+                    // Hold latch until phone setMediaItem swaps off the dead
+                    // source — a late stall / onPlayerError must not re-enter.
+                    settleAfterResolve = true
                     playlist = fresh
                 } else {
+                    settleAfterResolve = false
+                    freshResolve.set(false)
                     error = message
                     if (fromCast) handEpisodeBackToPhone(message, receiverStillPlaying = false)
                 }
@@ -1835,7 +1901,9 @@ fun PlayerScreen(
         val host = urls.getOrNull(index)?.let(::playbackHost).orEmpty()
         val blocked = if (host.isEmpty()) deadHosts else deadHosts + host
         if (host.isNotEmpty() && blocked != deadHosts) deadHosts = blocked
-        return nextHealthySource(urls, index, blocked)
+        return nextHealthySource(urls, index, blocked) { candidate ->
+            PlaybackHostHealth.score(candidate)
+        }
     }
 
     fun failCastSource(message: String, liveMs: Long) {
@@ -1877,7 +1945,29 @@ fun PlayerScreen(
         val message = friendlyFailure(
             listOfNotNull(e.message, cause).joinToString(" — ").ifBlank { "Playback failed" },
         )
-        when (sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)) {
+        val recovery = sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)
+        // Phone has no castFailUrl — during refresh/settle do not walk or paint.
+        // Shadow only while refreshing (playlist still dead); after settle the
+        // playlist is already fresh and shadow would poison the new first host.
+        if (
+            !fromCast &&
+            phoneErrorDuringSettleShouldDefer(
+                refreshingSources,
+                settleAfterResolve,
+                freshResolve.get(),
+            )
+        ) {
+            if (
+                (recovery == SourceRecovery.NextSource || recovery == SourceRecovery.GiveUp) &&
+                phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)
+            ) {
+                val leaveOffline = offlinePlaybackHoldsSource(playingOffline) && offlineRetried
+                // swapToShadow bumps recoverGen + settle when a refresh owns.
+                swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)
+            }
+            return
+        }
+        when (recovery) {
             SourceRecovery.SeekLive -> {
                 runCatching {
                     target?.seekToDefaultPosition()
@@ -3048,10 +3138,10 @@ fun PlayerScreen(
                     )
                     stallBuffered = tick.stallBuffered
                     stallSince = tick.stallSince
-                    val canWalk = !offlinePlaybackHoldsSource(playingOffline) &&
-                        latestSources.size > latestSourceIndex + 1
-                    // Trickle or frozen buffer past budget → swap before cold resolve.
-                    if (tick.trip && (shadowReadyNow() || canWalk)) {
+                    // Trickle past budget → walk / shadow / fresh resolve.
+                    // Never gate only on healthy peers — Race-score last mirror
+                    // mid-list with deadHosts full must still recoverExhausted.
+                    if (tick.trip && !offlinePlaybackHoldsSource(playingOffline)) {
                         stallSince = 0L
                         val decision = sourceFailover(
                             index = latestSourceIndex,
@@ -3061,16 +3151,44 @@ fun PlayerScreen(
                             historyMs = startPositionMs,
                             allowHistory = allowHistoryFallback,
                         )
-                        val failedHost = playbackHost(latestSources.getOrNull(latestSourceIndex)?.url.orEmpty())
-                        if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
-                        if (!swapToShadow(decision.resumeMs) && decision.nextIndex != null) {
-                            val next = nextIndexSkippingDead(fromCast = false) ?: decision.nextIndex
-                            resumeAtMs = decision.resumeMs
-                            positionMs = decision.resumeMs
-                            playhead.ms = decision.resumeMs
-                            didSeekStart = false
-                            allowHistoryFallback = false
-                            sourceIndex = next
+                        // Race-score next may be earlier than playlist forward —
+                        // never gate on decision.nextIndex (forward-only).
+                        // During settle: leave playlist alone — do not note the
+                        // new first host (player URI is still the dead CDN).
+                        if (!settleStallShouldSinkPlaylistHost(settleAfterResolve)) {
+                            // wait for setMediaItem
+                        } else {
+                            val failedHost = playbackHost(latestSources.getOrNull(latestSourceIndex)?.url.orEmpty())
+                            if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
+                            if (
+                                phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve) &&
+                                swapToShadow(decision.resumeMs)
+                            ) {
+                                // recoverGen bumped inside swapToShadow
+                            } else if (
+                                stallExhaustedShouldDeferToRefresh(
+                                    refreshingSources,
+                                    settleAfterResolve,
+                                )
+                            ) {
+                                // refresh owns overlay — no walk
+                            } else if (!swapToShadow(decision.resumeMs)) {
+                                val next = nextIndexSkippingDead(fromCast = false)
+                                if (next != null) {
+                                    resumeAtMs = decision.resumeMs
+                                    positionMs = decision.resumeMs
+                                    playhead.ms = decision.resumeMs
+                                    didSeekStart = false
+                                    allowHistoryFallback = false
+                                    sourceIndex = next
+                                } else {
+                                    recoverExhausted(
+                                        message = "Stream stalled",
+                                        resumeMs = decision.resumeMs,
+                                        fromCast = false,
+                                    )
+                                }
+                            }
                         }
                     }
                 } else if (isCasting) {
@@ -3115,8 +3233,9 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
-                        val canWalk = latestSources.size > latestSourceIndex + 1
-                        if (tick.trip && (shadowReadyNow() || canWalk)) {
+                        // Always enter on trip — failCastSource walks peers or
+                        // recoverExhausted when deadHosts owns every mirror.
+                        if (tick.trip) {
                             stallSince = 0L
                             failCastSource(
                                 message = "Stream stalled on Chromecast",
