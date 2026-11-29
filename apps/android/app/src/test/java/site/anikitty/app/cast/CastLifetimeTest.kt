@@ -897,4 +897,35 @@ class CastLifetimeTest {
         assertEquals(720, castEffectiveMaxHeight(selectedHeight = 720, network = AbrNetworkClass.Wifi))
         assertEquals(null, castEffectiveMaxHeight(selectedHeight = 0, network = AbrNetworkClass.Wifi))
     }
+
+    @Test
+    fun selectedChipHeightKeepsAutoNullForJoinLive() {
+        assertEquals(null, castSelectedChipHeight(selectedVideoId = "auto", optionHeight = 1080))
+        assertEquals(720, castSelectedChipHeight(selectedVideoId = "720p", optionHeight = 720))
+        assertEquals(1080, castSelectedChipHeight(selectedVideoId = "1080p", optionHeight = null))
+        // Cellular Auto identity stays 0 so adoptAuto can join a locked TV.
+        val chip = castSelectedChipHeight(selectedVideoId = "auto", optionHeight = null)
+        val relay = castEffectiveMaxHeight(chip, AbrNetworkClass.Metered)
+        assertEquals(null, chip)
+        assertEquals(480, relay)
+        assertEquals(0, castHeightKey(chip))
+        assertTrue(
+            castSameItem(
+                CastItemKey(anilistId = 1, episode = 1, url = "http://a", audio = "ja", height = 1080),
+                CastItemKey(anilistId = 1, episode = 1, url = "http://a", audio = "ja", height = castHeightKey(chip)),
+                adoptAutoHeight = true,
+            ),
+        )
+    }
+
+    @Test
+    fun relayCeilingChangedOnlyWhenKeyMoves() {
+        assertFalse(castRelayCeilingChanged(720, 720))
+        assertTrue(castRelayCeilingChanged(0, 720))
+        assertTrue(castRelayCeilingChanged(1080, 720))
+        // 720p lock on Wi‑Fi→LTE: effective stays 720 — no mid-cast reload.
+        val wifi = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.Wifi))
+        val lte = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.UnmeteredCellular))
+        assertFalse(castRelayCeilingChanged(wifi, lte))
+    }
 }

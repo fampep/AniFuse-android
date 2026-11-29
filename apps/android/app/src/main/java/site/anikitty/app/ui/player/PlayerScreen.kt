@@ -130,6 +130,8 @@ import site.anikitty.app.cast.CAST_CAPTION_PUSH_POLL_MS
 import site.anikitty.app.cast.castCaptionKey
 import site.anikitty.app.cast.castEffectiveMaxHeight
 import site.anikitty.app.cast.castHeightKey
+import site.anikitty.app.cast.castRelayCeilingChanged
+import site.anikitty.app.cast.castSelectedChipHeight
 import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castVolumeFromGesture
 import site.anikitty.app.cast.castJoin
@@ -2119,16 +2121,16 @@ fun PlayerScreen(
 
     LaunchedEffect(anilistId, episode) { castLoadRetry = 0 }
 
-    fun castMaxHeight(): Int? {
+    /** Chip height only — Auto stays null so join-live can adopt a locked TV. */
+    fun castSelectedHeight(): Int? {
         val id = selectedVideoId
-        val selected = if (id == "auto") {
-            null
-        } else {
-            videoOptions.firstOrNull { it.id == id }?.height?.takeIf { it > 0 }
-                ?: id.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
-        }
-        return castEffectiveMaxHeight(selectedHeight = selected, network = liveAbrNetwork)
+        val fromOpt = videoOptions.firstOrNull { it.id == id }?.height
+        return castSelectedChipHeight(selectedVideoId = id, optionHeight = fromOpt)
     }
+
+    /** Relay ceiling — Auto / locked chips clamped under liveAbrNetwork. */
+    fun castMaxHeight(): Int? =
+        castEffectiveMaxHeight(selectedHeight = castSelectedHeight(), network = liveAbrNetwork)
 
     fun loadOntoCast(helper: CastSessionHelper, src: PlayableSource) {
         if (!castAlive.get()) return
@@ -2219,7 +2221,8 @@ fun PlayerScreen(
                 episode = latestEpisode,
                 url = src.url,
                 audio = castAudioKey(src.audioLanguage),
-                height = castHeightKey(castMaxHeight()),
+                // Chip height (not net cap) — cellular Auto must stay 0 to adopt.
+                height = castHeightKey(castSelectedHeight()),
             ),
             // Phone Auto adopts the TV's existing Quality lock across reopen.
             adoptAutoHeight = true,
@@ -2616,12 +2619,11 @@ fun PlayerScreen(
         }
     }
 
-    // When quality, episode, audio language, network class, or the resolution
-    // ceiling changes mid-cast, push a new load. A shared master keeps the same
-    // URL, so lang and height have to be their own keys. liveAbrNetwork must
-    // rekey so Wi‑Fi→LTE clamps Cast Auto via castRelayCapHeight. First load
-    // is the attach above.
-    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId, liveAbrNetwork) {
+    // When quality, episode, audio language, or the relay ceiling changes
+    // mid-cast, push a new load. Key the effective ceiling (not raw network
+    // class) so Wi‑Fi→LTE with an unchanged clamp does not rebuffer the TV.
+    val castRelayCeilingKey = castHeightKey(castMaxHeight())
+    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId, castRelayCeilingKey) {
         if (!isCasting) return@LaunchedEffect
         // Stop the phone before the new item loads. The local player is rebuilt
         // for the new episode and would otherwise start playing beside the TV.
@@ -2639,9 +2641,27 @@ fun PlayerScreen(
             audio = castAudioKey(src.audioLanguage),
             height = castHeightKey(ceiling),
         )
-        // Joining a receiver that is already playing this item must not load it again.
+        // Already on this ceiling — do not prefetch/load again. Join-live Auto
+        // adopts a locked TV; otherwise exact height (relay key) must match.
+        // LE is keyed on castRelayCeilingKey so Wi‑Fi→LTE with an unchanged
+        // clamp never reaches here.
         val alreadyThere = helper.playingItem?.takeIf { !helper.isLoadInFlight() } ?: helper.loadedItem
-        if (castJoinedLive && castSameItem(alreadyThere, screenItem)) {
+        if (castSameItem(alreadyThere, screenItem, adoptAutoHeight = castJoinedLive)) {
+            castLoadedEpisode = episode
+            castLoadedKey = castSourceKey()
+            castPlayheadRequested = false
+            return@LaunchedEffect
+        }
+        if (
+            alreadyThere != null &&
+            alreadyThere.url == screenItem.url &&
+            alreadyThere.episode == screenItem.episode &&
+            castAudioKey(alreadyThere.audio) == castAudioKey(screenItem.audio) &&
+            !castRelayCeilingChanged(
+                castHeightKey(alreadyThere.height),
+                castHeightKey(ceiling),
+            )
+        ) {
             castLoadedEpisode = episode
             castLoadedKey = castSourceKey()
             castPlayheadRequested = false

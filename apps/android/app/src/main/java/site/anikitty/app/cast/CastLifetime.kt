@@ -81,6 +81,19 @@ internal fun castAudioKey(audio: String?): String = audio?.trim()?.lowercase().o
 internal fun castHeightKey(height: Int?): Int = height?.takeIf { it > 0 } ?: 0
 
 /**
+ * Quality chip → height for Cast identity. Auto stays null/0 so join-live
+ * can adopt a locked TV. Network caps must not enter this path.
+ */
+internal fun castSelectedChipHeight(
+    selectedVideoId: String,
+    optionHeight: Int?,
+): Int? {
+    if (selectedVideoId.trim().equals("auto", ignoreCase = true)) return null
+    return optionHeight?.takeIf { it > 0 }
+        ?: selectedVideoId.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+}
+
+/**
  * Cast relay height for Auto / locked Quality under the live network class.
  * Auto uses the net cap; a locked chip also clamps under the net so 1080p
  * on LTE cannot outrun the phone uplink.
@@ -97,6 +110,10 @@ internal fun castEffectiveMaxHeight(
         else -> minOf(selected, net)
     }
 }
+
+/** Mid-cast LE must only reload when the relay ceiling key actually moves. */
+internal fun castRelayCeilingChanged(previousKey: Int, nextKey: Int): Boolean =
+    previousKey != nextKey
 
 /**
  * Height match for Cast identity. Exact match always wins. [adoptAuto] lets a
