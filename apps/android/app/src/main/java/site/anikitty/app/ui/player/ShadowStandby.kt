@@ -109,6 +109,44 @@ internal fun shadowStallBudgetMs(standbyFresh: Boolean): Long =
     if (standbyFresh) SHADOW_STALL_MS else COLD_STALL_MS
 
 /**
+ * Mid-refresh ShadowOnly with a cold in-memory list — peek LANE_SHADOW
+ * (do not take) and promote other-host rows so trickle can swap before
+ * recoverExhausted burns the lane as playlist.
+ */
+internal fun shadowOnlyPeekShouldPromote(
+    inMemoryShadowReady: Boolean,
+    peekedOtherHost: Boolean,
+): Boolean = !inMemoryShadowReady && peekedOtherHost
+
+internal fun shadowOnlyPeekPromoteRows(
+    peekedUrls: List<String>,
+    playingHost: String,
+    hostOf: (String) -> String,
+): List<String> {
+    val playing = playingHost.trim().lowercase()
+    return peekedUrls.filter { url ->
+        val host = hostOf(url).trim().lowercase()
+        host.isNotEmpty() && host != playing
+    }
+}
+
+/**
+ * Peek-promote must not install rows that swapToShadow would reject as
+ * identical to the live playlist — that leaves a dirty in-memory standby
+ * while LANE_SHADOW stays untaken.
+ */
+internal fun shadowOnlyPeekPromoteSwapEligible(
+    armedUrls: List<String>,
+    playlistUrls: List<String>,
+): Boolean = armedUrls.isNotEmpty() && armedUrls != playlistUrls
+
+/**
+ * After installing peeked rows, a swap miss must clear them so seed / later
+ * peek-promote do not treat dirty in-memory as ready.
+ */
+internal fun shadowOnlyPeekPromoteRollbackNeeded(swapOk: Boolean): Boolean = !swapOk
+
+/**
  * CastPlayer RTT is slower than phone Exo — give TV a wider budget before
  * trickle-stall fires, still far under forever-buffering.
  */

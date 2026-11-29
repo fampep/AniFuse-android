@@ -12,6 +12,58 @@ import org.junit.Test
 
 class ShadowStandbyTest {
     @Test
+    fun shadowOnlyPeekPromotesOtherHostWithoutInMemoryStandby() {
+        assertTrue(
+            shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = false,
+                peekedOtherHost = true,
+            ),
+        )
+        assertFalse(
+            shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = true,
+                peekedOtherHost = true,
+            ),
+        )
+        assertFalse(
+            shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = false,
+                peekedOtherHost = false,
+            ),
+        )
+        assertEquals(
+            listOf("https://cdn-b/a.m3u8"),
+            shadowOnlyPeekPromoteRows(
+                peekedUrls = listOf("https://cdn-a/a.m3u8", "https://cdn-b/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ),
+        )
+        assertTrue(
+            shadowOnlyPeekPromoteRows(
+                peekedUrls = listOf("https://cdn-a/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ).isEmpty(),
+        )
+        assertTrue(
+            shadowOnlyPeekPromoteSwapEligible(
+                armedUrls = listOf("https://cdn-b/a.m3u8"),
+                playlistUrls = listOf("https://cdn-a/a.m3u8"),
+            ),
+        )
+        assertFalse(
+            shadowOnlyPeekPromoteSwapEligible(
+                armedUrls = listOf("https://cdn-a/a.m3u8"),
+                playlistUrls = listOf("https://cdn-a/a.m3u8"),
+            ),
+        )
+        assertFalse(shadowOnlyPeekPromoteSwapEligible(armedUrls = emptyList(), playlistUrls = listOf("https://cdn-a/a.m3u8")))
+        assertTrue(shadowOnlyPeekPromoteRollbackNeeded(swapOk = false))
+        assertFalse(shadowOnlyPeekPromoteRollbackNeeded(swapOk = true))
+    }
+
+    @Test
     fun armAllowsHlsCacheButSwapWaitsUntilOfflineEnds() {
         assertTrue(liveShadowArmAllowed(playbackLocal = false))
         assertFalse(liveShadowArmAllowed(playbackLocal = true, playingOffline = false))
