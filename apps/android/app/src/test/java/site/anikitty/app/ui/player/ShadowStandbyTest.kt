@@ -12,6 +12,43 @@ import org.junit.Test
 
 class ShadowStandbyTest {
     @Test
+    fun shadowOnlyPeekPromotesOtherHostWithoutInMemoryStandby() {
+        assertTrue(
+            shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = false,
+                peekedOtherHost = true,
+            ),
+        )
+        assertFalse(
+            shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = true,
+                peekedOtherHost = true,
+            ),
+        )
+        assertFalse(
+            shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = false,
+                peekedOtherHost = false,
+            ),
+        )
+        assertEquals(
+            listOf("https://cdn-b/a.m3u8"),
+            shadowOnlyPeekPromoteRows(
+                peekedUrls = listOf("https://cdn-a/a.m3u8", "https://cdn-b/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ),
+        )
+        assertTrue(
+            shadowOnlyPeekPromoteRows(
+                peekedUrls = listOf("https://cdn-a/a.m3u8"),
+                playingHost = "cdn-a",
+                hostOf = { url -> url.substringAfter("://").substringBefore("/") },
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun armAllowsHlsCacheButSwapWaitsUntilOfflineEnds() {
         assertTrue(liveShadowArmAllowed(playbackLocal = false))
         assertFalse(liveShadowArmAllowed(playbackLocal = true, playingOffline = false))

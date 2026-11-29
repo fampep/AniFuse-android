@@ -1793,6 +1793,45 @@ fun PlayerScreen(
         )
     }
 
+    /**
+     * ShadowOnly / mid-refresh swap. Peek (not take) LANE_SHADOW so a trickle
+     * trip before recoverExhausted still has a standby. Take only after swap.
+     */
+    fun promotePeekedShadow(resumeMs: Long, leaveOffline: Boolean = false): Boolean {
+        if (swapToShadow(resumeMs, leaveOffline = leaveOffline)) return true
+        if (anilistId <= 0) return false
+        val peeked = PlayableWarmCache.peek(
+            anilistId = anilistId,
+            episode = episode,
+            audio = audio,
+            lane = PlayableWarmCache.LANE_SHADOW,
+        ).orEmpty()
+        val playing = playbackHost(source?.url.orEmpty())
+        val armed = peeked.filter { candidate ->
+            val host = playableHost(candidate.url)
+            host.isNotEmpty() && host != playing
+        }
+        if (
+            !shadowOnlyPeekShouldPromote(
+                inMemoryShadowReady = shadowReadyNow(leaveOffline = leaveOffline),
+                peekedOtherHost = armed.isNotEmpty(),
+            )
+        ) {
+            return false
+        }
+        shadowList = armed
+        shadowHost = playableHost(armed.first().url).ifBlank { null }
+        shadowAt = System.currentTimeMillis()
+        if (!swapToShadow(resumeMs, leaveOffline = leaveOffline)) return false
+        PlayableWarmCache.take(
+            anilistId = anilistId,
+            episode = episode,
+            audio = audio,
+            lane = PlayableWarmCache.LANE_SHADOW,
+        )
+        return true
+    }
+
     /** Hand the playhead to the probed runner-up. No resolve, no second probe. */
     fun swapToShadow(resumeMs: Long, leaveOffline: Boolean = false): Boolean {
         if (!shadowReadyNow(leaveOffline = leaveOffline)) return false
@@ -1967,7 +2006,7 @@ fun PlayerScreen(
                     historyMs = latestStartPositionMs,
                     allowHistory = latestAllowHistory,
                 )
-                swapToShadow(decision.resumeMs)
+                promotePeekedShadow(decision.resumeMs)
                 return
             }
             CastTrickleAction.FailCast -> Unit
@@ -3271,7 +3310,7 @@ fun PlayerScreen(
                             if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
                             if (
                                 phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve) &&
-                                swapToShadow(decision.resumeMs)
+                                promotePeekedShadow(decision.resumeMs)
                             ) {
                                 // recoverGen bumped inside swapToShadow
                             } else if (
@@ -3363,7 +3402,7 @@ fun PlayerScreen(
                                         historyMs = latestStartPositionMs,
                                         allowHistory = latestAllowHistory,
                                     )
-                                    swapToShadow(decision.resumeMs)
+                                    promotePeekedShadow(decision.resumeMs)
                                 }
                                 CastTrickleAction.FailCast -> {
                                     failCastSource(
