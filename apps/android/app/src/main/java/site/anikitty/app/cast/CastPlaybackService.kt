@@ -45,6 +45,10 @@ class CastPlaybackService : Service() {
             val helper = CastLifetime.current() ?: return
             // The open player shows the end card and may start the next episode.
             if (helper.hasScreen() || helper.isLoadInFlight()) return
+            // Browse-away binge — queue next without reopening theater.
+            val autoNext = getSharedPreferences("anikitty_player", MODE_PRIVATE)
+                .getBoolean("auto_next", true)
+            if (CastAwayBinge.tryAdvanceOnFinished(autoNext)) return
             helper.stopCasting()
             leaveForeground()
         }

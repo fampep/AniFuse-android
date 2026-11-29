@@ -33,4 +33,19 @@ class CastNowPlayingTest {
         assertEquals(10_000L, castMiniSeekTarget(9_500L, 10_000L, 10_000L))
         assertEquals(15_000L, castMiniSeekTarget(5_000L, 0L, 10_000L))
     }
+
+    @Test
+    fun clearAlsoResetsBrowseAwayBinge() {
+        CastAwayBinge.syncFromTheater(
+            episode = 3,
+            skip = site.anikitty.app.data.skip.SkipTimes(
+                intro = site.anikitty.app.data.skip.SkipInterval(1.0, 90.0),
+            ),
+            hasNextEpisode = true,
+        )
+        assertTrue(CastAwayBinge.hasNext)
+        CastNowPlaying.clear()
+        assertFalse(CastAwayBinge.hasNext)
+        assertEquals(0, CastAwayBinge.episode)
+    }
 }

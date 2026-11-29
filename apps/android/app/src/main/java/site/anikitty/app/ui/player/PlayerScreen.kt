@@ -1578,6 +1578,16 @@ fun PlayerScreen(
         )
     }
 
+    // Browse-away binge inherits skip markers + next-ep from theater before leave.
+    LaunchedEffect(isCasting, episode, skipTimes, onNextEpisode) {
+        if (!isCasting) return@LaunchedEffect
+        site.anikitty.app.cast.CastAwayBinge.syncFromTheater(
+            episode = episode,
+            skip = skipTimes,
+            hasNextEpisode = onNextEpisode != null,
+        )
+    }
+
     // Multi-tick confirm — receiver often lands ~1–2s off after settleReady.
     LaunchedEffect(isCasting, castSentPositionMs, castPlayheadRequested) {
         if (!isCasting || !castPlayheadRequested) return@LaunchedEffect

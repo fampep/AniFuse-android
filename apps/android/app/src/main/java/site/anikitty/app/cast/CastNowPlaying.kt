@@ -113,6 +113,7 @@ internal object CastNowPlaying {
         snapshot = null
         // Keep [resume] briefly so a reconnect race can reopen; drop when session ends.
         resume = null
+        CastAwayBinge.clear()
     }
 
     fun clearIfStopped(helper: CastSessionHelper?) {

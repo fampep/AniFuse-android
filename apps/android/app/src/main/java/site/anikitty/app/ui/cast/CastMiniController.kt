@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,21 +58,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import site.anikitty.app.cast.CastAwayBinge
+import site.anikitty.app.cast.CastAwayTickAction
 import site.anikitty.app.cast.CastLifetime
 import site.anikitty.app.cast.CastNowPlaying
 import site.anikitty.app.cast.CastNowPlayingSnapshot
+import site.anikitty.app.cast.castAwayShowNext
+import site.anikitty.app.cast.castAwayShowSkipChip
 import site.anikitty.app.cast.castMiniEpisodeLine
 import site.anikitty.app.cast.castMiniProgressFraction
 import site.anikitty.app.cast.castMiniSeekTarget
+import site.anikitty.app.data.servers.playableHost
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.components.stageGlassPlate
+import site.anikitty.app.ui.player.glassSkipLabel
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
  * Persistent Cast remote — glass capsule above KittyDock while the user
- * browses. Tapping the art/title returns to cast theater.
+ * browses. Tapping the art/title returns to cast theater. Skip Intro + Next
+ * EP binge without reopening the player.
  */
 @Composable
 fun CastMiniControllerHost(
@@ -80,6 +89,10 @@ fun CastMiniControllerHost(
 ) {
     val reduced = prefersReducedMotion()
     val snapshot = CastNowPlaying.snapshot
+    val context = LocalContext.current
+    val playerPrefs = remember {
+        context.getSharedPreferences("anikitty_player", android.content.Context.MODE_PRIVATE)
+    }
 
     LaunchedEffect(visible, snapshot?.anilistId, snapshot?.episode) {
         if (!visible) return@LaunchedEffect
@@ -90,6 +103,36 @@ fun CastMiniControllerHost(
                 break
             }
             CastNowPlaying.tickFromHelper(helper)
+            val live = CastNowPlaying.snapshot
+            if (live != null && !helper.hasScreen()) {
+                val autoSkip = playerPrefs.getBoolean("auto_skip", false)
+                val autoNext = playerPrefs.getBoolean("auto_next", true)
+                val host = helper.playingItem?.url?.let { playableHost(it) }?.ifBlank { null }
+                when (
+                    val action = CastAwayBinge.tick(
+                        positionMs = live.positionMs,
+                        durationMs = live.durationMs,
+                        autoSkip = autoSkip,
+                        autoNext = autoNext,
+                        playingHost = host,
+                    )
+                ) {
+                    is CastAwayTickAction.SeekSkip -> {
+                        helper.seekTo(action.endMs)
+                        CastNowPlaying.updateTransport(
+                            playing = live.playing,
+                            positionMs = action.endMs,
+                            durationMs = live.durationMs,
+                            muted = live.muted,
+                            buffering = live.buffering,
+                        )
+                    }
+                    CastAwayTickAction.AdvanceNext -> {
+                        CastAwayBinge.requestNext()
+                    }
+                    else -> Unit
+                }
+            }
             delay(450)
         }
     }
@@ -124,6 +167,13 @@ fun CastMiniControllerHost(
         if (live != null) {
             CastMiniControllerBar(
                 snapshot = live,
+                skipKind = CastAwayBinge.activeSkipKind,
+                showNext = castAwayShowNext(
+                    isMovie = live.isMovie,
+                    hasNext = CastAwayBinge.hasNext,
+                    queueBusy = CastAwayBinge.queueBusy,
+                ),
+                queueBusy = CastAwayBinge.queueBusy,
                 onExpand = onExpand,
                 onPlayPause = {
                     val helper = CastLifetime.current() ?: return@CastMiniControllerBar
@@ -172,6 +222,21 @@ fun CastMiniControllerHost(
                         buffering = live.buffering,
                     )
                 },
+                onSkipSegment = {
+                    val helper = CastLifetime.current() ?: return@CastMiniControllerBar
+                    val end = CastAwayBinge.skipActive(live.positionMs) ?: return@CastMiniControllerBar
+                    helper.seekTo(end)
+                    CastNowPlaying.updateTransport(
+                        playing = live.playing,
+                        positionMs = end,
+                        durationMs = live.durationMs,
+                        muted = live.muted,
+                        buffering = live.buffering,
+                    )
+                },
+                onNextEpisode = {
+                    CastAwayBinge.requestNext()
+                },
                 onStop = {
                     CastLifetime.current()?.endSession()
                     CastNowPlaying.clear()
@@ -184,23 +249,35 @@ fun CastMiniControllerHost(
 @Composable
 internal fun CastMiniControllerBar(
     snapshot: CastNowPlayingSnapshot,
+    skipKind: String?,
+    showNext: Boolean,
+    queueBusy: Boolean,
     onExpand: () -> Unit,
     onPlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onMute: () -> Unit,
+    onSkipSegment: () -> Unit,
+    onNextEpisode: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val shape = RoundedCornerShape(22.dp)
     val progress = castMiniProgressFraction(snapshot.positionMs, snapshot.durationMs)
-    val episodeLine = castMiniEpisodeLine(snapshot.isMovie, snapshot.episode, snapshot.buffering)
+    val episodeLine = if (queueBusy) {
+        if (snapshot.isMovie) "Loading next…" else "Queuing EP ${snapshot.episode + 1}"
+    } else {
+        castMiniEpisodeLine(snapshot.isMovie, snapshot.episode, snapshot.buffering)
+    }
+    val showSkip = castAwayShowSkipChip(skipKind)
     val talkBack = buildString {
         append(if (snapshot.playing) "Playing" else "Paused")
         append(" on TV. ")
         append(snapshot.title)
         if (!snapshot.isMovie) append(", episode ${snapshot.episode}")
+        if (showSkip && skipKind != null) append(". ${glassSkipLabel(skipKind)} available")
+        if (showNext) append(". Next episode available")
         append(". Tap to return to cast theater.")
     }
 
@@ -307,6 +384,16 @@ internal fun CastMiniControllerBar(
                         onSeekForward()
                     },
                 )
+                if (showNext) {
+                    CastMiniIcon(
+                        icon = Icons.Outlined.SkipNext,
+                        description = "Next episode",
+                        onClick = {
+                            KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+                            onNextEpisode()
+                        },
+                    )
+                }
                 CastMiniIcon(
                     icon = if (snapshot.muted) {
                         Icons.AutoMirrored.Outlined.VolumeOff
@@ -326,6 +413,37 @@ internal fun CastMiniControllerBar(
                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                         onStop()
                     },
+                )
+            }
+            AnimatedVisibility(
+                visible = showSkip && skipKind != null,
+                enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)),
+                exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)),
+            ) {
+                val kind = skipKind ?: return@AnimatedVisibility
+                Text(
+                    glassSkipLabel(kind),
+                    color = PlayerChrome.Paper,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 10.dp)
+                        .stageGlassPlate(shape = RoundedCornerShape(14.dp), elevated = false)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = {
+                                KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+                                onSkipSegment()
+                            },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .semantics {
+                            contentDescription = glassSkipLabel(kind)
+                            role = Role.Button
+                        },
                 )
             }
         }

@@ -157,8 +157,15 @@ import site.anikitty.app.ui.components.KittyDock
 import site.anikitty.app.ui.components.rememberDockScroll
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyNavTab
+import site.anikitty.app.cast.CastAwayBinge
+import site.anikitty.app.cast.CastLifetime
 import site.anikitty.app.cast.CastNowPlaying
+import site.anikitty.app.cast.CastNowPlayingSnapshot
+import site.anikitty.app.cast.CastPlaybackService
+import site.anikitty.app.cast.CastProgressTarget
 import site.anikitty.app.cast.CastResumeRoute
+import site.anikitty.app.data.skip.chooseSkip
+import site.anikitty.app.data.skip.malIdFromTitleHint
 import site.anikitty.app.ui.cast.CastMiniControllerHost
 import site.anikitty.app.ui.player.PlayerScreen
 import site.anikitty.app.ui.tv.TvShell
@@ -326,6 +333,260 @@ fun LocalFirstApp(
         }
         KittyDock.shown = true
         screen = Screen.Player(route.anime, route.episode, sources)
+    }
+
+    /**
+     * Queue the next episode onto the live Cast session without opening theater.
+     * Home mini remote + credits auto-advance both land here.
+     */
+    fun castAwayQueueNext() {
+        val route = CastNowPlaying.resume ?: run {
+            CastAwayBinge.onNextFailed()
+            return
+        }
+        if (route.isMovie) {
+            CastAwayBinge.onNextFailed()
+            return
+        }
+        val nextEp = route.episode + 1
+        val released = route.anime.releasedEpisodeCount()
+        if (released > 0 && nextEp > released) {
+            CastAwayBinge.onNextFailed()
+            return
+        }
+        scope.launch {
+            try {
+                val helper = CastLifetime.current()
+                if (helper == null || (!helper.casting && !helper.isLoadInFlight())) {
+                    CastAwayBinge.onNextFailed()
+                    return@launch
+                }
+                val audio = route.audio
+                val demoClip = if (demo) {
+                    DemoLibrary.clip(context, route.anilistId)
+                } else {
+                    null
+                }
+                val sources = when {
+                    demoClip != null -> listOf(demoClip)
+                    else -> {
+                        val warmed = streamServers.takeProbedLive(
+                            anilistId = route.anilistId,
+                            episode = nextEp,
+                            audio = audio,
+                        )
+                        if (warmed.isNotEmpty()) {
+                            warmed
+                        } else {
+                            streamServers.resolveWithFailover(
+                                anilistId = route.anilistId,
+                                episode = nextEp,
+                                audio = audio,
+                                titleHint = route.anime.streamTitleHint(),
+                            ).sources
+                        }
+                    }
+                }
+                ensureActive()
+                if (sources.isEmpty()) {
+                    CastAwayBinge.onNextFailed()
+                    return@launch
+                }
+                site.anikitty.app.data.servers.SourceBadgeCache.remember(
+                    context,
+                    route.anilistId,
+                    nextEp,
+                    sources,
+                )
+                if (!isolated(route.anilistId)) {
+                    val existing = historyDao.get(route.anilistId)
+                    historyDao.upsert(
+                        WatchHistoryEntity(
+                            anilistId = route.anilistId,
+                            title = route.anime.title,
+                            coverImageUrl = route.anime.coverImageUrl ?: existing?.coverImageUrl,
+                            episode = nextEp,
+                            positionMs = 0L,
+                            durationMs = 0L,
+                            updatedAtEpochMs = System.currentTimeMillis(),
+                            listStatus = existing?.listStatus ?: "CURRENT",
+                            malId = route.anime.malId ?: existing?.malId,
+                        ),
+                    )
+                }
+                val src = sources.first()
+                val ceiling = helper.playingItem?.height?.takeIf { it > 0 }
+                val hasMore = released <= 0 || nextEp < released
+                scope.launch {
+                    runCatching {
+                        site.anikitty.app.data.servers.SubtitleLibrary.prefetch(
+                            route.anilistId,
+                            nextEp,
+                        )
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    if (CastLifetime.current() !== helper) {
+                        CastAwayBinge.onNextFailed()
+                        return@withContext
+                    }
+                    helper.load(
+                        source = src,
+                        title = route.anime.title,
+                        episode = nextEp,
+                        positionMs = 0L,
+                        anilistId = route.anilistId,
+                        maxVideoHeight = ceiling,
+                        onReady = {
+                            val newRoute = route.copy(episode = nextEp, sources = sources)
+                            CastNowPlaying.bindResume(newRoute)
+                            val prior = CastNowPlaying.snapshot
+                            CastNowPlaying.publish(
+                                CastNowPlayingSnapshot(
+                                    anilistId = route.anilistId,
+                                    title = route.anime.title,
+                                    episode = nextEp,
+                                    coverImageUrl = route.anime.coverImageUrl
+                                        ?: prior?.coverImageUrl,
+                                    isMovie = route.isMovie,
+                                    playing = true,
+                                    positionMs = 0L,
+                                    durationMs = helper.receiverDurationMs(),
+                                    muted = prior?.muted == true,
+                                    buffering = false,
+                                ),
+                            )
+                            helper.noteProgress(
+                                CastProgressTarget(
+                                    anilistId = route.anilistId,
+                                    title = route.anime.title,
+                                    episode = nextEp,
+                                    totalEpisodes = route.anime.episodes ?: 0,
+                                    outroStartMs = src.skip.outro?.startMs,
+                                ),
+                            )
+                            CastPlaybackService.promote(
+                                context.applicationContext,
+                                route.anime.title,
+                                nextEp,
+                            )
+                            CastAwayBinge.onNextSettled(
+                                nextEpisode = nextEp,
+                                skip = src.skip,
+                                hasNextEpisode = hasMore,
+                            )
+                            // Fill AniSkip sides the provider omitted.
+                            scope.launch {
+                                val mal = route.anime.malId
+                                    ?: malIdFromTitleHint(route.anime.streamTitleHint())
+                                val stamps = if (mal > 0) {
+                                    runCatching {
+                                        streamServers.aniSkipStamps(mal, nextEp)
+                                    }.getOrDefault(emptyList())
+                                } else {
+                                    emptyList()
+                                }
+                                val merged = chooseSkip(src.skip, stamps, 0.0)
+                                CastAwayBinge.syncFromTheater(
+                                    episode = nextEp,
+                                    skip = merged,
+                                    hasNextEpisode = hasMore,
+                                )
+                                helper.noteProgress(
+                                    CastProgressTarget(
+                                        anilistId = route.anilistId,
+                                        title = route.anime.title,
+                                        episode = nextEp,
+                                        totalEpisodes = route.anime.episodes ?: 0,
+                                        outroStartMs = merged.outro?.startMs,
+                                    ),
+                                )
+                            }
+                        },
+                        onError = {
+                            CastAwayBinge.onNextFailed()
+                        },
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                CastAwayBinge.onNextFailed()
+                throw cancelled
+            } catch (_: Exception) {
+                CastAwayBinge.onNextFailed()
+            }
+        }
+    }
+
+    // Keep browse-away binge hooks alive while Cast remote is up (theater leave).
+    LaunchedEffect(CastNowPlaying.resume?.anilistId, CastNowPlaying.snapshot?.episode) {
+        val route = CastNowPlaying.resume
+        val snap = CastNowPlaying.snapshot
+        if (route == null || snap == null) {
+            CastAwayBinge.onRequestNext = null
+            CastAwayBinge.onWarmNext = null
+            CastAwayBinge.onArmCredits = null
+            return@LaunchedEffect
+        }
+        val released = route.anime.releasedEpisodeCount()
+        val hasNext = !route.isMovie && (released <= 0 || route.episode < released)
+        CastAwayBinge.syncFromTheater(
+            episode = route.episode,
+            skip = CastAwayBinge.skipTimes,
+            hasNextEpisode = hasNext,
+        )
+        CastAwayBinge.onRequestNext = { castAwayQueueNext() }
+        CastAwayBinge.onWarmNext = warm@{
+            if (demo || DemoLibrary.find(route.anilistId) != null) return@warm
+            scope.launch {
+                runCatching {
+                    site.anikitty.app.data.servers.SubtitleLibrary.prefetch(
+                        route.anilistId,
+                        route.episode + 1,
+                    )
+                    streamServers.resolveWithFailover(
+                        anilistId = route.anilistId,
+                        episode = route.episode + 1,
+                        audio = route.audio,
+                        titleHint = route.anime.streamTitleHint(),
+                    )
+                }
+            }
+        }
+        CastAwayBinge.onArmCredits = arm@{ playingHost ->
+            if (demo || DemoLibrary.find(route.anilistId) != null) return@arm
+            scope.launch {
+                runCatching {
+                    if (hasNext) {
+                        streamServers.resolveWithFailover(
+                            anilistId = route.anilistId,
+                            episode = route.episode + 1,
+                            audio = route.audio,
+                            titleHint = route.anime.streamTitleHint(),
+                        )
+                    }
+                    val host = playingHost ?: return@launch
+                    val cached = site.anikitty.app.data.servers.PlayableWarmCache.peek(
+                        anilistId = route.anilistId,
+                        episode = route.episode,
+                        audio = route.audio,
+                        lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                    )
+                    val ready = site.anikitty.app.data.servers.creditsStandby(
+                        cached.orEmpty(),
+                        host,
+                    )
+                    if (ready.isNotEmpty()) {
+                        site.anikitty.app.data.servers.PlayableWarmCache.put(
+                            anilistId = route.anilistId,
+                            episode = route.episode,
+                            audio = route.audio,
+                            lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_STANDBY,
+                            sources = ready,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // Apply OAuth callbacks at app-root (not only Account). Custom Tabs / singleTop
