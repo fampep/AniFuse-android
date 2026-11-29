@@ -1720,7 +1720,14 @@ fun PlayerScreen(
         castPlayheadRequested = false
     }
 
+    // Stable array — DisposableEffect(castHelper) closes over this reference for
+    // the Cast session. Rekeying on playAttempt would orphan onPlayerError on the
+    // prior stamp so Try again still suppresses the same CDN. Clear in place.
     val castFailUrl = remember { arrayOfNulls<String>(1) }
+    val castFailLatch = failUrlLatchScope(anilistId, episode, playAttempt)
+    LaunchedEffect(castFailLatch) {
+        clearFailUrlLatch(castFailUrl)
+    }
     // Phone parity with castFailUrl — suppress duplicate onPlayerError storms
     // for the same media URL. Keyed on playAttempt so Try again clears the latch.
     val phoneFailUrl = remember(anilistId, episode, playAttempt) { arrayOfNulls<String>(1) }
