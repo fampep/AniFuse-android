@@ -150,6 +150,15 @@ internal fun refreshShouldRearmShadow(
     shadowReady: Boolean,
 ): Boolean = refreshingSources && !settleAfterResolve && !shadowReady
 
+/**
+ * First READY arm may stamp [avoidHost] healthy. Mid-refresh re-arm must not —
+ * that host is the stall/error sink; an 18h ok mark would Race-score it first.
+ */
+internal fun shadowArmMayNotePlayingHealthy(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): Boolean = !refreshingSources && !settleAfterResolve
+
 internal fun shadowStallBudgetMs(standbyFresh: Boolean): Long =
     if (standbyFresh) SHADOW_STALL_MS else COLD_STALL_MS
 

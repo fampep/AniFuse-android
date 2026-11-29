@@ -121,6 +121,25 @@ class ShadowStandbyTest {
                 shadowReady = false,
             ),
         )
+        // Re-arm must not stamp the failing host healthy.
+        assertFalse(
+            shadowArmMayNotePlayingHealthy(
+                refreshingSources = true,
+                settleAfterResolve = false,
+            ),
+        )
+        assertFalse(
+            shadowArmMayNotePlayingHealthy(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
+        assertTrue(
+            shadowArmMayNotePlayingHealthy(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
     }
 
     @Test

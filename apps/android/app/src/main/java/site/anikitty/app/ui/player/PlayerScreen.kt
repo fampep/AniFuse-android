@@ -1603,7 +1603,12 @@ fun PlayerScreen(
         delay(SHADOW_ARM_DELAY_MS)
         if (shadowPlayingHost(source?.url.orEmpty(), playbackLocal) != host) return@LaunchedEffect
         // Progressive file has no CDN mark — do not invent a "local" host score.
-        if (host != LOCAL_SHADOW_HOST && avoidHost.isNotEmpty()) {
+        // Mid-refresh re-arm must not un-sink the stall host (18h ok mark).
+        if (
+            host != LOCAL_SHADOW_HOST &&
+            avoidHost.isNotEmpty() &&
+            shadowArmMayNotePlayingHealthy(refreshingSources, settleAfterResolve)
+        ) {
             PlaybackHostHealth.note(avoidHost, ok = true)
         }
         val armed = try {
