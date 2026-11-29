@@ -215,6 +215,75 @@ class RebufferGlassTest {
     }
 
     @Test
+    fun castFailDeferGlassNoteMirrorsColdResolveCopy() {
+        assertNull(
+            castFailDeferGlassNote(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
+        assertEquals(
+            "Looking for a fresh stream…",
+            castFailDeferGlassNote(
+                refreshingSources = true,
+                settleAfterResolve = false,
+            ),
+        )
+        assertEquals(
+            "Looking for a fresh stream…",
+            castFailDeferGlassNote(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
+        assertEquals(
+            "Fresh stream · skipping cdn.example",
+            castFailDeferGlassNote(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                failoverHostHint = "cdn.example",
+            ),
+        )
+    }
+
+    @Test
+    fun castFailDeferGlassNoteWinsOverGenericCastBuffering() {
+        val castSettle = PlayerBufferingGlassInput(
+            recoveryNote = null,
+            isCasting = true,
+            castPending = false,
+            castSeekArmedAt = 0L,
+            phoneSeekArmedAt = 0L,
+            nowMs = 50_000L,
+            playingOffline = false,
+            offlineRetried = false,
+            shadowLeaveReady = false,
+            shadowStandbyReady = true,
+            phoneTrickleStallAgeMs = -1L,
+            castTrickleStallAgeMs = 500L,
+            sourceIndex = 0,
+            playlistSize = 1,
+            refreshingSources = false,
+            settleAfterResolve = true,
+            failoverHostHint = null,
+        )
+        assertEquals("Looking for a fresh stream…", playerBufferingGlassLabel(castSettle))
+        val castRefresh = castSettle.copy(
+            refreshingSources = true,
+            settleAfterResolve = false,
+            castTrickleStallAgeMs = CAST_STALL_MS - 400L,
+        )
+        assertEquals("Looking for a fresh stream…", playerBufferingGlassLabel(castRefresh))
+        val castSeekGrace = castSettle.copy(
+            castPending = true,
+            settleAfterResolve = true,
+        )
+        assertEquals("Catching up…", playerBufferingGlassLabel(castSeekGrace))
+        val castWithRecovery = castSettle.copy(recoveryNote = "Offline · retry")
+        assertEquals("Offline · retry", playerBufferingGlassLabel(castWithRecovery))
+    }
+
+    @Test
     fun castRebufferGlassUsesCastBudgetAndAlwaysSwitchingSoon() {
         assertEquals(
             "Buffering",

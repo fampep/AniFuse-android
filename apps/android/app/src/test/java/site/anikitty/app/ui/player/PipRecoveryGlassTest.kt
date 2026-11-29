@@ -272,5 +272,22 @@ class PipRecoveryGlassTest {
                 failoverHostHint = "cdn.example",
             ),
         )
+        val castSettleBuffering = glass.copy(
+            isCasting = true,
+            phoneTrickleStallAgeMs = -1L,
+            castTrickleStallAgeMs = 200L,
+            refreshingSources = false,
+            settleAfterResolve = true,
+        )
+        assertEquals(
+            "Looking for a fresh stream…",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = true,
+                recoveryNote = null,
+                refreshingSources = false,
+                bufferingGlass = castSettleBuffering,
+            ),
+        )
     }
 }

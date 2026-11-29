@@ -5348,6 +5348,11 @@ fun PlayerScreen(
                                     castTrickleStallAgeMs = castTrickleStallAgeMs,
                                     sourceIndex = sourceIndex,
                                     playlistSize = playlist.size,
+                                    refreshingSources = refreshingSources,
+                                    settleAfterResolve = settleAfterResolve,
+                                    failoverHostHint = playbackHost(source?.url.orEmpty())
+                                        .takeIf { it.isNotEmpty() }
+                                        ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
                                 ),
                             ),
                             color = Color.White,
@@ -5492,6 +5497,9 @@ fun PlayerScreen(
             castTrickleStallAgeMs = castTrickleStallAgeMs,
             sourceIndex = sourceIndex,
             playlistSize = playlist.size,
+            refreshingSources = refreshingSources,
+            settleAfterResolve = settleAfterResolve,
+            failoverHostHint = failoverHostHint,
         )
         PlayerFailoverGlassPlate(
             visible = failoverPlateVisible,

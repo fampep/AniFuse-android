@@ -90,6 +90,20 @@ internal fun foldCastTrickleStallAgeMs(
     nowMs: Long,
 ): Long = foldTrickleStallAgeMs(stalled, stallSince, nowMs)
 
+/**
+ * Paint cast failover defer copy while [castFailShouldDefer] holds
+ * failCastSource during refresh/settle — before generic cast trickle budget,
+ * mirroring [offlineRebufferGlassNote] for theater + PiP buffering pills.
+ */
+internal fun castFailDeferGlassNote(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    failoverHostHint: String? = null,
+): String? {
+    if (!castFailShouldDefer(refreshingSources, settleAfterResolve)) return null
+    return failoverGlassTitle(PlayerFailoverMode.ColdResolve, failoverHostHint)
+}
+
 /** Cast always walks/shadows on trip — glass may show "Switching soon". */
 internal fun castRebufferGlassLabel(
     stallAgeMs: Long,
@@ -118,6 +132,9 @@ internal data class PlayerBufferingGlassInput(
     val castTrickleStallAgeMs: Long,
     val sourceIndex: Int,
     val playlistSize: Int,
+    val refreshingSources: Boolean = false,
+    val settleAfterResolve: Boolean = false,
+    val failoverHostHint: String? = null,
 )
 
 /**
@@ -161,6 +178,11 @@ internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String
             ) ?: playlistBufferingFallback(input.sourceIndex, input.playlistSize)
         }
         else -> {
+            castFailDeferGlassNote(
+                refreshingSources = input.refreshingSources,
+                settleAfterResolve = input.settleAfterResolve,
+                failoverHostHint = input.failoverHostHint,
+            )?.let { return it }
             val budget = castStallBudgetMs(input.shadowStandbyReady)
             return castRebufferGlassLabel(
                 stallAgeMs = input.castTrickleStallAgeMs,
