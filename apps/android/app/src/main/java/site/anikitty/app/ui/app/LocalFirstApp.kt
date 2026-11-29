@@ -1323,6 +1323,12 @@ fun LocalFirstApp(
                         val armed = site.anikitty.app.data.servers.armLiveShadow(
                             known = known,
                             playingHost = playingHost,
+                            affinityHosts = streamServers.shadowAffinityHosts(
+                                anilistId = current.anime.id,
+                                episode = current.episode,
+                                audio = playerAudio,
+                                playingHost = playingHost,
+                            ),
                             resolve = {
                                 streamServers.resolveWithFailover(
                                     anilistId = current.anime.id,
