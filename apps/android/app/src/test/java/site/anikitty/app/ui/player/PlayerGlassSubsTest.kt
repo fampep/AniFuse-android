@@ -43,4 +43,33 @@ class PlayerGlassSubsTest {
         assertEquals("CC · WARM", chips.first().second)
         assertTrue(chips.size >= 3)
     }
+
+    @Test
+    fun rematchTextSticksLanguageAcrossIdRewriteAndEmptyPulse() {
+        val rewritten = listOf(
+            TextOption(id = "off", label = "Off"),
+            TextOption(id = "auto", label = "Auto"),
+            TextOption(id = "lang:en|english", label = "English"),
+        )
+        assertEquals(
+            rewritten[2].id,
+            rematchTextId("lang:en|en", rewritten),
+        )
+        assertEquals("off", rematchTextId("off", rewritten))
+        assertEquals("auto", rematchTextId("auto", rewritten))
+        val previous = listOf(
+            TextOption(id = "off", label = "Off"),
+            TextOption(id = "auto", label = "Auto"),
+            TextOption(id = "lang:en|en", label = "EN"),
+        )
+        val pulse = listOf(
+            TextOption(id = "off", label = "Off"),
+            TextOption(id = "auto", label = "Auto"),
+        )
+        val kept = stickyTextLadder(fresh = pulse, previous = previous)
+        assertEquals(previous, kept)
+        assertEquals(previous[2].id, rematchTextId(previous[2].id, kept))
+        assertEquals(pulse, stickyTextLadder(fresh = pulse, previous = pulse))
+        assertEquals(rewritten, stickyTextLadder(fresh = rewritten, previous = previous))
+    }
 }

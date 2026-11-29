@@ -350,7 +350,8 @@ private data class SubStyle(
     val typeface: SubTypeface = SubTypeface.Sans,
 )
 
-private data class TextOption(
+/** One caption track (in-file or sidecar) for the glass Subs row. */
+internal data class TextOption(
     val id: String,
     val label: String,
     /** null = off/auto (no hard override) */
@@ -2948,8 +2949,11 @@ fun PlayerScreen(
                 } else {
                     built
                 }
-                textOptions = options
-                selectedTextId = rematchTextId(selectedTextId, options)
+                // Host swap can pulse Off·Auto-only text groups — keep prior
+                // language rows so rematch does not unlock EN into Auto.
+                val keptTexts = stickyTextLadder(fresh = options, previous = textOptions)
+                textOptions = keptTexts
+                selectedTextId = rematchTextId(selectedTextId, keptTexts)
                 val vids = buildVideoOptions(tracks)
                 // Phone and Cast: a transient Auto-only tracks pulse after a
                 // host swap must not wipe the previous ladder (or rematch the
@@ -2969,7 +2973,7 @@ fun PlayerScreen(
                 audioOptions = keptAudios
                 selectedAudioId = rematchAudioId(selectedAudioId, keptAudios)
                 if (activeSelector != null) {
-                    applyTextSelection(activeSelector, selectedTextId, options, subsEnabled)
+                    applyTextSelection(activeSelector, selectedTextId, keptTexts, subsEnabled)
                     applyVideoSelection(activeSelector, selectedVideoId, keptVids)
                     applyAudioSelection(activeSelector, selectedAudioId, keptAudios)
                 }
@@ -5796,7 +5800,11 @@ private fun languageFromTextOptionId(id: String?): String? {
     return lang.takeIf { it.isNotBlank() && it != "und" }
 }
 
-private fun rematchTextId(previous: String, options: List<TextOption>): String {
+/**
+ * Rematch locked captions after a source swap — lang:/label: sticky like audio.
+ * Exact id → same lang prefix → label → Auto (never invent a wrong language).
+ */
+internal fun rematchTextId(previous: String, options: List<TextOption>): String {
     if (previous == "off" || previous == "auto") return previous
     if (options.any { it.id == previous }) return previous
     val lang = previous.removePrefix("lang:").substringBefore("|").takeIf {
@@ -5816,6 +5824,20 @@ private fun rematchTextId(previous: String, options: List<TextOption>): String {
         }?.id?.let { return it }
     }
     return "auto"
+}
+
+/**
+ * Keep prior caption language rows across a transient Off·Auto-only tracks
+ * pulse after setMediaItem / prepare. Fresh language rows always win.
+ */
+internal fun stickyTextLadder(
+    fresh: List<TextOption>,
+    previous: List<TextOption>,
+): List<TextOption> {
+    val freshHasLang = fresh.any { it.id != "off" && it.id != "auto" }
+    if (freshHasLang) return fresh
+    val prevHasLang = previous.any { it.id != "off" && it.id != "auto" }
+    return if (prevHasLang) previous else fresh
 }
 
 /** Theater Quality chips when CastPlayer reports no ladder. */
