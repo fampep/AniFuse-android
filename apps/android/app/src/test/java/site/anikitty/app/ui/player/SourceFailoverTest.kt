@@ -165,6 +165,23 @@ class SourceFailoverTest {
         // Settle stall must not sink playlist[0] (already the standby).
         assertFalse(settleStallShouldSinkPlaylistHost(settleAfterResolve = true))
         assertTrue(settleStallShouldSinkPlaylistHost(settleAfterResolve = false))
+        // Cast trickle mirrors phone: settle defer, refresh shadow-only, else failCast.
+        assertEquals(
+            CastTrickleAction.Defer,
+            castTrickleStallAction(refreshingSources = false, settleAfterResolve = true),
+        )
+        assertEquals(
+            CastTrickleAction.ShadowOnly,
+            castTrickleStallAction(refreshingSources = true, settleAfterResolve = false),
+        )
+        assertEquals(
+            CastTrickleAction.Defer,
+            castTrickleStallAction(refreshingSources = true, settleAfterResolve = true),
+        )
+        assertEquals(
+            CastTrickleAction.FailCast,
+            castTrickleStallAction(refreshingSources = false, settleAfterResolve = false),
+        )
         // Cast or phone shadow mid-refresh aborts in-flight recoverExhausted.
         assertTrue(
             shadowSwapAbortsInFlightResolve(

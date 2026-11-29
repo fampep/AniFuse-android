@@ -159,6 +159,37 @@ internal fun settleStallShouldSinkPlaylistHost(settleAfterResolve: Boolean): Boo
     !settleAfterResolve
 
 /**
+ * Cast trickle-stall recovery — same settle / refresh / shadow ladder as phone
+ * soft-stall. [FailCast] is the only path that may stamp castFailUrl and walk
+ * peers; settle must never sink the fresh first host, and mid-refresh may only
+ * hand off to an armed standby.
+ */
+internal enum class CastTrickleAction {
+    /** Settle latch — wait for Cast load / setMediaItem. */
+    Defer,
+    /** Mid-refresh with (or without) standby — try shadow, never walk. */
+    ShadowOnly,
+    /** Steady cast — failCastSource (shadow → peers → recoverExhausted). */
+    FailCast,
+}
+
+internal fun castTrickleStallAction(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): CastTrickleAction {
+    if (!settleStallShouldSinkPlaylistHost(settleAfterResolve)) {
+        return CastTrickleAction.Defer
+    }
+    if (phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)) {
+        return CastTrickleAction.ShadowOnly
+    }
+    if (stallExhaustedShouldDeferToRefresh(refreshingSources, settleAfterResolve)) {
+        return CastTrickleAction.Defer
+    }
+    return CastTrickleAction.FailCast
+}
+
+/**
  * Phone or cast shadow mid-refresh must bump recoverGen so the in-flight
  * recoverExhausted cannot overwrite the standby playlist.
  */

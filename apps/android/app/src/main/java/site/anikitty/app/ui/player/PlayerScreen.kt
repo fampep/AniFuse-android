@@ -3296,14 +3296,36 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
-                        // Always enter on trip — failCastSource walks peers or
-                        // recoverExhausted when deadHosts owns every mirror.
+                        // Phone soft-stall parity: settle → defer; mid-refresh →
+                        // shadow only; otherwise failCastSource (shadow → walk).
                         if (tick.trip) {
                             stallSince = 0L
-                            failCastSource(
-                                message = "Stream stalled on Chromecast",
-                                liveMs = maxOf(pos, resumeAtMs),
-                            )
+                            val liveMs = maxOf(pos, resumeAtMs)
+                            when (
+                                castTrickleStallAction(
+                                    refreshingSources = refreshingSources,
+                                    settleAfterResolve = settleAfterResolve,
+                                )
+                            ) {
+                                CastTrickleAction.Defer -> Unit
+                                CastTrickleAction.ShadowOnly -> {
+                                    val decision = sourceFailover(
+                                        index = latestSourceIndex,
+                                        count = latestSources.size,
+                                        livePositionMs = liveMs,
+                                        heldResumeMs = resumeAtMs,
+                                        historyMs = latestStartPositionMs,
+                                        allowHistory = latestAllowHistory,
+                                    )
+                                    swapToShadow(decision.resumeMs)
+                                }
+                                CastTrickleAction.FailCast -> {
+                                    failCastSource(
+                                        message = "Stream stalled on Chromecast",
+                                        liveMs = liveMs,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
