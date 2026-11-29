@@ -1705,6 +1705,9 @@ fun PlayerScreen(
 
     val castFailUrl = remember { arrayOfNulls<String>(1) }
     val freshResolve = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    // Bumped when an armed shadow takes over mid-refresh so the in-flight
+    // recoverExhausted coroutine cannot assign playlist over the standby.
+    val recoverGen = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicInteger(0) }
     var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
     // After a successful exhausted refresh, hold the latch until phone
     // setMediaItem swaps off the dead URL — otherwise a late stall /
@@ -1791,6 +1794,7 @@ fun PlayerScreen(
                 freshResolve.set(false)
                 if (!freshResolve.compareAndSet(false, true)) return
             }
+            val gen = recoverGen.get()
             refreshingSources = true
             settleAfterResolve = false
             error = null
@@ -1800,10 +1804,11 @@ fun PlayerScreen(
             didSeekStart = false
             allowHistoryFallback = false
             downloadScope.launch {
+                if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
                     refreshingSources = false
-                    settleAfterResolve = false
-                    freshResolve.set(false)
+                    settleAfterResolve = true
+                    // Keep freshResolve until media URI matches the standby.
                     return@launch
                 }
                 val playing = playbackHost(source?.url.orEmpty())
@@ -1838,12 +1843,13 @@ fun PlayerScreen(
                         runCatching { refresh() }.getOrNull().orEmpty()
                     }.orEmpty()
                 }
+                if (recoverGen.get() != gen) return@launch
                 if (swapToShadow(resumeMs)) {
                     refreshingSources = false
-                    settleAfterResolve = false
-                    freshResolve.set(false)
+                    settleAfterResolve = true
                     return@launch
                 }
+                if (recoverGen.get() != gen) return@launch
                 refreshingSources = false
                 if (hasNewPlayableUrls(playlist.map { it.url }, fresh.map { it.url })) {
                     if (warmed.isNotEmpty()) {
@@ -1918,23 +1924,27 @@ fun PlayerScreen(
             listOfNotNull(e.message, cause).joinToString(" — ").ifBlank { "Playback failed" },
         )
         val recovery = sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)
-        // Phone has no castFailUrl — during refresh/settle only try an armed
-        // shadow (probed mid-window), then stop. Walking the playlist would
-        // poison the new first host; painting error would flash over settle.
+        // Phone has no castFailUrl — during refresh/settle do not walk or paint.
+        // Shadow only while refreshing (playlist still dead); after settle the
+        // playlist is already fresh and shadow would poison the new first host.
         if (
             !fromCast &&
-            phoneErrorDuringSettleShouldShadowOnly(
+            phoneErrorDuringSettleShouldDefer(
                 refreshingSources,
                 settleAfterResolve,
                 freshResolve.get(),
             )
         ) {
-            if (recovery == SourceRecovery.NextSource || recovery == SourceRecovery.GiveUp) {
+            if (
+                (recovery == SourceRecovery.NextSource || recovery == SourceRecovery.GiveUp) &&
+                phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)
+            ) {
                 val leaveOffline = offlinePlaybackHoldsSource(playingOffline) && offlineRetried
                 if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) {
+                    recoverGen.incrementAndGet()
                     refreshingSources = false
-                    settleAfterResolve = false
-                    freshResolve.set(false)
+                    settleAfterResolve = true
+                    // Keep freshResolve until settle effect sees the new URI.
                 }
             }
             return
@@ -3099,37 +3109,41 @@ fun PlayerScreen(
                         if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
                         // Race-score next may be earlier than playlist forward —
                         // never gate on decision.nextIndex (forward-only).
-                        // During refresh/settle: shadow only — walking marks the
-                        // new first host dead while the player URI is still dead.
-                        if (!swapToShadow(decision.resumeMs)) {
-                            if (
-                                stallExhaustedShouldDeferToRefresh(
-                                    refreshingSources,
-                                    settleAfterResolve,
-                                )
-                            ) {
-                                // settle owns — leave playlist alone
-                            } else {
-                                val next = nextIndexSkippingDead(fromCast = false)
-                                if (next != null) {
-                                    resumeAtMs = decision.resumeMs
-                                    positionMs = decision.resumeMs
-                                    playhead.ms = decision.resumeMs
-                                    didSeekStart = false
-                                    allowHistoryFallback = false
-                                    sourceIndex = next
-                                } else {
-                                    recoverExhausted(
-                                        message = "Stream stalled",
-                                        resumeMs = decision.resumeMs,
-                                        fromCast = false,
-                                    )
-                                }
-                            }
-                        } else {
+                        // During settle: leave playlist alone (already fresh).
+                        // During refresh: shadow OK; bump recoverGen so the
+                        // in-flight resolve cannot overwrite the standby.
+                        if (settleAfterResolve) {
+                            // wait for setMediaItem
+                        } else if (
+                            phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve) &&
+                            swapToShadow(decision.resumeMs)
+                        ) {
+                            recoverGen.incrementAndGet()
                             refreshingSources = false
-                            settleAfterResolve = false
-                            freshResolve.set(false)
+                            settleAfterResolve = true
+                        } else if (
+                            stallExhaustedShouldDeferToRefresh(
+                                refreshingSources,
+                                settleAfterResolve,
+                            )
+                        ) {
+                            // refresh owns overlay — no walk
+                        } else if (!swapToShadow(decision.resumeMs)) {
+                            val next = nextIndexSkippingDead(fromCast = false)
+                            if (next != null) {
+                                resumeAtMs = decision.resumeMs
+                                positionMs = decision.resumeMs
+                                playhead.ms = decision.resumeMs
+                                didSeekStart = false
+                                allowHistoryFallback = false
+                                sourceIndex = next
+                            } else {
+                                recoverExhausted(
+                                    message = "Stream stalled",
+                                    resumeMs = decision.resumeMs,
+                                    fromCast = false,
+                                )
+                            }
                         }
                     }
                 } else if (isCasting) {

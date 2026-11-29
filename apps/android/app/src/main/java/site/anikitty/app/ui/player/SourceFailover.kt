@@ -90,14 +90,22 @@ internal fun stallExhaustedShouldDeferToRefresh(
 ): Boolean = refreshingSources || settleAfterResolve
 
 /**
- * Phone applyPlaybackError during refresh/settle: try armed shadow only,
- * then stop — do not paint error or walk the (possibly already-swapped) list.
+ * Phone applyPlaybackError / stall during refresh/settle must not walk the
+ * playlist or paint error. Shadow is allowed only while [refreshingSources]
+ * (playlist still the dead list). After settle starts the playlist is already
+ * fresh — shadow would poison the new first host.
  */
-internal fun phoneErrorDuringSettleShouldShadowOnly(
+internal fun phoneErrorDuringSettleShouldDefer(
     refreshingSources: Boolean,
     settleAfterResolve: Boolean,
     freshResolveHeld: Boolean,
 ): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
+
+/** Shadow mid-refresh is safe; shadow after settle would blame the new first row. */
+internal fun phoneSettleAllowsShadowSwap(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+): Boolean = refreshingSources && !settleAfterResolve
 
 /**
  * CAS miss in recoverExhausted: defer while a refresh coroutine owns the
