@@ -110,6 +110,12 @@ internal fun scrubPreviewScrubCommitWarmMs(
     return (fraction.coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs)
 }
 
+/** Backoff between commit-warm retries after a VTT / sprite miss. */
+internal fun scrubPreviewCommitWarmRetryMs(): Long = 400L
+
+/** Max commit-warm attempts so a permanent miss cannot spin forever. */
+internal fun scrubPreviewCommitWarmRetryBudget(): Int = 8
+
 /**
  * Playhead to prefetch before scrub. Null when duration or playhead is
  * unknown — cold mid-episode resume must not invent a target.

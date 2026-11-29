@@ -185,13 +185,19 @@ internal fun LiveTimeline(
         val commit = scrubPreviewWarmOnScrubCommitOnly(scrubbing, wasScrubbing)
         wasScrubbing = scrubbing
         if (commit && durationMs > 0L) {
-            // Stamp playhead warm at the committed fraction so a second scrub in
-            // the same neighborhood is not blocked by the 15s playhead rewarm gate.
+            // Retry warmAround — wasScrubbing already flipped so a VTT miss must
+            // not drop the edge and leave the 15s gate on the pre-scrub stamp.
             val committed = scrubPreviewScrubCommitWarmMs(latestScrubValue, durationMs)
-            if (committed != null &&
-                scrubPreviewShouldCommitWarm(loader.warmAround(committed))
-            ) {
-                lastPlayheadWarmMs = committed
+            if (committed != null) {
+                var attempts = 0
+                while (isActive && attempts < scrubPreviewCommitWarmRetryBudget()) {
+                    attempts++
+                    if (scrubPreviewShouldCommitWarm(loader.warmAround(committed))) {
+                        lastPlayheadWarmMs = committed
+                        break
+                    }
+                    delay(scrubPreviewCommitWarmRetryMs())
+                }
             }
         }
         if (!scrubbing || durationMs <= 0L) {

@@ -154,6 +154,10 @@ class ScrubPreviewBucketTest {
         assertEquals(0L, scrubPreviewScrubCommitWarmMs(0f, durationMs = 100_000L))
         assertEquals(50_000L, scrubPreviewScrubCommitWarmMs(0.5f, durationMs = 100_000L))
         assertEquals(100_000L, scrubPreviewScrubCommitWarmMs(1.5f, durationMs = 100_000L))
+        assertEquals(400L, scrubPreviewCommitWarmRetryMs())
+        assertEquals(8, scrubPreviewCommitWarmRetryBudget())
+        // Failed first warm must still allow retries (budget > 1).
+        assertTrue(scrubPreviewCommitWarmRetryBudget() > 1)
         // Nearby re-scrub stays inside the 15s playhead gate once commit stamps.
         val committed = scrubPreviewScrubCommitWarmMs(0.512f, durationMs = 600_000L)!!
         assertFalse(
