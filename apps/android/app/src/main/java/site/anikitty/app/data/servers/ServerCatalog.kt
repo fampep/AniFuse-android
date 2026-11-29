@@ -504,6 +504,19 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
     fun affinitySeedHosts(limit: Int = 6): List<String> =
         episodeAffinity.recentHosts(limit = limit)
 
+    /** CDN hosts that should lead [armLiveShadow] probes for this episode. */
+    fun shadowAffinityHosts(
+        anilistId: Int,
+        episode: Int,
+        audio: String,
+        playingHost: String,
+        bingeLimit: Int = 6,
+    ): List<String> = shadowAffinityHosts(
+        episodeHost = episodeAffinity.recall(anilistId, episode, audio)?.host,
+        bingeHosts = episodeAffinity.recentHosts(limit = bingeLimit),
+        playingHost = playingHost,
+    )
+
     /**
      * host → providerId for affinity seeds so a successful HEAD rebinds
      * [PlaybackHostHealth.noteProviderCdn] and Race dock LEAD · ms updates.
