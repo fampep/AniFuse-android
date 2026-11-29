@@ -134,4 +134,80 @@ class ProgressSaveTest {
             ),
         )
     }
+
+    @Test
+    fun aRewindDoesNotRatchetThePreSeekClock() {
+        assertEquals(
+            120_000L,
+            phonePlaybackLiveMs(
+                playerPositionMs = 600_000L,
+                positionMs = 120_000L,
+                playheadMs = 120_000L,
+                resumeAtMs = 120_000L,
+            ),
+        )
+        assertEquals(
+            120_000L,
+            phonePlaybackLiveMs(
+                playerPositionMs = 120_000L,
+                positionMs = 120_000L,
+                playheadMs = 600_000L,
+                resumeAtMs = 120_000L,
+            ),
+        )
+        assertEquals(
+            120_000L,
+            phoneProgressClockMs(
+                rawPlayerMs = 600_000L,
+                positionMs = 120_000L,
+                playheadMs = 120_000L,
+                resumeAtMs = 120_000L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            120_400L,
+            phoneProgressClockMs(
+                rawPlayerMs = 120_400L,
+                positionMs = 120_000L,
+                playheadMs = 120_000L,
+                resumeAtMs = 120_000L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            130_000L,
+            phoneProgressClockMs(
+                rawPlayerMs = 130_000L,
+                positionMs = 120_000L,
+                playheadMs = 125_000L,
+                resumeAtMs = 120_000L,
+                seekGraceActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun aRestartDuringGracePublishesTheOpeningUntilThePlayerLands() {
+        assertEquals(
+            0L,
+            phoneProgressClockMs(
+                rawPlayerMs = 600_000L,
+                positionMs = 0L,
+                playheadMs = 0L,
+                resumeAtMs = 0L,
+                seekGraceActive = true,
+            ),
+        )
+        assertEquals(
+            2_500L,
+            phoneProgressClockMs(
+                rawPlayerMs = 2_500L,
+                positionMs = 0L,
+                playheadMs = 2_000L,
+                resumeAtMs = 0L,
+                seekGraceActive = true,
+            ),
+        )
+    }
 }
