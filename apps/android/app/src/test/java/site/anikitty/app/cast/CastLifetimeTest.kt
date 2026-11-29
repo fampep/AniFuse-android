@@ -731,6 +731,11 @@ class CastLifetimeTest {
             castTheaterSwitchHint(warming = false, ready = true),
         )
         assertNull(castTheaterSwitchHint(warming = false, ready = false))
+        // Ready first-attach must warm unless join-live or Connecting already did.
+        assertTrue(castFirstAttachShouldWarm(joinLiveAdopt = false, warmConfirmed = false))
+        assertFalse(castFirstAttachShouldWarm(joinLiveAdopt = true, warmConfirmed = false))
+        assertFalse(castFirstAttachShouldWarm(joinLiveAdopt = false, warmConfirmed = true))
+        assertFalse(castFirstAttachShouldWarm(joinLiveAdopt = true, warmConfirmed = true))
     }
 
     @Test

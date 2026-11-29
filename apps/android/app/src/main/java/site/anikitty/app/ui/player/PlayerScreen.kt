@@ -158,6 +158,7 @@ import site.anikitty.app.cast.castSiblingWarmIndices
 import site.anikitty.app.cast.castSiblingWarmLoadPollBudget
 import site.anikitty.app.cast.castSiblingWarmSlotsFree
 import site.anikitty.app.cast.castSiblingWarmStandbyReserve
+import site.anikitty.app.cast.castFirstAttachShouldWarm
 import site.anikitty.app.cast.castTheaterSwitchHint
 import site.anikitty.app.cast.castTheaterWarmHint
 import site.anikitty.app.cast.castWarmMatches
@@ -1991,34 +1992,58 @@ fun PlayerScreen(
         syncCastSubtitles()
         val captions = latestLibrarySubtitles
         castSentSubtitleKey = castCaptionKey(captions)
-        castLoadHooks.set(
-            helper.load(
-                source = src.copy(subtitles = captions),
-                title = latestTitle,
-                episode = latestEpisode,
-                positionMs = pos,
-                anilistId = anilistId,
-                maxVideoHeight = castMaxHeight(),
-                // Advance from the stamped attach clock only — never re-run
-                // castPlayhead() (that drops pendingResume once castSent is set)
-                // and never throw into start()'s deferred failure path.
-                livePositionMs = {
-                    val phone = runCatching {
-                        latestPlayer?.currentPosition?.takeIf { it > 0L } ?: 0L
-                    }.getOrDefault(0L)
-                    val known = runCatching { latestPosition.ms }.getOrDefault(0L)
-                    val late = maxOf(
-                        resumeAtMs,
-                        if (latestAllowHistory) latestStartPositionMs else 0L,
-                    )
-                    val next = castLiveCommitPositionMs(pos, phone, known, late)
-                    if (next > castSentPositionMs) castSentPositionMs = next
-                    next
-                },
-                onReady = { castReady() },
-                onError = { message -> castFailed(message) },
-            ),
+        val ceiling = castMaxHeight()
+        // Ready-session attach clears castPending before this runs, so the
+        // Connecting warm LE never fires. Mirror mid-cast: warm then prepare.
+        val shouldWarm = castFirstAttachShouldWarm(
+            joinLiveAdopt = false,
+            warmConfirmed = castWarmReady,
         )
+        downloadScope.launch {
+            if (shouldWarm) {
+                castHint = castTheaterSwitchHint(warming = true, ready = false)
+                val ok = withContext(Dispatchers.IO) {
+                    helper.warmForCast(src, ceiling)
+                }
+                if (!castAlive.get()) return@launch
+                castWarmReady = ok
+                castHint = castTheaterSwitchHint(warming = false, ready = ok)
+                    ?: "Connecting to your TV"
+            }
+            if (!castAlive.get()) return@launch
+            if (!helper.isSessionAvailable()) {
+                scheduleCastClientRetry(latestPlayer)
+                return@launch
+            }
+            castLoadHooks.set(
+                helper.load(
+                    source = src.copy(subtitles = captions),
+                    title = latestTitle,
+                    episode = latestEpisode,
+                    positionMs = pos,
+                    anilistId = anilistId,
+                    maxVideoHeight = ceiling,
+                    // Advance from the stamped attach clock only — never re-run
+                    // castPlayhead() (that drops pendingResume once castSent is set)
+                    // and never throw into start()'s deferred failure path.
+                    livePositionMs = {
+                        val phone = runCatching {
+                            latestPlayer?.currentPosition?.takeIf { it > 0L } ?: 0L
+                        }.getOrDefault(0L)
+                        val known = runCatching { latestPosition.ms }.getOrDefault(0L)
+                        val late = maxOf(
+                            resumeAtMs,
+                            if (latestAllowHistory) latestStartPositionMs else 0L,
+                        )
+                        val next = castLiveCommitPositionMs(pos, phone, known, late)
+                        if (next > castSentPositionMs) castSentPositionMs = next
+                        next
+                    },
+                    onReady = { castReady() },
+                    onError = { message -> castFailed(message) },
+                ),
+            )
+        }
     }
 
     /** Join the receiver when it is already playing this episode. Do not reload it. */
