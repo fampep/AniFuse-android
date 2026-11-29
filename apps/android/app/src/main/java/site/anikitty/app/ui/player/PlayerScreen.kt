@@ -1936,12 +1936,17 @@ fun PlayerScreen(
     }
 
     fun failCastSource(message: String, liveMs: Long) {
-        // Same settle/refresh ladder as cast trickle — hard errors must not
-        // stamp castFailUrl or sink the fresh first host during settle.
+        // Soft trickle Defers during settle; hard fail of a committed successor
+        // must still walk (castFailIsSuccessor) — not wait out the latch.
+        val wantUrl = latestSources.getOrNull(latestSourceIndex)?.url
+        val helper = castHelper
         when (
-            castTrickleStallAction(
+            castFailSourceAction(
                 refreshingSources = refreshingSources,
                 settleAfterResolve = settleAfterResolve,
+                wantUrl = wantUrl,
+                castPlayingUrl = helper?.playingItem?.url,
+                castLoadedUrl = helper?.loadedItem?.url,
             )
         ) {
             CastTrickleAction.Defer -> return

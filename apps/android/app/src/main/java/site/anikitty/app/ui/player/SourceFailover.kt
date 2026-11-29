@@ -190,6 +190,43 @@ internal fun castTrickleStallAction(
 }
 
 /**
+ * True when Cast already holds the settle want URL — a hard fail is the
+ * successor dying, not a late error from the predecessor CDN.
+ * Ignores loadInFlight: onError may still briefly hold the load ticket.
+ */
+internal fun castFailIsSuccessor(
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+): Boolean {
+    val want = wantUrl?.takeIf { it.isNotBlank() } ?: return false
+    val live = castPlayingUrl?.takeIf { it.isNotBlank() }
+        ?: castLoadedUrl?.takeIf { it.isNotBlank() }
+        ?: return false
+    return live == want
+}
+
+/**
+ * Hard cast fail ladder. Soft trickle keeps [castTrickleStallAction]; load
+ * onError for a committed successor must FailCast even under settleAfterResolve.
+ */
+internal fun castFailSourceAction(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    wantUrl: String?,
+    castPlayingUrl: String?,
+    castLoadedUrl: String?,
+): CastTrickleAction {
+    if (
+        settleAfterResolve &&
+        castFailIsSuccessor(wantUrl, castPlayingUrl, castLoadedUrl)
+    ) {
+        return CastTrickleAction.FailCast
+    }
+    return castTrickleStallAction(refreshingSources, settleAfterResolve)
+}
+
+/**
  * Cast settle authority — receiver media must match [wantUrl] with no load
  * in flight. Phone Exo URI is not enough while casting: quiet phone
  * setMediaItem clears the latch early and the next trickle sinks standby.

@@ -182,6 +182,34 @@ class SourceFailoverTest {
             CastTrickleAction.FailCast,
             castTrickleStallAction(refreshingSources = false, settleAfterResolve = false),
         )
+        // Soft settle Defers; hard fail of committed successor must FailCast.
+        assertEquals(
+            CastTrickleAction.Defer,
+            castFailSourceAction(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/a.m3u8",
+                castLoadedUrl = "https://cdn/a.m3u8",
+            ),
+        )
+        assertTrue(
+            castFailIsSuccessor(
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/b.m3u8",
+                castLoadedUrl = "https://cdn/a.m3u8",
+            ),
+        )
+        assertEquals(
+            CastTrickleAction.FailCast,
+            castFailSourceAction(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = null,
+                castLoadedUrl = "https://cdn/b.m3u8",
+            ),
+        )
         // Cast settle waits on receiver media — phone Exo match is not enough.
         assertFalse(
             castSettleMediaMatches(
