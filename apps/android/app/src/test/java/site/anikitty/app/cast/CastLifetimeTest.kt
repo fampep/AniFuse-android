@@ -305,6 +305,43 @@ class CastLifetimeTest {
         assertTrue(castServiceOwnsProgress(casting = true, loadInFlight = false))
         assertFalse(castServiceOwnsProgress(casting = true, loadInFlight = true))
         assertFalse(castServiceOwnsProgress(casting = false, loadInFlight = false))
+        // Mid-cast prepare — Room still flushes; AniList waits for settle.
+        assertEquals(
+            CastProgressFlush.LocalOnly,
+            castProgressFlushPolicy(
+                casting = true,
+                loadInFlight = true,
+                target = onThatEpisode,
+                playing = playing,
+            ),
+        )
+        assertEquals(
+            CastProgressFlush.LocalAndAniList,
+            castProgressFlushPolicy(
+                casting = true,
+                loadInFlight = false,
+                target = onThatEpisode,
+                playing = playing,
+            ),
+        )
+        assertEquals(
+            CastProgressFlush.Skip,
+            castProgressFlushPolicy(
+                casting = true,
+                loadInFlight = false,
+                target = onALaterEpisode,
+                playing = playing,
+            ),
+        )
+        assertEquals(
+            CastProgressFlush.Skip,
+            castProgressFlushPolicy(
+                casting = false,
+                loadInFlight = false,
+                target = onThatEpisode,
+                playing = playing,
+            ),
+        )
     }
 
     @Test
