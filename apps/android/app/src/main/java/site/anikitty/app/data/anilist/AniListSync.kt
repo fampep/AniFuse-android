@@ -199,6 +199,7 @@ class AniListSync(
                 remoteStatus = entry.status,
                 pendingProgress = pendingById[media.id]?.episode,
                 pendingStatus = pendingById[media.id]?.status,
+                pendingScore = pendingById[media.id]?.score,
                 syncedAtEpochMs = now - index,
             )
         }
@@ -249,12 +250,13 @@ class AniListSync(
                     mediaId = row.anilistId,
                     progress = plan.progress,
                     status = plan.status,
+                    score = plan.score,
                 )
             }
             val accepted = aniList.saveProgressBatch(token, items, interactive = interactive)
-            // Queue (id, progress, status) only — never snapshot entities across
-            // GraphQL retries. Flush re-reads Room so a live playhead saved in
-            // the window is kept by historyAfterAniListPush.
+            // Queue (id, progress, status, score) only — never snapshot entities
+            // across GraphQL retries. Flush re-reads Room so a live playhead
+            // saved in the window is kept by historyAfterAniListPush.
             val historyPlans = ArrayList<AniListDrainHistoryPlan>(chunk.size)
             try {
                 for (row in chunk) {
@@ -262,7 +264,12 @@ class AniListSync(
                     sent++
                     clearPendingIfUnchanged(row, drainStartedAt)
                     val plan = aniListDrainPushPlan(row)
-                    historyPlans += AniListDrainHistoryPlan(row.anilistId, plan.progress, plan.status)
+                    historyPlans += AniListDrainHistoryPlan(
+                        row.anilistId,
+                        plan.progress,
+                        plan.status,
+                        plan.score,
+                    )
                 }
                 // Partial batch: rebatch rejects once, then cap singles so Sync
                 // cannot burn N×700ms on a poisoned chunk.
@@ -274,6 +281,7 @@ class AniListSync(
                             mediaId = row.anilistId,
                             progress = plan.progress,
                             status = plan.status,
+                            score = plan.score,
                         )
                     }
                     val plan = pendingPushRetryPlan(rejectedItems)
@@ -292,24 +300,36 @@ class AniListSync(
                                 row.anilistId,
                                 pushPlan.progress,
                                 pushPlan.status,
+                                pushPlan.score,
                             )
                         }
                     }
                     for (item in plan.singles) {
                         val row = rejectedRows.firstOrNull { it.anilistId == item.mediaId } ?: continue
-                        val ok = if (item.progress == null) {
-                            // Status-only — same contract as live saveList.
-                            aniList.saveList(
-                                accessToken = token,
-                                mediaId = item.mediaId,
-                                status = item.status,
-                            )
-                        } else {
-                            aniList.saveProgress(
+                        val ok = when {
+                            item.progress == null -> {
+                                // Status/score-only — same contract as live saveList.
+                                aniList.saveList(
+                                    accessToken = token,
+                                    mediaId = item.mediaId,
+                                    status = item.status,
+                                    score = item.score,
+                                )
+                            }
+                            item.score != null -> {
+                                // Progress + score: batch alias supports score;
+                                // saveProgress does not.
+                                item.mediaId in aniList.saveProgressBatch(
+                                    token,
+                                    listOf(item),
+                                    interactive = interactive,
+                                )
+                            }
+                            else -> aniList.saveProgress(
                                 accessToken = token,
                                 mediaId = item.mediaId,
                                 progress = item.progress,
-                                status = item.status,
+                                status = item.status ?: "CURRENT",
                                 interactive = interactive,
                             )
                         }
@@ -320,6 +340,7 @@ class AniListSync(
                             row.anilistId,
                             item.progress,
                             item.status,
+                            item.score,
                         )
                     }
                     // plan.deferred stays queued for the next drain.
@@ -346,6 +367,8 @@ class AniListSync(
                 pushStartedAtEpochMs = drainStartedAt,
                 queuedEpisode = queued.episode,
                 sentEpisode = row.episode,
+                queuedScore = queued.score,
+                sentScore = row.score,
             )
         ) {
             pendingPushes.delete(row.anilistId)
@@ -364,6 +387,7 @@ class AniListSync(
     suspend fun pushProgress(anilistId: Int, episode: Int, totalEpisodes: Int?): Boolean {
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0 || episode < 0) return false
+        val existing = pendingPushes.get(anilistId)
         pendingPushes.upsert(
             PendingAniListPush(
                 anilistId = anilistId,
@@ -372,6 +396,8 @@ class AniListSync(
                 updatedAtEpochMs = System.currentTimeMillis(),
                 // Episode marks own CURRENT/COMPLETED via aniListPushPlan.
                 status = null,
+                score = existing?.score,
+                scoreOnly = false,
             ),
         )
         // Interactive drain — coalesce this mark with anything already queued.
@@ -401,11 +427,43 @@ class AniListSync(
                 totalEpisodes = totalEpisodes?.takeIf { it > 0 } ?: existing?.totalEpisodes,
                 updatedAtEpochMs = System.currentTimeMillis(),
                 status = normalized,
+                score = existing?.score,
+                scoreOnly = false,
             ),
         )
         drainPendingPushes(interactive = true)
         return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
     }
+
+    /**
+     * Queue a title score (0–100) offline-first. Room already owns the stars;
+     * Sync · N / interactive drain lands it. Coalesces onto an existing
+     * progress or status row without inventing AniList progress.
+     */
+    suspend fun pushScore(anilistId: Int, score: Int): Boolean {
+        if (auth.accessToken.isNullOrBlank()) return false
+        if (anilistId <= 0) return false
+        val clamped = score.coerceIn(0, 100)
+        val existing = pendingPushes.get(anilistId)
+        val scoreOnly = existing == null ||
+            (existing.scoreOnly && existing.status.isNullOrBlank())
+        pendingPushes.upsert(
+            PendingAniListPush(
+                anilistId = anilistId,
+                episode = existing?.episode ?: 0,
+                totalEpisodes = existing?.totalEpisodes,
+                updatedAtEpochMs = System.currentTimeMillis(),
+                status = existing?.status,
+                score = clamped,
+                scoreOnly = scoreOnly,
+            ),
+        )
+        drainPendingPushes(interactive = true)
+        return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
+    }
+
+    /** Pending score still owed to AniList for this title, if any. */
+    suspend fun pendingScore(anilistId: Int): Int? = pendingPushes.get(anilistId)?.score
 }
 
 /**
@@ -421,9 +479,12 @@ internal fun aniListPendingPushPill(queuedCount: Int): String? =
 /** Accepted drain mark waiting for a fresh Room merge at flush. */
 internal data class AniListDrainHistoryPlan(
     val anilistId: Int,
-    /** Null = status-only; Room episode / AniList progress stay put. */
+    /** Null = status/score-only; Room episode / AniList progress stay put. */
     val progress: Int?,
-    val status: String,
+    /** Null = score-only; Room listStatus stays put. */
+    val status: String?,
+    /** Null = leave Room listScore untouched. */
+    val score: Int? = null,
 )
 
 /**
@@ -462,16 +523,26 @@ internal fun drainHistoryWritesFromFresh(
     val writes = ArrayList<WatchHistoryEntity>(plans.size)
     for (plan in plans) {
         val existing = freshById[plan.anilistId] ?: continue
-        writes += historyAfterAniListPush(existing, plan.progress, plan.status)
+        writes += historyAfterAniListPush(
+            existing,
+            plan.progress,
+            plan.status,
+            plan.score,
+        )
     }
     return writes
 }
 
 /**
  * What one finished-episode count becomes on AniList.
- * [progress] null = status-only SaveMediaListEntry (omit progress field).
+ * [progress] null = status/score-only SaveMediaListEntry (omit progress).
+ * [status] null = score-only (omit status).
  */
-internal data class AniListPushPlan(val progress: Int?, val status: String)
+internal data class AniListPushPlan(
+    val progress: Int?,
+    val status: String?,
+    val score: Int? = null,
+)
 
 internal fun aniListPushPlan(episode: Int, totalEpisodes: Int?): AniListPushPlan {
     val completed = totalEpisodes != null && totalEpisodes > 0 && episode >= totalEpisodes
@@ -499,18 +570,39 @@ internal fun aniListDrainStatusOnly(row: PendingAniListPush): Boolean {
 }
 
 /**
+ * True when drain must send score without inventing progress/status.
+ * Cleared by [AniListSync.pushProgress] / [AniListSync.pushListStatus] coalesce.
+ */
+internal fun aniListDrainScoreOnly(row: PendingAniListPush): Boolean =
+    row.scoreOnly && row.score != null && row.status.isNullOrBlank()
+
+/**
  * Drain plan for one pending row. Stored status overrides CURRENT/COMPLETED
- * from episode. [aniListDrainStatusOnly] rows omit progress; coalesced watch
- * marks keep progress + status.
+ * from episode. [aniListDrainStatusOnly] rows omit progress; [aniListDrainScoreOnly]
+ * rows omit progress and status; coalesced watch marks keep progress + status.
  */
 internal fun aniListDrainPushPlan(row: PendingAniListPush): AniListPushPlan {
+    val score = row.score?.coerceIn(0, 100)
+    if (aniListDrainScoreOnly(row)) {
+        return AniListPushPlan(progress = null, status = null, score = score)
+    }
     val override = row.status?.trim()?.takeIf { it.isNotEmpty() }
-    if (override == null) return aniListPushPlan(row.episode, row.totalEpisodes)
+    if (override == null) {
+        return aniListPushPlan(row.episode, row.totalEpisodes).copy(score = score)
+    }
     val status = override.uppercase()
     if (aniListDrainStatusOnly(row)) {
-        return AniListPushPlan(progress = null, status = status)
+        return AniListPushPlan(progress = null, status = status, score = score)
     }
-    return aniListPushPlan(row.episode, row.totalEpisodes).copy(status = status)
+    return aniListPushPlan(row.episode, row.totalEpisodes).copy(status = status, score = score)
+}
+
+/**
+ * Glass star tap → AniList 0–100. Tapping the active rung clears the score.
+ */
+internal fun titleScoreToggle(currentScore: Int, point: Int): Int {
+    val rung = point.coerceIn(1, 10)
+    return if (currentScore / 10 == rung) 0 else rung * 10
 }
 
 /**
@@ -631,9 +723,12 @@ internal fun shouldDeletePendingPush(
     pushStartedAtEpochMs: Long,
     queuedEpisode: Int? = null,
     sentEpisode: Int? = null,
+    queuedScore: Int? = null,
+    sentScore: Int? = null,
 ): Boolean {
     if (queuedUpdatedAtEpochMs > pushStartedAtEpochMs) return false
     if (queuedEpisode != null && sentEpisode != null && queuedEpisode != sentEpisode) return false
+    if (queuedScore != sentScore) return false
     return true
 }
 
@@ -644,15 +739,26 @@ internal fun shouldDeletePendingPush(
 internal fun historyAfterAniListPush(
     existing: WatchHistoryEntity,
     progress: Int?,
-    status: String,
+    status: String?,
+    score: Int? = null,
 ): WatchHistoryEntity {
-    // Status-only drain — chip flips, episode / scrub stay local.
-    if (progress == null) return existing.copy(listStatus = status)
-    val keepFrontier = existing.episode > progress || existing.positionMs > 2_000L
-    return if (keepFrontier) {
-        existing.copy(listStatus = status)
+    val withScore = if (score != null) {
+        existing.copy(listScore = score.coerceIn(0, 100))
     } else {
-        existing.copy(listStatus = status, episode = progress.coerceAtLeast(existing.episode))
+        existing
+    }
+    // Score-only drain — stars flip, episode / status / scrub stay local.
+    if (progress == null && status == null) return withScore
+    // Status-only drain — chip flips, episode / scrub stay local.
+    if (progress == null) return withScore.copy(listStatus = status)
+    val keepFrontier = withScore.episode > progress || withScore.positionMs > 2_000L
+    return if (keepFrontier) {
+        withScore.copy(listStatus = status)
+    } else {
+        withScore.copy(
+            listStatus = status,
+            episode = progress.coerceAtLeast(withScore.episode),
+        )
     }
 }
 
@@ -671,6 +777,7 @@ internal fun mergedPullEntry(
     pendingProgress: Int?,
     syncedAtEpochMs: Long,
     pendingStatus: String? = null,
+    pendingScore: Int? = null,
 ): WatchHistoryEntity {
     val remoteEpisode = remoteProgress.coerceAtLeast(0)
     val localAhead = existing != null && existing.episode > remoteEpisode
@@ -685,6 +792,11 @@ internal fun mergedPullEntry(
         !keepLocal &&
         existing.episode == remoteEpisode &&
         existing.positionMs > 2_000L
+    // MediaList import has no score — keep Room stars; pending score wins.
+    val listScore = when {
+        pendingScore != null -> pendingScore.coerceIn(0, 100)
+        else -> existing?.listScore
+    }
     return WatchHistoryEntity(
         anilistId = anilistId,
         title = title.ifBlank { existing?.title.orEmpty() },
@@ -703,6 +815,7 @@ internal fun mergedPullEntry(
         updatedAtEpochMs = maxOf(existing?.updatedAtEpochMs ?: 0L, syncedAtEpochMs),
         listStatus = if (keepLocal) existing!!.listStatus ?: remoteStatus else remoteStatus,
         malId = malId ?: existing?.malId,
+        listScore = listScore,
     )
 }
 

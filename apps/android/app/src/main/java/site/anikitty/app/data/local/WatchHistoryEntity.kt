@@ -21,6 +21,8 @@ data class WatchHistoryEntity(
     /** AniList MediaListStatus when synced (CURRENT, COMPLETED, …). */
     val listStatus: String? = null,
     val malId: Int? = null,
+    /** AniList user score 0–100 when set locally or synced; null = never scored. */
+    val listScore: Int? = null,
 ) {
     /**
      * Episodes actually finished. Opening a title from the catalog seeds episode 1

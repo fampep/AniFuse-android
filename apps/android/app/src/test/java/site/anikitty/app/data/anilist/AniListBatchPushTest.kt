@@ -67,6 +67,21 @@ class AniListBatchPushTest {
     }
 
     @Test
+    fun batchMutationOmitsStatusAndProgressForScoreOnly() {
+        val gql = buildSaveProgressBatchMutation(
+            listOf(
+                AniListBatchPushItem(mediaId = 3, progress = null, status = null, score = 80),
+                AniListBatchPushItem(mediaId = 4, progress = 5, status = "CURRENT", score = 70),
+            ),
+        )
+        assertTrue(gql.contains("e0: SaveMediaListEntry(mediaId: 3, score: 80) { id }"))
+        assertTrue(gql.contains("progress: 5"))
+        assertTrue(gql.contains("score: 70"))
+        assertFalse(gql.contains("mediaId: 3, status:"))
+        assertFalse(gql.contains("mediaId: 3, score: 80, progress:"))
+    }
+
+    @Test
     fun batchParserKeepsOnlySuccessfulAliases() {
         val body = """{"data":{"e0":{"id":1},"e1":null,"e2":{"id":3}}}"""
         assertEquals(setOf(0, 2), parseSaveProgressBatchSuccess(body, expected = 3))

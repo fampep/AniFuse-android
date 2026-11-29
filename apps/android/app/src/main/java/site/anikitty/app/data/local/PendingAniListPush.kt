@@ -12,9 +12,12 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 /**
- * A finished-episode count and/or list status that still needs to reach AniList.
- * Null [status] means drain derives CURRENT/COMPLETED from episode totals;
- * a set status (PAUSED / DROPPED / PLANNING / COMPLETED) overrides that plan.
+ * A finished-episode count, list status, and/or score that still needs to
+ * reach AniList. Null [status] means drain derives CURRENT/COMPLETED from
+ * episode totals; a set status (PAUSED / DROPPED / PLANNING / COMPLETED)
+ * overrides that plan. [score] is 0–100 when a glass star change is queued.
+ * [scoreOnly] means GraphQL must omit progress/status (live saveList score
+ * parity) until a progress or status mark coalesces onto this row.
  */
 @Entity(tableName = "pending_anilist_push")
 data class PendingAniListPush(
@@ -23,6 +26,8 @@ data class PendingAniListPush(
     val totalEpisodes: Int?,
     val updatedAtEpochMs: Long,
     val status: String? = null,
+    val score: Int? = null,
+    val scoreOnly: Boolean = false,
 )
 
 @Dao
