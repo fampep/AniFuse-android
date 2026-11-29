@@ -1756,10 +1756,14 @@ fun PlayerScreen(
         if (!shadowReadyNow(leaveOffline = leaveOffline)) return false
         val next = shadowList
         if (next.isEmpty() || next.map { it.url } == playlist.map { it.url }) return false
-        val host = playbackHost(source?.url.orEmpty())
-        if (host.isNotEmpty()) {
-            deadHosts = if (host in deadHosts) deadHosts else deadHosts + host
-            PlaybackHostHealth.note(host, ok = false)
+        // During settle the playlist row is already the fresh/standby host —
+        // sinking it would Race-score the standby last.
+        if (settleStallShouldSinkPlaylistHost(settleAfterResolve)) {
+            val host = playbackHost(source?.url.orEmpty())
+            if (host.isNotEmpty()) {
+                deadHosts = if (host in deadHosts) deadHosts else deadHosts + host
+                PlaybackHostHealth.note(host, ok = false)
+            }
         }
         shadowList = emptyList()
         shadowHost = null
@@ -1775,6 +1779,19 @@ fun PlayerScreen(
         allowHistoryFallback = false
         recoveryNote = "Switching source"
         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+        // Phone or cast — abort in-flight recoverExhausted so playlist=fresh
+        // cannot overwrite the standby.
+        if (
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = refreshingSources,
+                settleAfterResolve = settleAfterResolve,
+                freshResolveHeld = freshResolve.get(),
+            )
+        ) {
+            recoverGen.incrementAndGet()
+            refreshingSources = false
+            settleAfterResolve = true
+        }
         playlist = next
         return true
     }
@@ -1940,12 +1957,8 @@ fun PlayerScreen(
                 phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve)
             ) {
                 val leaveOffline = offlinePlaybackHoldsSource(playingOffline) && offlineRetried
-                if (swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)) {
-                    recoverGen.incrementAndGet()
-                    refreshingSources = false
-                    settleAfterResolve = true
-                    // Keep freshResolve until settle effect sees the new URI.
-                }
+                // swapToShadow bumps recoverGen + settle when a refresh owns.
+                swapToShadow(decision.resumeMs, leaveOffline = leaveOffline)
             }
             return
         }
@@ -3105,44 +3118,43 @@ fun PlayerScreen(
                             historyMs = startPositionMs,
                             allowHistory = allowHistoryFallback,
                         )
-                        val failedHost = playbackHost(latestSources.getOrNull(latestSourceIndex)?.url.orEmpty())
-                        if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
                         // Race-score next may be earlier than playlist forward —
                         // never gate on decision.nextIndex (forward-only).
-                        // During settle: leave playlist alone (already fresh).
-                        // During refresh: shadow OK; bump recoverGen so the
-                        // in-flight resolve cannot overwrite the standby.
-                        if (settleAfterResolve) {
+                        // During settle: leave playlist alone — do not note the
+                        // new first host (player URI is still the dead CDN).
+                        if (!settleStallShouldSinkPlaylistHost(settleAfterResolve)) {
                             // wait for setMediaItem
-                        } else if (
-                            phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve) &&
-                            swapToShadow(decision.resumeMs)
-                        ) {
-                            recoverGen.incrementAndGet()
-                            refreshingSources = false
-                            settleAfterResolve = true
-                        } else if (
-                            stallExhaustedShouldDeferToRefresh(
-                                refreshingSources,
-                                settleAfterResolve,
-                            )
-                        ) {
-                            // refresh owns overlay — no walk
-                        } else if (!swapToShadow(decision.resumeMs)) {
-                            val next = nextIndexSkippingDead(fromCast = false)
-                            if (next != null) {
-                                resumeAtMs = decision.resumeMs
-                                positionMs = decision.resumeMs
-                                playhead.ms = decision.resumeMs
-                                didSeekStart = false
-                                allowHistoryFallback = false
-                                sourceIndex = next
-                            } else {
-                                recoverExhausted(
-                                    message = "Stream stalled",
-                                    resumeMs = decision.resumeMs,
-                                    fromCast = false,
+                        } else {
+                            val failedHost = playbackHost(latestSources.getOrNull(latestSourceIndex)?.url.orEmpty())
+                            if (failedHost.isNotEmpty()) PlaybackHostHealth.note(failedHost, ok = false)
+                            if (
+                                phoneSettleAllowsShadowSwap(refreshingSources, settleAfterResolve) &&
+                                swapToShadow(decision.resumeMs)
+                            ) {
+                                // recoverGen bumped inside swapToShadow
+                            } else if (
+                                stallExhaustedShouldDeferToRefresh(
+                                    refreshingSources,
+                                    settleAfterResolve,
                                 )
+                            ) {
+                                // refresh owns overlay — no walk
+                            } else if (!swapToShadow(decision.resumeMs)) {
+                                val next = nextIndexSkippingDead(fromCast = false)
+                                if (next != null) {
+                                    resumeAtMs = decision.resumeMs
+                                    positionMs = decision.resumeMs
+                                    playhead.ms = decision.resumeMs
+                                    didSeekStart = false
+                                    allowHistoryFallback = false
+                                    sourceIndex = next
+                                } else {
+                                    recoverExhausted(
+                                        message = "Stream stalled",
+                                        resumeMs = decision.resumeMs,
+                                        fromCast = false,
+                                    )
+                                }
                             }
                         }
                     }

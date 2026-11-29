@@ -108,6 +108,24 @@ internal fun phoneSettleAllowsShadowSwap(
 ): Boolean = refreshingSources && !settleAfterResolve
 
 /**
+ * During settle the playlist already points at the fresh/standby first host
+ * while the player URI is still the dead CDN. Noting playlist[index] would
+ * Race-score-sink the standby.
+ */
+internal fun settleStallShouldSinkPlaylistHost(settleAfterResolve: Boolean): Boolean =
+    !settleAfterResolve
+
+/**
+ * Phone or cast shadow mid-refresh must bump recoverGen so the in-flight
+ * recoverExhausted cannot overwrite the standby playlist.
+ */
+internal fun shadowSwapAbortsInFlightResolve(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean,
+    freshResolveHeld: Boolean,
+): Boolean = refreshingSources || settleAfterResolve || freshResolveHeld
+
+/**
  * CAS miss in recoverExhausted: defer while a refresh coroutine owns the
  * overlay or while settleAfterResolve holds the latch until the new media
  * URL loads. Reclaim only when both are false (stale latch after a finished

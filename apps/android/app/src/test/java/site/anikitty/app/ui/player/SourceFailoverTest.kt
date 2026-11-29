@@ -162,6 +162,31 @@ class SourceFailoverTest {
         assertTrue(phoneSettleAllowsShadowSwap(refreshingSources = true, settleAfterResolve = false))
         assertFalse(phoneSettleAllowsShadowSwap(refreshingSources = false, settleAfterResolve = true))
         assertFalse(phoneSettleAllowsShadowSwap(refreshingSources = true, settleAfterResolve = true))
+        // Settle stall must not sink playlist[0] (already the standby).
+        assertFalse(settleStallShouldSinkPlaylistHost(settleAfterResolve = true))
+        assertTrue(settleStallShouldSinkPlaylistHost(settleAfterResolve = false))
+        // Cast or phone shadow mid-refresh aborts in-flight recoverExhausted.
+        assertTrue(
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
+        assertTrue(
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = true,
+            ),
+        )
+        assertFalse(
+            shadowSwapAbortsInFlightResolve(
+                refreshingSources = false,
+                settleAfterResolve = false,
+                freshResolveHeld = false,
+            ),
+        )
     }
 
     @Test
