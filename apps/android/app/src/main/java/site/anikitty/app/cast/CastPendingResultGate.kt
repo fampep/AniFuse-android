@@ -5,9 +5,10 @@ package site.anikitty.app.cast
 
 /**
  * How long a Cast remote command owns the gate before the next coalesced
- * seek / playWhenReady may fire. Media3 CastPlayer stamps a PendingResult
- * callback per play/pause/seek; a second call before that result lands races
- * the Cast SDK state machine (ExoPlayer #5053 — "Results have already been set").
+ * seek / playWhenReady / playback-speed may fire. Media3 CastPlayer stamps a
+ * PendingResult callback per play/pause/seek/rate; a second call before that
+ * result lands races the Cast SDK state machine (ExoPlayer #5053 —
+ * "Results have already been set").
  */
 internal const val CAST_TRANSPORT_SETTLE_MS = 550L
 
@@ -19,16 +20,17 @@ internal const val CAST_TRANSPORT_SETTLE_MS = 550L
 internal const val CAST_TRANSPORT_MIN_SETTLE_MS = 120L
 
 /**
- * Single-flight gate for CastPlayer seek / playWhenReady.
+ * Single-flight gate for CastPlayer seek / playWhenReady / playback rate.
  *
  * While a remote command is in flight, further taps coalesce to the latest
- * desired seek position and the latest desired playWhenReady. When the flight
- * settles (timeout or a late receiver status tick), at most one seek and then
- * one playWhenReady are dispatched — never two overlapping PendingResults.
+ * desired seek position, playWhenReady, and playback speed. When the flight
+ * settles (timeout or a late receiver status tick), work flushes in order —
+ * seek, then playWhenReady, then speed — never two overlapping PendingResults.
  */
 internal class CastPendingResultGate(
     private val executeSeek: (Long) -> Unit,
     private val executePlayWhenReady: (Boolean) -> Unit,
+    private val executePlaybackSpeed: (Float) -> Unit,
     private val armSettleTimer: (token: Long, delayMs: Long) -> Unit,
     private val cancelSettleTimer: (token: Long) -> Unit,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -44,8 +46,9 @@ internal class CastPendingResultGate(
     private var pendingSeekMs: Long? = null
     private var hasPendingPlayWhenReady = false
     private var pendingPlayWhenReady = false
+    private var pendingPlaybackSpeed: Float? = null
 
-    /** True while a remote seek or playWhenReady owns the Cast PendingResult slot. */
+    /** True while a remote seek, playWhenReady, or speed owns the Cast PendingResult slot. */
     val isBusy: Boolean
         get() = synchronized(lock) { busy }
 
@@ -56,6 +59,10 @@ internal class CastPendingResultGate(
     /** Whether a playWhenReady change is waiting behind the current flight. */
     val hasQueuedPlayWhenReady: Boolean
         get() = synchronized(lock) { hasPendingPlayWhenReady }
+
+    /** Latest coalesced playback speed waiting for a free flight, or null. */
+    val queuedPlaybackSpeed: Float?
+        get() = synchronized(lock) { pendingPlaybackSpeed }
 
     fun seekTo(positionMs: Long) {
         val landed = positionMs.coerceAtLeast(0L)
@@ -69,6 +76,14 @@ internal class CastPendingResultGate(
         synchronized(lock) {
             hasPendingPlayWhenReady = true
             pendingPlayWhenReady = playWhenReady
+            dispatchLocked()
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val rate = speed.coerceIn(CAST_PLAYBACK_SPEED_MIN, CAST_PLAYBACK_SPEED_MAX)
+        synchronized(lock) {
+            pendingPlaybackSpeed = rate
             dispatchLocked()
         }
     }
@@ -89,7 +104,13 @@ internal class CastPendingResultGate(
     fun markSettled(token: Long? = null) {
         synchronized(lock) {
             if (token != null && token != timerToken) return
-            if (!busy && pendingSeekMs == null && !hasPendingPlayWhenReady) return
+            if (!busy &&
+                pendingSeekMs == null &&
+                !hasPendingPlayWhenReady &&
+                pendingPlaybackSpeed == null
+            ) {
+                return
+            }
             completeFlightLocked()
         }
     }
@@ -101,6 +122,7 @@ internal class CastPendingResultGate(
             pendingSeekMs = null
             hasPendingPlayWhenReady = false
             pendingPlayWhenReady = false
+            pendingPlaybackSpeed = null
             cancelTimerLocked()
             // Invalidate any already-posted settle Runnable.
             timerToken++
@@ -121,6 +143,13 @@ internal class CastPendingResultGate(
             hasPendingPlayWhenReady = false
             beginFlightLocked()
             executePlayWhenReady(ready)
+            return
+        }
+        val speed = pendingPlaybackSpeed
+        if (speed != null) {
+            pendingPlaybackSpeed = null
+            beginFlightLocked()
+            executePlaybackSpeed(speed)
         }
     }
 
@@ -143,3 +172,9 @@ internal class CastPendingResultGate(
         cancelSettleTimer(token)
     }
 }
+
+/** Floor for Cast / local playback-rate taps (matches player speed sheet). */
+internal const val CAST_PLAYBACK_SPEED_MIN = 0.5f
+
+/** Ceiling for Cast / local playback-rate taps (matches player speed sheet + hold-boost). */
+internal const val CAST_PLAYBACK_SPEED_MAX = 2f

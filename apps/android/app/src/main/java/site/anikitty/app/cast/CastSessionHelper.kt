@@ -17,6 +17,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.google.android.gms.cast.HlsSegmentFormat
@@ -62,8 +63,8 @@ class CastSessionHelper private constructor(
     private val main = Handler(Looper.getMainLooper())
     private var transportSettleRunnable: Runnable? = null
     /**
-     * Serializes CastPlayer seek / playWhenReady so rapid transport taps cannot
-     * overlap Cast SDK PendingResults (ExoPlayer #5053).
+     * Serializes CastPlayer seek / playWhenReady / playback speed so rapid
+     * transport taps cannot overlap Cast SDK PendingResults (ExoPlayer #5053).
      */
     private val transportGate: CastPendingResultGate
     private val generation = AtomicInteger(0)
@@ -77,6 +78,11 @@ class CastSessionHelper private constructor(
             executePlayWhenReady = { ready ->
                 runCatching { castPlayer.playWhenReady = ready }
                     .onFailure { Log.w(TAG, "Cast gated playWhenReady failed", it) }
+            },
+            executePlaybackSpeed = { speed ->
+                runCatching {
+                    castPlayer.playbackParameters = PlaybackParameters(speed)
+                }.onFailure { Log.w(TAG, "Cast gated playback speed failed", it) }
             },
             armSettleTimer = { token, delayMs ->
                 val next = Runnable { transportGate.markSettled(token) }
@@ -253,6 +259,20 @@ class CastSessionHelper private constructor(
         transportGate.setPlayWhenReady(playWhenReady)
     }
 
+    /**
+     * Playback rate on the receiver through the single-flight PendingResult gate.
+     * Prefer this over [castPlayer].playbackParameters when speed UI drives Chromecast.
+     */
+    fun setPlaybackParameters(parameters: PlaybackParameters) {
+        if (closed.get()) return
+        transportGate.setPlaybackSpeed(parameters.speed)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        if (closed.get()) return
+        transportGate.setPlaybackSpeed(speed)
+    }
+
     fun play() = setPlayWhenReady(true)
 
     fun pause() = setPlayWhenReady(false)
@@ -268,6 +288,16 @@ class CastSessionHelper private constructor(
     fun setPlayWhenReadyIfCastPlayer(player: Player?, playWhenReady: Boolean): Boolean {
         if (player == null || player !== castPlayer) return false
         setPlayWhenReady(playWhenReady)
+        return true
+    }
+
+    /** Route playback rate through the gate when [player] is this session's CastPlayer. */
+    fun setPlaybackParametersIfCastPlayer(
+        player: Player?,
+        parameters: PlaybackParameters,
+    ): Boolean {
+        if (player == null || player !== castPlayer) return false
+        setPlaybackParameters(parameters)
         return true
     }
 

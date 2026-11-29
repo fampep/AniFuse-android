@@ -3,6 +3,7 @@
 
 package site.anikitty.app.cast
 
+import androidx.media3.common.PlaybackParameters
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,6 +34,11 @@ class CastSeekTest {
         // Must not throw when transport UI races a null player / helper.
         seekPlayerCastAware(player = null, helper = null, positionMs = 1_000L)
         setPlayWhenReadyCastAware(player = null, helper = null, playWhenReady = true)
+        setPlaybackParametersCastAware(
+            player = null,
+            helper = null,
+            parameters = PlaybackParameters(1.5f),
+        )
         playPlayerCastAware(player = null, helper = null)
         pausePlayerCastAware(player = null, helper = null)
     }

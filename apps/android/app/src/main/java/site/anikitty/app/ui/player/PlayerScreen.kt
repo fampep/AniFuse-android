@@ -178,6 +178,7 @@ import site.anikitty.app.cast.pausePlayerCastAware
 import site.anikitty.app.cast.playPlayerCastAware
 import site.anikitty.app.cast.safeSeekTarget
 import site.anikitty.app.cast.seekPlayerCastAware
+import site.anikitty.app.cast.setPlaybackParametersCastAware
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyDarkPalette
@@ -3015,11 +3016,19 @@ fun PlayerScreen(
         if (castHint == message) castHint = null
     }
 
-    LaunchedEffect(player, playbackSpeed, holdBoost, isCasting) {
+    LaunchedEffect(player, activePlayer, playbackSpeed, holdBoost, isCasting, castHelper) {
         val speed = if (holdBoost) 2f else playbackSpeed
         val rate = PlaybackParameters(speed)
-        player?.playbackParameters = rate
-        if (isCasting) castHelper?.castPlayer?.playbackParameters = rate
+        // Always keep local ExoPlayer synced for post-cast resume.
+        if (player != null && player !== castHelper?.castPlayer) {
+            player.playbackParameters = rate
+        }
+        if (isCasting) {
+            // Gate even before castTransportLive — never race seek/pause on CastPlayer.
+            castHelper?.setPlaybackParameters(rate)
+        } else {
+            setPlaybackParametersCastAware(activePlayer, castHelper, rate)
+        }
     }
     LaunchedEffect(playbackSpeed) {
         playerPrefs.edit().putFloat("playback_speed", playbackSpeed).apply()

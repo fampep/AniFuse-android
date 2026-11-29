@@ -3,6 +3,7 @@
 
 package site.anikitty.app.cast
 
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 
 /**
@@ -44,6 +45,20 @@ fun setPlayWhenReadyCastAware(
     if (player == null) return
     if (helper?.setPlayWhenReadyIfCastPlayer(player, playWhenReady) == true) return
     player.playWhenReady = playWhenReady
+}
+
+/**
+ * Playback rate for [player], routing CastPlayer through the PendingResult gate
+ * so speed taps cannot race seek / playWhenReady on the Cast SDK.
+ */
+fun setPlaybackParametersCastAware(
+    player: Player?,
+    helper: CastSessionHelper?,
+    parameters: PlaybackParameters,
+) {
+    if (player == null) return
+    if (helper?.setPlaybackParametersIfCastPlayer(player, parameters) == true) return
+    player.playbackParameters = parameters
 }
 
 fun playPlayerCastAware(player: Player?, helper: CastSessionHelper?) {
