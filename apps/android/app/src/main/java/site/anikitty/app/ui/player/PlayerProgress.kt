@@ -184,6 +184,12 @@ internal fun LiveTimeline(
         val start = scrubPreviewWarmOnScrubStartOnly(scrubbing, wasScrubbing)
         val commit = scrubPreviewWarmOnScrubCommitOnly(scrubbing, wasScrubbing)
         wasScrubbing = scrubbing
+        // Clear drag cursor before any suspend — commit-warm retries delay,
+        // and a nearby re-scrub cancels this effect mid-loop. A stale stamp
+        // would block the 48ms drag rewarm for 20s.
+        if (scrubPreviewMustClearDragWarmBeforeSuspend(scrubbing)) {
+            lastDragWarmMs = -1L
+        }
         if (commit && durationMs > 0L) {
             // Retry warmAround — wasScrubbing already flipped so a VTT miss must
             // not drop the edge and leave the 15s gate on the pre-scrub stamp.
@@ -201,7 +207,6 @@ internal fun LiveTimeline(
             }
         }
         if (!scrubbing || durationMs <= 0L) {
-            if (!scrubbing) lastDragWarmMs = -1L
             return@LaunchedEffect
         }
         if (start) {

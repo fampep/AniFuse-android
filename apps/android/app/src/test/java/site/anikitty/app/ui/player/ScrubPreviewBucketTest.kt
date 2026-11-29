@@ -169,6 +169,15 @@ class ScrubPreviewBucketTest {
     }
 
     @Test
+    fun dragWarmClearsBeforeCommitRetrySoNearbyRescrubRewarms() {
+        assertTrue(scrubPreviewMustClearDragWarmBeforeSuspend(scrubbing = false))
+        assertFalse(scrubPreviewMustClearDragWarmBeforeSuspend(scrubbing = true))
+        // After clear (−1), a nearby plate must rewarm — not blocked by 20s gate.
+        assertTrue(scrubPreviewShouldRewarmDrag(previousWarmMs = -1L, scrubMs = 70_000L))
+        assertFalse(scrubPreviewShouldRewarmDrag(previousWarmMs = 60_000L, scrubMs = 70_000L))
+    }
+
+    @Test
     fun playheadWarmTargetRequiresDuration() {
         assertNull(scrubPreviewPlayheadWarmMs(1_000L, durationMs = 0L))
         assertNull(scrubPreviewPlayheadWarmMs(1_000L, durationMs = -1L))

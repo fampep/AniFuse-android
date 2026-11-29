@@ -117,6 +117,15 @@ internal fun scrubPreviewCommitWarmRetryMs(): Long = 400L
 internal fun scrubPreviewCommitWarmRetryBudget(): Int = 8
 
 /**
+ * Finger-lift must clear [lastDragWarmMs] before any commit-warm delay.
+ * A nearby re-scrub cancels the retry loop mid-[delay]/[warmAround]; a
+ * stale stamp would then block the 48ms drag rewarm for 20s — the miss
+ * case those retries exist to cover.
+ */
+internal fun scrubPreviewMustClearDragWarmBeforeSuspend(scrubbing: Boolean): Boolean =
+    !scrubbing
+
+/**
  * Playhead to prefetch before scrub. Null when duration or playhead is
  * unknown — cold mid-episode resume must not invent a target.
  */
