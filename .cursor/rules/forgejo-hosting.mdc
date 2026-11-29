@@ -22,7 +22,7 @@ AniFuse source of truth is the **self-hosted Forgejo** instance — never GitHub
 5. **Do not treat Forgejo as an AniFuse “provider/extension.”** It is only the git forge for source hosting.
 6. **CI runs on Forgejo Actions** under `.forgejo/workflows` only. Never add runnable YAML under `.github/workflows`.
 7. **Never use the GitHub `permissions:` workflow key.** Forgejo ignores it and warns. Grant elevated job access with **Authorized Integrations** (JWT via `enable-openid-connect: true` + audience). Release write integration audience: `u:1:1c0dbc0c-5808-455e-803c-1492d3438bbb` (name `release-write`).
-8. **Do not auto-publish a release on every commit.** The Release workflow is `workflow_dispatch` only. Cut a new **dev** release only when the user asks (Forgejo Actions → Release → Run, stable unchecked). Stable only when they ask for stable.
+8. **Every push to `main` auto-publishes a numbered dev release** (and mirrors APKs to `anikitty.moe`). Version-bump commits use `[skip ci]` so the workflow does not loop. **Stable** stays manual: Actions → Release → Run with stable checked, or a commit message containing `[stable]`.
 9. Keep `forgejo-runner` online with label `ubuntu-latest` (host network so jobs can reach Forgejo).
 10. When creating new AniFuse-related repos on this forge, create them **public** on Forgejo and wire local `origin` there — never on GitHub.
 

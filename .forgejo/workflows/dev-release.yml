@@ -1,10 +1,14 @@
 name: Release
 
-# Manual only — never auto-publish on push.
-# Run from Forgejo Actions → Release → Run workflow when a new
-# dev (x.y.zbN) or stable (x.y.z) release is requested.
+# Every push to main cuts a new numbered dev APK (x.y.zbN), updates the
+# rolling `dev` tag, and mirrors APKs + releases.json onto anikitty.moe
+# so the site and the app read the same feed.
+# Stable cuts stay manual: Actions → Release → Run with stable checked,
+# or a commit message containing [skip ci] is ignored; [stable] cuts stable.
 # Forgejo: no GitHub `permissions:` key — use Authorized Integrations (JWT).
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       stable:
@@ -16,10 +20,16 @@ enable-openid-connect: true
 
 concurrency:
   group: dev-release-main
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   release:
+    # Version-bump commits from this workflow carry [skip ci] — do not loop.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+       github.event.head_commit != null &&
+       !contains(github.event.head_commit.message, '[skip ci]'))
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Authorized Integration JWT
