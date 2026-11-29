@@ -928,4 +928,43 @@ class CastLifetimeTest {
         val lte = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.UnmeteredCellular))
         assertFalse(castRelayCeilingChanged(wifi, lte))
     }
+
+    @Test
+    fun joinLiveAutoSkipsReloadAgainstLockedTv() {
+        // Chip Auto + metered relay 480 must still adopt a 1080 lock after join.
+        assertEquals(
+            0,
+            castMidCastIdentityHeight(
+                chipHeight = null,
+                relayHeight = 480,
+                joinLiveAdopt = true,
+            ),
+        )
+        assertTrue(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = true,
+                chipHeight = null,
+                loadedHeight = 1080,
+                relayHeight = 480,
+            ),
+        )
+        // Without join, Auto Wi‑Fi→LTE must reclamp (0 → 720).
+        assertFalse(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = false,
+                chipHeight = null,
+                loadedHeight = 0,
+                relayHeight = 720,
+            ),
+        )
+        // Unchanged 720 lock across class flip — skip.
+        assertTrue(
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = false,
+                chipHeight = 720,
+                loadedHeight = 720,
+                relayHeight = 720,
+            ),
+        )
+    }
 }

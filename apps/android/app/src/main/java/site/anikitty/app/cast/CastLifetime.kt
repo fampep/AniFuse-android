@@ -116,6 +116,37 @@ internal fun castRelayCeilingChanged(previousKey: Int, nextKey: Int): Boolean =
     previousKey != nextKey
 
 /**
+ * After join-live Auto, mid-cast must compare chip height (0) — not the relay
+ * net cap — so adoptAuto can keep a locked TV. Non-join uses the relay key so
+ * Wi‑Fi→LTE Auto still reclamps.
+ */
+internal fun castMidCastIdentityHeight(
+    chipHeight: Int?,
+    relayHeight: Int?,
+    joinLiveAdopt: Boolean,
+): Int {
+    val chip = castHeightKey(chipHeight)
+    val relay = castHeightKey(relayHeight)
+    return if (joinLiveAdopt && chip == 0) chip else relay
+}
+
+/**
+ * Skip mid-cast reload when join-live Auto adopts a locked TV, or when the
+ * relay ceiling is already what the receiver holds.
+ */
+internal fun castMidCastShouldSkipReload(
+    joinLiveAdopt: Boolean,
+    chipHeight: Int?,
+    loadedHeight: Int,
+    relayHeight: Int?,
+): Boolean {
+    val identity = castMidCastIdentityHeight(chipHeight, relayHeight, joinLiveAdopt)
+    if (castHeightMatches(loadedHeight, identity, adoptAuto = joinLiveAdopt)) return true
+    if (joinLiveAdopt) return false
+    return !castRelayCeilingChanged(castHeightKey(loadedHeight), castHeightKey(relayHeight))
+}
+
+/**
  * Height match for Cast identity. Exact match always wins. [adoptAuto] lets a
  * phone that opened on Auto (height 0) join a TV already locked to 720p/1080p
  * without forcing a reload that would drop the theater ceiling.

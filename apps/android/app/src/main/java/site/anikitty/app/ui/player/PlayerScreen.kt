@@ -130,7 +130,8 @@ import site.anikitty.app.cast.CAST_CAPTION_PUSH_POLL_MS
 import site.anikitty.app.cast.castCaptionKey
 import site.anikitty.app.cast.castEffectiveMaxHeight
 import site.anikitty.app.cast.castHeightKey
-import site.anikitty.app.cast.castRelayCeilingChanged
+import site.anikitty.app.cast.castMidCastIdentityHeight
+import site.anikitty.app.cast.castMidCastShouldSkipReload
 import site.anikitty.app.cast.castSelectedChipHeight
 import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castVolumeFromGesture
@@ -2634,32 +2635,31 @@ fun PlayerScreen(
         val helper = castHelper ?: return@LaunchedEffect
         val src = source ?: return@LaunchedEffect
         val ceiling = castMaxHeight()
+        val chipHeight = castSelectedHeight()
+        // Chip height for join-live Auto identity (0); relay for net reclamps.
         val screenItem = CastItemKey(
             anilistId = anilistId,
             episode = episode,
             url = src.url,
             audio = castAudioKey(src.audioLanguage),
-            height = castHeightKey(ceiling),
+            height = castMidCastIdentityHeight(
+                chipHeight = chipHeight,
+                relayHeight = ceiling,
+                joinLiveAdopt = castJoinedLive,
+            ),
         )
-        // Already on this ceiling — do not prefetch/load again. Join-live Auto
-        // adopts a locked TV; otherwise exact height (relay key) must match.
-        // LE is keyed on castRelayCeilingKey so Wi‑Fi→LTE with an unchanged
-        // clamp never reaches here.
         val alreadyThere = helper.playingItem?.takeIf { !helper.isLoadInFlight() } ?: helper.loadedItem
-        if (castSameItem(alreadyThere, screenItem, adoptAutoHeight = castJoinedLive)) {
-            castLoadedEpisode = episode
-            castLoadedKey = castSourceKey()
-            castPlayheadRequested = false
-            return@LaunchedEffect
-        }
+        val samePlaylist = castSameItem(
+            alreadyThere?.copy(height = 0),
+            screenItem.copy(height = 0),
+        )
         if (
-            alreadyThere != null &&
-            alreadyThere.url == screenItem.url &&
-            alreadyThere.episode == screenItem.episode &&
-            castAudioKey(alreadyThere.audio) == castAudioKey(screenItem.audio) &&
-            !castRelayCeilingChanged(
-                castHeightKey(alreadyThere.height),
-                castHeightKey(ceiling),
+            samePlaylist &&
+            castMidCastShouldSkipReload(
+                joinLiveAdopt = castJoinedLive,
+                chipHeight = chipHeight,
+                loadedHeight = castHeightKey(alreadyThere?.height),
+                relayHeight = ceiling,
             )
         ) {
             castLoadedEpisode = episode
