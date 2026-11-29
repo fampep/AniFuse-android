@@ -1936,8 +1936,8 @@ fun PlayerScreen(
     }
 
     fun failCastSource(message: String, liveMs: Long) {
-        // Soft trickle Defers during settle; hard fail of a committed successor
-        // must still walk (castFailIsSuccessor) — not wait out the latch.
+        // Soft trickle Defers during settle; hard fail Defers only while the
+        // predecessor is still live — abortLoad-cleared want loads FailCast.
         val wantUrl = latestSources.getOrNull(latestSourceIndex)?.url
         val helper = castHelper
         when (

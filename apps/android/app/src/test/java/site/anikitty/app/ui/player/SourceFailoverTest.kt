@@ -182,7 +182,7 @@ class SourceFailoverTest {
             CastTrickleAction.FailCast,
             castTrickleStallAction(refreshingSources = false, settleAfterResolve = false),
         )
-        // Soft settle Defers; hard fail of committed successor must FailCast.
+        // Soft settle Defers; hard fail Defers only while predecessor still live.
         assertEquals(
             CastTrickleAction.Defer,
             castFailSourceAction(
@@ -194,10 +194,18 @@ class SourceFailoverTest {
             ),
         )
         assertTrue(
-            castFailIsSuccessor(
+            castFailIsPredecessorStillLive(
                 wantUrl = "https://cdn/b.m3u8",
-                castPlayingUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/a.m3u8",
                 castLoadedUrl = "https://cdn/a.m3u8",
+            ),
+        )
+        // abortLoad cleared URLs before onError — still FailCast (want load died).
+        assertFalse(
+            castFailIsPredecessorStillLive(
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = null,
+                castLoadedUrl = null,
             ),
         )
         assertEquals(
@@ -207,6 +215,16 @@ class SourceFailoverTest {
                 settleAfterResolve = true,
                 wantUrl = "https://cdn/b.m3u8",
                 castPlayingUrl = null,
+                castLoadedUrl = null,
+            ),
+        )
+        assertEquals(
+            CastTrickleAction.FailCast,
+            castFailSourceAction(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                wantUrl = "https://cdn/b.m3u8",
+                castPlayingUrl = "https://cdn/b.m3u8",
                 castLoadedUrl = "https://cdn/b.m3u8",
             ),
         )

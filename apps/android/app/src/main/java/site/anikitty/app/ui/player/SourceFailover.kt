@@ -190,11 +190,11 @@ internal fun castTrickleStallAction(
 }
 
 /**
- * True when Cast already holds the settle want URL — a hard fail is the
- * successor dying, not a late error from the predecessor CDN.
- * Ignores loadInFlight: onError may still briefly hold the load ticket.
+ * Settle hard-fail: receiver still shows the predecessor CDN. Late errors
+ * must Defer. Cleared URLs after abortLoad of the want host are NOT
+ * predecessor — those FailCast so a dead first load still walks peers.
  */
-internal fun castFailIsSuccessor(
+internal fun castFailIsPredecessorStillLive(
     wantUrl: String?,
     castPlayingUrl: String?,
     castLoadedUrl: String?,
@@ -203,12 +203,13 @@ internal fun castFailIsSuccessor(
     val live = castPlayingUrl?.takeIf { it.isNotBlank() }
         ?: castLoadedUrl?.takeIf { it.isNotBlank() }
         ?: return false
-    return live == want
+    return live != want
 }
 
 /**
- * Hard cast fail ladder. Soft trickle keeps [castTrickleStallAction]; load
- * onError for a committed successor must FailCast even under settleAfterResolve.
+ * Hard cast fail ladder. Soft trickle keeps [castTrickleStallAction] (Defer
+ * on settle). Hard fail during settle only Defers while the predecessor is
+ * still live; want match or cleared abortLoad URLs → FailCast.
  */
 internal fun castFailSourceAction(
     refreshingSources: Boolean,
@@ -217,13 +218,13 @@ internal fun castFailSourceAction(
     castPlayingUrl: String?,
     castLoadedUrl: String?,
 ): CastTrickleAction {
-    if (
-        settleAfterResolve &&
-        castFailIsSuccessor(wantUrl, castPlayingUrl, castLoadedUrl)
-    ) {
-        return CastTrickleAction.FailCast
+    if (!settleAfterResolve) {
+        return castTrickleStallAction(refreshingSources, settleAfterResolve = false)
     }
-    return castTrickleStallAction(refreshingSources, settleAfterResolve)
+    if (castFailIsPredecessorStillLive(wantUrl, castPlayingUrl, castLoadedUrl)) {
+        return CastTrickleAction.Defer
+    }
+    return CastTrickleAction.FailCast
 }
 
 /**
