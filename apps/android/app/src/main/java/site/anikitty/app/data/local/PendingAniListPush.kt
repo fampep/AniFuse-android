@@ -11,13 +11,18 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
-/** A finished-episode count that still needs to reach AniList. */
+/**
+ * A finished-episode count and/or list status that still needs to reach AniList.
+ * Null [status] means drain derives CURRENT/COMPLETED from episode totals;
+ * a set status (PAUSED / DROPPED / PLANNING / COMPLETED) overrides that plan.
+ */
 @Entity(tableName = "pending_anilist_push")
 data class PendingAniListPush(
     @PrimaryKey val anilistId: Int,
     val episode: Int,
     val totalEpisodes: Int?,
     val updatedAtEpochMs: Long,
+    val status: String? = null,
 )
 
 @Dao

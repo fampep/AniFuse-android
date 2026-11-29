@@ -634,6 +634,7 @@ fun LocalFirstApp(
                 "home" -> HomeFeed(
                     aniList = aniList,
                     aniListAuth = aniListAuth,
+                    aniListSync = aniListSync,
                     demo = demo,
                     history = history,
                     historyDao = historyDao,
@@ -1560,6 +1561,7 @@ private fun DockOverlay(
 private fun HomeFeed(
     aniList: AniListClient,
     aniListAuth: AniListAuthStore,
+    aniListSync: AniListSync,
     demo: Boolean = false,
     history: List<WatchHistoryEntity>,
     historyDao: WatchHistoryDao,
@@ -1933,12 +1935,13 @@ private fun HomeFeed(
                     if (demo || site.anikitty.app.data.demo.DemoLibrary.find(anime.id) != null) return
                     scope.launch {
                         val existing = historyDao.get(anime.id)
+                        val episode = existing?.episode ?: 1
                         historyDao.upsert(
                             WatchHistoryEntity(
                                 anilistId = anime.id,
                                 title = anime.title,
                                 coverImageUrl = anime.coverImageUrl ?: existing?.coverImageUrl,
-                                episode = existing?.episode ?: 1,
+                                episode = episode,
                                 positionMs = existing?.positionMs ?: 0L,
                                 durationMs = existing?.durationMs ?: 0L,
                                 updatedAtEpochMs = System.currentTimeMillis(),
@@ -1946,9 +1949,13 @@ private fun HomeFeed(
                                 malId = anime.malId ?: existing?.malId,
                             ),
                         )
-                        val token = aniListAuth.accessToken
-                        if (token != null) {
-                            aniList.saveList(token, anime.id, status = "PLANNING")
+                        if (aniListAuth.accessToken != null) {
+                            aniListSync.pushListStatus(
+                                anilistId = anime.id,
+                                status = "PLANNING",
+                                episode = episode,
+                                totalEpisodes = anime.episodes,
+                            )
                         }
                     }
                 }
@@ -2633,12 +2640,11 @@ private fun TitleDetailScreen(
             }
             return
         }
-        val token = aniListAuth.accessToken ?: run {
+        if (aniListAuth.accessToken.isNullOrBlank()) {
             status = "Sign in to save this to a list"
             return
         }
         if (listBusy) return
-        val previous = listStatus
         listBusy = true
         listStatus = next
         listBadge = listStatusBadge(next)
@@ -2701,19 +2707,18 @@ private fun TitleDetailScreen(
                 val plan = site.anikitty.app.data.anilist.completedListPushPlan(known!!)
                 // Pending after drain is offline success — SYNC · N owns it.
                 aniListSync.pushProgress(detail.id, plan.episode, plan.totalEpisodes)
-                listBusy = false
             } else {
-                val ok = aniList.saveList(token, detail.id, status = next)
-                listBusy = false
-                if (!ok) {
-                    listStatus = previous
-                    listBadge = listStatusBadge(previous)
-                    // Roll Room back with the chip — Continue/shelves must not
-                    // keep a failed PAUSED/DROPPED/PLANNING mark.
-                    writeLocal(previous)
-                    status = "Could not update your list"
-                }
+                // PAUSED / DROPPED / PLANNING / airing Done — queue status
+                // offline-first. Never roll Room back on a network miss.
+                val row = historyDao.get(detail.id)
+                aniListSync.pushListStatus(
+                    anilistId = detail.id,
+                    status = next,
+                    episode = row?.episode ?: localProgress,
+                    totalEpisodes = known,
+                )
             }
+            listBusy = false
         }
     }
 

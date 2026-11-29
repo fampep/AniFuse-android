@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import site.anikitty.app.data.local.PendingAniListPush
 import site.anikitty.app.data.local.WatchHistoryEntity
 
 class AniListSyncTest {
@@ -159,6 +160,98 @@ class AniListSyncTest {
             AniListPushPlan(12, "COMPLETED"),
             aniListPushPlan(known.episode, known.totalEpisodes),
         )
+    }
+
+    @Test
+    fun pushListStatusPlanOverridesAniListPushPlan() {
+        val paused = PendingAniListPush(
+            anilistId = 1,
+            episode = 5,
+            totalEpisodes = 12,
+            updatedAtEpochMs = 1L,
+            status = "PAUSED",
+        )
+        // Coalesced watch (ep 5) + Pause — keep progress so AniList gets the mark.
+        assertEquals(AniListPushPlan(5, "PAUSED"), aniListDrainPushPlan(paused))
+        assertFalse(aniListDrainStatusOnly(paused))
+        // Seeded Plan at episode 1 — omit progress (do not invent).
+        val planning = paused.copy(episode = 1, status = "PLANNING", totalEpisodes = null)
+        assertEquals(AniListPushPlan(null, "PLANNING"), aniListDrainPushPlan(planning))
+        assertTrue(aniListDrainStatusOnly(planning))
+        // Airing Done — COMPLETED without total never writes progress.
+        val airingDone = paused.copy(episode = 3, totalEpisodes = null, status = "COMPLETED")
+        assertEquals(AniListPushPlan(null, "COMPLETED"), aniListDrainPushPlan(airingDone))
+        assertTrue(aniListDrainStatusOnly(airingDone))
+        // Known-total Done keeps progress + COMPLETED.
+        assertEquals(
+            AniListPushPlan(12, "COMPLETED"),
+            aniListDrainPushPlan(paused.copy(episode = 12, status = "COMPLETED")),
+        )
+        // Null status still derives CURRENT/COMPLETED from episode totals.
+        assertEquals(
+            AniListPushPlan(12, "COMPLETED"),
+            aniListDrainPushPlan(paused.copy(episode = 12, status = null)),
+        )
+    }
+
+    @Test
+    fun statusOnlyHistoryFlushKeepsEpisode() {
+        val local = history(episode = 8, positionMs = 0L, durationMs = 0L, status = "CURRENT")
+        val after = historyAfterAniListPush(local, progress = null, status = "PAUSED")
+        assertEquals("PAUSED", after.listStatus)
+        assertEquals(8, after.episode)
+        // Seeded Plan row at 1 — status-only must not stay as invented progress write.
+        val planSeed = history(episode = 1, positionMs = 0L, durationMs = 0L, status = null)
+        val planned = historyAfterAniListPush(planSeed, progress = null, status = "PLANNING")
+        assertEquals("PLANNING", planned.listStatus)
+        assertEquals(1, planned.episode)
+    }
+
+    @Test
+    fun mySpaceOverlayKeepsOfflinePausedAndPlanning() {
+        val remote = listOf(
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 4,
+                media = AnimeSummary(
+                    id = 9,
+                    title = "Paused",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 90,
+            ),
+        )
+        val history = mapOf(
+            9 to history(episode = 4, positionMs = 0L, durationMs = 0L, status = "PAUSED")
+                .copy(anilistId = 9, title = "Paused"),
+            11 to history(episode = 1, positionMs = 0L, durationMs = 0L, status = "PLANNING")
+                .copy(anilistId = 11, title = "Plan"),
+        )
+        val merged = mySpaceOverlayLocalMarks(remote = remote, historyById = history)
+        assertEquals("PAUSED", merged.first { it.media.id == 9 }.status)
+        assertEquals("PLANNING", merged.first { it.media.id == 11 }.status)
+    }
+
+    @Test
+    fun mergedPullKeepsPendingStatusWhenRemoteLags() {
+        val local = history(episode = 4, positionMs = 0L, durationMs = 0L, status = "PAUSED")
+        val merged = mergedPullEntry(
+            existing = local,
+            anilistId = 7,
+            title = "Serial",
+            coverImageUrl = null,
+            malId = 42,
+            remoteProgress = 4,
+            remoteStatus = "CURRENT",
+            pendingProgress = 4,
+            pendingStatus = "PAUSED",
+            syncedAtEpochMs = 50L,
+        )
+        assertEquals("PAUSED", merged.listStatus)
+        assertEquals(4, merged.episode)
     }
 
     @Test
