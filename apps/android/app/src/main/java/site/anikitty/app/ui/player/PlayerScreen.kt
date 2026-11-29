@@ -1086,9 +1086,7 @@ fun PlayerScreen(
             }
         }
     }
-    LaunchedEffect(player, librarySubtitles, playbackSource?.url, isCasting) {
-        // Settled cast — skip phone soft/hard caption replace (TV owns media).
-        if (!castPhoneShouldApplyMedia(isCasting)) return@LaunchedEffect
+    LaunchedEffect(player, librarySubtitles, playbackSource?.url) {
         val exo = player ?: return@LaunchedEffect
         val tracks = librarySubtitles
         if (tracks.isEmpty()) {
@@ -1253,8 +1251,8 @@ fun PlayerScreen(
     val playhead = remember { Playhead() }
     // Same player, next URL. setMediaItem(item, position) opens at the playhead
     // that existed when the previous CDN died, instead of preparing at zero
-    // and hoping a later seek still has a duration. isCasting is a key so
-    // cast-end re-applies the live playlist URL the TV walked to.
+    // and hoping a later seek still has a duration. Quiet inputs are keys so
+    // cast-end / receiver-ready flips re-apply (or skip) the live playlist URL.
     LaunchedEffect(
         player,
         playbackSource?.url,
@@ -1266,9 +1264,24 @@ fun PlayerScreen(
         playbackHlsOffline,
         playbackSaved?.hlsStreams,
         isCasting,
+        castAttachStarted,
+        castPending,
+        castMediaCommitted,
+        castClientGaveUp,
     ) {
-        // Settled cast — TV load owns URL walks; dual apply races settle.
-        if (!castPhoneShouldApplyMedia(isCasting)) return@LaunchedEffect
+        val handoff = castAttachStarted && !isCasting && !castClientGaveUp
+        val pending = castPending && !castClientGaveUp
+        // Receiver-ready / settled cast — TV owns URL walks; dual apply races settle.
+        if (
+            !castPhoneShouldApplyMedia(
+                casting = isCasting,
+                handoff = handoff,
+                pending = pending,
+                receiverReady = castMediaCommitted,
+            )
+        ) {
+            return@LaunchedEffect
+        }
         val exo = player ?: return@LaunchedEffect
         val playing = playbackSource ?: return@LaunchedEffect
         val bundle = playerBundle ?: return@LaunchedEffect
@@ -1299,8 +1312,8 @@ fun PlayerScreen(
         if (configs.isNotEmpty()) itemBuilder.setSubtitleConfigurations(configs)
         val quiet = castPhoneShouldStayQuiet(
             casting = isCasting,
-            handoff = castAttachStarted && !isCasting && !castClientGaveUp,
-            pending = castPending && !castClientGaveUp,
+            handoff = handoff,
+            pending = pending,
             receiverReady = castMediaCommitted,
         )
         exo.setMediaItem(itemBuilder.build(), start)

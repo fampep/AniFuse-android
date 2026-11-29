@@ -146,13 +146,19 @@ internal fun castPhoneShouldStayQuiet(
 }
 
 /**
- * Phone Exo applies playlist media only when it owns playback.
- * Settled cast lets [CastSessionHelper.load] own URL walks — a second
- * setMediaItem races settle clear and opens a duplicate CDN session.
- * Handoff / pending (casting=false) still prepare the phone for the gap.
- * Key phone apply effects on [casting] so cast-end re-applies the live URL.
+ * Phone Exo applies playlist media only when it owns playback — inverse of
+ * [castPhoneShouldStayQuiet]. Settled cast / receiver-ready handoff let
+ * [CastSessionHelper.load] own URL walks; dual setMediaItem races settle and
+ * burns a second CDN session. Pending/handoff without receiverReady still
+ * apply so the phone keeps the episode during connect. Key phone apply
+ * effects on quiet inputs so cast-end re-applies the live URL.
  */
-internal fun castPhoneShouldApplyMedia(casting: Boolean): Boolean = !casting
+internal fun castPhoneShouldApplyMedia(
+    casting: Boolean,
+    handoff: Boolean,
+    pending: Boolean,
+    receiverReady: Boolean = false,
+): Boolean = !castPhoneShouldStayQuiet(casting, handoff, pending, receiverReady)
 
 /** Initial load may open at 0 — catch anything past this slack. */
 internal const val CAST_PLAYHEAD_LOAD_SLACK_MS = 3_000L

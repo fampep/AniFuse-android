@@ -246,10 +246,46 @@ class CastAttachTest {
         assertFalse(castTransportOwnsPlayer(casting = false, mediaCommitted = false))
         assertTrue(castTransportOwnsPlayer(casting = false, mediaCommitted = true))
         assertTrue(castTransportOwnsPlayer(casting = true, mediaCommitted = false))
-        // Settled cast — phone must not dual-apply playlist media (TV owns).
-        assertFalse(castPhoneShouldApplyMedia(casting = true))
-        // Handoff / pending / local — phone still prepares for the gap / handback.
-        assertTrue(castPhoneShouldApplyMedia(casting = false))
+        // Apply is the inverse of stayQuiet — settled cast / receiver-ready skip.
+        assertFalse(
+            castPhoneShouldApplyMedia(casting = true, handoff = false, pending = false),
+        )
+        assertFalse(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = true,
+                pending = false,
+                receiverReady = true,
+            ),
+        )
+        assertFalse(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = false,
+                pending = true,
+                receiverReady = true,
+            ),
+        )
+        // Handoff / pending without receiver — phone keeps the episode during connect.
+        assertTrue(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = true,
+                pending = false,
+                receiverReady = false,
+            ),
+        )
+        assertTrue(
+            castPhoneShouldApplyMedia(
+                casting = false,
+                handoff = false,
+                pending = true,
+                receiverReady = false,
+            ),
+        )
+        assertTrue(
+            castPhoneShouldApplyMedia(casting = false, handoff = false, pending = false),
+        )
     }
 
     @Test
