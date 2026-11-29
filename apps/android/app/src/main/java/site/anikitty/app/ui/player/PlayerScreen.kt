@@ -3017,13 +3017,10 @@ fun PlayerScreen(
                     )
                     stallBuffered = tick.stallBuffered
                     stallSince = tick.stallSince
-                    val phoneUrls = latestSources.map { it.url }
-                    val canWalk = !offlinePlaybackHoldsSource(playingOffline) &&
-                        failoverHasHealthyPeer(phoneUrls, latestSourceIndex, deadHosts) {
-                            PlaybackHostHealth.score(it)
-                        }
-                    // Trickle or frozen buffer past budget → swap before cold resolve.
-                    if (tick.trip && (shadowReadyNow() || canWalk)) {
+                    // Trickle past budget → walk / shadow / fresh resolve.
+                    // Never gate only on healthy peers — Race-score last mirror
+                    // mid-list with deadHosts full must still recoverExhausted.
+                    if (tick.trip && !offlinePlaybackHoldsSource(playingOffline)) {
                         stallSince = 0L
                         val decision = sourceFailover(
                             index = latestSourceIndex,
@@ -3046,6 +3043,12 @@ fun PlayerScreen(
                                 didSeekStart = false
                                 allowHistoryFallback = false
                                 sourceIndex = next
+                            } else {
+                                recoverExhausted(
+                                    message = "Stream stalled",
+                                    resumeMs = decision.resumeMs,
+                                    fromCast = false,
+                                )
                             }
                         }
                     }
@@ -3091,13 +3094,9 @@ fun PlayerScreen(
                         )
                         stallBuffered = tick.stallBuffered
                         stallSince = tick.stallSince
-                        val castUrls = latestSources.map { it.url }
-                        val canWalk = failoverHasHealthyPeer(
-                            castUrls,
-                            latestSourceIndex,
-                            deadHosts,
-                        ) { PlaybackHostHealth.score(it) }
-                        if (tick.trip && (shadowReadyNow() || canWalk)) {
+                        // Always enter on trip — failCastSource walks peers or
+                        // recoverExhausted when deadHosts owns every mirror.
+                        if (tick.trip) {
                             stallSince = 0L
                             failCastSource(
                                 message = "Stream stalled on Chromecast",

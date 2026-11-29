@@ -124,11 +124,19 @@ class SourceFailoverTest {
         assertTrue(
             failoverHasHealthyPeer(urls, fromIndex = 2, deadHosts = emptySet()) { 0 },
         )
+        // All peers dead — stall path must still recoverExhausted (not skip trip).
         assertFalse(
             failoverHasHealthyPeer(
                 urls,
                 fromIndex = 2,
                 deadHosts = setOf("cdn-a.example", "cdn-b.example"),
+            ) { 0 },
+        )
+        assertFalse(
+            failoverHasHealthyPeer(
+                urls,
+                fromIndex = 1,
+                deadHosts = setOf("cdn-a.example", "cdn-b.example", "cdn-zombie.example"),
             ) { 0 },
         )
         // Mid-list still sees peers (current host treated as blocked for the probe).
