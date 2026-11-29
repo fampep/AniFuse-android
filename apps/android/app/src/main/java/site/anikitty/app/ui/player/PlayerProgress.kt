@@ -230,20 +230,28 @@ internal fun LiveTimeline(
     // Decode misses keep the last plate so the glass preview never blanks mid-scrub.
     // plateKey advances only on a real crop — Crossfade must not stamp a new
     // cue identity under a retained previous bitmap.
+    // Retry until plateKey commits: warmAround / VTT settle / sprite backoff
+    // often fills the LRU after the first frame() miss — one-shot left glass
+    // on shimmer for the rest of the cue.
     var plateKey by remember(loader) { mutableLongStateOf(-1L) }
+    val latestScrubMs by rememberUpdatedState(scrubMs)
     LaunchedEffect(scrubbing, scrubKey, durationMs, loader) {
         if (scrubPreviewShouldClear(scrubbing, scrubKey) || durationMs <= 0L) {
             frame = null
             plateKey = -1L
             return@LaunchedEffect
         }
-        val decoded = loader.frame(scrubMs)
-        frame = scrubPreviewRetainFrame(frame, decoded)
-        plateKey = scrubPreviewCommittedPlateKey(
-            decoded = decoded != null,
-            scrubKey = scrubKey,
-            previousPlateKey = plateKey,
-        )
+        while (isActive) {
+            val decoded = loader.frame(latestScrubMs)
+            frame = scrubPreviewRetainFrame(frame, decoded)
+            plateKey = scrubPreviewCommittedPlateKey(
+                decoded = decoded != null,
+                scrubKey = scrubKey,
+                previousPlateKey = plateKey,
+            )
+            if (!scrubPreviewShouldRetryDecode(scrubbing, scrubKey, plateKey)) break
+            delay(scrubPreviewDecodeRetryMs())
+        }
     }
     Column(modifier) {
         Box {
