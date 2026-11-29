@@ -64,6 +64,49 @@ class SubtitleAttachTest {
     }
 
     @Test
+    fun pollRearmAttachKeepsCcGlassHonest() {
+        // Library fetch → poll idle window → drift re-arm → soft attach on live CDN.
+        var phase = subtitleAttachPhaseAfterFetch(
+            previousUrls = emptyList(),
+            nextTracks = listOf(track("https://lib.example/a.vtt", "en")),
+        )
+        assertEquals(SubtitleAttachPhase.Fetch, phase)
+        assertEquals("CC · WARM", subtitleAttachStatusPill(phase))
+        assertEquals(
+            SubtitleAttachAction.ReArm,
+            subtitleAttachAction(
+                expectedUri = "https://cdn-a.example/ep.m3u8",
+                liveUri = "https://cdn-b.example/ep.m3u8",
+                liveItemPresent = true,
+                existingUris = emptyList(),
+                nextUris = listOf("https://lib.example/a.vtt"),
+                playbackState = PLAYBACK_STATE_READY,
+                itemIndex = 0,
+                mediaItemCount = 1,
+            ),
+        )
+        phase = subtitleAttachPhaseDuringRearm(phase)
+        assertEquals(SubtitleAttachPhase.Fetch, phase)
+        assertEquals("CC · WARM", subtitleAttachStatusPill(phase))
+        assertEquals(
+            SubtitleAttachAction.SoftReplace,
+            subtitleAttachAction(
+                expectedUri = "https://cdn-b.example/ep.m3u8",
+                liveUri = "https://cdn-b.example/ep.m3u8",
+                liveItemPresent = true,
+                existingUris = emptyList(),
+                nextUris = listOf("https://lib.example/a.vtt"),
+                playbackState = PLAYBACK_STATE_READY,
+                itemIndex = 0,
+                mediaItemCount = 1,
+            ),
+        )
+        phase = subtitleAttachPhaseAfterAction(SubtitleAttachAction.SoftReplace)!!
+        assertEquals(SubtitleAttachPhase.Soft, phase)
+        assertEquals("CC · LIVE", subtitleAttachStatusPill(phase))
+    }
+
+    @Test
     fun attachActionRearmsOnDriftAndChoosesSoftOrHard() {
         val next = listOf("https://lib.example/a.vtt")
         // CDN failover under us — re-arm against the live URI once.
@@ -165,7 +208,22 @@ class SubtitleAttachTest {
             SubtitleAttachPhase.Ready,
             subtitleAttachPhaseAfterAction(SubtitleAttachAction.None),
         )
-        assertEquals(null, subtitleAttachPhaseAfterAction(SubtitleAttachAction.ReArm))
+        assertEquals(
+            SubtitleAttachPhase.Fetch,
+            subtitleAttachPhaseAfterAction(SubtitleAttachAction.ReArm, current = SubtitleAttachPhase.Idle),
+        )
+        assertEquals(
+            SubtitleAttachPhase.Fetch,
+            subtitleAttachPhaseDuringRearm(SubtitleAttachPhase.Fetch),
+        )
+        assertEquals(
+            SubtitleAttachPhase.Soft,
+            subtitleAttachPhaseDuringRearm(SubtitleAttachPhase.Soft),
+        )
+        assertEquals(
+            SubtitleAttachPhase.Fetch,
+            subtitleAttachPhaseDuringRearm(SubtitleAttachPhase.Ready),
+        )
         // Quiet / URI-mismatch skip must not leave CC · WARM stuck.
         assertEquals(
             SubtitleAttachPhase.Ready,

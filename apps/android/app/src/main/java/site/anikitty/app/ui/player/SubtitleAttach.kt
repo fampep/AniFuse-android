@@ -122,13 +122,32 @@ internal fun subtitleAttachStatusPill(phase: SubtitleAttachPhase): String? = whe
     SubtitleAttachPhase.Idle, SubtitleAttachPhase.Ready -> null
 }
 
-internal fun subtitleAttachPhaseAfterAction(action: SubtitleAttachAction): SubtitleAttachPhase? =
+/**
+ * One allowed CDN failover re-arm — hold CC · WARM / CC · LIVE instead of
+ * clearing the theater pill between drift detect and the second attach pass.
+ */
+internal fun subtitleAttachPhaseDuringRearm(
+    current: SubtitleAttachPhase,
+): SubtitleAttachPhase = when (current) {
+    SubtitleAttachPhase.Soft,
+    SubtitleAttachPhase.Bake,
+    -> current
+    SubtitleAttachPhase.Fetch -> SubtitleAttachPhase.Fetch
+    SubtitleAttachPhase.Idle,
+    SubtitleAttachPhase.Ready,
+    -> SubtitleAttachPhase.Fetch
+}
+
+internal fun subtitleAttachPhaseAfterAction(
+    action: SubtitleAttachAction,
+    current: SubtitleAttachPhase = SubtitleAttachPhase.Idle,
+): SubtitleAttachPhase? =
     when (action) {
         SubtitleAttachAction.SoftReplace -> SubtitleAttachPhase.Soft
         SubtitleAttachAction.HardReload -> SubtitleAttachPhase.Bake
         // Already baked / unchanged — clear CC · WARM so the pill does not stick.
         SubtitleAttachAction.None -> SubtitleAttachPhase.Ready
-        SubtitleAttachAction.ReArm -> null
+        SubtitleAttachAction.ReArm -> subtitleAttachPhaseDuringRearm(current)
     }
 
 /**

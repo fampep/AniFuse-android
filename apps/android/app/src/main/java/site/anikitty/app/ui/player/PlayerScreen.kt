@@ -1260,7 +1260,7 @@ fun PlayerScreen(
             when (action) {
                 SubtitleAttachAction.None -> {
                     // Bake-in already carried captions — clear CC · WARM.
-                    subtitleAttachPhaseAfterAction(action)?.let { ccPhase = it }
+                    subtitleAttachPhaseAfterAction(action, ccPhase)?.let { ccPhase = it }
                     return@LaunchedEffect
                 }
                 SubtitleAttachAction.ReArm -> {
@@ -1273,6 +1273,7 @@ fun PlayerScreen(
                         ccPhase = SubtitleAttachPhase.Idle
                         return@LaunchedEffect
                     }
+                    ccPhase = subtitleAttachPhaseDuringRearm(ccPhase)
                     expectedUri = nextExpected
                     rearms++
                     continue
@@ -1280,7 +1281,7 @@ fun PlayerScreen(
                 SubtitleAttachAction.SoftReplace,
                 SubtitleAttachAction.HardReload,
                 -> {
-                    subtitleAttachPhaseAfterAction(action)?.let { ccPhase = it }
+                    subtitleAttachPhaseAfterAction(action, ccPhase)?.let { ccPhase = it }
                     val resume = exo.playWhenReady
                     playbackSource?.let { playerBundle?.pipeline?.apply(it) }
                     val updated = live.buildUpon().setSubtitleConfigurations(configs).build()
