@@ -44,5 +44,11 @@ class CastSeekTest {
         var ran = false
         runMediaMutationCastAware(helper = null) { ran = true }
         assertEquals(true, ran)
+        // Caption gate helper is a no-op without a cast session.
+        runCaptionUpdateCastAware(
+            helper = null,
+            selectTracks = true,
+            applyStyle = true,
+        )
     }
 }

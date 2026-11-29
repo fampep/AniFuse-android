@@ -16,12 +16,16 @@ class CastPendingResultGateTest {
         val playWhenReady = mutableListOf<Boolean>()
         val speeds = mutableListOf<Float>()
         val mediaMutations = mutableListOf<String>()
+        val captionTracks = mutableListOf<String>()
+        val captionStyles = mutableListOf<String>()
         private val timers = mutableMapOf<Long, Long>()
 
         val gate = CastPendingResultGate(
             executeSeek = { seeks += it },
             executePlayWhenReady = { playWhenReady += it },
             executePlaybackSpeed = { speeds += it },
+            executeCaptionTracks = { captionTracks += "tracks" },
+            executeCaptionStyle = { captionStyles += "style" },
             armSettleTimer = { token, delayMs -> timers[token] = clock + delayMs },
             cancelSettleTimer = { token -> timers.remove(token) },
             nowMs = { clock },
@@ -118,16 +122,22 @@ class CastPendingResultGateTest {
         h.gate.setPlayWhenReady(false)
         h.gate.setPlaybackSpeed(1.5f)
         h.gate.runMediaMutation { h.mediaMutations += "stale" }
+        h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = true)
         h.gate.reset()
         assertFalse(h.gate.isBusy)
         assertNull(h.gate.queuedSeekMs)
         assertFalse(h.gate.hasQueuedPlayWhenReady)
         assertNull(h.gate.queuedPlaybackSpeed)
         assertFalse(h.gate.hasQueuedMediaMutation)
+        assertFalse(h.gate.hasQueuedCaptionTracks)
+        assertFalse(h.gate.hasQueuedCaptionStyle)
+        assertTrue(h.gate.queuedCaptionIntent.isEmpty)
 
         h.gate.seekTo(3_000L)
         assertEquals(listOf(1_000L, 3_000L), h.seeks)
         assertTrue(h.mediaMutations.isEmpty())
+        assertTrue(h.captionTracks.isEmpty())
+        assertTrue(h.captionStyles.isEmpty())
     }
 
     @Test
@@ -294,5 +304,98 @@ class CastPendingResultGateTest {
 
         h.advanceTo(1_100L)
         assertEquals(listOf(true), h.playWhenReady)
+    }
+
+    @Test
+    fun firstCaptionTracksFiresImmediatelyAndQueuesStyle() {
+        val h = Harness()
+        h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = true)
+        assertEquals(listOf("tracks"), h.captionTracks)
+        assertTrue(h.captionStyles.isEmpty())
+        assertTrue(h.gate.isBusy)
+        assertTrue(h.gate.hasQueuedCaptionStyle)
+        assertFalse(h.gate.hasQueuedCaptionTracks)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("style"), h.captionStyles)
+        assertTrue(h.gate.isBusy)
+        assertTrue(h.gate.queuedCaptionIntent.isEmpty)
+
+        h.advanceTo(1_100L)
+        assertFalse(h.gate.isBusy)
+    }
+
+    @Test
+    fun rapidCaptionTapsCoalesceTrackAndStyleIntent() {
+        val h = Harness()
+        h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = false)
+        assertEquals(listOf("tracks"), h.captionTracks)
+
+        // SoftReplace + chrome while track PendingResult is live.
+        h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = true)
+        h.gate.requestCaptionUpdate(selectTracks = false, applyStyle = true)
+        assertEquals(listOf("tracks"), h.captionTracks)
+        assertTrue(h.captionStyles.isEmpty())
+        assertTrue(h.gate.hasQueuedCaptionTracks)
+        assertTrue(h.gate.hasQueuedCaptionStyle)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("tracks", "tracks"), h.captionTracks)
+        assertTrue(h.captionStyles.isEmpty())
+        assertTrue(h.gate.hasQueuedCaptionStyle)
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf("style"), h.captionStyles)
+        assertFalse(h.gate.hasQueuedCaptionTracks)
+        assertFalse(h.gate.hasQueuedCaptionStyle)
+    }
+
+    @Test
+    fun captionUpdateQueuedBehindMediaDoesNotRaceSoftReplace() {
+        val h = Harness()
+        h.gate.runMediaMutation {
+            h.mediaMutations += "soft-replace"
+            // Nested: SoftReplace must not stamp setActiveMediaTracks live.
+            h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = true)
+        }
+        assertEquals(listOf("soft-replace"), h.mediaMutations)
+        assertTrue(h.captionTracks.isEmpty())
+        assertTrue(h.captionStyles.isEmpty())
+        assertTrue(h.gate.hasQueuedCaptionTracks)
+        assertTrue(h.gate.hasQueuedCaptionStyle)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("tracks"), h.captionTracks)
+        assertTrue(h.captionStyles.isEmpty())
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf("style"), h.captionStyles)
+    }
+
+    @Test
+    fun captionFlushesAfterSpeedInDispatchOrder() {
+        val h = Harness()
+        h.gate.setPlaybackSpeed(1.25f)
+        h.gate.requestCaptionUpdate(selectTracks = true, applyStyle = true)
+        assertEquals(listOf(1.25f), h.speeds)
+        assertTrue(h.captionTracks.isEmpty())
+        assertTrue(h.gate.hasQueuedCaptionTracks)
+
+        h.advanceTo(550L)
+        assertEquals(listOf("tracks"), h.captionTracks)
+        assertTrue(h.captionStyles.isEmpty())
+
+        h.advanceTo(1_100L)
+        assertEquals(listOf("style"), h.captionStyles)
+    }
+
+    @Test
+    fun emptyCaptionRequestIsNoOp() {
+        val h = Harness()
+        h.gate.requestCaptionUpdate(selectTracks = false, applyStyle = false)
+        assertFalse(h.gate.isBusy)
+        assertTrue(h.captionTracks.isEmpty())
+        assertTrue(h.captionStyles.isEmpty())
+        assertTrue(h.gate.queuedCaptionIntent.isEmpty)
     }
 }

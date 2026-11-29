@@ -1136,6 +1136,8 @@ fun PlayerScreen(
             librarySubtitles = latestLibrarySubtitles,
             languageFromOptionId = ::languageFromTextOptionId,
         )
+        // applySubtitles enqueues setActiveMediaTracks + setTextTrackStyle
+        // through CastPendingResultGate — never races SoftReplace media flights.
         helper.applySubtitles(
             enabled = apply.enabled,
             language = apply.language,
@@ -2982,8 +2984,9 @@ fun PlayerScreen(
 
     // Captions often arrive after the receiver is already playing. Push the
     // sidecar files onto that item instead of leaving the TV without them.
-    // pushLibrarySubtitles SoftReplace goes through CastPendingResultGate so
-    // late caption replaceMediaItem cannot race gated seek/speed/pause.
+    // pushLibrarySubtitles SoftReplace + setActiveMediaTracks/setTextTrackStyle
+    // all go through CastPendingResultGate so late caption work cannot race
+    // gated seek/speed/pause/media flights.
     // Key on isCasting too — a session that becomes ready after library fill
     // must still sync the phone caption set. Do not clear castSentSubtitleKey
     // on isCasting=false alone: loadOntoCast drops that flag while the key is

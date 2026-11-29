@@ -64,8 +64,9 @@ class CastSessionHelper private constructor(
     private var transportSettleRunnable: Runnable? = null
     /**
      * Serializes CastPlayer seek / playWhenReady / playback speed / media-queue
-     * mutations so rapid transport taps and mid-cast quality·source·caption
-     * loads cannot overlap Cast SDK PendingResults (ExoPlayer #5053).
+     * mutations and caption track+style so rapid transport taps and mid-cast
+     * quality·source·caption SoftReplace cannot overlap Cast SDK PendingResults
+     * (ExoPlayer #5053).
      */
     private val transportGate: CastPendingResultGate
     private val generation = AtomicInteger(0)
@@ -84,6 +85,12 @@ class CastSessionHelper private constructor(
                 runCatching {
                     castPlayer.playbackParameters = PlaybackParameters(speed)
                 }.onFailure { Log.w(TAG, "Cast gated playback speed failed", it) }
+            },
+            executeCaptionTracks = {
+                applyHeldCaptionTracks()
+            },
+            executeCaptionStyle = {
+                applyHeldCaptionStyle()
             },
             armSettleTimer = { token, delayMs ->
                 val next = Runnable { transportGate.markSettled(token) }
@@ -481,6 +488,7 @@ class CastSessionHelper private constructor(
     /**
      * Turn captions on/off on the Chromecast, or pick a language/label.
      * Safe to call before the first load — preference is held for the next one.
+     * Live sessions enqueue track+style through [transportGate].
      */
     fun applySubtitles(
         enabled: Boolean,
@@ -491,17 +499,18 @@ class CastSessionHelper private constructor(
         heldSubtitleLanguage = language
         heldSubtitleLabel = label
         if (!casting) return
-        pushActiveTextTracks()
+        enqueueCaptionRemote(selectTracks = true, applyStyle = true)
     }
 
     /**
      * Push phone caption studio look to the Chromecast. Safe before the first
-     * load — the style is held and applied when playback settles.
+     * load — the style is held and applied when playback settles. Live
+     * sessions serialize [setTextTrackStyle] through [transportGate].
      */
     fun applyTextTrackStyle(style: TextTrackStyle) {
         heldTextTrackStyle = style
         if (!casting) return
-        pushTextTrackStyle()
+        enqueueCaptionRemote(selectTracks = false, applyStyle = true)
     }
 
     /**
@@ -531,13 +540,15 @@ class CastSessionHelper private constructor(
             }
             castPlayer.volume = heldVolume
             setPlayWhenReady(true)
+            // Nested: SoftReplace must not stamp setActiveMediaTracks while
+            // replaceMediaItem's PendingResult is live — queue behind this flight.
+            enqueueCaptionRemote(selectTracks = true, applyStyle = true)
         }
-        // Replace attaches sidecar files but does not select them — without
-        // this the TV stays caption-dark until the user toggles captions.
-        pushActiveTextTracks()
         // Track IDs often appear one status tick after replace; re-select then.
         main.post {
-            if (!closed.get() && casting) pushActiveTextTracks()
+            if (!closed.get() && casting) {
+                enqueueCaptionRemote(selectTracks = true, applyStyle = true)
+            }
         }
         return true
     }
@@ -551,6 +562,31 @@ class CastSessionHelper private constructor(
     fun runGatedMediaMutation(mutation: () -> Unit) {
         if (closed.get()) return
         transportGate.runMediaMutation(mutation)
+    }
+
+    /**
+     * Enqueue caption track select and/or text-track style through the
+     * PendingResult gate. Phone chrome ([applySubtitles] /
+     * [applyTextTrackStyle]) and SoftReplace share this path so
+     * [RemoteMediaClient] never sees overlapping caption / media flights.
+     */
+    fun runGatedCaptionUpdate(
+        selectTracks: Boolean = false,
+        applyStyle: Boolean = false,
+    ) {
+        enqueueCaptionRemote(selectTracks = selectTracks, applyStyle = applyStyle)
+    }
+
+    private fun enqueueCaptionRemote(
+        selectTracks: Boolean,
+        applyStyle: Boolean,
+    ) {
+        if (closed.get()) return
+        if (!selectTracks && !applyStyle) return
+        transportGate.requestCaptionUpdate(
+            selectTracks = selectTracks,
+            applyStyle = applyStyle,
+        )
     }
 
     /**
@@ -1036,7 +1072,12 @@ class CastSessionHelper private constructor(
         )
     }
 
-    private fun pushActiveTextTracks() {
+    /**
+     * Gate-owned [RemoteMediaClient.setActiveMediaTracks] from held caption
+     * prefs. Style is a separate flight — never stamp both PendingResults in
+     * the same slot.
+     */
+    private fun applyHeldCaptionTracks() {
         val client = castContext.sessionManager.currentCastSession?.remoteMediaClient ?: return
         val status = client.mediaStatus ?: return
         val info = status.mediaInfo ?: return
@@ -1057,15 +1098,12 @@ class CastSessionHelper private constructor(
         runCatching { client.setActiveMediaTracks(next) }
             .onFailure { Log.w(TAG, "Cast subtitle select failed", it) }
         Log.i(TAG, "Cast captions active=${next.toList()} on=${heldSubtitlesOn}")
-        pushTextTrackStyle(client)
     }
 
-    private fun pushTextTrackStyle(
-        client: RemoteMediaClient? =
-            castContext.sessionManager.currentCastSession?.remoteMediaClient,
-    ) {
+    /** Gate-owned [RemoteMediaClient.setTextTrackStyle] from held studio look. */
+    private fun applyHeldCaptionStyle() {
         val style = heldTextTrackStyle ?: return
-        val remote = client ?: return
+        val remote = castContext.sessionManager.currentCastSession?.remoteMediaClient ?: return
         runCatching { remote.setTextTrackStyle(style) }
             .onFailure { Log.w(TAG, "Cast text track style failed", it) }
     }
@@ -1166,8 +1204,7 @@ class CastSessionHelper private constructor(
         // A newer load may have replaced the hooks before this runs.
         main.post {
             if (closed.get() || ticket != generation.get()) return@post
-            pushActiveTextTracks()
-            pushTextTrackStyle()
+            enqueueCaptionRemote(selectTracks = true, applyStyle = true)
             fireLoadReady()
         }
     }

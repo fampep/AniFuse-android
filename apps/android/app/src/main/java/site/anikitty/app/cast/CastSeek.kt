@@ -83,3 +83,19 @@ fun runMediaMutationCastAware(
     }
     mutation()
 }
+
+/**
+ * Enqueue Cast caption track select and/or text-track style through the
+ * session PendingResult gate. Local-only callers are no-ops (phone Exo uses
+ * TrackSelector + CaptionStyleCompat instead).
+ */
+fun runCaptionUpdateCastAware(
+    helper: CastSessionHelper?,
+    selectTracks: Boolean = false,
+    applyStyle: Boolean = false,
+) {
+    helper?.runGatedCaptionUpdate(
+        selectTracks = selectTracks,
+        applyStyle = applyStyle,
+    )
+}

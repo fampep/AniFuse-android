@@ -158,6 +158,28 @@ internal fun castDeviceVolumeSnapshot(
 internal fun castHeldAfterRead(held: Float, snap: CastDeviceVolumeSnapshot): Float =
     if (snap.fromSession) snap.level else held
 
+/**
+ * Coalesced Cast caption remote work: track select and text-track style each
+ * stamp a PendingResult, so SoftReplace / seek / speed must not overlap them.
+ * Flags OR together — latest held prefs win when the flight finally runs.
+ */
+internal data class CastCaptionRemoteIntent(
+    val selectTracks: Boolean = false,
+    val applyStyle: Boolean = false,
+) {
+    val isEmpty: Boolean get() = !selectTracks && !applyStyle
+}
+
+/** Merge rapid caption chrome / SoftReplace taps into one pending intent. */
+internal fun castCaptionIntentMerge(
+    current: CastCaptionRemoteIntent,
+    selectTracks: Boolean = false,
+    applyStyle: Boolean = false,
+): CastCaptionRemoteIntent = CastCaptionRemoteIntent(
+    selectTracks = current.selectTracks || selectTracks,
+    applyStyle = current.applyStyle || applyStyle,
+)
+
 /** Args for [CastSessionHelper.applySubtitles] from phone caption chrome. */
 internal data class CastSubtitleApply(
     val enabled: Boolean,

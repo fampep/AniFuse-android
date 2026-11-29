@@ -5,10 +5,12 @@ package site.anikitty.app.cast
 
 /**
  * How long a Cast remote command owns the gate before the next coalesced
- * seek / playWhenReady / playback-speed / media-queue mutation may fire.
- * Media3 CastPlayer stamps a PendingResult callback per play/pause/seek/rate
- * and per queue replace/load; a second call before that result lands races the
- * Cast SDK state machine (ExoPlayer #5053 — "Results have already been set").
+ * seek / playWhenReady / playback-speed / media-queue / caption mutation may
+ * fire. Media3 CastPlayer stamps a PendingResult callback per play/pause/
+ * seek/rate and per queue replace/load; [RemoteMediaClient.setActiveMediaTracks]
+ * / [setTextTrackStyle] do the same. A second call before that result lands
+ * races the Cast SDK state machine (ExoPlayer #5053 — "Results have already
+ * been set").
  */
 internal const val CAST_TRANSPORT_SETTLE_MS = 550L
 
@@ -21,18 +23,23 @@ internal const val CAST_TRANSPORT_MIN_SETTLE_MS = 120L
 
 /**
  * Single-flight gate for CastPlayer seek / playWhenReady / playback rate /
- * media-queue mutations ([replaceMediaItem] / [setMediaItem]).
+ * media-queue mutations ([replaceMediaItem] / [setMediaItem]) and caption
+ * track select + text-track style ([setActiveMediaTracks] /
+ * [setTextTrackStyle]).
  *
  * While a remote command is in flight, further taps coalesce to the latest
- * desired seek position, playWhenReady, playback speed, and media mutation.
- * When the flight settles (timeout or a late receiver status tick), work
- * flushes in order — media, then seek, then playWhenReady, then speed —
+ * desired seek position, playWhenReady, playback speed, media mutation, and
+ * caption track+style intent. When the flight settles (timeout or a late
+ * receiver status tick), work flushes in order — media, then seek, then
+ * playWhenReady, then speed, then caption tracks, then caption style —
  * never two overlapping PendingResults.
  */
 internal class CastPendingResultGate(
     private val executeSeek: (Long) -> Unit,
     private val executePlayWhenReady: (Boolean) -> Unit,
     private val executePlaybackSpeed: (Float) -> Unit,
+    private val executeCaptionTracks: () -> Unit,
+    private val executeCaptionStyle: () -> Unit,
     private val armSettleTimer: (token: Long, delayMs: Long) -> Unit,
     private val cancelSettleTimer: (token: Long) -> Unit,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -50,6 +57,7 @@ internal class CastPendingResultGate(
     private var hasPendingPlayWhenReady = false
     private var pendingPlayWhenReady = false
     private var pendingPlaybackSpeed: Float? = null
+    private var pendingCaptionIntent = CastCaptionRemoteIntent()
 
     /** True while a remote command owns the Cast PendingResult slot. */
     val isBusy: Boolean
@@ -71,14 +79,26 @@ internal class CastPendingResultGate(
     val queuedPlaybackSpeed: Float?
         get() = synchronized(lock) { pendingPlaybackSpeed }
 
+    /** Coalesced caption track+style work waiting for a free flight. */
+    val queuedCaptionIntent: CastCaptionRemoteIntent
+        get() = synchronized(lock) { pendingCaptionIntent }
+
+    /** Whether caption track select is waiting behind the current flight. */
+    val hasQueuedCaptionTracks: Boolean
+        get() = synchronized(lock) { pendingCaptionIntent.selectTracks }
+
+    /** Whether text-track style is waiting behind the current flight. */
+    val hasQueuedCaptionStyle: Boolean
+        get() = synchronized(lock) { pendingCaptionIntent.applyStyle }
+
     /**
      * Enqueue a CastPlayer media-queue mutation ([replaceMediaItem] /
-     * [setMediaItem]+prepare). Rapid quality / source / caption switches
+     * [setMediaItem]+prepare). Rapid quality / source / caption SoftReplace
      * coalesce to the latest [mutation] — only one PendingResult at a time.
      *
-     * Nested [seekTo] / [setPlayWhenReady] / [setPlaybackSpeed] from inside
-     * [mutation] are safe (same-thread reentrant lock) and land after this
-     * flight settles.
+     * Nested [seekTo] / [setPlayWhenReady] / [setPlaybackSpeed] /
+     * [requestCaptionUpdate] from inside [mutation] are safe (same-thread
+     * reentrant lock) and land after this flight settles.
      */
     fun runMediaMutation(mutation: () -> Unit) {
         synchronized(lock) {
@@ -112,6 +132,27 @@ internal class CastPendingResultGate(
     }
 
     /**
+     * Enqueue caption track select and/or text-track style. Rapid SoftReplace
+     * / chrome taps coalesce to the latest intent flags; tracks and style each
+     * own their own flight so [setActiveMediaTracks] never overlaps
+     * [setTextTrackStyle] (or a live media PendingResult).
+     */
+    fun requestCaptionUpdate(
+        selectTracks: Boolean = false,
+        applyStyle: Boolean = false,
+    ) {
+        if (!selectTracks && !applyStyle) return
+        synchronized(lock) {
+            pendingCaptionIntent = castCaptionIntentMerge(
+                current = pendingCaptionIntent,
+                selectTracks = selectTracks,
+                applyStyle = applyStyle,
+            )
+            dispatchLocked()
+        }
+    }
+
+    /**
      * Receiver status advanced after a remote command. May release the gate
      * once [minSettleMs] has elapsed — never on the optimistic first tick.
      */
@@ -131,7 +172,8 @@ internal class CastPendingResultGate(
                 pendingMediaMutation == null &&
                 pendingSeekMs == null &&
                 !hasPendingPlayWhenReady &&
-                pendingPlaybackSpeed == null
+                pendingPlaybackSpeed == null &&
+                pendingCaptionIntent.isEmpty
             ) {
                 return
             }
@@ -148,6 +190,7 @@ internal class CastPendingResultGate(
             hasPendingPlayWhenReady = false
             pendingPlayWhenReady = false
             pendingPlaybackSpeed = null
+            pendingCaptionIntent = CastCaptionRemoteIntent()
             cancelTimerLocked()
             // Invalidate any already-posted settle Runnable.
             timerToken++
@@ -182,6 +225,18 @@ internal class CastPendingResultGate(
             pendingPlaybackSpeed = null
             beginFlightLocked()
             executePlaybackSpeed(speed)
+            return
+        }
+        if (pendingCaptionIntent.selectTracks) {
+            pendingCaptionIntent = pendingCaptionIntent.copy(selectTracks = false)
+            beginFlightLocked()
+            executeCaptionTracks()
+            return
+        }
+        if (pendingCaptionIntent.applyStyle) {
+            pendingCaptionIntent = pendingCaptionIntent.copy(applyStyle = false)
+            beginFlightLocked()
+            executeCaptionStyle()
         }
     }
 

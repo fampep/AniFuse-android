@@ -175,6 +175,27 @@ class CastSubtitlesTest {
     }
 
     @Test
+    fun captionRemoteIntentMergesTrackAndStyleFlags() {
+        val empty = CastCaptionRemoteIntent()
+        assertTrue(empty.isEmpty)
+        val tracks = castCaptionIntentMerge(empty, selectTracks = true)
+        assertTrue(tracks.selectTracks)
+        assertFalse(tracks.applyStyle)
+        assertFalse(tracks.isEmpty)
+        val both = castCaptionIntentMerge(tracks, applyStyle = true)
+        assertTrue(both.selectTracks)
+        assertTrue(both.applyStyle)
+        // Later style-only tap keeps the pending track select.
+        val kept = castCaptionIntentMerge(
+            CastCaptionRemoteIntent(selectTracks = true),
+            selectTracks = false,
+            applyStyle = true,
+        )
+        assertTrue(kept.selectTracks)
+        assertTrue(kept.applyStyle)
+    }
+
+    @Test
     fun textTrackStyleMapsCaptionStudio() {
         assertEquals(1.0f, castFontScaleFromSp(18f), 0.001f)
         assertEquals(0.5f, castFontScaleFromSp(9f), 0.001f)
