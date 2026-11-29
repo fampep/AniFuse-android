@@ -255,7 +255,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
@@ -901,15 +900,8 @@ fun PlayerScreen(
         val openRtt = openHost.takeIf { it.isNotBlank() }
             ?.let { PlaybackHostHealth.latencyMs(it) }
         val buffers = abrLoadControlMs(network, openRtt)
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                buffers.minBufferMs,
-                buffers.maxBufferMs,
-                buffers.bufferForPlaybackMs,
-                buffers.bufferForPlaybackAfterRebufferMs,
-            )
-            .setBackBuffer(buffers.backBufferMs, true)
-            .build()
+        val loadTargets = java.util.concurrent.atomic.AtomicReference(buffers)
+        val loadControl = LiveAbrLoadControl(loadTargets)
         val metrics = context.resources.displayMetrics
         val prefsSeed = context.getSharedPreferences("anikitty_player", 0)
             .getInt("last_video_bitrate", 1_500_000)
@@ -952,7 +944,7 @@ fun PlayerScreen(
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
                 playbackParameters = PlaybackParameters(playbackSpeed)
             }
-        PlayerBundle(exo, selector, pipeline, bandwidth, network)
+        PlayerBundle(exo, selector, pipeline, bandwidth, network, loadControl)
     }
     val player = playerBundle?.player
     val trackSelector = playerBundle?.trackSelector
@@ -1027,7 +1019,7 @@ fun PlayerScreen(
             main.removeCallbacksAndMessages(null)
         }
     }
-    LaunchedEffect(liveAbrNetwork, abrPhase, trackSelector, bandwidthMeter) {
+    LaunchedEffect(liveAbrNetwork, abrPhase, trackSelector, bandwidthMeter, playerBundle) {
         val selector = trackSelector ?: return@LaunchedEffect
         val meter = bandwidthMeter ?: return@LaunchedEffect
         if (!abrNetworkLiveRebindAllowed(abrPhase)) return@LaunchedEffect
@@ -1038,6 +1030,11 @@ fun PlayerScreen(
         selector.parameters = selector.parameters.buildUpon()
             .setMaxVideoBitrate(ceiling)
             .build()
+        // Live buffer profile — Wi‑Fi ↔ cell mid-episode without rebuilding Exo.
+        val openHost = playableHost(source?.url.orEmpty())
+        val openRtt = openHost.takeIf { it.isNotBlank() }
+            ?.let { PlaybackHostHealth.latencyMs(it) }
+        playerBundle?.loadControl?.rebind(abrLoadControlMs(liveAbrNetwork, openRtt))
     }
     var previousLiveAbrNetwork by remember(anilistId, episode) {
         mutableStateOf(liveAbrNetwork)
@@ -6350,6 +6347,7 @@ private data class PlayerBundle(
     val pipeline: PlaybackPipeline,
     val bandwidth: ReseedableBandwidthMeter,
     val network: AbrNetworkClass = AbrNetworkClass.Wifi,
+    val loadControl: LiveAbrLoadControl? = null,
 )
 
 /** Sample active network once at ExoPlayer build for the ABR ladder. */
