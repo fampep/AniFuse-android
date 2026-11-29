@@ -51,6 +51,16 @@ internal fun shadowAffinityBoost(host: String, affinityHosts: List<String>): Int
 }
 
 /**
+ * Final shadow rank for one host. A sunk health score (negative) stays sunk —
+ * [SHADOW_AFFINITY_RANK_BOOST] must never resurrect a mid-roll-dead CDN above
+ * a healthy mirror (max health is +1_000).
+ */
+internal fun shadowRankScore(host: String, affinityHosts: List<String>, health: Int): Int {
+    if (health < 0) return health
+    return health + shadowAffinityBoost(host, affinityHosts)
+}
+
+/**
  * Runner-up sources on a host other than the one already playing.
  * A recent success outranks an unknown CDN. A recent failure sinks to the bottom
  * and is then dropped by [deadHosts].
@@ -71,7 +81,7 @@ internal fun rankShadowCandidates(
             if (host.isEmpty() || host == playing || host in dead) null else host to source
         }
         .sortedByDescending { (host, _) ->
-            score(host) + shadowAffinityBoost(host, affinity)
+            shadowRankScore(host, affinity, score(host))
         }
         .map { it.second }
 }

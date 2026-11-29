@@ -66,6 +66,33 @@ class ShadowResolveTest {
     }
 
     @Test
+    fun sunkAffinityHostDoesNotOutrankHealthyMirror() {
+        PlaybackHostHealth.note("cdn-b.example", ok = false, nowMs = 1_000L)
+        PlaybackHostHealth.note("cdn-c.example", ok = true, latencyMs = 80L, nowMs = 1_000L)
+        val affinity = listOf("cdn-b.example")
+        val sunk = PlaybackHostHealth.score("cdn-b.example", nowMs = 1_000L)
+        assertEquals(-1_000, sunk)
+        // Raw boost would resurrect sunk (−1_000 + 2_500 = +1_500 > healthy).
+        assertTrue(sunk + shadowAffinityBoost("cdn-b.example", affinity) > 1_000)
+        assertEquals(-1_000, shadowRankScore("cdn-b.example", affinity, sunk))
+        val ranked = rankShadowCandidates(
+            sources = listOf(
+                source("https://cdn-a.example/a.m3u8"),
+                source("https://cdn-b.example/b.m3u8"),
+                source("https://cdn-c.example/c.m3u8"),
+            ),
+            playingHost = "cdn-a.example",
+            deadHosts = emptySet(),
+            affinityHosts = affinity,
+            score = { PlaybackHostHealth.score(it, nowMs = 1_000L) },
+        )
+        assertEquals(
+            listOf("https://cdn-c.example/c.m3u8", "https://cdn-b.example/b.m3u8"),
+            ranked.map { it.url },
+        )
+    }
+
+    @Test
     fun theRunnerUpIsADifferentHostAndARecentSuccessWins() {
         PlaybackHostHealth.note("cdn-b.example", ok = true, latencyMs = 800L, nowMs = 1_000L)
         PlaybackHostHealth.note("cdn-c.example", ok = true, latencyMs = 80L, nowMs = 1_000L)
