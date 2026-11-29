@@ -272,7 +272,11 @@ class EpisodeDownloadWorker(
                 PlayableWarmCache.peek(row.anilistId, row.episode, audio, PlayableWarmCache.LANE_STANDBY)
                     ?.let { addAll(it) }
             }
-            val plan = downloadSegmentShadowPlan(row.url, cached) ?: return@run
+            val plan = downloadSegmentShadowPlan(
+                currentUrl = row.url,
+                cachedShadow = cached,
+                affinityHosts = downloadAffinityFor(row.anilistId, row.episode, audio, row.url),
+            ) ?: return@run
             shadowArmed = SegmentShadow.tryArm(
                 fromHost = plan.fromHost,
                 toHost = plan.toHost,
@@ -383,13 +387,19 @@ class EpisodeDownloadWorker(
         val host = playableHost(row.url)
         if (host.isNotEmpty()) PlaybackHostHealth.note(host, ok = false)
         val audio = downloadAudioHint(row.sourceKey)
+        val affinity = downloadAffinityFor(row.anilistId, row.episode, audio, row.url)
         val cached = buildList {
             PlayableWarmCache.peek(row.anilistId, row.episode, audio, PlayableWarmCache.LANE_SHADOW)
                 ?.let { addAll(it) }
             PlayableWarmCache.peek(row.anilistId, row.episode, audio, PlayableWarmCache.LANE_STANDBY)
                 ?.let { addAll(it) }
         }
-        var pick = inheritDownloadSource(row.url, cached, emptyList())
+        var pick = inheritDownloadSource(
+            currentUrl = row.url,
+            cached = cached,
+            resolved = emptyList(),
+            affinityHosts = affinity,
+        )
         if (pick != null && !PlayableWarmProbe.alive(pick)) pick = null
         if (pick == null) {
             val fresh = try {
@@ -404,7 +414,12 @@ class EpisodeDownloadWorker(
             } catch (_: Exception) {
                 emptyList()
             }
-            pick = inheritDownloadSource(row.url, emptyList(), fresh) ?: return null
+            pick = inheritDownloadSource(
+                currentUrl = row.url,
+                cached = emptyList(),
+                resolved = fresh,
+                affinityHosts = affinity,
+            ) ?: return null
             if (!PlayableWarmProbe.alive(pick)) return null
         }
         val chosen = pick ?: return null
@@ -427,6 +442,21 @@ class EpisodeDownloadWorker(
             dropPartial(row, keepSegments = row.hls)
         }
         return dao.get(row.anilistId, row.episode)
+    }
+
+    /** Episode last-good + binge seeds for inherit rank — skips the rejected CDN. */
+    private fun downloadAffinityFor(
+        anilistId: Int,
+        episode: Int,
+        audio: String,
+        currentUrl: String,
+    ): List<String> {
+        val servers = (applicationContext as AnikittyApp).streamServers
+        return downloadAffinityHosts(
+            episodeHost = servers.episodeLastHost(anilistId, episode, audio),
+            bingeHosts = servers.affinitySeedHosts(),
+            avoidingHost = playableHost(currentUrl),
+        )
     }
 
     /**

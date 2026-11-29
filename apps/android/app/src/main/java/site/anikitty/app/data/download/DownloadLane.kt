@@ -4,8 +4,16 @@
 package site.anikitty.app.data.download
 
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.servers.playableHost
 import site.anikitty.app.data.servers.rankShadowCandidates
+
+/**
+ * Episode / binge affinity must beat a cold global health score so a 403
+ * retarget does not waste the first swap on a random sibling before the CDN
+ * that already played this episode. Same magnitude as shadow probes.
+ */
+internal const val DOWNLOAD_AFFINITY_RANK_BOOST = 2_500
 
 /** One WorkManager chain for every episode. Parallel jobs were pulling the playing CDN. */
 internal const val DOWNLOAD_LANE = "episode-download-lane"
@@ -94,10 +102,18 @@ internal data class DownloadSegmentShadowPlan(
 internal fun downloadSegmentShadowPlan(
     currentUrl: String,
     cachedShadow: List<PlayableSource>,
+    affinityHosts: List<String> = emptyList(),
+    score: (String) -> Int = { PlaybackHostHealth.score(it) },
 ): DownloadSegmentShadowPlan? {
     val from = playableHost(currentUrl)
     if (from.isEmpty()) return null
-    val pick = inheritDownloadSource(currentUrl, cachedShadow, emptyList()) ?: return null
+    val pick = inheritDownloadSource(
+        currentUrl = currentUrl,
+        cached = cachedShadow,
+        resolved = emptyList(),
+        affinityHosts = affinityHosts,
+        score = score,
+    ) ?: return null
     val to = playableHost(pick.url)
     if (to.isEmpty() || to == from) return null
     return DownloadSegmentShadowPlan(fromHost = from, toHost = to, headers = pick.headers)
@@ -110,18 +126,66 @@ internal fun downloadShelfCover(
 ): String? = historyCoverById[anilistId]?.takeIf { it.isNotBlank() }
 
 /**
+ * CDNs to prefer while inheriting a download standby — this episode's
+ * last-good host first, then newest binge seeds. The rejected host is skipped.
+ */
+internal fun downloadAffinityHosts(
+    episodeHost: String?,
+    bingeHosts: List<String>,
+    avoidingHost: String,
+): List<String> {
+    val avoid = avoidingHost.trim().lowercase()
+    val out = LinkedHashSet<String>()
+    episodeHost
+        ?.trim()
+        ?.lowercase()
+        ?.takeIf { it.isNotEmpty() && it != avoid }
+        ?.let { out += it }
+    for (raw in bingeHosts) {
+        val host = raw.trim().lowercase()
+        if (host.isNotEmpty() && host != avoid) out += host
+    }
+    return out.toList()
+}
+
+/**
+ * Final inherit rank for one host. A sunk health score stays sunk —
+ * [DOWNLOAD_AFFINITY_RANK_BOOST] must never resurrect a mid-save-dead CDN
+ * above a healthy mirror (max health is +1_000).
+ */
+internal fun downloadInheritRankScore(
+    host: String,
+    affinityHosts: List<String>,
+    health: Int,
+): Int {
+    if (health < 0) return health
+    val key = host.trim().lowercase()
+    val idx = affinityHosts.indexOf(key)
+    if (idx < 0) return health
+    val boost = (DOWNLOAD_AFFINITY_RANK_BOOST - idx * 200).coerceAtLeast(200)
+    return health + boost
+}
+
+/**
  * The probed shadow wins. Otherwise the first healthy resolve on another host.
- * The URL already being saved is never a standby.
+ * Prefers Race-dock health and episode/binge affinity. The URL already being
+ * saved is never a standby.
  */
 internal fun inheritDownloadSource(
     currentUrl: String,
     cached: List<PlayableSource>,
     resolved: List<PlayableSource>,
+    affinityHosts: List<String> = emptyList(),
+    score: (String) -> Int = { PlaybackHostHealth.score(it) },
 ): PlayableSource? {
     val host = playableHost(currentUrl)
     val dead = if (host.isEmpty()) emptySet() else setOf(host)
-    return rankShadowCandidates(cached, host, dead).firstOrNull()
-        ?: rankShadowCandidates(resolved, host, dead).firstOrNull()
+    val affinity = affinityHosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    fun pick(list: List<PlayableSource>): PlayableSource? =
+        rankShadowCandidates(list, host, dead) { candidate ->
+            downloadInheritRankScore(candidate, affinity, score(candidate))
+        }.firstOrNull()
+    return pick(cached) ?: pick(resolved)
 }
 
 /** Sub / Dub from the source key saved with the row. Missing detail stays sub. */
