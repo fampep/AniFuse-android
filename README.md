@@ -34,9 +34,10 @@
 > [!IMPORTANT]
 > **Canonical source is self-hosted Forgejo — not GitHub.**
 >
-> **Home:** [https://git.anikitty.moe/anifuse/anifuse-android](https://git.anikitty.moe/anifuse/anifuse-android)
+> **Download site:** [https://anikitty.moe](https://anikitty.moe)  
+> **Source:** [https://git.anikitty.moe/anifuse/anifuse-android](https://git.anikitty.moe/anifuse/anifuse-android)
 >
-> Code, issues, PRs, Actions, and APK releases live there. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
+> Code, issues, PRs, Actions, and APK releases live on Forgejo. The marketing/download page is `anikitty.moe`. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="AniFuse Home on Pixel 8" width="220">
