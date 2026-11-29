@@ -55,10 +55,59 @@ class SourceFailoverTest {
         assertEquals("cdn-a.example", playbackHost(urls[0]))
         assertEquals("cdn-a.example", playbackHost(urls[1]))
         assertEquals(2, nextHealthySource(urls, 0, setOf("cdn-a.example")))
-        assertEquals(null, nextHealthySource(urls, 2, setOf("cdn-b.example")))
+        // Playing the last row may still recover an earlier healthy host.
+        assertEquals(0, nextHealthySource(urls, 2, setOf("cdn-b.example")))
         assertEquals(
             null,
             nextHealthySource(urls, 0, setOf("cdn-a.example", "cdn-b.example")),
+        )
+    }
+
+    @Test
+    fun failoverPrefersRaceScoreOverPlaylistOrder() {
+        val urls = listOf(
+            "https://cdn-hot.example/a.m3u8",
+            "https://cdn-mid.example/b.m3u8",
+            "https://cdn-dead.example/c.m3u8",
+            "https://cdn-warm.example/d.m3u8",
+        )
+        val scores = mapOf(
+            "cdn-hot.example" to 900,
+            "cdn-mid.example" to 100,
+            "cdn-warm.example" to 400,
+            "cdn-dead.example" to 50,
+        )
+        // Playing the dead row — HOT earlier in the list must win (not forward-only).
+        assertEquals(
+            0,
+            nextHealthySource(urls, fromIndex = 2, deadHosts = setOf("cdn-dead.example")) {
+                scores[it] ?: 0
+            },
+        )
+        // Higher score beats an earlier playlist index (warm 400 > mid 100).
+        assertEquals(
+            3,
+            nextHealthySource(urls, fromIndex = 0, deadHosts = setOf("cdn-hot.example")) {
+                scores[it] ?: 0
+            },
+        )
+        // Equal scores → stable lower index.
+        assertEquals(
+            0,
+            nextHealthySource(urls, fromIndex = 2, deadHosts = setOf("cdn-dead.example")) { 10 },
+        )
+        // All remaining dead → null.
+        assertNull(
+            nextHealthySource(
+                urls,
+                fromIndex = 0,
+                deadHosts = setOf(
+                    "cdn-hot.example",
+                    "cdn-mid.example",
+                    "cdn-dead.example",
+                    "cdn-warm.example",
+                ),
+            ) { scores[it] ?: 0 },
         )
     }
 

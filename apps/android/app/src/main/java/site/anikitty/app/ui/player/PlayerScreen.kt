@@ -1830,7 +1830,9 @@ fun PlayerScreen(
         val host = urls.getOrNull(index)?.let(::playbackHost).orEmpty()
         val blocked = if (host.isEmpty()) deadHosts else deadHosts + host
         if (host.isNotEmpty() && blocked != deadHosts) deadHosts = blocked
-        return nextHealthySource(urls, index, blocked)
+        return nextHealthySource(urls, index, blocked) { candidate ->
+            PlaybackHostHealth.score(candidate)
+        }
     }
 
     fun failCastSource(message: String, liveMs: Long) {

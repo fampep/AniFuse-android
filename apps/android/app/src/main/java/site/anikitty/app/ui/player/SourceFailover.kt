@@ -53,17 +53,28 @@ internal fun playbackHost(url: String): String {
 
 /**
  * Next source whose host has not already failed this episode.
- * Returns null once every remaining host is in [deadHosts] so the player
- * can force a fresh resolve instead of looping a known-dead CDN.
+ * Prefers Race-dock health ([scoreOf] host) over playlist order so a HOT
+ * mirror earlier in the resolve list is not skipped after a forward-only walk.
+ * Equal scores keep the lower playlist index. Returns null once every
+ * remaining host is in [deadHosts] so the player can force a fresh resolve.
  */
-internal fun nextHealthySource(urls: List<String>, fromIndex: Int, deadHosts: Set<String>): Int? {
-    val start = fromIndex + 1
-    if (start !in urls.indices) return null
-    for (index in start until urls.size) {
+internal fun nextHealthySource(
+    urls: List<String>,
+    fromIndex: Int,
+    deadHosts: Set<String>,
+    scoreOf: (String) -> Int = { 0 },
+): Int? {
+    if (urls.isEmpty()) return null
+    val candidates = urls.indices.filter { index ->
+        if (index == fromIndex) return@filter false
         val host = playbackHost(urls[index])
-        if (host.isEmpty() || host !in deadHosts) return index
+        host.isEmpty() || host !in deadHosts
     }
-    return null
+    if (candidates.isEmpty()) return null
+    return candidates.minWithOrNull(
+        compareByDescending<Int> { scoreOf(playbackHost(urls[it])) }
+            .thenBy { it },
+    )
 }
 
 /**
