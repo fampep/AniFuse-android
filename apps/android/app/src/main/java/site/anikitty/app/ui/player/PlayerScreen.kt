@@ -5332,54 +5332,24 @@ fun PlayerScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            recoveryNote
-                                ?: run {
-                                    val nowMs = System.currentTimeMillis()
-                                    val phoneSeekSuppressing = !isCasting &&
-                                        phoneSeekSuppressesStall(phoneSeekArmedAt, nowMs)
-                                    val castSeekGrace = isCasting && (
-                                        castPending ||
-                                            castSeekSuppressesStall(castSeekArmedAt, nowMs)
-                                        )
-                                    when {
-                                        phoneSeekSuppressing || castSeekGrace -> "Catching up…"
-                                        !isCasting -> {
-                                            val offlineHold = offlinePlaybackHoldsSource(playingOffline)
-                                            val shadowLeaveReady = shadowReadyNow(leaveOffline = true)
-                                            val budget = if (offlineHold) {
-                                                offlineCacheStallBudgetMs(shadowLeaveReady)
-                                            } else {
-                                                shadowStallBudgetMs(shadowReadyNow())
-                                            }
-                                            rebufferGlassLabel(
-                                                stallAgeMs = phoneTrickleStallAgeMs,
-                                                budgetMs = budget,
-                                                seekGrace = phoneSeekSuppressing,
-                                                switchingAllowed = rebufferGlassSwitchingAllowed(
-                                                    offlineHold = offlineHold,
-                                                    offlineRetried = offlineRetried,
-                                                    shadowLeaveReady = shadowLeaveReady,
-                                                ),
-                                            ) ?: when {
-                                                playlist.size > 1 ->
-                                                    "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
-                                                else -> "Buffering"
-                                            }
-                                        }
-                                        else -> {
-                                            val budget = castStallBudgetMs(shadowReadyNow())
-                                            castRebufferGlassLabel(
-                                                stallAgeMs = castTrickleStallAgeMs,
-                                                budgetMs = budget,
-                                                seekGrace = castSeekGrace,
-                                            ) ?: when {
-                                                playlist.size > 1 ->
-                                                    "Buffering · Source ${sourceIndex + 1} of ${playlist.size}"
-                                                else -> "Buffering"
-                                            }
-                                        }
-                                    }
-                                },
+                            playerBufferingGlassLabel(
+                                PlayerBufferingGlassInput(
+                                    recoveryNote = recoveryNote,
+                                    isCasting = isCasting,
+                                    castPending = castPending,
+                                    castSeekArmedAt = castSeekArmedAt,
+                                    phoneSeekArmedAt = phoneSeekArmedAt,
+                                    nowMs = System.currentTimeMillis(),
+                                    playingOffline = playingOffline,
+                                    offlineRetried = offlineRetried,
+                                    shadowLeaveReady = shadowReadyNow(leaveOffline = true),
+                                    shadowStandbyReady = shadowReadyNow(),
+                                    phoneTrickleStallAgeMs = phoneTrickleStallAgeMs,
+                                    castTrickleStallAgeMs = castTrickleStallAgeMs,
+                                    sourceIndex = sourceIndex,
+                                    playlistSize = playlist.size,
+                                ),
+                            ),
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
@@ -5507,6 +5477,22 @@ fun PlayerScreen(
         val failoverHostHint = failoverGlass?.hostHint
             ?: playbackHost(source?.url.orEmpty()).takeIf { it.isNotEmpty() }
             ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() }
+        val pipBufferingGlass = PlayerBufferingGlassInput(
+            recoveryNote = recoveryNote,
+            isCasting = isCasting,
+            castPending = castPending,
+            castSeekArmedAt = castSeekArmedAt,
+            phoneSeekArmedAt = phoneSeekArmedAt,
+            nowMs = System.currentTimeMillis(),
+            playingOffline = playingOffline,
+            offlineRetried = offlineRetried,
+            shadowLeaveReady = shadowReadyNow(leaveOffline = true),
+            shadowStandbyReady = shadowReadyNow(),
+            phoneTrickleStallAgeMs = phoneTrickleStallAgeMs,
+            castTrickleStallAgeMs = castTrickleStallAgeMs,
+            sourceIndex = sourceIndex,
+            playlistSize = playlist.size,
+        )
         PlayerFailoverGlassPlate(
             visible = failoverPlateVisible,
             mode = failoverMode,
@@ -5534,6 +5520,9 @@ fun PlayerScreen(
                 recoveryNote = recoveryNote,
                 refreshingSources = refreshingSources,
                 playbackEnded = playbackEnded,
+                bufferingGlass = pipBufferingGlass,
+                failoverMode = if (refreshingSources) failoverMode else failoverGlass?.mode,
+                failoverHostHint = failoverHostHint,
             ),
             visible = pipRecoveryShow,
             modifier = Modifier

@@ -59,6 +59,21 @@ internal fun pipRecoveryVisible(
     return false
 }
 
+/** Failover plate title while sources refresh — same as full-screen failover glass. */
+internal fun pipRecoveryRefreshingLabel(
+    recoveryNote: String?,
+    failoverMode: PlayerFailoverMode?,
+    failoverHostHint: String?,
+): String {
+    val note = recoveryNote?.trim().orEmpty()
+    if (note.contains("switching", ignoreCase = true) && note.contains("source", ignoreCase = true)) {
+        return "Switching source"
+    }
+    if (note.isNotEmpty()) return note
+    if (failoverMode != null) return failoverGlassTitle(failoverMode, failoverHostHint)
+    return "Looking for a fresh stream…"
+}
+
 /** One-line PiP copy for loading, buffering, and source failover. */
 internal fun pipRecoveryLabel(
     ready: Boolean,
@@ -66,20 +81,25 @@ internal fun pipRecoveryLabel(
     recoveryNote: String?,
     refreshingSources: Boolean,
     playbackEnded: Boolean = false,
+    bufferingGlass: PlayerBufferingGlassInput? = null,
+    failoverMode: PlayerFailoverMode? = null,
+    failoverHostHint: String? = null,
 ): String {
     if (refreshingSources) {
-        val note = recoveryNote?.trim().orEmpty()
-        if (note.contains("switching", ignoreCase = true) && note.contains("source", ignoreCase = true)) {
-            return "Switching source"
-        }
-        if (note.isNotEmpty()) return note
-        return "Looking for a fresh stream…"
+        return pipRecoveryRefreshingLabel(
+            recoveryNote = recoveryNote,
+            failoverMode = failoverMode,
+            failoverHostHint = failoverHostHint,
+        )
     }
     val note = recoveryNote?.trim().orEmpty()
     if (note.isNotEmpty()) return note
     if (playbackEnded) return ""
     if (!ready) return "Loading"
-    if (buffering) return "Buffering"
+    if (buffering) {
+        if (bufferingGlass != null) return playerBufferingGlassLabel(bufferingGlass)
+        return "Buffering"
+    }
     return ""
 }
 

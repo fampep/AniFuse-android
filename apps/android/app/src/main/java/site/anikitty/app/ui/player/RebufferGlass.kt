@@ -74,3 +74,72 @@ internal fun castRebufferGlassLabel(
     seekGrace = seekGrace,
     switchingAllowed = true,
 )
+
+/** Inputs for theater + PiP buffering / rebuffer copy (seek grace, trickle budget). */
+internal data class PlayerBufferingGlassInput(
+    val recoveryNote: String?,
+    val isCasting: Boolean,
+    val castPending: Boolean,
+    val castSeekArmedAt: Long,
+    val phoneSeekArmedAt: Long,
+    val nowMs: Long,
+    val playingOffline: Boolean,
+    val offlineRetried: Boolean,
+    val shadowLeaveReady: Boolean,
+    val shadowStandbyReady: Boolean,
+    val phoneTrickleStallAgeMs: Long,
+    val castTrickleStallAgeMs: Long,
+    val sourceIndex: Int,
+    val playlistSize: Int,
+)
+
+/**
+ * Single source of truth for phone/cast buffering glass — theater column and PiP pill.
+ * Honors [recoveryNote], seek grace ("Catching up…"), rebuffer budget, and playlist suffix.
+ */
+internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String {
+    val note = input.recoveryNote?.trim().orEmpty()
+    if (note.isNotEmpty()) return note
+    val phoneSeekSuppressing = !input.isCasting &&
+        phoneSeekSuppressesStall(input.phoneSeekArmedAt, input.nowMs)
+    val castSeekGrace = input.isCasting && (
+        input.castPending ||
+            castSeekSuppressesStall(input.castSeekArmedAt, input.nowMs)
+    )
+    when {
+        phoneSeekSuppressing || castSeekGrace -> return "Catching up…"
+        !input.isCasting -> {
+            val offlineHold = offlinePlaybackHoldsSource(input.playingOffline)
+            val budget = if (offlineHold) {
+                offlineCacheStallBudgetMs(input.shadowLeaveReady)
+            } else {
+                shadowStallBudgetMs(input.shadowStandbyReady)
+            }
+            return rebufferGlassLabel(
+                stallAgeMs = input.phoneTrickleStallAgeMs,
+                budgetMs = budget,
+                seekGrace = phoneSeekSuppressing,
+                switchingAllowed = rebufferGlassSwitchingAllowed(
+                    offlineHold = offlineHold,
+                    offlineRetried = input.offlineRetried,
+                    shadowLeaveReady = input.shadowLeaveReady,
+                ),
+            ) ?: playlistBufferingFallback(input.sourceIndex, input.playlistSize)
+        }
+        else -> {
+            val budget = castStallBudgetMs(input.shadowStandbyReady)
+            return castRebufferGlassLabel(
+                stallAgeMs = input.castTrickleStallAgeMs,
+                budgetMs = budget,
+                seekGrace = castSeekGrace,
+            ) ?: playlistBufferingFallback(input.sourceIndex, input.playlistSize)
+        }
+    }
+}
+
+internal fun playlistBufferingFallback(sourceIndex: Int, playlistSize: Int): String =
+    if (playlistSize > 1) {
+        "Buffering · Source ${sourceIndex + 1} of $playlistSize"
+    } else {
+        "Buffering"
+    }

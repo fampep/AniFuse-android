@@ -169,4 +169,73 @@ class RebufferGlassTest {
             ),
         )
     }
+
+    @Test
+    fun playerBufferingGlassParitySeekGraceAndSwitchingSoon() {
+        val seekArmed = 10_000L
+        val nowInsideGrace = seekArmed + PHONE_SEEK_STALL_GRACE_MS - 100L
+        val phoneGrace = PlayerBufferingGlassInput(
+            recoveryNote = null,
+            isCasting = false,
+            castPending = false,
+            castSeekArmedAt = 0L,
+            phoneSeekArmedAt = seekArmed,
+            nowMs = nowInsideGrace,
+            playingOffline = false,
+            offlineRetried = false,
+            shadowLeaveReady = false,
+            shadowStandbyReady = true,
+            phoneTrickleStallAgeMs = SHADOW_STALL_MS - 200L,
+            castTrickleStallAgeMs = -1L,
+            sourceIndex = 0,
+            playlistSize = 1,
+        )
+        assertEquals("Catching up…", playerBufferingGlassLabel(phoneGrace))
+        val phoneSwitch = phoneGrace.copy(
+            phoneSeekArmedAt = 0L,
+            nowMs = 50_000L,
+            phoneTrickleStallAgeMs = SHADOW_STALL_MS - 500L,
+        )
+        assertEquals("Switching soon", playerBufferingGlassLabel(phoneSwitch))
+        val offlineHold = phoneSwitch.copy(
+            playingOffline = true,
+            offlineRetried = false,
+            phoneTrickleStallAgeMs = COLD_STALL_MS - 500L,
+        )
+        assertEquals("Buffering", playerBufferingGlassLabel(offlineHold))
+        assertEquals(
+            "Offline · retry",
+            playerBufferingGlassLabel(offlineHold.copy(recoveryNote = "Offline · retry")),
+        )
+        val castSwitch = PlayerBufferingGlassInput(
+            recoveryNote = null,
+            isCasting = true,
+            castPending = false,
+            castSeekArmedAt = 0L,
+            phoneSeekArmedAt = 0L,
+            nowMs = 60_000L,
+            playingOffline = false,
+            offlineRetried = false,
+            shadowLeaveReady = false,
+            shadowStandbyReady = true,
+            phoneTrickleStallAgeMs = -1L,
+            castTrickleStallAgeMs = CAST_STALL_MS - 400L,
+            sourceIndex = 1,
+            playlistSize = 3,
+        )
+        assertEquals("Switching soon", playerBufferingGlassLabel(castSwitch))
+        assertEquals(
+            "Buffering",
+            playerBufferingGlassLabel(castSwitch.copy(castTrickleStallAgeMs = 200L)),
+        )
+        assertEquals(
+            "Buffering · Source 2 of 3",
+            playerBufferingGlassLabel(
+                castSwitch.copy(
+                    castTrickleStallAgeMs = -1L,
+                    phoneSeekArmedAt = 0L,
+                ),
+            ),
+        )
+    }
 }

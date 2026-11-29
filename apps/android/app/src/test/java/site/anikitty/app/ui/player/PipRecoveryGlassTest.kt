@@ -197,4 +197,80 @@ class PipRecoveryGlassTest {
             ),
         )
     }
+
+    @Test
+    fun pipRecoveryLabelMirrorsTheaterRebufferAndFailover() {
+        val glass = PlayerBufferingGlassInput(
+            recoveryNote = null,
+            isCasting = false,
+            castPending = false,
+            castSeekArmedAt = 0L,
+            phoneSeekArmedAt = 1_000L,
+            nowMs = 1_000L + PHONE_SEEK_STALL_GRACE_MS - 50L,
+            playingOffline = false,
+            offlineRetried = false,
+            shadowLeaveReady = false,
+            shadowStandbyReady = true,
+            phoneTrickleStallAgeMs = -1L,
+            castTrickleStallAgeMs = -1L,
+            sourceIndex = 0,
+            playlistSize = 1,
+        )
+        assertEquals(
+            "Catching up…",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = true,
+                recoveryNote = null,
+                refreshingSources = false,
+                bufferingGlass = glass,
+            ),
+        )
+        assertEquals(
+            "Switching soon",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = true,
+                recoveryNote = null,
+                refreshingSources = false,
+                bufferingGlass = glass.copy(
+                    phoneSeekArmedAt = 0L,
+                    nowMs = 90_000L,
+                    phoneTrickleStallAgeMs = SHADOW_STALL_MS - 300L,
+                ),
+            ),
+        )
+        assertEquals(
+            "Offline · stall",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = true,
+                recoveryNote = "Offline · stall",
+                refreshingSources = false,
+                bufferingGlass = glass,
+            ),
+        )
+        assertEquals(
+            "Looking for a fresh stream…",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = false,
+                recoveryNote = null,
+                refreshingSources = true,
+                failoverMode = PlayerFailoverMode.ColdResolve,
+                failoverHostHint = null,
+            ),
+        )
+        assertEquals(
+            "Switching to standby · cdn.example",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = false,
+                recoveryNote = null,
+                refreshingSources = true,
+                failoverMode = PlayerFailoverMode.ShadowInstant,
+                failoverHostHint = "cdn.example",
+            ),
+        )
+    }
 }
