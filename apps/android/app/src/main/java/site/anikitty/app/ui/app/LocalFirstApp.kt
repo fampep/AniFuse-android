@@ -120,6 +120,7 @@ import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.anilist.AniListSync
 import site.anikitty.app.data.anilist.AniListSyncPhase
+import site.anikitty.app.data.anilist.aniListFavouriteOptimistic
 import site.anikitty.app.data.anilist.aniListSyncResultLabel
 import site.anikitty.app.data.anilist.anilistShouldStampSyncFailure
 import site.anikitty.app.data.anilist.AnimeEpisodeItem
@@ -2527,7 +2528,13 @@ private fun TitleDetailScreen(
         listBadge = listStatusBadge(history?.listStatus)
         // Room owns offline stars until AniList media confirms (or pending drains).
         listScore = history?.listScore ?: 0
-        favourite = anime.isFavourite
+        // Pending heart must seed before media() — a failed/skipped fetch must
+        // not snap back to stale catalog isFavourite while SYNC · N still owns it.
+        val pendingFavSeed = aniListSync.pendingFavourite(anime.id)
+        favourite = aniListFavouriteOptimistic(
+            baseFavourite = anime.isFavourite,
+            pendingDesired = pendingFavSeed,
+        )
         if (sampleHistory != null) {
             detailLoading = false
         } else if (!anime.detailLoaded || aniListAuth.isLinked) {
@@ -2535,7 +2542,13 @@ private fun TitleDetailScreen(
                 .onSuccess { full ->
                     if (full != null) {
                         detail = full
-                        favourite = full.isFavourite
+                        // Pending heart still in the offline queue wins over a
+                        // stale Media isFavourite body.
+                        val pendingFav = aniListSync.pendingFavourite(anime.id)
+                        favourite = aniListFavouriteOptimistic(
+                            baseFavourite = full.isFavourite,
+                            pendingDesired = pendingFav,
+                        )
                         full.listState?.let { entry ->
                             listStatus = entry.status
                             listBadge = listStatusBadge(entry.status)
@@ -2788,12 +2801,13 @@ private fun TitleDetailScreen(
             favourite = !favourite
             return
         }
-        val token = aniListAuth.accessToken ?: return
+        if (aniListAuth.accessToken.isNullOrBlank()) return
         val next = !favourite
         favourite = next
         scope.launch {
-            val ok = runCatching { aniList.toggleFavourite(token, detail.id) }.isSuccess
-            if (!ok) favourite = !next
+            // Pending after drain is offline success — SYNC · N owns it.
+            // Never roll the heart back on a network miss.
+            aniListSync.pushFavourite(detail.id, next)
         }
     }
 

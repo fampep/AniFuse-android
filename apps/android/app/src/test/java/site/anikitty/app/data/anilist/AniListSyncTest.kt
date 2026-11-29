@@ -306,6 +306,62 @@ class AniListSyncTest {
     }
 
     @Test
+    fun favouriteDrainTogglesOnlyWhenRemoteDisagrees() {
+        assertEquals(
+            AniListFavouriteDrainAction.ClearMatched,
+            aniListFavouriteDrainAction(remoteFavourite = true, desiredFavourite = true),
+        )
+        assertEquals(
+            AniListFavouriteDrainAction.ClearMatched,
+            aniListFavouriteDrainAction(remoteFavourite = false, desiredFavourite = false),
+        )
+        assertEquals(
+            AniListFavouriteDrainAction.Toggle,
+            aniListFavouriteDrainAction(remoteFavourite = false, desiredFavourite = true),
+        )
+        assertEquals(
+            AniListFavouriteDrainAction.Toggle,
+            aniListFavouriteDrainAction(remoteFavourite = true, desiredFavourite = false),
+        )
+    }
+
+    @Test
+    fun favouriteOptimisticPrefersPendingDesired() {
+        assertTrue(aniListFavouriteOptimistic(baseFavourite = false, pendingDesired = true))
+        assertFalse(aniListFavouriteOptimistic(baseFavourite = true, pendingDesired = false))
+        assertTrue(aniListFavouriteOptimistic(baseFavourite = true, pendingDesired = null))
+        assertFalse(aniListFavouriteOptimistic(baseFavourite = false, pendingDesired = null))
+    }
+
+    @Test
+    fun midDrainFavouriteRetapSurvivesClear() {
+        assertFalse(
+            shouldDeletePendingFavourite(
+                queuedUpdatedAtEpochMs = 100L,
+                pushStartedAtEpochMs = 200L,
+                queuedDesired = false,
+                sentDesired = true,
+            ),
+        )
+        assertFalse(
+            shouldDeletePendingFavourite(
+                queuedUpdatedAtEpochMs = 250L,
+                pushStartedAtEpochMs = 200L,
+                queuedDesired = true,
+                sentDesired = true,
+            ),
+        )
+        assertTrue(
+            shouldDeletePendingFavourite(
+                queuedUpdatedAtEpochMs = 100L,
+                pushStartedAtEpochMs = 200L,
+                queuedDesired = true,
+                sentDesired = true,
+            ),
+        )
+    }
+
+    @Test
     fun scoreOnlyHistoryFlushKeepsEpisodeAndStatus() {
         val local = history(episode = 8, positionMs = 12_000L, durationMs = 1_400_000L)
             .copy(listScore = 40)
