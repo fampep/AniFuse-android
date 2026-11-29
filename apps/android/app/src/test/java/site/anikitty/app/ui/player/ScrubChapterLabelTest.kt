@@ -30,5 +30,12 @@ class ScrubChapterLabelTest {
         assertNull(scrubChapterLabel(SkipTimes(), positionMs = 1_000L))
         assertTrue(seekChapterGlassBorder("intro").alpha > seekChapterGlassBorder(null).alpha)
         assertTrue(seekChapterGlassSheen("credits") > seekChapterGlassSheen(null))
+        // Decode-miss retain: live scrub is in Credits, plate still Intro cue.
+        val introPlate = scrubPreviewCommittedChapterMs(0L)
+        assertEquals("Intro", scrubChapterLabel(skip, introPlate))
+        assertEquals("intro", scrubChapterKind(skip, introPlate))
+        // Cold plate — no chapter tint over shimmer.
+        assertNull(scrubChapterLabel(skip, scrubPreviewCommittedChapterMs(-1L)))
+        assertNull(scrubChapterKind(skip, scrubPreviewCommittedChapterMs(-1L)))
     }
 }
