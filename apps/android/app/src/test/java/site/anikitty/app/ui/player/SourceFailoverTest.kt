@@ -117,14 +117,39 @@ class SourceFailoverTest {
     fun exhaustedStallDefersWhileRefreshOverlayOwns() {
         assertTrue(stallExhaustedShouldDeferToRefresh(refreshingSources = true))
         assertFalse(stallExhaustedShouldDeferToRefresh(refreshingSources = false))
+        // Post-swap settle must also defer — late stall from dead URL.
+        assertTrue(
+            stallExhaustedShouldDeferToRefresh(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
+        assertFalse(
+            stallExhaustedShouldDeferToRefresh(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
     }
 
     @Test
     fun exhaustedCasMissReclaimsAfterFinishedResolve() {
         // In-flight overlay — keep deferring (do not paint error).
         assertTrue(recoverExhaustedCasMissShouldDefer(refreshingSources = true))
+        // Post-swap settle holds the latch — do not reclaim into a second resolve.
+        assertTrue(
+            recoverExhaustedCasMissShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = true,
+            ),
+        )
         // Finished resolve left a stale latch — reclaim and continue.
-        assertFalse(recoverExhaustedCasMissShouldDefer(refreshingSources = false))
+        assertFalse(
+            recoverExhaustedCasMissShouldDefer(
+                refreshingSources = false,
+                settleAfterResolve = false,
+            ),
+        )
     }
 
     @Test

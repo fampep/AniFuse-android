@@ -254,6 +254,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1705,6 +1706,30 @@ fun PlayerScreen(
     val castFailUrl = remember { arrayOfNulls<String>(1) }
     val freshResolve = remember(anilistId, episode, playAttempt) { java.util.concurrent.atomic.AtomicBoolean(false) }
     var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
+    // After a successful exhausted refresh, hold the latch until phone
+    // setMediaItem swaps off the dead URL — otherwise a late stall /
+    // onPlayerError from the still-loaded source re-enters recoverExhausted
+    // and can flash error over the new playlist.
+    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
+    LaunchedEffect(settleAfterResolve, playbackSource?.url) {
+        if (!settleAfterResolve) return@LaunchedEffect
+        val want = playbackSource?.url
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (isActive && settleAfterResolve) {
+            val live = player?.currentMediaItem?.localConfiguration?.uri?.toString()
+            if (want != null && live == want) {
+                settleAfterResolve = false
+                freshResolve.set(false)
+                return@LaunchedEffect
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                settleAfterResolve = false
+                freshResolve.set(false)
+                return@LaunchedEffect
+            }
+            delay(32)
+        }
+    }
 
     fun shadowReadyNow(leaveOffline: Boolean = false): Boolean {
         if (!leaveOffline && !liveShadowSwapAllowed(playbackLocal, playingOffline)) return false
@@ -1755,16 +1780,19 @@ fun PlayerScreen(
         if (swapToShadow(resumeMs)) return
         val refresh = onRefreshSources
         if (refresh != null) {
-            // In-flight refresh owns the overlay — keep player, do not paint
-            // error (cast uses castFailUrl for the same). A finished resolve
-            // that forgot to clear leaves a stale latch: reclaim so a later
-            // stall can still fresh-resolve or paint.
+            // In-flight refresh / post-swap settle owns the latch — keep
+            // player, do not paint error (cast uses castFailUrl for the same).
+            // A finished resolve that forgot to clear leaves a stale latch:
+            // reclaim so a later stall can still fresh-resolve or paint.
             if (!freshResolve.compareAndSet(false, true)) {
-                if (recoverExhaustedCasMissShouldDefer(refreshingSources)) return
+                if (recoverExhaustedCasMissShouldDefer(refreshingSources, settleAfterResolve)) {
+                    return
+                }
                 freshResolve.set(false)
                 if (!freshResolve.compareAndSet(false, true)) return
             }
             refreshingSources = true
+            settleAfterResolve = false
             error = null
             resumeAtMs = resumeMs
             positionMs = resumeMs
@@ -1774,6 +1802,7 @@ fun PlayerScreen(
             downloadScope.launch {
                 if (swapToShadow(resumeMs)) {
                     refreshingSources = false
+                    settleAfterResolve = false
                     freshResolve.set(false)
                     return@launch
                 }
@@ -1811,27 +1840,26 @@ fun PlayerScreen(
                 }
                 if (swapToShadow(resumeMs)) {
                     refreshingSources = false
+                    settleAfterResolve = false
                     freshResolve.set(false)
                     return@launch
                 }
                 refreshingSources = false
                 if (hasNewPlayableUrls(playlist.map { it.url }, fresh.map { it.url })) {
                     if (warmed.isNotEmpty()) {
-                        // Release early so a concurrent stall can re-enter
-                        // while the playlist swap settles.
-                        freshResolve.set(false)
                         recoveryNote = "Switching source"
                         KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                     }
+                    // Hold latch until phone setMediaItem swaps off the dead
+                    // source — a late stall / onPlayerError must not re-enter.
+                    settleAfterResolve = true
                     playlist = fresh
                 } else {
+                    settleAfterResolve = false
+                    freshResolve.set(false)
                     error = message
                     if (fromCast) handEpisodeBackToPhone(message, receiverStillPlaying = false)
                 }
-                // Network hit and error path both release the latch — a later
-                // exhausted stall must be able to CAS again (warmed already
-                // released above; set(false) is idempotent).
-                freshResolve.set(false)
             }
             return
         }
@@ -1877,6 +1905,12 @@ fun PlayerScreen(
     }
 
     fun applyPlaybackError(target: Player?, e: PlaybackException, liveMs: Long, fromCast: Boolean) {
+        // Phone has no castFailUrl — suppress while exhausted refresh owns the
+        // overlay or the post-swap settle latch, so a late error from the still-
+        // loaded dead source cannot flash over the new playlist.
+        if (!fromCast && (refreshingSources || settleAfterResolve || freshResolve.get())) {
+            return
+        }
         val decision = sourceFailover(
             index = if (fromCast) latestSourceIndex else sourceIndex,
             count = if (fromCast) latestSources.size else playlist.size,
@@ -3058,7 +3092,12 @@ fun PlayerScreen(
                                 didSeekStart = false
                                 allowHistoryFallback = false
                                 sourceIndex = next
-                            } else if (!stallExhaustedShouldDeferToRefresh(refreshingSources)) {
+                            } else if (
+                                !stallExhaustedShouldDeferToRefresh(
+                                    refreshingSources,
+                                    settleAfterResolve,
+                                )
+                            ) {
                                 recoverExhausted(
                                     message = "Stream stalled",
                                     resumeMs = decision.resumeMs,

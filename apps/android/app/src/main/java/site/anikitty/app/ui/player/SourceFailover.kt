@@ -78,21 +78,25 @@ internal fun nextHealthySource(
 }
 
 /**
- * True when a trickle stall must not call [recoverExhausted] again —
- * an in-flight fresh resolve already owns the overlay; a second trip would
- * fail the CAS and paint `error`, hiding the player.
+ * True when a trickle stall must not call recoverExhausted again —
+ * an in-flight fresh resolve owns the overlay, or a successful playlist
+ * swap still holds the latch until phone setMediaItem settles.
  */
-internal fun stallExhaustedShouldDeferToRefresh(refreshingSources: Boolean): Boolean =
-    refreshingSources
+internal fun stallExhaustedShouldDeferToRefresh(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean = false,
+): Boolean = refreshingSources || settleAfterResolve
 
 /**
- * CAS miss in recoverExhausted: defer only while a refresh coroutine still
- * owns the overlay. After that coroutine finishes the fresh-resolve latch
- * must be false — if it is still true the latch is stale (network hit used
- * to skip the clear) and the miss must reclaim so a later stall can recover.
+ * CAS miss in recoverExhausted: defer while a refresh coroutine owns the
+ * overlay or while settleAfterResolve holds the latch until the new media
+ * URL loads. Reclaim only when both are false (stale latch after a finished
+ * resolve that forgot to clear) so a later stall can still recover.
  */
-internal fun recoverExhaustedCasMissShouldDefer(refreshingSources: Boolean): Boolean =
-    refreshingSources
+internal fun recoverExhaustedCasMissShouldDefer(
+    refreshingSources: Boolean,
+    settleAfterResolve: Boolean = false,
+): Boolean = refreshingSources || settleAfterResolve
 
 /**
  * True when a stall / error swap can still reach another healthy host —
