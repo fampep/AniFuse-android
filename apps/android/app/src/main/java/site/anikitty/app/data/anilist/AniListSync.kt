@@ -483,16 +483,34 @@ internal fun aniListPushPlan(episode: Int, totalEpisodes: Int?): AniListPushPlan
 }
 
 /**
- * Drain plan for one pending row. A stored status (PAUSED / PLANNING / …)
- * is status-only — omit progress so Home Plan / airing Done cannot invent
- * episode 1 or rewind a higher remote count (live saveList parity).
+ * True when a stored status must omit GraphQL progress (live saveList parity).
+ * Home Plan / seeded Pause / airing Done invent episode 1 or would rewind a
+ * higher remote count. A coalesced real watch (episode > 1, or COMPLETED with
+ * a known total) keeps progress so Pause after binge still lands on AniList.
+ */
+internal fun aniListDrainStatusOnly(row: PendingAniListPush): Boolean {
+    val override = row.status?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    val status = override.uppercase()
+    val total = row.totalEpisodes?.takeIf { it > 0 }
+    if (status == "COMPLETED" && total == null) return true
+    if (status == "COMPLETED" && total != null && row.episode >= total) return false
+    if (row.episode > 1) return false
+    return true
+}
+
+/**
+ * Drain plan for one pending row. Stored status overrides CURRENT/COMPLETED
+ * from episode. [aniListDrainStatusOnly] rows omit progress; coalesced watch
+ * marks keep progress + status.
  */
 internal fun aniListDrainPushPlan(row: PendingAniListPush): AniListPushPlan {
     val override = row.status?.trim()?.takeIf { it.isNotEmpty() }
-    if (override != null) {
-        return AniListPushPlan(progress = null, status = override.uppercase())
+    if (override == null) return aniListPushPlan(row.episode, row.totalEpisodes)
+    val status = override.uppercase()
+    if (aniListDrainStatusOnly(row)) {
+        return AniListPushPlan(progress = null, status = status)
     }
-    return aniListPushPlan(row.episode, row.totalEpisodes)
+    return aniListPushPlan(row.episode, row.totalEpisodes).copy(status = status)
 }
 
 /**

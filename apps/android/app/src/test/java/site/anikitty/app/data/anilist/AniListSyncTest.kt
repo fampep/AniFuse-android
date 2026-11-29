@@ -171,17 +171,21 @@ class AniListSyncTest {
             updatedAtEpochMs = 1L,
             status = "PAUSED",
         )
-        // Status-only — progress omitted so drain cannot invent / rewind AniList.
-        assertEquals(AniListPushPlan(null, "PAUSED"), aniListDrainPushPlan(paused))
-        val planning = paused.copy(status = "PLANNING", totalEpisodes = null)
+        // Coalesced watch (ep 5) + Pause — keep progress so AniList gets the mark.
+        assertEquals(AniListPushPlan(5, "PAUSED"), aniListDrainPushPlan(paused))
+        assertFalse(aniListDrainStatusOnly(paused))
+        // Seeded Plan at episode 1 — omit progress (do not invent).
+        val planning = paused.copy(episode = 1, status = "PLANNING", totalEpisodes = null)
         assertEquals(AniListPushPlan(null, "PLANNING"), aniListDrainPushPlan(planning))
-        // Airing Done — COMPLETED without writing progress (live saveList parity).
+        assertTrue(aniListDrainStatusOnly(planning))
+        // Airing Done — COMPLETED without total never writes progress.
         val airingDone = paused.copy(episode = 3, totalEpisodes = null, status = "COMPLETED")
         assertEquals(AniListPushPlan(null, "COMPLETED"), aniListDrainPushPlan(airingDone))
-        // Seeded Plan at episode 1 must not push progress 1.
+        assertTrue(aniListDrainStatusOnly(airingDone))
+        // Known-total Done keeps progress + COMPLETED.
         assertEquals(
-            AniListPushPlan(null, "PLANNING"),
-            aniListDrainPushPlan(paused.copy(episode = 1, status = "PLANNING")),
+            AniListPushPlan(12, "COMPLETED"),
+            aniListDrainPushPlan(paused.copy(episode = 12, status = "COMPLETED")),
         )
         // Null status still derives CURRENT/COMPLETED from episode totals.
         assertEquals(
