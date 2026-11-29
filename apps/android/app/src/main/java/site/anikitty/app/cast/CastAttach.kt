@@ -160,6 +160,21 @@ internal fun castPhoneShouldApplyMedia(
     receiverReady: Boolean = false,
 ): Boolean = !castPhoneShouldStayQuiet(casting, handoff, pending, receiverReady)
 
+/**
+ * Phone setMediaItem start after cast-end / playlist apply.
+ * [resumeAtMs] is cleared to 0 after the first resume seek — cast-end must
+ * open at the live [playheadMs]/[positionMs], not rewind the episode.
+ */
+internal fun castPhoneApplyStartMs(
+    resumeAtMs: Long,
+    positionMs: Long,
+    playheadMs: Long,
+): Long = maxOf(
+    resumeAtMs.coerceAtLeast(0L),
+    positionMs.coerceAtLeast(0L),
+    playheadMs.coerceAtLeast(0L),
+)
+
 /** Initial load may open at 0 — catch anything past this slack. */
 internal const val CAST_PLAYHEAD_LOAD_SLACK_MS = 3_000L
 

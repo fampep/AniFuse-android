@@ -144,6 +144,7 @@ import site.anikitty.app.cast.castPhoneResumeTarget
 import site.anikitty.app.cast.CAST_PLAYHEAD_CONFIRM_SLACK_MS
 import site.anikitty.app.cast.castBlanksPhoneSurface
 import site.anikitty.app.cast.castHandoffChromeVisible
+import site.anikitty.app.cast.castPhoneApplyStartMs
 import site.anikitty.app.cast.castPhoneShouldApplyMedia
 import site.anikitty.app.cast.castPhoneShouldStayQuiet
 import site.anikitty.app.cast.castReceiverNeedsSeek
@@ -1286,7 +1287,13 @@ fun PlayerScreen(
         val playing = playbackSource ?: return@LaunchedEffect
         val bundle = playerBundle ?: return@LaunchedEffect
         bundle.pipeline.apply(playing)
-        val start = resumeAtMs.coerceAtLeast(0L)
+        // Cast-end re-apply: resumeAtMs may be 0 after the first seek — open
+        // at the live playhead/position the receiver left, not episode start.
+        val start = castPhoneApplyStartMs(
+            resumeAtMs = resumeAtMs,
+            positionMs = positionMs,
+            playheadMs = playhead.ms,
+        )
         val itemBuilder = MediaItem.Builder()
             .setUri(playing.url)
             .setMediaId("$anilistId:$episode")

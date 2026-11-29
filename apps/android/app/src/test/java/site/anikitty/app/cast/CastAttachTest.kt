@@ -286,6 +286,19 @@ class CastAttachTest {
         assertTrue(
             castPhoneShouldApplyMedia(casting = false, handoff = false, pending = false),
         )
+        // Cast-end re-apply must not rewind when resumeAtMs was cleared to 0.
+        assertEquals(
+            90_000L,
+            castPhoneApplyStartMs(resumeAtMs = 0L, positionMs = 88_000L, playheadMs = 90_000L),
+        )
+        assertEquals(
+            12_000L,
+            castPhoneApplyStartMs(resumeAtMs = 12_000L, positionMs = 0L, playheadMs = 0L),
+        )
+        assertEquals(
+            0L,
+            castPhoneApplyStartMs(resumeAtMs = 0L, positionMs = 0L, playheadMs = 0L),
+        )
     }
 
     @Test
