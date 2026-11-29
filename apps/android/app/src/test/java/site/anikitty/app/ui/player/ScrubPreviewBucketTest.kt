@@ -143,6 +143,25 @@ class ScrubPreviewBucketTest {
         assertTrue(scrubPreviewWarmOnScrubStartOnly(scrubbing = true, previousScrubbing = false))
         assertFalse(scrubPreviewWarmOnScrubStartOnly(scrubbing = true, previousScrubbing = true))
         assertFalse(scrubPreviewWarmOnScrubStartOnly(scrubbing = false, previousScrubbing = true))
+        assertTrue(scrubPreviewWarmOnScrubCommitOnly(scrubbing = false, previousScrubbing = true))
+        assertFalse(scrubPreviewWarmOnScrubCommitOnly(scrubbing = false, previousScrubbing = false))
+        assertFalse(scrubPreviewWarmOnScrubCommitOnly(scrubbing = true, previousScrubbing = true))
+    }
+
+    @Test
+    fun scrubCommitWarmMsMatchesCommittedFraction() {
+        assertNull(scrubPreviewScrubCommitWarmMs(0.5f, durationMs = 0L))
+        assertEquals(0L, scrubPreviewScrubCommitWarmMs(0f, durationMs = 100_000L))
+        assertEquals(50_000L, scrubPreviewScrubCommitWarmMs(0.5f, durationMs = 100_000L))
+        assertEquals(100_000L, scrubPreviewScrubCommitWarmMs(1.5f, durationMs = 100_000L))
+        // Nearby re-scrub stays inside the 15s playhead gate once commit stamps.
+        val committed = scrubPreviewScrubCommitWarmMs(0.512f, durationMs = 600_000L)!!
+        assertFalse(
+            scrubPreviewShouldRewarmPlayhead(
+                previousWarmMs = committed,
+                nextWarmMs = committed + 5_000L,
+            ),
+        )
     }
 
     @Test

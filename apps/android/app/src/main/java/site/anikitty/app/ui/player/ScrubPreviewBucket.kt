@@ -95,6 +95,21 @@ internal fun scrubPreviewWarmOnScrubStartOnly(
     previousScrubbing: Boolean,
 ): Boolean = scrubbing && !previousScrubbing
 
+/** Finger-up / seek commit — one shot warmAround at the landed fraction. */
+internal fun scrubPreviewWarmOnScrubCommitOnly(
+    scrubbing: Boolean,
+    previousScrubbing: Boolean,
+): Boolean = !scrubbing && previousScrubbing
+
+/** Committed scrub position for [ThumbnailLoader.warmAround]. */
+internal fun scrubPreviewScrubCommitWarmMs(
+    fraction: Float,
+    durationMs: Long,
+): Long? {
+    if (durationMs <= 0L) return null
+    return (fraction.coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs)
+}
+
 /**
  * Playhead to prefetch before scrub. Null when duration or playhead is
  * unknown — cold mid-episode resume must not invent a target.

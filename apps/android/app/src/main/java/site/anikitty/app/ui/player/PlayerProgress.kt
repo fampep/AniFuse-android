@@ -182,7 +182,18 @@ internal fun LiveTimeline(
     val latestScrubValue by rememberUpdatedState(scrubValue)
     LaunchedEffect(scrubbing, loader, durationMs) {
         val start = scrubPreviewWarmOnScrubStartOnly(scrubbing, wasScrubbing)
+        val commit = scrubPreviewWarmOnScrubCommitOnly(scrubbing, wasScrubbing)
         wasScrubbing = scrubbing
+        if (commit && durationMs > 0L) {
+            // Stamp playhead warm at the committed fraction so a second scrub in
+            // the same neighborhood is not blocked by the 15s playhead rewarm gate.
+            val committed = scrubPreviewScrubCommitWarmMs(latestScrubValue, durationMs)
+            if (committed != null &&
+                scrubPreviewShouldCommitWarm(loader.warmAround(committed))
+            ) {
+                lastPlayheadWarmMs = committed
+            }
+        }
         if (!scrubbing || durationMs <= 0L) {
             if (!scrubbing) lastDragWarmMs = -1L
             return@LaunchedEffect
