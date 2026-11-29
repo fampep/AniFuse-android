@@ -5,8 +5,8 @@ name: CI
 on:
   pull_request:
 
-permissions:
-  contents: read
+# Forgejo ignores GitHub `permissions:` — do not add that key.
+# Read-only CI uses the automatic job token; no Authorized Integration needed.
 
 jobs:
   check:

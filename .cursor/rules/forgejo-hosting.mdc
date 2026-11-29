@@ -1,0 +1,32 @@
+---
+description: Host AniFuse only on self-hosted Forgejo — never GitHub
+alwaysApply: true
+---
+
+# Forgejo is the only git host
+
+AniFuse source of truth is the **self-hosted Forgejo** instance — never GitHub (takedown risk).
+
+## Canonical remote
+
+- **Web:** http://143.246.203.212:3000/anifuse/anifuse-android
+- **Clone / origin:** `http://143.246.203.212:3000/anifuse/anifuse-android.git`
+- **Host:** Forgejo 17.x on VPS `143.246.203.212` (systemd `forgejo.service` + `forgejo-runner.service`)
+
+## Hard rules (every session)
+
+1. **Never push, mirror, or publish AniFuse code to github.com** (or create GitHub remotes/PRs/releases for this project).
+2. **`origin` must always point at Forgejo.** If a `github` remote exists, keep it **fetch-only** (`push` URL `DISABLED`) and never push.
+3. **After every commit** (or when the user asks to commit), **push that commit to Forgejo `origin` immediately** — do not batch “push later.” Prefer `git push -u origin HEAD`.
+4. **Repositories on Forgejo stay PUBLIC** unless the user explicitly asks for private. Do not set `private: true`. Keep open registration disabled.
+5. **Do not treat Forgejo as an AniFuse “provider/extension.”** It is only the git forge for source hosting.
+6. **CI runs on Forgejo Actions** under `.forgejo/workflows` only. Never add runnable YAML under `.github/workflows`.
+7. **Never use the GitHub `permissions:` workflow key.** Forgejo ignores it and warns. Grant elevated job access with **Authorized Integrations** (JWT via `enable-openid-connect: true` + audience). Release write integration audience: `u:1:1c0dbc0c-5808-455e-803c-1492d3438bbb` (name `release-write`).
+8. Keep `forgejo-runner` online with label `ubuntu-latest` (host network so jobs can reach Forgejo).
+9. When creating new AniFuse-related repos on this forge, create them **public** on Forgejo and wire local `origin` there — never on GitHub.
+
+## Auth notes for agents
+
+- Forgejo admin user: `anifuse` (prefer access tokens / Authorized Integrations for automation).
+- Prefer HTTP to `:3000` for push/pull from Windows (OpenSSH KEX may fail against this Debian host).
+- Do not commit tokens, root passwords, or `app.ini` secrets into the repo. Audience values for Authorized Integrations are public and safe to commit.

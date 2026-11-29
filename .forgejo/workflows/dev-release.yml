@@ -3,9 +3,7 @@ name: Release
 # Every push to main publishes the next dev/alpha prerelease.
 # Names follow uBlock Origin: dev is 1.2.13b0, stable is 1.2.13.
 # The tag and the release title are that version, with no "v" prefix.
-# The version commit message contains [skip ci], and GitHub does not
-# start a new run from the workflow token, so this does not loop.
-# A floating "dev" release is replaced in place; numbered tags are never deleted.
+# Forgejo: no GitHub `permissions:` key — use Authorized Integrations (JWT).
 on:
   push:
     branches: [main]
@@ -16,8 +14,7 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
+enable-openid-connect: true
 
 concurrency:
   group: dev-release-main
@@ -28,17 +25,31 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
     steps:
+      - name: Fetch Authorized Integration JWT
+        id: jwt
+        env:
+          # Public audience for Settings → Authorized Integrations → release-write
+          AUD: u:1:1c0dbc0c-5808-455e-803c-1492d3438bbb
+        run: |
+          set -euo pipefail
+          jwt=$(
+            curl --fail -sS \
+              -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" \
+              | jq -r .value
+          )
+          echo "::add-mask::$jwt"
+          echo "jwt=$jwt" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.jwt.outputs.jwt }}
 
       - name: Next dev version
         id: ver
         env:
-          # Passed as data. Inlining the message into the script breaks when
-          # a commit contains quotes, and the release never reaches the APK.
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           message="$COMMIT_MESSAGE"
@@ -58,8 +69,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Dependencies and the wrapper are the slowest cold-start cost. A warm
-      # cache skips re-downloading every AndroidX / Media3 / Compose artifact.
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -70,8 +79,6 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      # The commandline tools zip and the SDK packages rarely change, so keep
-      # them between runs instead of downloading them on every push.
       - name: Cache Android SDK
         uses: actions/cache@v4
         with:
@@ -95,9 +102,6 @@ jobs:
           fi
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
 
-      # Same key for every dev and stable APK so a later build can install over this one.
-      # All four signing secrets win when they are set. Otherwise sign with the committed
-      # CI key, which is the identity already installed on devices.
       - name: Release signing
         env:
           KEYSTORE_B64: ${{ secrets.ANIKITTY_KEYSTORE_BASE64 }}
@@ -106,7 +110,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANIKITTY_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             cat > apps/android/keystore.properties <<EOF
           storeFile=${RUNNER_TEMP}/release.jks
@@ -124,9 +128,6 @@ jobs:
           EOF
           fi
 
-      # Tests and the release APK in one Gradle invocation: one daemon start,
-      # one dependency graph, and the build cache warm for the next run. A red
-      # test still fails before the version commit, so nothing is published.
       - name: Test and build release APK
         working-directory: apps/android
         env:
@@ -136,10 +137,13 @@ jobs:
 
       - name: Commit version
         id: commit
+        env:
+          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "forgejo-actions[bot]"
+          git config user.email "forgejo-actions@noreply.local"
+          git remote set-url origin "http://oauth2:${FORGEJO_TOKEN}@127.0.0.1:3000/anifuse/anifuse-android.git"
           built="$(git rev-parse HEAD)"
           stable="${{ steps.ver.outputs.stable }}"
           made_version_commit=false
@@ -148,17 +152,11 @@ jobs:
             git commit -m "Cut ${{ steps.ver.outputs.name }} [skip ci]"
             made_version_commit=true
           fi
-          # A pull request may already have written the stable name, so VERSION
-          # has no diff. Still bump main to the next dev line after that cut.
           if [ "$stable" = "true" ]; then
             bash scripts/next-dev-version.sh >/dev/null
             git add VERSION
             git commit -m "Cut next dev after ${{ steps.ver.outputs.name }} [skip ci]"
           fi
-          # The release tag is the cut the APK was built from. On a stable run
-          # that commit is the parent of the follow-up next-dev commit when
-          # this job wrote the stable name, and the checkout when a pull
-          # request already had.
           release_sha() {
             if [ "$stable" = "true" ] && [ "$made_version_commit" = "true" ]; then
               git rev-parse HEAD^
@@ -168,10 +166,6 @@ jobs:
               printf '%s\n' "$built"
             fi
           }
-          # Another merge can land on main while Gradle runs. Pushing this
-          # version commit is then rejected. If that newer commit is real
-          # code, its own release builds an APK that already includes this
-          # one, so this run stops before it publishes the older APK.
           if git push origin HEAD:main; then
             echo "sha=$(release_sha)" >> "$GITHUB_OUTPUT"
             echo "pushed=true" >> "$GITHUB_OUTPUT"
@@ -209,108 +203,99 @@ jobs:
         if: steps.commit.outputs.pushed == 'true'
         id: notes
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          API: http://127.0.0.1:3000/api/v1
+          REPO: anifuse/anifuse-android
         run: |
-          # The first release on this repo has no previous tag. Later notes
-          # start at the last release, or the last stable cut when this is stable.
+          set -euo pipefail
+          auth=(-H "Authorization: Bearer ${FORGEJO_TOKEN}")
           if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
-            # Releases are newest first. --paginate runs --jq once per page, so
-            # keep every stable tag in order and take the first line. Indexing
-            # inside jq would emit one tag per page and glue them together.
-            gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
-              --jq '.[] | select(.prerelease==false) | .tag_name' > stable-tags.txt
+            curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=100" \
+              | jq -r '.[] | select(.prerelease==false) | .tag_name' > stable-tags.txt
             prev="$(head -n 1 stable-tags.txt || true)"
             rm -f stable-tags.txt
           else
-            prev="$(gh release list --repo "${{ github.repository }}" --limit 1 --json tagName --jq '.[0].tagName // empty')"
+            prev="$(curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=1" | jq -r '.[0].tag_name // empty')"
           fi
           echo "previous=$prev" >> "$GITHUB_OUTPUT"
           version="${{ steps.ver.outputs.name }}"
-          if [ -n "$prev" ]; then
-            gh api --method POST "repos/${{ github.repository }}/releases/generate-notes" \
-              -f tag_name="$version" \
-              -f previous_tag_name="$prev" \
-              -f target_commitish="${{ steps.commit.outputs.sha }}" \
-              --jq .body > notes.md
-          else
-            gh api --method POST "repos/${{ github.repository }}/releases/generate-notes" \
-              -f tag_name="$version" \
-              -f target_commitish="${{ steps.commit.outputs.sha }}" \
-              --jq .body > notes.md
-          fi
-          # Body order matches the README system:
-          #   1) shared README WARNING disclaimer (GitHub admonition)
-          #   2) Stable / Dev channel line
-          #   3) curated notes in docs/release-notes/ — admonitions + headings,
-          #      no emoji section headers (badges live on the README)
-          #   4) GitHub auto-generated Full Changelog
-          header=""
-          if [ -f "docs/release-notes/${version}.md" ]; then
-            header="docs/release-notes/${version}.md"
-          elif [ -f "docs/release-notes/v${version}.md" ]; then
-            header="docs/release-notes/v${version}.md"
-          fi
-          tmp="$(mktemp)"
-          if [ -f docs/release-notes/_readme-warning.md ]; then
-            cat docs/release-notes/_readme-warning.md >> "$tmp"
-            printf '\n' >> "$tmp"
-          fi
-          if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
-            printf 'Stable **%s**.\n\n' "$version" >> "$tmp"
-          else
-            base="${version%b*}"
-            printf 'Dev **%s**. The stable cut of this line will be **%s**.\n\n' "$version" "$base" >> "$tmp"
-          fi
-          if [ -n "$header" ]; then
-            cat "$header" >> "$tmp"
-            printf '\n' >> "$tmp"
-          fi
-          cat notes.md >> "$tmp"
-          mv "$tmp" notes.md
+          {
+            if [ -f docs/release-notes/_readme-warning.md ]; then
+              cat docs/release-notes/_readme-warning.md
+              printf '\n'
+            fi
+            if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
+              printf 'Stable **%s**.\n\n' "$version"
+            else
+              base="${version%b*}"
+              printf 'Dev **%s**. The stable cut of this line will be **%s**.\n\n' "$version" "$base"
+            fi
+            if [ -f "docs/release-notes/${version}.md" ]; then
+              cat "docs/release-notes/${version}.md"
+              printf '\n'
+            elif [ -f "docs/release-notes/v${version}.md" ]; then
+              cat "docs/release-notes/v${version}.md"
+              printf '\n'
+            fi
+            if [ -n "$prev" ]; then
+              printf '## Full Changelog\n\n'
+              printf 'Compared to `%s` → `%s` (`%s`).\n' "$prev" "$version" "${{ steps.commit.outputs.sha }}"
+            else
+              printf '## Full Changelog\n\nFirst Forgejo-hosted release on this line.\n'
+            fi
+          } > notes.md
 
-      - name: Publish prerelease
+      - name: Publish release
         if: steps.commit.outputs.pushed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORGEJO_TOKEN: ${{ steps.jwt.outputs.jwt }}
+          API: http://127.0.0.1:3000/api/v1
+          REPO: anifuse/anifuse-android
         run: |
           set -euo pipefail
           version="${{ steps.ver.outputs.name }}"
-          repo="${{ github.repository }}"
           sha="${{ steps.commit.outputs.sha }}"
           apk="AniFuse_${version}.apk"
           cp apps/android/app/build/outputs/apk/release/app-release.apk "$apk"
-          # Rolling download at /releases/download/dev/AniFuse_dev.apk.
-          # anikitty-dev.apk stays beside it so older links keep working.
-          # Recreate the floating tag before the numbered release so the
-          # numbered tag stays the newest prerelease. Only the "dev" tag moves.
-          if [ "${{ steps.ver.outputs.stable }}" != "true" ]; then
+          auth=(-H "Authorization: Bearer ${FORGEJO_TOKEN}")
+          prerelease=true
+          if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
+            prerelease=false
+          fi
+
+          create_release() {
+            local tag="$1" title="$2" notes_file="$3" pre="$4"
+            shift 4 || true
+            body=$(jq -n \
+              --arg tag "$tag" \
+              --arg title "$title" \
+              --arg target "$sha" \
+              --arg body "$(cat "$notes_file")" \
+              --argjson pre "$pre" \
+              '{tag_name:$tag, name:$title, target_commitish:$target, body:$body, prerelease:$pre, draft:false}')
+            # Delete existing tag/release when rolling "dev"
+            if [ "$tag" = "dev" ]; then
+              curl -fsS -X DELETE "${auth[@]}" "$API/repos/$REPO/releases/tags/dev" >/dev/null 2>&1 || true
+            fi
+            curl -fsS "${auth[@]}" -H "Content-Type: application/json" \
+              -d "$body" "$API/repos/$REPO/releases" > /tmp/rel.json
+            upload_url=$(jq -r .upload_url /tmp/rel.json | sed 's/{?name,label}//')
+            for f in "$@"; do
+              [ -f "$f" ] || continue
+              curl -fsS "${auth[@]}" \
+                -H "Content-Type: application/octet-stream" \
+                --data-binary @"$f" \
+                "${upload_url}?name=$(basename "$f")" >/dev/null
+            done
+          }
+
+          if [ "$prerelease" = "true" ]; then
             cp "$apk" AniFuse_dev.apk
             cp "$apk" anikitty-dev.apk
-            if ! {
-              if gh release view dev --repo "$repo" >/dev/null 2>&1; then
-                gh release delete dev --repo "$repo" --yes --cleanup-tag
-              fi
-              gh release create dev \
-                --repo "$repo" \
-                --target "$sha" \
-                --prerelease \
-                --title "dev" \
-                --notes "Rolling dev build of the newest numbered prerelease. This tag moves. Numbered tags stay." \
-                AniFuse_dev.apk \
-                anikitty-dev.apk
-            }; then
+            printf 'Rolling dev build of the newest numbered prerelease. This tag moves. Numbered tags stay.\n' > /tmp/dev-notes.md
+            create_release dev dev /tmp/dev-notes.md true AniFuse_dev.apk anikitty-dev.apk || \
               echo "Rolling dev release was not updated. The numbered release still publishes."
-            fi
           fi
-          flags=()
-          if [ "${{ steps.ver.outputs.stable }}" != "true" ]; then
-            flags+=(--prerelease)
-          fi
-          gh release create "$version" \
-            --repo "$repo" \
-            --target "$sha" \
-            --title "$version" \
-            ${flags[@]+"${flags[@]}"} \
-            --notes-file notes.md \
-            "$apk" \
-            docs/brand/anikitty-icon-512.png
+          assets=("$apk")
+          [ -f docs/brand/anikitty-icon-512.png ] && assets+=(docs/brand/anikitty-icon-512.png)
+          create_release "$version" "$version" notes.md "$prerelease" "${assets[@]}"
