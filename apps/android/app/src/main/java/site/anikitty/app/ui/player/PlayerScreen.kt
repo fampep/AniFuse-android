@@ -977,13 +977,7 @@ fun PlayerScreen(
     // release and leave maxVideoBitrate stuck for the rest of the episode.
     var bitrateCappedForHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var abrPhase by remember(anilistId, episode) { mutableStateOf(AbrFailoverPhase.Idle) }
-    // Hoisted above Cap LE — Soft/Climb must wait out refresh + settle.
-    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
-    // After a successful exhausted refresh, hold the latch until phone
-    // setMediaItem swaps off the dead URL — otherwise a late stall /
-    // onPlayerError from the still-loaded source re-enters recoverExhausted
-    // and can flash error over the new playlist.
-    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
+    // refreshingSources / settleAfterResolve are hoisted above this Cap effect.
 
     // Mid-episode Wi‑Fi ↔ metered/cell — maxVideoBitrate without rebuilding
     // ExoPlayer. Ceiling only (no estimate reseed) so LTE can still downswitch.
