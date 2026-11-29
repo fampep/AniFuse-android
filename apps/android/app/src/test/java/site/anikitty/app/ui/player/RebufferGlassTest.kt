@@ -86,6 +86,77 @@ class RebufferGlassTest {
     }
 
     @Test
+    fun offlineRebufferGlassNotePaintsBeforeTrip() {
+        assertNull(
+            offlineRebufferGlassNote(
+                offlineHold = false,
+                offlineRetried = false,
+                shadowLeaveReady = true,
+                stallAgeMs = 500L,
+                budgetMs = COLD_STALL_MS,
+            ),
+        )
+        assertNull(
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = false,
+                shadowLeaveReady = true,
+                stallAgeMs = -1L,
+                budgetMs = SHADOW_STALL_MS,
+            ),
+        )
+        assertEquals(
+            "Offline · retry",
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = false,
+                shadowLeaveReady = true,
+                stallAgeMs = 400L,
+                budgetMs = SHADOW_STALL_MS,
+            ),
+        )
+        assertEquals(
+            "Offline · retry",
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = false,
+                shadowLeaveReady = false,
+                stallAgeMs = COLD_STALL_MS - 2_000L,
+                budgetMs = COLD_STALL_MS,
+            ),
+        )
+        assertNull(
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = true,
+                shadowLeaveReady = true,
+                stallAgeMs = SHADOW_STALL_MS - 2_000L,
+                budgetMs = SHADOW_STALL_MS,
+            ),
+        )
+        assertEquals(
+            "Switching source",
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = true,
+                shadowLeaveReady = true,
+                stallAgeMs = SHADOW_STALL_MS - 500L,
+                budgetMs = SHADOW_STALL_MS,
+            ),
+        )
+        assertEquals(
+            "Offline · stall",
+            offlineRebufferGlassNote(
+                offlineHold = true,
+                offlineRetried = true,
+                shadowLeaveReady = false,
+                stallAgeMs = 1_000L,
+                budgetMs = COLD_STALL_MS,
+            ),
+        )
+    }
+
+    @Test
     fun offlineHoldWithoutLeaveKeepsBufferingNotSwitchingSoon() {
         assertEquals(
             "Buffering",
@@ -202,11 +273,22 @@ class RebufferGlassTest {
             offlineRetried = false,
             phoneTrickleStallAgeMs = COLD_STALL_MS - 500L,
         )
-        assertEquals("Buffering", playerBufferingGlassLabel(offlineHold))
+        assertEquals("Offline · retry", playerBufferingGlassLabel(offlineHold))
         assertEquals(
             "Offline · retry",
             playerBufferingGlassLabel(offlineHold.copy(recoveryNote = "Offline · retry")),
         )
+        val offlineLeaveSoon = phoneSwitch.copy(
+            playingOffline = true,
+            offlineRetried = true,
+            shadowLeaveReady = true,
+            phoneTrickleStallAgeMs = SHADOW_STALL_MS - 400L,
+        )
+        assertEquals("Switching source", playerBufferingGlassLabel(offlineLeaveSoon))
+        val offlineLeaveEarly = offlineLeaveSoon.copy(
+            phoneTrickleStallAgeMs = SHADOW_STALL_MS - 2_000L,
+        )
+        assertEquals("Buffering", playerBufferingGlassLabel(offlineLeaveEarly))
         val castSwitch = PlayerBufferingGlassInput(
             recoveryNote = null,
             isCasting = true,

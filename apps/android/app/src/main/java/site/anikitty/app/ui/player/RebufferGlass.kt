@@ -40,6 +40,33 @@ internal fun rebufferGlassSwitchingAllowed(
     ) == OfflineCacheStallAction.LeaveShadow
 }
 
+/**
+ * Paint offline hold-recovery copy while the trickle budget is counting —
+ * before [offlineCacheStallAction] trips, so theater + PiP never sit on a
+ * generic "Buffering" lie through a 4.5s zombie stall.
+ *
+ * [LeaveShadow] mirrors live "Switching soon" and only surfaces in the last
+ * second; hold-retry and no-shadow stalls show throughout the stall age.
+ */
+internal fun offlineRebufferGlassNote(
+    offlineHold: Boolean,
+    offlineRetried: Boolean,
+    shadowLeaveReady: Boolean,
+    stallAgeMs: Long,
+    budgetMs: Long,
+): String? {
+    if (!offlineHold || stallAgeMs < 0L) return null
+    val action = offlineCacheStallAction(
+        offlineRetried = offlineRetried,
+        shadowLeaveReady = shadowLeaveReady,
+    )
+    if (action == OfflineCacheStallAction.LeaveShadow) {
+        val remaining = budgetMs - stallAgeMs
+        if (budgetMs <= 0L || remaining > 1_000L) return null
+    }
+    return offlineCacheStallRecoveryNote(action)
+}
+
 /** Live fold of trickle stall wall clock for [rebufferGlassLabel]. */
 internal fun foldPhoneTrickleStallAgeMs(
     stalled: Boolean,
@@ -115,6 +142,13 @@ internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String
             } else {
                 shadowStallBudgetMs(input.shadowStandbyReady)
             }
+            offlineRebufferGlassNote(
+                offlineHold = offlineHold,
+                offlineRetried = input.offlineRetried,
+                shadowLeaveReady = input.shadowLeaveReady,
+                stallAgeMs = input.phoneTrickleStallAgeMs,
+                budgetMs = budget,
+            )?.let { return it }
             return rebufferGlassLabel(
                 stallAgeMs = input.phoneTrickleStallAgeMs,
                 budgetMs = budget,
