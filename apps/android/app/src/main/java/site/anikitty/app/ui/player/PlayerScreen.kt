@@ -1864,10 +1864,26 @@ fun PlayerScreen(
         ) {
             return false
         }
+        if (
+            !shadowOnlyPeekPromoteSwapEligible(
+                armedUrls = armed.map { it.url },
+                playlistUrls = playlist.map { it.url },
+            )
+        ) {
+            return false
+        }
         shadowList = armed
         shadowHost = playableHost(armed.first().url).ifBlank { null }
         shadowAt = System.currentTimeMillis()
-        if (!swapToShadow(resumeMs, leaveOffline = leaveOffline)) return false
+        val swapped = swapToShadow(resumeMs, leaveOffline = leaveOffline)
+        if (shadowOnlyPeekPromoteRollbackNeeded(swapped)) {
+            // Do not leave dirty install: seed skips non-empty, later peeks
+            // think in-memory is ready, recoverExhausted burns LANE_SHADOW.
+            shadowList = emptyList()
+            shadowHost = null
+            shadowAt = 0L
+            return false
+        }
         PlayableWarmCache.take(
             anilistId = anilistId,
             episode = episode,

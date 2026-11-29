@@ -131,6 +131,22 @@ internal fun shadowOnlyPeekPromoteRows(
 }
 
 /**
+ * Peek-promote must not install rows that swapToShadow would reject as
+ * identical to the live playlist — that leaves a dirty in-memory standby
+ * while LANE_SHADOW stays untaken.
+ */
+internal fun shadowOnlyPeekPromoteSwapEligible(
+    armedUrls: List<String>,
+    playlistUrls: List<String>,
+): Boolean = armedUrls.isNotEmpty() && armedUrls != playlistUrls
+
+/**
+ * After installing peeked rows, a swap miss must clear them so seed / later
+ * peek-promote do not treat dirty in-memory as ready.
+ */
+internal fun shadowOnlyPeekPromoteRollbackNeeded(swapOk: Boolean): Boolean = !swapOk
+
+/**
  * CastPlayer RTT is slower than phone Exo — give TV a wider budget before
  * trickle-stall fires, still far under forever-buffering.
  */

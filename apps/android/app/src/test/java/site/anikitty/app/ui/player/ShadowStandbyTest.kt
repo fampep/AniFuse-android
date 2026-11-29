@@ -46,6 +46,21 @@ class ShadowStandbyTest {
                 hostOf = { url -> url.substringAfter("://").substringBefore("/") },
             ).isEmpty(),
         )
+        assertTrue(
+            shadowOnlyPeekPromoteSwapEligible(
+                armedUrls = listOf("https://cdn-b/a.m3u8"),
+                playlistUrls = listOf("https://cdn-a/a.m3u8"),
+            ),
+        )
+        assertFalse(
+            shadowOnlyPeekPromoteSwapEligible(
+                armedUrls = listOf("https://cdn-a/a.m3u8"),
+                playlistUrls = listOf("https://cdn-a/a.m3u8"),
+            ),
+        )
+        assertFalse(shadowOnlyPeekPromoteSwapEligible(armedUrls = emptyList(), playlistUrls = listOf("https://cdn-a/a.m3u8")))
+        assertTrue(shadowOnlyPeekPromoteRollbackNeeded(swapOk = false))
+        assertFalse(shadowOnlyPeekPromoteRollbackNeeded(swapOk = true))
     }
 
     @Test
