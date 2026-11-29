@@ -45,8 +45,25 @@ class AniListBatchPushTest {
         )
         assertTrue(gql.contains("e0: SaveMediaListEntry(mediaId: 21"))
         assertTrue(gql.contains("status: CURRENT"))
+        assertTrue(gql.contains("progress: 5"))
         assertTrue(gql.contains("e1: SaveMediaListEntry(mediaId: 44"))
         assertTrue(gql.contains("status: COMPLETED"))
+    }
+
+    @Test
+    fun batchMutationOmitsProgressForStatusOnly() {
+        val gql = buildSaveProgressBatchMutation(
+            listOf(
+                AniListBatchPushItem(mediaId = 9, progress = null, status = "PAUSED"),
+                AniListBatchPushItem(mediaId = 11, progress = null, status = "PLANNING"),
+                AniListBatchPushItem(mediaId = 12, progress = 7, status = "CURRENT"),
+            ),
+        )
+        assertTrue(gql.contains("e0: SaveMediaListEntry(mediaId: 9, status: PAUSED) { id }"))
+        assertTrue(gql.contains("e1: SaveMediaListEntry(mediaId: 11, status: PLANNING) { id }"))
+        assertTrue(gql.contains("progress: 7"))
+        assertFalse(gql.contains("mediaId: 9, status: PAUSED, progress:"))
+        assertFalse(gql.contains("mediaId: 11, status: PLANNING, progress:"))
     }
 
     @Test

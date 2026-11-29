@@ -171,17 +171,36 @@ class AniListSyncTest {
             updatedAtEpochMs = 1L,
             status = "PAUSED",
         )
-        assertEquals(AniListPushPlan(5, "PAUSED"), aniListDrainPushPlan(paused))
+        // Status-only — progress omitted so drain cannot invent / rewind AniList.
+        assertEquals(AniListPushPlan(null, "PAUSED"), aniListDrainPushPlan(paused))
         val planning = paused.copy(status = "PLANNING", totalEpisodes = null)
-        assertEquals(AniListPushPlan(5, "PLANNING"), aniListDrainPushPlan(planning))
-        // Airing Done — status COMPLETED even when episode < total (or total null).
+        assertEquals(AniListPushPlan(null, "PLANNING"), aniListDrainPushPlan(planning))
+        // Airing Done — COMPLETED without writing progress (live saveList parity).
         val airingDone = paused.copy(episode = 3, totalEpisodes = null, status = "COMPLETED")
-        assertEquals(AniListPushPlan(3, "COMPLETED"), aniListDrainPushPlan(airingDone))
+        assertEquals(AniListPushPlan(null, "COMPLETED"), aniListDrainPushPlan(airingDone))
+        // Seeded Plan at episode 1 must not push progress 1.
+        assertEquals(
+            AniListPushPlan(null, "PLANNING"),
+            aniListDrainPushPlan(paused.copy(episode = 1, status = "PLANNING")),
+        )
         // Null status still derives CURRENT/COMPLETED from episode totals.
         assertEquals(
             AniListPushPlan(12, "COMPLETED"),
             aniListDrainPushPlan(paused.copy(episode = 12, status = null)),
         )
+    }
+
+    @Test
+    fun statusOnlyHistoryFlushKeepsEpisode() {
+        val local = history(episode = 8, positionMs = 0L, durationMs = 0L, status = "CURRENT")
+        val after = historyAfterAniListPush(local, progress = null, status = "PAUSED")
+        assertEquals("PAUSED", after.listStatus)
+        assertEquals(8, after.episode)
+        // Seeded Plan row at 1 — status-only must not stay as invented progress write.
+        val planSeed = history(episode = 1, positionMs = 0L, durationMs = 0L, status = null)
+        val planned = historyAfterAniListPush(planSeed, progress = null, status = "PLANNING")
+        assertEquals("PLANNING", planned.listStatus)
+        assertEquals(1, planned.episode)
     }
 
     @Test

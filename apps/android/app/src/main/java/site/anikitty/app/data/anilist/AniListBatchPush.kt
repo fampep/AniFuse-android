@@ -9,7 +9,8 @@ package site.anikitty.app.data.anilist
  */
 internal data class AniListBatchPushItem(
     val mediaId: Int,
-    val progress: Int,
+    /** Null = status-only SaveMediaListEntry (live saveList parity). */
+    val progress: Int?,
     val status: String,
 )
 
@@ -117,8 +118,13 @@ internal fun buildSaveProgressBatchMutation(items: List<AniListBatchPushItem>): 
             append(item.mediaId)
             append(", status: ")
             append(status)
-            append(", progress: ")
-            append(item.progress.coerceAtLeast(0))
+            // Omit progress so PAUSED / PLANNING / DROPPED / airing Done
+            // match live saveList and never invent or rewind AniList counts.
+            val progress = item.progress
+            if (progress != null) {
+                append(", progress: ")
+                append(progress.coerceAtLeast(0))
+            }
             append(") { id }\n")
         }
     }

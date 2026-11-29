@@ -297,13 +297,22 @@ class AniListSync(
                     }
                     for (item in plan.singles) {
                         val row = rejectedRows.firstOrNull { it.anilistId == item.mediaId } ?: continue
-                        val ok = aniList.saveProgress(
-                            accessToken = token,
-                            mediaId = item.mediaId,
-                            progress = item.progress,
-                            status = item.status,
-                            interactive = interactive,
-                        )
+                        val ok = if (item.progress == null) {
+                            // Status-only — same contract as live saveList.
+                            aniList.saveList(
+                                accessToken = token,
+                                mediaId = item.mediaId,
+                                status = item.status,
+                            )
+                        } else {
+                            aniList.saveProgress(
+                                accessToken = token,
+                                mediaId = item.mediaId,
+                                progress = item.progress,
+                                status = item.status,
+                                interactive = interactive,
+                            )
+                        }
                         if (!ok) continue
                         sent++
                         clearPendingIfUnchanged(row, drainStartedAt)
@@ -412,7 +421,8 @@ internal fun aniListPendingPushPill(queuedCount: Int): String? =
 /** Accepted drain mark waiting for a fresh Room merge at flush. */
 internal data class AniListDrainHistoryPlan(
     val anilistId: Int,
-    val progress: Int,
+    /** Null = status-only; Room episode / AniList progress stay put. */
+    val progress: Int?,
     val status: String,
 )
 
@@ -457,8 +467,11 @@ internal fun drainHistoryWritesFromFresh(
     return writes
 }
 
-/** What one finished-episode count becomes on AniList. */
-internal data class AniListPushPlan(val progress: Int, val status: String)
+/**
+ * What one finished-episode count becomes on AniList.
+ * [progress] null = status-only SaveMediaListEntry (omit progress field).
+ */
+internal data class AniListPushPlan(val progress: Int?, val status: String)
 
 internal fun aniListPushPlan(episode: Int, totalEpisodes: Int?): AniListPushPlan {
     val completed = totalEpisodes != null && totalEpisodes > 0 && episode >= totalEpisodes
@@ -471,12 +484,15 @@ internal fun aniListPushPlan(episode: Int, totalEpisodes: Int?): AniListPushPlan
 
 /**
  * Drain plan for one pending row. A stored status (PAUSED / PLANNING / …)
- * overrides CURRENT/COMPLETED-from-episode so status-only offline marks land.
+ * is status-only — omit progress so Home Plan / airing Done cannot invent
+ * episode 1 or rewind a higher remote count (live saveList parity).
  */
 internal fun aniListDrainPushPlan(row: PendingAniListPush): AniListPushPlan {
-    val base = aniListPushPlan(row.episode, row.totalEpisodes)
-    val override = row.status?.trim()?.takeIf { it.isNotEmpty() } ?: return base
-    return base.copy(status = override.uppercase())
+    val override = row.status?.trim()?.takeIf { it.isNotEmpty() }
+    if (override != null) {
+        return AniListPushPlan(progress = null, status = override.uppercase())
+    }
+    return aniListPushPlan(row.episode, row.totalEpisodes)
 }
 
 /**
@@ -609,9 +625,11 @@ internal fun shouldDeletePendingPush(
  */
 internal fun historyAfterAniListPush(
     existing: WatchHistoryEntity,
-    progress: Int,
+    progress: Int?,
     status: String,
 ): WatchHistoryEntity {
+    // Status-only drain — chip flips, episode / scrub stay local.
+    if (progress == null) return existing.copy(listStatus = status)
     val keepFrontier = existing.episode > progress || existing.positionMs > 2_000L
     return if (keepFrontier) {
         existing.copy(listStatus = status)
