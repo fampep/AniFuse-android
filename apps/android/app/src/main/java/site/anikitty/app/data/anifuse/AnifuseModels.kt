@@ -70,7 +70,13 @@ internal fun providersFromJson(root: JSONObject): List<AnifuseProvider> {
         .thenBy { it.name.lowercase() })
 }
 
-/** One row of the aggregated `/v1/latest` newest-episodes feed. */
+/**
+ * One row of the `/v1/latest` newest-episodes feed.
+ *
+ * Most providers only ship a single [episode]. Optional [latestSub] /
+ * [latestDub] / [audio] / [anilistId] are parsed when present so Home can
+ * build a true max-across-providers Sub/Dub ledger without a resolve race.
+ */
 data class AnifuseLatestItem(
     val provider: String,
     val title: String,
@@ -78,6 +84,10 @@ data class AnifuseLatestItem(
     val imageUrl: String?,
     val siteUrl: String?,
     val updatedAt: String?,
+    val latestSub: Int? = null,
+    val latestDub: Int? = null,
+    val audio: String? = null,
+    val anilistId: Int? = null,
 )
 
 internal fun latestFromJson(root: JSONObject): List<AnifuseLatestItem> {
@@ -90,11 +100,32 @@ internal fun latestFromJson(root: JSONObject): List<AnifuseLatestItem> {
                     provider = obj.optString("provider", ""),
                     title = obj.optString("title", "").trim(),
                     episode = obj.optInt("episode", 0),
-                    imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() },
-                    siteUrl = obj.optString("siteUrl").takeIf { it.isNotBlank() },
-                    updatedAt = obj.optString("updatedAt").takeIf { it.isNotBlank() },
+                    imageUrl = firstNonBlank(obj, "imageUrl", "image_url", "poster"),
+                    siteUrl = firstNonBlank(obj, "siteUrl", "site_url", "url"),
+                    updatedAt = firstNonBlank(obj, "updatedAt", "updated_at"),
+                    latestSub = firstPositive(obj, "latestSub", "latest_sub", "sub"),
+                    latestDub = firstPositive(obj, "latestDub", "latest_dub", "dub"),
+                    audio = firstNonBlank(obj, "audio", "audioType", "audio_type"),
+                    anilistId = firstPositive(obj, "anilistId", "anilist_id", "aniListId", "mediaId"),
                 ),
             )
         }
     }
+}
+
+private fun firstNonBlank(obj: JSONObject, vararg keys: String): String? {
+    for (key in keys) {
+        val value = obj.optString(key).takeIf { it.isNotBlank() }
+        if (value != null) return value
+    }
+    return null
+}
+
+private fun firstPositive(obj: JSONObject, vararg keys: String): Int? {
+    for (key in keys) {
+        if (!obj.has(key) || obj.isNull(key)) continue
+        val n = obj.optInt(key, 0)
+        if (n > 0) return n
+    }
+    return null
 }

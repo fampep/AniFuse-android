@@ -53,16 +53,44 @@ object AnifuseLatestMapper {
         items: List<AnifuseLatestItem>,
         resolved: Map<String, AnimeSummary>,
     ): List<AiringSlot> {
-        return items.mapNotNull { item ->
-            val anime = resolved[item.title] ?: return@mapNotNull null
+        // Collapse multi-provider rows for the same title into max Sub / Dub.
+        data class Acc(
+            var anime: AnimeSummary,
+            var episode: Int,
+            var sub: Int = 0,
+            var dub: Int = 0,
+        )
+        val byId = LinkedHashMap<Int, Acc>()
+        for (item in items) {
+            val anime = resolved[item.title] ?: continue
+            val (sub, dub) = LatestAudioInference.counts(item)
+            val ep = maxOf(sub ?: 0, dub ?: 0, item.episode).coerceAtLeast(1)
+            val prev = byId[anime.id]
+            if (prev == null) {
+                byId[anime.id] = Acc(
+                    anime = anime.copy(coverImageUrl = anime.coverImageUrl ?: item.imageUrl),
+                    episode = ep,
+                    sub = sub ?: 0,
+                    dub = dub ?: 0,
+                )
+            } else {
+                prev.episode = maxOf(prev.episode, ep)
+                if (sub != null) prev.sub = maxOf(prev.sub, sub)
+                if (dub != null) prev.dub = maxOf(prev.dub, dub)
+                if (prev.anime.coverImageUrl == null && !item.imageUrl.isNullOrBlank()) {
+                    prev.anime = prev.anime.copy(coverImageUrl = item.imageUrl)
+                }
+            }
+        }
+        return byId.values.map { acc ->
             AiringSlot(
-                anime = anime.copy(coverImageUrl = anime.coverImageUrl ?: item.imageUrl),
-                episode = item.episode.coerceAtLeast(1),
+                anime = acc.anime,
+                episode = acc.episode,
                 airingAtEpochSec = 0L,
-                subEpisodes = null,
-                dubEpisodes = null,
+                subEpisodes = acc.sub.takeIf { it > 0 },
+                dubEpisodes = acc.dub.takeIf { it > 0 },
             )
-        }.distinctBy { it.anime.id to it.episode }
+        }
     }
 
     private fun cachedAnime(

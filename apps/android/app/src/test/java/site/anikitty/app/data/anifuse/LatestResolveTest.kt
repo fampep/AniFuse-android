@@ -25,6 +25,42 @@ class LatestResolveTest {
         assertEquals(1, slots.size)
         assertEquals(1, slots[0].anime.id)
         assertEquals(12, slots[0].episode)
+        assertEquals(12, slots[0].subEpisodes)
+        assertEquals(null, slots[0].dubEpisodes)
+        assertEquals("https://img", slots[0].anime.coverImageUrl)
+    }
+
+    @Test
+    fun maxSubAndDubSurviveAcrossProviders() {
+        val frieren = summary(1, "Frieren")
+        val slots = AnifuseLatestMapper.slotsFromResolved(
+            items = listOf(
+                AnifuseLatestItem("a", "Frieren", 12, null, null, null),
+                AnifuseLatestItem(
+                    provider = "b",
+                    title = "Frieren",
+                    episode = 8,
+                    imageUrl = null,
+                    siteUrl = "https://host/dub/frieren",
+                    updatedAt = null,
+                ),
+                AnifuseLatestItem(
+                    provider = "c",
+                    title = "Frieren",
+                    episode = 14,
+                    imageUrl = "https://img",
+                    siteUrl = null,
+                    updatedAt = null,
+                    latestSub = 14,
+                    latestDub = 9,
+                ),
+            ),
+            resolved = mapOf("Frieren" to frieren),
+        )
+        assertEquals(1, slots.size)
+        assertEquals(14, slots[0].subEpisodes)
+        assertEquals(9, slots[0].dubEpisodes)
+        assertEquals(14, slots[0].episode)
         assertEquals("https://img", slots[0].anime.coverImageUrl)
     }
 

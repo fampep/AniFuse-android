@@ -1723,6 +1723,8 @@ private fun HomeFeed(
     val catalogBusy = loading || refreshing
     var airingToday by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
     var latestDub by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
+    var ledgerSubById by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    var ledgerDubById by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     var latestTick by remember { mutableIntStateOf(0) }
     val seasonPicks = remember { recentHomeSeasons(3) }
     var selectedSeasonKey by rememberSaveable {
@@ -1747,84 +1749,60 @@ private fun HomeFeed(
             latestDub = demoSlots.filter { (it.dubEpisodes ?: 0) > 0 }.map { slot ->
                 slot.copy(episode = slot.dubEpisodes ?: slot.episode)
             }
+            ledgerSubById = demoSlots.associate { it.anime.id to (it.subEpisodes ?: it.episode) }
+                .filterValues { it > 0 }
+            ledgerDubById = demoSlots.mapNotNull { slot ->
+                val n = slot.dubEpisodes?.takeIf { it > 0 } ?: return@mapNotNull null
+                slot.anime.id to n
+            }.toMap()
             return@LaunchedEffect
         }
         val known = (trending + seasonal).associateBy { it.id }
-        // Prefer the aggregated resolver feed; Anikoto scrape + AniList schedule
-        // stay soft fallbacks when the API is empty or unreachable.
-        val apiItems = runCatching { anifuseApi.latest(limit = 40) }.getOrDefault(emptyList())
-        val mapped = if (apiItems.isNotEmpty()) {
-            site.anikitty.app.data.anifuse.AnifuseLatestMapper.toSlots(
-                items = apiItems,
+        // Parallel fan-out across EVERY provider + Anikoto scrape; merge max
+        // Sub/Dub per AniList id so Seasonal pills show the true hosted counts.
+        val snapshot = runCatching {
+            site.anikitty.app.data.anifuse.LatestSubDubLedger.collect(
+                api = anifuseApi,
                 aniList = aniList,
+                anikotoLatest = { streamServers.anikotoLatestUpdates(kind = "all") },
                 known = known,
             )
-        } else {
-            emptyList()
-        }
-        val siteItems = if (mapped.isEmpty()) {
-            runCatching { streamServers.anikotoLatestUpdates(kind = "all") }
-                .getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
-        val siteMapped = if (siteItems.isNotEmpty()) {
-            site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
-                items = siteItems,
-                audio = "sub",
-                aniList = aniList,
-                known = known,
-            )
-        } else {
-            emptyList()
-        }
-        val dubMapped = when {
-            siteItems.isNotEmpty() -> site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
-                items = siteItems.filter { it.latestDub > 0 },
-                audio = "dub",
-                aniList = aniList,
-                known = known,
-            )
-            else -> runCatching {
-                streamServers.anikotoLatestUpdates(kind = "all")
-            }.getOrDefault(emptyList()).let { dubSite ->
-                if (dubSite.isEmpty()) emptyList()
-                else site.anikitty.app.data.servers.ProviderLatestMapper.toSlots(
-                    items = dubSite.filter { it.latestDub > 0 },
-                    audio = "dub",
-                    aniList = aniList,
-                    known = known,
-                )
-            }
-        }
-        val subRail = mapped.ifEmpty { siteMapped }
-        if (subRail.isNotEmpty()) {
-            airingToday = subRail
-            latestDub = dubMapped
+        }.getOrNull()
+        if (snapshot != null && !snapshot.isEmpty) {
+            airingToday = snapshot.subSlots
+            latestDub = snapshot.dubSlots
+            ledgerSubById = snapshot.subById
+            ledgerDubById = snapshot.dubById
         } else {
             val now = System.currentTimeMillis() / 1000L
             airingToday = runCatching {
                 aniList.airingSchedule(now - 36 * 60 * 60, now, newestFirst = true)
             }.getOrDefault(emptyList())
             latestDub = emptyList()
+            ledgerSubById = emptyMap()
+            ledgerDubById = emptyMap()
         }
     }
-    val seasonSubById = remember(airingToday) {
+    val seasonSubById = remember(airingToday, ledgerSubById) {
         buildMap {
+            putAll(ledgerSubById)
             for (slot in airingToday) {
                 val n = slot.subEpisodes ?: slot.episode
-                if (n > 0) put(slot.anime.id, n)
+                if (n > 0) put(slot.anime.id, maxOf(n, this[slot.anime.id] ?: 0))
             }
         }
     }
-    val seasonDubById = remember(airingToday, latestDub) {
+    val seasonDubById = remember(airingToday, latestDub, ledgerDubById) {
         buildMap {
+            putAll(ledgerDubById)
             for (slot in airingToday) {
-                slot.dubEpisodes?.takeIf { it > 0 }?.let { put(slot.anime.id, it) }
+                slot.dubEpisodes?.takeIf { it > 0 }?.let {
+                    put(slot.anime.id, maxOf(it, this[slot.anime.id] ?: 0))
+                }
             }
             for (slot in latestDub) {
                 val n = slot.dubEpisodes ?: slot.episode
-                if (n > 0) put(slot.anime.id, n)
+                if (n > 0) put(slot.anime.id, maxOf(n, this[slot.anime.id] ?: 0))
             }
         }
     }

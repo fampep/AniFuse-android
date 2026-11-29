@@ -147,6 +147,25 @@ class AnifuseApiTest {
         assertTrue(items[0].siteUrl != null)
         assertEquals(null, items[1].imageUrl)
         assertEquals(null, items[1].updatedAt)
+        assertEquals(null, items[0].latestSub)
+        assertEquals(null, items[0].latestDub)
+    }
+
+    @Test
+    fun latestParsesExplicitSubDubAudioAndAnilistId() {
+        val root = JSONObject(
+            """
+            {"latest":[
+              {"provider":"x","title":"Frieren","episode":12,
+               "latestSub":14,"latestDub":9,"audio":"sub","anilistId":154587}
+            ]}
+            """.trimIndent(),
+        )
+        val item = latestFromJson(root).single()
+        assertEquals(14, item.latestSub)
+        assertEquals(9, item.latestDub)
+        assertEquals("sub", item.audio)
+        assertEquals(154587, item.anilistId)
     }
 
     @Test
