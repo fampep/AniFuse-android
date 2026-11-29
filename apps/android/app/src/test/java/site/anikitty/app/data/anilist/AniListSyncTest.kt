@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import site.anikitty.app.data.local.PendingAniListPush
 import site.anikitty.app.data.local.WatchHistoryEntity
 
 class AniListSyncTest {
@@ -159,6 +160,75 @@ class AniListSyncTest {
             AniListPushPlan(12, "COMPLETED"),
             aniListPushPlan(known.episode, known.totalEpisodes),
         )
+    }
+
+    @Test
+    fun pushListStatusPlanOverridesAniListPushPlan() {
+        val paused = PendingAniListPush(
+            anilistId = 1,
+            episode = 5,
+            totalEpisodes = 12,
+            updatedAtEpochMs = 1L,
+            status = "PAUSED",
+        )
+        assertEquals(AniListPushPlan(5, "PAUSED"), aniListDrainPushPlan(paused))
+        val planning = paused.copy(status = "PLANNING", totalEpisodes = null)
+        assertEquals(AniListPushPlan(5, "PLANNING"), aniListDrainPushPlan(planning))
+        // Airing Done — status COMPLETED even when episode < total (or total null).
+        val airingDone = paused.copy(episode = 3, totalEpisodes = null, status = "COMPLETED")
+        assertEquals(AniListPushPlan(3, "COMPLETED"), aniListDrainPushPlan(airingDone))
+        // Null status still derives CURRENT/COMPLETED from episode totals.
+        assertEquals(
+            AniListPushPlan(12, "COMPLETED"),
+            aniListDrainPushPlan(paused.copy(episode = 12, status = null)),
+        )
+    }
+
+    @Test
+    fun mySpaceOverlayKeepsOfflinePausedAndPlanning() {
+        val remote = listOf(
+            AniListMediaListEntry(
+                status = "CURRENT",
+                progress = 4,
+                media = AnimeSummary(
+                    id = 9,
+                    title = "Paused",
+                    coverImageUrl = null,
+                    episodes = 12,
+                    format = "TV",
+                    averageScore = null,
+                ),
+                id = 90,
+            ),
+        )
+        val history = mapOf(
+            9 to history(episode = 4, positionMs = 0L, durationMs = 0L, status = "PAUSED")
+                .copy(anilistId = 9, title = "Paused"),
+            11 to history(episode = 1, positionMs = 0L, durationMs = 0L, status = "PLANNING")
+                .copy(anilistId = 11, title = "Plan"),
+        )
+        val merged = mySpaceOverlayLocalMarks(remote = remote, historyById = history)
+        assertEquals("PAUSED", merged.first { it.media.id == 9 }.status)
+        assertEquals("PLANNING", merged.first { it.media.id == 11 }.status)
+    }
+
+    @Test
+    fun mergedPullKeepsPendingStatusWhenRemoteLags() {
+        val local = history(episode = 4, positionMs = 0L, durationMs = 0L, status = "PAUSED")
+        val merged = mergedPullEntry(
+            existing = local,
+            anilistId = 7,
+            title = "Serial",
+            coverImageUrl = null,
+            malId = 42,
+            remoteProgress = 4,
+            remoteStatus = "CURRENT",
+            pendingProgress = 4,
+            pendingStatus = "PAUSED",
+            syncedAtEpochMs = 50L,
+        )
+        assertEquals("PAUSED", merged.listStatus)
+        assertEquals(4, merged.episode)
     }
 
     @Test
