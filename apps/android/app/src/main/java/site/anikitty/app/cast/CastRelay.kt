@@ -401,6 +401,28 @@ class CastRelay(context: Context) {
         }
     }
 
+    /**
+     * Raise or clear the picture ceiling on the settled LAN relay without
+     * prepare(). The warm slot holds an uncapped master; [presentPlaylist]
+     * reapplies [maxVideoHeight] for the next receiver playlist GET.
+     */
+    fun republishCeiling(maxHeight: Int?) {
+        maxVideoHeight = maxHeight?.takeIf { it > 0 }
+        val url = source?.url ?: return
+        val warm = findWarm(url)
+        val bytes = if (warm != null) {
+            presentPlaylist(warm.text, warm.baseUrl).toByteArray(Charsets.UTF_8)
+        } else {
+            val cached = cachedPlaylist ?: return
+            val text = String(cached, Charsets.UTF_8)
+            if (!text.contains("#EXTM3U", ignoreCase = true)) return
+            presentPlaylist(text, url).toByteArray(Charsets.UTF_8)
+        }
+        synchronized(allowLock) {
+            cachedPlaylist = bytes
+        }
+    }
+
     fun stop() {
         running = false
         runCatching { server?.close() }

@@ -251,6 +251,18 @@ class CastSessionHelper private constructor(
     /** True from the moment a load is requested until that load settles or a newer one replaces it. */
     fun isLoadInFlight(): Boolean = activeLoadTicket.get() != 0
 
+    /**
+     * Network upgrade during AbrFailover hold — refresh the served HLS master
+     * and item keys without prepare() / a new Cast queue item.
+     */
+    internal fun reclampRelayCeiling(maxVideoHeight: Int?) {
+        if (!casting || isLoadInFlight()) return
+        relay.republishCeiling(maxVideoHeight)
+        val key = castHeightKey(maxVideoHeight)
+        playingItem?.let { playingItem = it.copy(height = key) }
+        loadedItem?.let { loadedItem = it.copy(height = key) }
+    }
+
     /** Helper warm-key count — sibling Sources fill free [CAST_WARM_SLOT_CAP] slots. */
     fun warmKeyCount(): Int = synchronized(warmKeysLock) { warmKeys.size }
 

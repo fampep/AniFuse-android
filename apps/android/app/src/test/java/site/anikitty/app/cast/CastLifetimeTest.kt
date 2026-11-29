@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.ui.player.AbrFailoverPhase
 import site.anikitty.app.ui.player.AbrNetworkClass
 
 // castHeightKey / castSameItem / CastItemKey / castJoin live in CastLifetime.kt
@@ -927,6 +928,80 @@ class CastLifetimeTest {
         val wifi = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.Wifi))
         val lte = castHeightKey(castEffectiveMaxHeight(720, AbrNetworkClass.UnmeteredCellular))
         assertFalse(castRelayCeilingChanged(wifi, lte))
+    }
+
+    @Test
+    fun failoverReclampsCastCeilingOnUpgradeDuringHold() {
+        val metered = AbrNetworkClass.Metered
+        val wifi = AbrNetworkClass.Wifi
+        assertTrue(
+            castFailoverShouldReclampCeiling(
+                previousNetwork = metered,
+                nextNetwork = wifi,
+                selectedHeight = null,
+                phase = AbrFailoverPhase.Cap,
+            ),
+        )
+        assertFalse(
+            castFailoverShouldReclampCeiling(
+                previousNetwork = wifi,
+                nextNetwork = metered,
+                selectedHeight = null,
+                phase = AbrFailoverPhase.Soft,
+            ),
+        )
+        assertFalse(
+            castFailoverShouldReclampCeiling(
+                previousNetwork = metered,
+                nextNetwork = wifi,
+                selectedHeight = null,
+                phase = AbrFailoverPhase.Idle,
+            ),
+        )
+        assertEquals(Int.MAX_VALUE, castRelayCeilingRank(null))
+        assertEquals(480, castRelayCeilingRank(480))
+    }
+
+    @Test
+    fun midCastDeferNetworkOnlyReloadDuringFailoverHold() {
+        assertTrue(castMidCastDeferNetworkOnlyReload(AbrFailoverPhase.Cap))
+        assertFalse(castMidCastDeferNetworkOnlyReload(AbrFailoverPhase.Idle))
+        assertTrue(
+            castMidCastShouldDeferNetworkOnlyReload(
+                phase = AbrFailoverPhase.Climb,
+                loadedRelayKey = 480,
+                nextRelayKey = 0,
+                chipUnchanged = true,
+            ),
+        )
+        assertFalse(
+            castMidCastShouldDeferNetworkOnlyReload(
+                phase = AbrFailoverPhase.Climb,
+                loadedRelayKey = 480,
+                nextRelayKey = 0,
+                chipUnchanged = false,
+            ),
+        )
+        assertTrue(
+            castMidCastShouldReclampRelayNotReload(
+                phase = AbrFailoverPhase.Soft,
+                loadedRelayKey = 480,
+                nextRelayKey = 0,
+                nextRelayRank = Int.MAX_VALUE,
+                loadedRelayRank = 480,
+                chipUnchanged = true,
+            ),
+        )
+        assertFalse(
+            castMidCastShouldReclampRelayNotReload(
+                phase = AbrFailoverPhase.Soft,
+                loadedRelayKey = 0,
+                nextRelayKey = 480,
+                nextRelayRank = 480,
+                loadedRelayRank = Int.MAX_VALUE,
+                chipUnchanged = true,
+            ),
+        )
     }
 
     @Test

@@ -131,7 +131,10 @@ import site.anikitty.app.cast.castCaptionKey
 import site.anikitty.app.cast.castEffectiveMaxHeight
 import site.anikitty.app.cast.castHeightKey
 import site.anikitty.app.cast.castMidCastIdentityHeight
+import site.anikitty.app.cast.castMidCastShouldDeferNetworkOnlyReload
+import site.anikitty.app.cast.castMidCastShouldReclampRelayNotReload
 import site.anikitty.app.cast.castMidCastShouldSkipReload
+import site.anikitty.app.cast.castRelayCeilingRank
 import site.anikitty.app.cast.castSelectedChipHeight
 import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castVolumeFromGesture
@@ -584,6 +587,10 @@ fun PlayerScreen(
      * later network reclamps still fire. Independent of [castJoinedLive].
      */
     var castJoinLiveMidCast by remember { mutableStateOf(false) }
+    /** Last Quality chip that paid for a full mid-cast reload — net ceiling-only bumps differ. */
+    var castLastMidCastVideoId by remember(anilistId, episode) {
+        mutableStateOf(selectedVideoId)
+    }
     val castAlive = remember { AtomicBoolean(true) }
     val castLoadHooks = remember { AtomicReference<CastLoadHooks?>(null) }
     /** Bumped each loadOntoCast so a stale warm+load cannot overwrite a newer playhead. */
@@ -2935,7 +2942,14 @@ fun PlayerScreen(
     // mid-cast, push a new load. Key the effective ceiling (not raw network
     // class) so Wi‑Fi→LTE with an unchanged clamp does not rebuffer the TV.
     val castRelayCeilingKey = castHeightKey(castMaxHeight())
-    LaunchedEffect(source?.url, source?.audioLanguage, episode, selectedVideoId, castRelayCeilingKey) {
+    LaunchedEffect(
+        source?.url,
+        source?.audioLanguage,
+        episode,
+        selectedVideoId,
+        castRelayCeilingKey,
+        abrPhase,
+    ) {
         if (!isCasting) return@LaunchedEffect
         // Stop the phone before the new item loads. The local player is rebuilt
         // for the new episode and would otherwise start playing beside the TV.
@@ -2960,6 +2974,33 @@ fun PlayerScreen(
             ),
         )
         val alreadyThere = helper.playingItem?.takeIf { !helper.isLoadInFlight() } ?: helper.loadedItem
+        val loadedRelayKey = castHeightKey(alreadyThere?.height)
+        val nextRelayKey = castHeightKey(ceiling)
+        val chipUnchanged = selectedVideoId == castLastMidCastVideoId
+        val loadedRank = castRelayCeilingRank(alreadyThere?.height?.takeIf { it > 0 })
+        val nextRank = castRelayCeilingRank(ceiling)
+        if (
+            castMidCastShouldDeferNetworkOnlyReload(
+                phase = abrPhase,
+                loadedRelayKey = loadedRelayKey,
+                nextRelayKey = nextRelayKey,
+                chipUnchanged = chipUnchanged,
+            )
+        ) {
+            if (
+                castMidCastShouldReclampRelayNotReload(
+                    phase = abrPhase,
+                    loadedRelayKey = loadedRelayKey,
+                    nextRelayKey = nextRelayKey,
+                    nextRelayRank = nextRank,
+                    loadedRelayRank = loadedRank,
+                    chipUnchanged = chipUnchanged,
+                )
+            ) {
+                helper.reclampRelayCeiling(ceiling)
+            }
+            return@LaunchedEffect
+        }
         val samePlaylist = castSameItem(
             alreadyThere?.copy(height = 0),
             screenItem.copy(height = 0),
@@ -2984,6 +3025,7 @@ fun PlayerScreen(
         }
         // Consume mid-cast join before reload so a later class flip reclamps Auto.
         castJoinLiveMidCast = false
+        castLastMidCastVideoId = selectedVideoId
         val sameEpisode = castLoadedEpisode == episode
         val pos = if (sameEpisode) {
             helper.castPlayer.currentPosition.coerceAtLeast(0L)

@@ -5,6 +5,7 @@ package site.anikitty.app.cast
 
 import android.content.Context
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.ui.player.AbrFailoverPhase
 import site.anikitty.app.ui.player.AbrNetworkClass
 import site.anikitty.app.ui.player.abrNetworkCastMaxHeight
 
@@ -114,6 +115,69 @@ internal fun castEffectiveMaxHeight(
 /** Mid-cast LE must only reload when the relay ceiling key actually moves. */
 internal fun castRelayCeilingChanged(previousKey: Int, nextKey: Int): Boolean =
     previousKey != nextKey
+
+/**
+ * Compare relay ceilings — higher rank is more headroom. Uncapped Auto (null / 0)
+ * outranks any pixel lock so LTE→Wi‑Fi upgrades during failover hold can lift caps.
+ */
+internal fun castRelayCeilingRank(maxHeight: Int?): Int =
+    maxHeight?.takeIf { it > 0 } ?: Int.MAX_VALUE
+
+/**
+ * While AbrFailover Cap/Soft/Climb owns the phone ladder, mirror
+ * [site.anikitty.app.ui.player.abrFailoverShouldReclampCeiling]: raise the cast
+ * relay ceiling on network upgrade without a mid-cast full reload.
+ */
+internal fun castFailoverShouldReclampCeiling(
+    previousNetwork: AbrNetworkClass,
+    nextNetwork: AbrNetworkClass,
+    selectedHeight: Int?,
+    phase: AbrFailoverPhase,
+): Boolean {
+    if (phase == AbrFailoverPhase.Idle) return false
+    if (previousNetwork == nextNetwork) return false
+    val prev = castRelayCeilingRank(castEffectiveMaxHeight(selectedHeight, previousNetwork))
+    val next = castRelayCeilingRank(castEffectiveMaxHeight(selectedHeight, nextNetwork))
+    return next > prev
+}
+
+/**
+ * Network-only ceiling moves defer a full Chromecast reload during Cap/Soft/Climb;
+ * upgrades call [castFailoverShouldReclampCeiling] on the relay cache, downgrades
+ * wait for Idle like the phone track selector.
+ */
+internal fun castMidCastDeferNetworkOnlyReload(phase: AbrFailoverPhase): Boolean =
+    phase != AbrFailoverPhase.Idle
+
+/**
+ * During failover hold, a network ceiling bump without a Quality chip change should
+ * republish the relay master, not tear down the TV load.
+ */
+internal fun castMidCastShouldReclampRelayNotReload(
+    phase: AbrFailoverPhase,
+    loadedRelayKey: Int,
+    nextRelayKey: Int,
+    nextRelayRank: Int,
+    loadedRelayRank: Int,
+    chipUnchanged: Boolean,
+): Boolean {
+    if (!chipUnchanged) return false
+    if (!castMidCastDeferNetworkOnlyReload(phase)) return false
+    if (!castRelayCeilingChanged(loadedRelayKey, nextRelayKey)) return false
+    return nextRelayRank > loadedRelayRank
+}
+
+/** Network-class flip alone during failover hold — no full TV reload. */
+internal fun castMidCastShouldDeferNetworkOnlyReload(
+    phase: AbrFailoverPhase,
+    loadedRelayKey: Int,
+    nextRelayKey: Int,
+    chipUnchanged: Boolean,
+): Boolean {
+    if (!chipUnchanged) return false
+    if (!castMidCastDeferNetworkOnlyReload(phase)) return false
+    return castRelayCeilingChanged(loadedRelayKey, nextRelayKey)
+}
 
 /**
  * After join-live Auto, mid-cast must compare chip height (0) — not the relay
