@@ -5353,6 +5353,7 @@ fun PlayerScreen(
                                     failoverHostHint = playbackHost(source?.url.orEmpty())
                                         .takeIf { it.isNotEmpty() }
                                         ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
+                                    failoverMode = failoverGlass?.mode,
                                 ),
                             ),
                             color = Color.White,
@@ -5500,6 +5501,7 @@ fun PlayerScreen(
             refreshingSources = refreshingSources,
             settleAfterResolve = settleAfterResolve,
             failoverHostHint = failoverHostHint,
+            failoverMode = failoverGlass?.mode,
         )
         PlayerFailoverGlassPlate(
             visible = failoverPlateVisible,

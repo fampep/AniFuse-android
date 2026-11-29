@@ -289,5 +289,18 @@ class PipRecoveryGlassTest {
                 bufferingGlass = castSettleBuffering,
             ),
         )
+        assertEquals(
+            "Switching to standby · cdn.example",
+            pipRecoveryLabel(
+                ready = true,
+                buffering = true,
+                recoveryNote = null,
+                refreshingSources = false,
+                bufferingGlass = castSettleBuffering.copy(
+                    failoverMode = PlayerFailoverMode.ShadowInstant,
+                    failoverHostHint = "cdn.example",
+                ),
+            ),
+        )
     }
 }

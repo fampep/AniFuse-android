@@ -244,6 +244,23 @@ class RebufferGlassTest {
                 failoverHostHint = "cdn.example",
             ),
         )
+        assertEquals(
+            "Switching to standby",
+            castFailDeferGlassNote(
+                refreshingSources = true,
+                settleAfterResolve = false,
+                failoverMode = PlayerFailoverMode.ShadowInstant,
+            ),
+        )
+        assertEquals(
+            "Switching to standby · edge.example",
+            castFailDeferGlassNote(
+                refreshingSources = false,
+                settleAfterResolve = true,
+                failoverHostHint = "edge.example",
+                failoverMode = PlayerFailoverMode.ShadowInstant,
+            ),
+        )
     }
 
     @Test
@@ -268,6 +285,16 @@ class RebufferGlassTest {
             failoverHostHint = null,
         )
         assertEquals("Looking for a fresh stream…", playerBufferingGlassLabel(castSettle))
+        val castShadowMidRefresh = castSettle.copy(
+            refreshingSources = true,
+            settleAfterResolve = false,
+            failoverMode = PlayerFailoverMode.ShadowInstant,
+            failoverHostHint = "edge.example",
+        )
+        assertEquals(
+            "Switching to standby · edge.example",
+            playerBufferingGlassLabel(castShadowMidRefresh),
+        )
         val castRefresh = castSettle.copy(
             refreshingSources = true,
             settleAfterResolve = false,

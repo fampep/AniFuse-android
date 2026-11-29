@@ -99,9 +99,15 @@ internal fun castFailDeferGlassNote(
     refreshingSources: Boolean,
     settleAfterResolve: Boolean,
     failoverHostHint: String? = null,
+    failoverMode: PlayerFailoverMode? = null,
 ): String? {
     if (!castFailShouldDefer(refreshingSources, settleAfterResolve)) return null
-    return failoverGlassTitle(PlayerFailoverMode.ColdResolve, failoverHostHint)
+    val mode = if (failoverMode == PlayerFailoverMode.ShadowInstant) {
+        PlayerFailoverMode.ShadowInstant
+    } else {
+        PlayerFailoverMode.ColdResolve
+    }
+    return failoverGlassTitle(mode, failoverHostHint)
 }
 
 /** Cast always walks/shadows on trip — glass may show "Switching soon". */
@@ -135,6 +141,7 @@ internal data class PlayerBufferingGlassInput(
     val refreshingSources: Boolean = false,
     val settleAfterResolve: Boolean = false,
     val failoverHostHint: String? = null,
+    val failoverMode: PlayerFailoverMode? = null,
 )
 
 /**
@@ -182,6 +189,7 @@ internal fun playerBufferingGlassLabel(input: PlayerBufferingGlassInput): String
                 refreshingSources = input.refreshingSources,
                 settleAfterResolve = input.settleAfterResolve,
                 failoverHostHint = input.failoverHostHint,
+                failoverMode = input.failoverMode,
             )?.let { return it }
             val budget = castStallBudgetMs(input.shadowStandbyReady)
             return castRebufferGlassLabel(
