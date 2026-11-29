@@ -4,7 +4,9 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceFailoverTest {
@@ -67,6 +69,29 @@ class SourceFailoverTest {
         assertEquals(false, hasNewPlayableUrls(listOf("https://cdn/a"), listOf("https://cdn/a")))
         assertEquals(false, hasNewPlayableUrls(listOf("https://cdn/a"), emptyList()))
         assertEquals(true, hasNewPlayableUrls(listOf("https://cdn/a?sig=old"), listOf("https://cdn/a?sig=new")))
+    }
+
+    @Test
+    fun phoneFailUrlSuppressesSameMediaAndStalePlayer() {
+        assertTrue(failUrlShouldSuppress("https://cdn/a", "https://cdn/a"))
+        assertFalse(failUrlShouldSuppress("https://cdn/a", "https://cdn/b"))
+        assertFalse(failUrlShouldSuppress(null, "https://cdn/a"))
+        assertFalse(failUrlShouldSuppress("https://cdn/a", null))
+        assertFalse(failUrlShouldSuppress("  ", "https://cdn/a"))
+        // Playlist advanced; Media3 still failing the previous item.
+        assertTrue(
+            phoneFailStalePlayerShouldShadowOnly(
+                playerUrl = "https://cdn/dead",
+                playlistUrl = "https://cdn/fresh",
+            ),
+        )
+        assertFalse(
+            phoneFailStalePlayerShouldShadowOnly(
+                playerUrl = "https://cdn/same",
+                playlistUrl = "https://cdn/same",
+            ),
+        )
+        assertFalse(phoneFailStalePlayerShouldShadowOnly(playerUrl = null, playlistUrl = "https://cdn/a"))
     }
 
     @Test
