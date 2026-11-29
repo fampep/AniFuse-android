@@ -312,6 +312,47 @@ class AniListSyncTest {
     }
 
     @Test
+    fun deleteLocalWipeSkipsMidFlightRelist() {
+        assertTrue(aniListShouldApplyDeleteLocally(null))
+        assertTrue(
+            aniListShouldApplyDeleteLocally(
+                PendingAniListPush(
+                    anilistId = 1,
+                    episode = 0,
+                    totalEpisodes = null,
+                    updatedAtEpochMs = 2L,
+                    deleteOnly = true,
+                ),
+            ),
+        )
+        assertFalse(
+            aniListShouldApplyDeleteLocally(
+                PendingAniListPush(
+                    anilistId = 1,
+                    episode = 1,
+                    totalEpisodes = 12,
+                    updatedAtEpochMs = 2L,
+                    status = "PLANNING",
+                    deleteOnly = false,
+                ),
+            ),
+        )
+        assertFalse(
+            aniListShouldApplyDeleteLocally(
+                PendingAniListPush(
+                    anilistId = 1,
+                    episode = 0,
+                    totalEpisodes = null,
+                    updatedAtEpochMs = 2L,
+                    score = 80,
+                    scoreOnly = true,
+                    deleteOnly = false,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun midDrainDeleteRelistSurvivesClear() {
         assertFalse(
             shouldDeletePendingPush(

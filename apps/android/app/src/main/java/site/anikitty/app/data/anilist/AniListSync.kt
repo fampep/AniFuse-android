@@ -432,14 +432,20 @@ class AniListSync(
                 AniListDeleteDrainOutcome.AlreadyGone -> {
                     aniList.invalidateMediaListCache()
                     clearPendingIfUnchanged(row, drainStartedAt)
-                    applyPendingDeleteLocally(row.anilistId)
+                    // Mid-flight re-list keeps its pending save — do not wipe
+                    // the glass/Room chip while SYNC · N still owns that row.
+                    if (aniListShouldApplyDeleteLocally(pendingPushes.get(row.anilistId))) {
+                        applyPendingDeleteLocally(row.anilistId)
+                    }
                     sent++
                 }
                 is AniListDeleteDrainOutcome.Delete -> {
                     val ok = aniList.deleteListEntry(token, outcome.entryId)
                     if (!ok) continue
                     clearPendingIfUnchanged(row, drainStartedAt)
-                    applyPendingDeleteLocally(row.anilistId)
+                    if (aniListShouldApplyDeleteLocally(pendingPushes.get(row.anilistId))) {
+                        applyPendingDeleteLocally(row.anilistId)
+                    }
                     sent++
                 }
             }
@@ -802,6 +808,14 @@ internal fun aniListDrainScoreOnly(row: PendingAniListPush): Boolean =
  * [AniListSync.pushScore] coalesce (re-list).
  */
 internal fun aniListDrainDeleteOnly(row: PendingAniListPush): Boolean = row.deleteOnly
+
+/**
+ * After a landed DeleteMediaListEntry + [clearPendingIfUnchanged], wipe Room
+ * listStatus only when the delete still owns the queue (cleared or a newer
+ * deleteOnly). A mid-flight re-list (`deleteOnly = false`) keeps its chip.
+ */
+internal fun aniListShouldApplyDeleteLocally(queuedAfterClear: PendingAniListPush?): Boolean =
+    queuedAfterClear == null || queuedAfterClear.deleteOnly
 
 /** Split pending rows so deletes never ride a SaveMediaListEntry batch. */
 internal data class AniListDrainPartition(
