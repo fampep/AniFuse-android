@@ -133,11 +133,12 @@ internal fun castMidCastIdentityHeight(
 /**
  * Skip mid-cast reload when:
  * - one-shot join-live Auto adopted a locked TV (loaded > 0) — caller must
- *   clear [joinLiveAdopt] after this returns true, or
+ *   clear the mid-cast latch after this returns true (keep the session
+ *   join-live latch so late history resume cannot seek the live TV), or
  * - the relay key already matches what the receiver holds.
  *
  * Never treat a prior net-cap write (loaded == old relay) as a permanent
- * user lock — once join is consumed, only relay equality skips.
+ * user lock — once the mid-cast join is consumed, only relay equality skips.
  */
 internal fun castMidCastShouldSkipReload(
     joinLiveAdopt: Boolean,

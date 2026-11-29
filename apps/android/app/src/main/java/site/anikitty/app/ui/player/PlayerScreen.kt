@@ -561,8 +561,16 @@ fun PlayerScreen(
     var castSeekArmedAt by remember { mutableLongStateOf(0L) }
     /** The receiver client never appeared. Further retries stay off and the phone plays. */
     var castClientGaveUp by remember { mutableStateOf(false) }
-    /** This screen joined a receiver that was already playing this episode. */
+    /**
+     * This screen joined a receiver already playing this episode — keep for the
+     * whole session so a late startPositionMs cannot seek the live TV.
+     */
     var castJoinedLive by remember { mutableStateOf(false) }
+    /**
+     * One-shot mid-cast adopt: Auto may keep a locked TV once, then clear so
+     * later network reclamps still fire. Independent of [castJoinedLive].
+     */
+    var castJoinLiveMidCast by remember { mutableStateOf(false) }
     val castAlive = remember { AtomicBoolean(true) }
     val castLoadHooks = remember { AtomicReference<CastLoadHooks?>(null) }
     /** Bumped each loadOntoCast so a stale warm+load cannot overwrite a newer playhead. */
@@ -1659,6 +1667,7 @@ fun PlayerScreen(
         castPlayheadRequested = false
         castClockStale = false
         castJoinedLive = false
+        castJoinLiveMidCast = false
         if (hint != null) castHint = hint
         pushMute()
         if (!release.playOnPhone) return
@@ -2243,6 +2252,7 @@ fun PlayerScreen(
         castAttachStarted = true
         castPending = false
         castJoinedLive = true
+        castJoinLiveMidCast = true
         castClientGaveUp = false
         val live = helper.receiverPositionMs()
         if (live > 0L) {
@@ -2645,7 +2655,7 @@ fun PlayerScreen(
             height = castMidCastIdentityHeight(
                 chipHeight = chipHeight,
                 relayHeight = ceiling,
-                joinLiveAdopt = castJoinedLive,
+                joinLiveAdopt = castJoinLiveMidCast,
             ),
         )
         val alreadyThere = helper.playingItem?.takeIf { !helper.isLoadInFlight() } ?: helper.loadedItem
@@ -2656,21 +2666,23 @@ fun PlayerScreen(
         if (
             samePlaylist &&
             castMidCastShouldSkipReload(
-                joinLiveAdopt = castJoinedLive,
+                joinLiveAdopt = castJoinLiveMidCast,
                 chipHeight = chipHeight,
                 loadedHeight = castHeightKey(alreadyThere?.height),
                 relayHeight = ceiling,
             )
         ) {
-            // One-shot: do not latch Auto net caps as forever user locks.
-            castJoinedLive = false
+            // One-shot mid-cast only — keep castJoinedLive so late history
+            // resume cannot seek the live receiver (especially when live
+            // position was still 0 and castSentPositionMs was never stamped).
+            castJoinLiveMidCast = false
             castLoadedEpisode = episode
             castLoadedKey = castSourceKey()
             castPlayheadRequested = false
             return@LaunchedEffect
         }
-        // Consume join before reload so a later class flip reclamps Auto.
-        castJoinedLive = false
+        // Consume mid-cast join before reload so a later class flip reclamps Auto.
+        castJoinLiveMidCast = false
         val sameEpisode = castLoadedEpisode == episode
         val pos = if (sameEpisode) {
             helper.castPlayer.currentPosition.coerceAtLeast(0L)
