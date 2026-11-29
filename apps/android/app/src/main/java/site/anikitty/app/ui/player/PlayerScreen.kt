@@ -1022,10 +1022,13 @@ fun PlayerScreen(
             // Race dock / resolve may already know this CDN is hot — do not
             // punish a proven pipe with a full Cap dwell from the dead host.
             val hostRtt = PlaybackHostHealth.latencyMs(playbackHost)
-            val network = latestAbrNetwork
-            val soft = abrFailoverCappedBitrate(abrFailoverReleaseBitrate(seed), network)
             if (!abrFailoverSkipCap(hostRtt)) {
-                val cap = abrFailoverCappedBitrate(abrFailoverCapBitrate(seed), network)
+                // Cap clamp at Cap start — Soft/Climb re-read latestAbrNetwork
+                // after each delay so metered mid-ladder does not keep Wi-Fi rungs.
+                val cap = abrFailoverCappedBitrate(
+                    abrFailoverCapBitrate(seed),
+                    latestAbrNetwork,
+                )
                 abrPhase = AbrFailoverPhase.Cap
                 meter?.reseed(cap.toLong().coerceAtLeast(100_000L))
                 selector.parameters = selector.parameters.buildUpon()
@@ -1037,6 +1040,10 @@ fun PlayerScreen(
             // Soft release, then a second climb — uncapping immediately thrash-climbs
             // on a cold meter after a CDN swap. Clamp under the live network ceiling.
             abrPhase = AbrFailoverPhase.Soft
+            val soft = abrFailoverCappedBitrate(
+                abrFailoverReleaseBitrate(seed),
+                latestAbrNetwork,
+            )
             meter?.reseed(soft.toLong().coerceAtLeast(100_000L))
             selector.parameters = selector.parameters.buildUpon()
                 .setMaxVideoBitrate(soft)

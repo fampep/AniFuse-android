@@ -61,6 +61,19 @@ class AbrFailoverTest {
     @Test
     fun failoverRungsRespectLiveNetworkCeiling() {
         val seed = 1_500_000
+        // Soft must be recomputed after Cap delay — Wi‑Fi → Metered mid-ladder
+        // must not keep the unclamped Soft rung (PlayerScreen re-reads latestAbrNetwork).
+        val softWifi = abrFailoverCappedBitrate(
+            abrFailoverReleaseBitrate(seed),
+            AbrNetworkClass.Wifi,
+        )
+        val softMetered = abrFailoverCappedBitrate(
+            abrFailoverReleaseBitrate(seed),
+            AbrNetworkClass.Metered,
+        )
+        assertTrue(softWifi > softMetered)
+        assertEquals(2_400_000, softWifi)
+        assertEquals(1_200_000, softMetered)
         // Metered — Soft/Climb cannot thrash above 1.2M.
         assertEquals(
             1_200_000,
