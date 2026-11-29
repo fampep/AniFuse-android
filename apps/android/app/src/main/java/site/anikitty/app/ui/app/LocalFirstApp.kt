@@ -1178,18 +1178,39 @@ fun LocalFirstApp(
                             )
                             // Probe + shadow persist off the recovery critical path —
                             // recoverExhausted awaits this callback under a 45s budget.
+                            // Exclude the NEW live lead (filtered[0]), not the dead
+                            // playing host — filtered already dropped that host, so
+                            // creditsStandby(filtered, deadHost) would copy LANE_LIVE.
                             val shadowEpisode = current.episode
                             val shadowAnimeId = current.anime.id
                             val shadowAudio = playerAudio
-                            val shadowPlaying = ctx.playingHost
+                            val liveLeadHost = site.anikitty.app.ui.player.playbackHost(
+                                filtered.first().url,
+                            )
+                            val liveUrls = filtered.map { it.url }
                             scope.launch {
-                                val runnerUp = site.anikitty.app.data.servers.creditsStandby(
+                                val runnerUp = site.anikitty.app.data.servers.refreshShadowStandby(
                                     filtered,
-                                    shadowPlaying,
+                                    liveLeadHost,
                                 )
+                                if (runnerUp.isEmpty()) return@launch
                                 val aliveRunnerUp =
                                     site.anikitty.app.data.servers.PlayableWarmProbe.filterAlive(runnerUp)
-                                if (aliveRunnerUp.isEmpty()) return@launch
+                                val existing = site.anikitty.app.data.servers.PlayableWarmCache.peek(
+                                    anilistId = shadowAnimeId,
+                                    episode = shadowEpisode,
+                                    audio = shadowAudio,
+                                    lane = site.anikitty.app.data.servers.PlayableWarmCache.LANE_SHADOW,
+                                )
+                                if (
+                                    !site.anikitty.app.data.servers.refreshShadowShouldPersist(
+                                        candidate = aliveRunnerUp,
+                                        liveUrls = liveUrls,
+                                        existingShadow = existing,
+                                    )
+                                ) {
+                                    return@launch
+                                }
                                 site.anikitty.app.data.servers.PlayableWarmCache.put(
                                     anilistId = shadowAnimeId,
                                     episode = shadowEpisode,

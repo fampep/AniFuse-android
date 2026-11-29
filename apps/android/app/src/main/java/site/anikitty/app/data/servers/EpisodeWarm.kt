@@ -76,6 +76,37 @@ internal fun creditsStandby(sources: List<PlayableSource>, playingHost: String):
     }
 }
 
+/**
+ * After exhausted refresh, shadow must avoid the NEW live lead — not the
+ * already-filtered dead host (that would copy [LANE_LIVE] into [LANE_SHADOW]).
+ */
+internal fun refreshShadowStandby(
+    filteredLive: List<PlayableSource>,
+    liveLeadHost: String,
+): List<PlayableSource> {
+    val standby = creditsStandby(filteredLive, liveLeadHost)
+    if (standby.isEmpty()) return emptyList()
+    if (standby.map { it.url } == filteredLive.map { it.url }) return emptyList()
+    return standby
+}
+
+/**
+ * Persist refresh shadow only when it is a real runner-up. Skip LIVE duplicates
+ * and do not overwrite an existing non-LIVE shadow (armLiveShadow may have won).
+ */
+internal fun refreshShadowShouldPersist(
+    candidate: List<PlayableSource>,
+    liveUrls: List<String>,
+    existingShadow: List<PlayableSource>?,
+): Boolean {
+    if (candidate.isEmpty()) return false
+    if (candidate.map { it.url } == liveUrls) return false
+    if (!existingShadow.isNullOrEmpty() && existingShadow.map { it.url } != liveUrls) {
+        return false
+    }
+    return true
+}
+
 /** Encrypted unwraps are not plain HTTP, so a range GET would not warm the CDN. */
 internal fun canPrefetch(source: PlayableSource): Boolean {
     if (source.gotakuObf != null || source.flix != null) return false
