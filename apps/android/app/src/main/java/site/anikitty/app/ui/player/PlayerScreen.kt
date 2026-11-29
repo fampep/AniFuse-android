@@ -1002,6 +1002,7 @@ fun PlayerScreen(
     val playbackHost = playableHost(playbackSource?.url.orEmpty())
     val latestVideoId by rememberUpdatedState(selectedVideoId)
     val latestVideoOptions by rememberUpdatedState(videoOptions)
+    val latestAbrNetwork by rememberUpdatedState(liveAbrNetwork)
     LaunchedEffect(playbackHost, trackSelector, bandwidthMeter) {
         val selector = trackSelector ?: return@LaunchedEffect
         val meter = bandwidthMeter
@@ -1017,7 +1018,7 @@ fun PlayerScreen(
                 // network ceiling. Blind MAX would wipe cell/metered for the
                 // rest of the episode while abrPhase stays Idle (no rebind).
                 meter?.clearReseed()
-                val ceiling = abrNetworkLiveMaxVideoBitrate(liveAbrNetwork)
+                val ceiling = abrNetworkLiveMaxVideoBitrate(latestAbrNetwork)
                 selector.parameters = selector.parameters.buildUpon()
                     .setMaxVideoBitrate(ceiling)
                     .build()
@@ -1027,11 +1028,15 @@ fun PlayerScreen(
             // Race dock / resolve may already know this CDN is hot — do not
             // punish a proven pipe with a full Cap dwell from the dead host.
             val hostRtt = PlaybackHostHealth.latencyMs(playbackHost)
-            val soft = abrFailoverReleaseBitrate(seed)
             if (!abrFailoverSkipCap(hostRtt)) {
-                val cap = abrFailoverCapBitrate(seed)
+                // Cap clamp at Cap start — Soft/Climb re-read latestAbrNetwork
+                // after each delay so metered mid-ladder does not keep Wi-Fi rungs.
+                val cap = abrFailoverCappedBitrate(
+                    abrFailoverCapBitrate(seed),
+                    latestAbrNetwork,
+                )
                 abrPhase = AbrFailoverPhase.Cap
-                meter?.reseed(abrFailoverReseedBitrate(seed))
+                meter?.reseed(cap.toLong().coerceAtLeast(100_000L))
                 selector.parameters = selector.parameters.buildUpon()
                     .setMaxVideoBitrate(cap)
                     .build()
@@ -1039,25 +1044,31 @@ fun PlayerScreen(
                 if (trackSelector !== selector) return@LaunchedEffect
             }
             // Soft release, then a second climb — uncapping immediately thrash-climbs
-            // on a cold meter after a CDN swap.
+            // on a cold meter after a CDN swap. Clamp under the live network ceiling.
             abrPhase = AbrFailoverPhase.Soft
-            meter?.reseed(soft.toLong())
+            val soft = abrFailoverCappedBitrate(
+                abrFailoverReleaseBitrate(seed),
+                latestAbrNetwork,
+            )
+            meter?.reseed(soft.toLong().coerceAtLeast(100_000L))
             selector.parameters = selector.parameters.buildUpon()
                 .setMaxVideoBitrate(soft)
                 .build()
             delay(abrFailoverReleaseHoldMs(hostRtt))
             if (trackSelector !== selector) return@LaunchedEffect
             abrPhase = AbrFailoverPhase.Climb
-            val climb = abrFailoverClimbBitrate(seed)
-            meter?.reseed(climb.toLong())
+            val climb = abrFailoverCappedBitrate(abrFailoverClimbBitrate(seed), latestAbrNetwork)
+            meter?.reseed(climb.toLong().coerceAtLeast(100_000L))
             selector.parameters = selector.parameters.buildUpon()
                 .setMaxVideoBitrate(climb)
                 .build()
             delay(abrFailoverClimbHoldMs(hostRtt))
             if (trackSelector === selector) {
                 meter?.clearReseed()
+                // End on the live network ceiling — never blind MAX on cell.
+                val ceiling = abrNetworkLiveMaxVideoBitrate(latestAbrNetwork)
                 selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(Int.MAX_VALUE)
+                    .setMaxVideoBitrate(ceiling)
                     .build()
             }
         } finally {

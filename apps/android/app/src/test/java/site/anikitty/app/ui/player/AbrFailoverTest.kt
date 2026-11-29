@@ -59,6 +59,56 @@ class AbrFailoverTest {
     }
 
     @Test
+    fun failoverRungsRespectLiveNetworkCeiling() {
+        val seed = 1_500_000
+        // Soft must be recomputed after Cap delay — Wi‑Fi → Metered mid-ladder
+        // must not keep the unclamped Soft rung (PlayerScreen re-reads latestAbrNetwork).
+        val softWifi = abrFailoverCappedBitrate(
+            abrFailoverReleaseBitrate(seed),
+            AbrNetworkClass.Wifi,
+        )
+        val softMetered = abrFailoverCappedBitrate(
+            abrFailoverReleaseBitrate(seed),
+            AbrNetworkClass.Metered,
+        )
+        assertTrue(softWifi > softMetered)
+        assertEquals(2_400_000, softWifi)
+        assertEquals(1_200_000, softMetered)
+        // Metered — Soft/Climb cannot thrash above 1.2M.
+        assertEquals(
+            1_200_000,
+            abrFailoverCappedBitrate(abrFailoverReleaseBitrate(seed), AbrNetworkClass.Metered),
+        )
+        assertEquals(
+            1_200_000,
+            abrFailoverCappedBitrate(abrFailoverClimbBitrate(seed), AbrNetworkClass.Metered),
+        )
+        // Unmetered cellular — Soft fits; Climb clamps to 2.4M.
+        assertEquals(
+            2_400_000,
+            abrFailoverCappedBitrate(abrFailoverReleaseBitrate(seed), AbrNetworkClass.UnmeteredCellular),
+        )
+        assertEquals(
+            2_400_000,
+            abrFailoverCappedBitrate(abrFailoverClimbBitrate(seed), AbrNetworkClass.UnmeteredCellular),
+        )
+        // Wi‑Fi stays uncapped.
+        assertEquals(
+            abrFailoverReleaseBitrate(seed),
+            abrFailoverCappedBitrate(abrFailoverReleaseBitrate(seed), AbrNetworkClass.Wifi),
+        )
+        assertEquals(
+            abrFailoverClimbBitrate(seed),
+            abrFailoverCappedBitrate(abrFailoverClimbBitrate(seed), AbrNetworkClass.Wifi),
+        )
+        assertEquals(
+            abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Metered),
+            abrFailoverCappedBitrate(Int.MAX_VALUE, AbrNetworkClass.Metered),
+        )
+        assertEquals(Int.MAX_VALUE, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Wifi))
+    }
+
+    @Test
     fun reseedMatchesTheSoftCap() {
         assertEquals(1_200_000L, abrFailoverReseedBitrate(4_000_000))
         assertEquals(500_000L, abrFailoverReseedBitrate(100_000))
