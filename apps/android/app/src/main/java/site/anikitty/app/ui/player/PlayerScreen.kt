@@ -5480,6 +5480,31 @@ fun PlayerScreen(
                 .padding(horizontal = 28.dp),
         )
 
+        val pipRecoveryShow = pipRecoveryVisible(
+            inPip = inPip,
+            castScreenUp = castScreenUp,
+            error = error,
+            ready = ready,
+            buffering = buffering,
+            recoveryNote = recoveryNote,
+            refreshingSources = refreshingSources,
+            playbackEnded = playbackEnded,
+        )
+        PipRecoveryGlass(
+            label = pipRecoveryLabel(
+                ready = ready,
+                buffering = buffering,
+                recoveryNote = recoveryNote,
+                refreshingSources = refreshingSources,
+                playbackEnded = playbackEnded,
+            ),
+            visible = pipRecoveryShow,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 10.dp, start = 8.dp, end = 8.dp),
+        )
+
         if (error != null) {
             val errorView = androidx.compose.ui.platform.LocalView.current
             androidx.compose.runtime.LaunchedEffect(error) {
