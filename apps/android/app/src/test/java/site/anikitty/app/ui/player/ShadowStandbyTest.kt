@@ -143,6 +143,35 @@ class ShadowStandbyTest {
     }
 
     @Test
+    fun offlineCacheStallHoldThenLeaveShadow() {
+        assertEquals(
+            OfflineCacheStallAction.HoldRetry,
+            offlineCacheStallAction(offlineRetried = false, shadowLeaveReady = true),
+        )
+        assertEquals(
+            OfflineCacheStallAction.HoldRetry,
+            offlineCacheStallAction(offlineRetried = false, shadowLeaveReady = false),
+        )
+        assertEquals(
+            OfflineCacheStallAction.LeaveShadow,
+            offlineCacheStallAction(offlineRetried = true, shadowLeaveReady = true),
+        )
+        assertEquals(
+            OfflineCacheStallAction.None,
+            offlineCacheStallAction(offlineRetried = true, shadowLeaveReady = false),
+        )
+        assertEquals("Offline · retry", offlineCacheStallRecoveryNote(OfflineCacheStallAction.HoldRetry))
+        assertEquals("Switching source", offlineCacheStallRecoveryNote(OfflineCacheStallAction.LeaveShadow))
+        assertEquals("Offline · stall", offlineCacheStallRecoveryNote(OfflineCacheStallAction.None))
+        // Leave-ready uses the short shadow budget; bare hold uses cold.
+        assertEquals(SHADOW_STALL_MS, offlineCacheStallBudgetMs(shadowLeaveReady = true))
+        assertEquals(COLD_STALL_MS, offlineCacheStallBudgetMs(shadowLeaveReady = false))
+        // Live path must still ignore the offline policy when not offline.
+        assertFalse(offlinePlaybackHoldsSource(playingOffline = false))
+        assertTrue(offlinePlaybackHoldsSource(playingOffline = true))
+    }
+
+    @Test
     fun armAllowsHlsCacheButSwapWaitsUntilOfflineEnds() {
         assertTrue(liveShadowArmAllowed(playbackLocal = false))
         assertFalse(liveShadowArmAllowed(playbackLocal = true, playingOffline = false))
