@@ -604,6 +604,8 @@ fun PlayerScreen(
     /** Bumps so Sources LEAD/HOT/DOWN recompose when probe samples land. */
     var hostHealthTick by remember { mutableIntStateOf(0) }
     val latestPlaylist by rememberUpdatedState(playlist)
+    val latestShadowHost by rememberUpdatedState(shadowHost)
+    val latestShadowAt by rememberUpdatedState(shadowAt)
     LaunchedEffect(panel, source?.url, shadowHost) {
         if (panel != PlayerMenuPage.Quality) return@LaunchedEffect
         // Keep Sources RTT live while the glass sheet is open — LEAD / STANDBY
@@ -614,11 +616,15 @@ fun PlayerScreen(
         while (true) {
             val playlistHosts = glassSourceProbeHosts(
                 urls = latestPlaylist.map { it.url },
-                extraHost = shadowHost,
+                extraHost = latestShadowHost,
             )
             val playingHost = playableHost(source?.url.orEmpty())
             val mappedCdn = glassSourcesMappedCdn(source?.serverName) {
                 PlaybackHostHealth.providerCdnHost(it)
+            }
+            val shadowAgeMs = when {
+                latestShadowHost.isNullOrBlank() || latestShadowAt <= 0L -> -1L
+                else -> System.currentTimeMillis() - latestShadowAt
             }
             val preferred = glassSourcesPreferredHost(
                 playingHost = playingHost,
@@ -627,7 +633,8 @@ fun PlayerScreen(
                 mappedLatencyMs = mappedCdn?.let { PlaybackHostHealth.latencyMs(it) },
                 playlistHosts = playlistHosts,
                 affinityHosts = affinitySeedHosts(),
-                shadowHost = shadowHost,
+                shadowHost = latestShadowHost,
+                shadowStandbyAgeMs = shadowAgeMs,
                 scoreOf = { PlaybackHostHealth.score(it) },
             )
             HostHealthProbe.kickRemembered(

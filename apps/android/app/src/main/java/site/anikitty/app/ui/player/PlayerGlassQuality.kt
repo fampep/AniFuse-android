@@ -203,6 +203,31 @@ internal fun glassSourcesPlaylistPreferredHost(
 }
 
 /**
+ * Shadow preferred for Sources kick only when [shadowStandbyReady] — stale
+ * or same-host standby must not pin [HostHealthProbe.kickRemembered].
+ */
+internal fun glassSourcesShadowPreferredForKick(
+    playingHost: String?,
+    shadowHost: String?,
+    standbyAgeMs: Long,
+    freshMs: Long = SHADOW_FRESH_MS,
+): String? {
+    val playing = playingHost?.trim()?.lowercase().orEmpty()
+    val standby = shadowHost?.trim()?.lowercase().orEmpty()
+    if (
+        !shadowStandbyReady(
+            playingHost = playing,
+            standbyHost = standby,
+            standbyAgeMs = standbyAgeMs,
+            freshMs = freshMs,
+        )
+    ) {
+        return null
+    }
+    return standby
+}
+
+/**
  * Preferred host for Sources-sheet [HostHealthProbe.kickRemembered].
  * A site hostname (ani.pm brand page) with no live RTT must not win over
  * STANDBY, sibling playlist edges, or binge affinity seeds — those paint
@@ -218,6 +243,7 @@ internal fun glassSourcesPreferredHost(
     playlistHosts: List<String> = emptyList(),
     affinityHosts: List<String> = emptyList(),
     shadowHost: String? = null,
+    shadowStandbyAgeMs: Long = -1L,
     scoreOf: (String) -> Int = { 0 },
 ): String? {
     fun clean(raw: String?): String =
@@ -233,8 +259,11 @@ internal fun glassSourcesPreferredHost(
         return playing
     }
 
-    val shadow = clean(shadowHost)
-    if (shadow.isNotEmpty()) return shadow
+    glassSourcesShadowPreferredForKick(
+        playingHost = playingHost,
+        shadowHost = shadowHost,
+        standbyAgeMs = shadowStandbyAgeMs,
+    )?.let { return it }
 
     glassSourcesPlaylistPreferredHost(
         playlistHosts = playlistHosts,

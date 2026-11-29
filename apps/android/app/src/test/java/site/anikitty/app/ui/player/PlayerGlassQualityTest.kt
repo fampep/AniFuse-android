@@ -262,6 +262,7 @@ class PlayerGlassQualityTest {
                 playlistHosts = listOf("ani.pm", "cdn.playlist"),
                 affinityHosts = listOf("cdn.affinity"),
                 shadowHost = "cdn.shadow",
+                shadowStandbyAgeMs = 1_000L,
             ),
         )
         // Live RTT on the playing host beats shadow / playlist.
@@ -275,7 +276,7 @@ class PlayerGlassQualityTest {
                 shadowHost = "cdn.shadow",
             ),
         )
-        // Cold brand page → shadow, then sibling playlist, then affinity.
+        // Cold brand page → fresh shadow, then sibling playlist, then affinity.
         assertEquals(
             "cdn.shadow",
             glassSourcesPreferredHost(
@@ -284,6 +285,7 @@ class PlayerGlassQualityTest {
                 playlistHosts = listOf("ani.pm", "cdn.playlist"),
                 affinityHosts = listOf("cdn.affinity"),
                 shadowHost = "cdn.shadow",
+                shadowStandbyAgeMs = 1_000L,
             ),
         )
         assertEquals(
@@ -374,6 +376,81 @@ class PlayerGlassQualityTest {
                 playlistHosts = listOf("cdn-cold.example", "cdn-hot.example"),
                 shadowHost = null,
                 scoreOf = { if (it == "cdn-hot.example") 500 else 0 },
+            ),
+        )
+    }
+
+    @Test
+    fun glassSourcesPreferredHostKickGatesShadowOnStandbyFreshness() {
+        val freshMs = 1_000L
+        // Fresh, different-host shadow wins over playlist.
+        assertEquals(
+            "cdn-shadow.example",
+            glassSourcesPreferredHost(
+                playingHost = "cdn-play.example",
+                playingLatencyMs = null,
+                playlistHosts = listOf("cdn-sibling.example"),
+                shadowHost = "cdn-shadow.example",
+                shadowStandbyAgeMs = freshMs,
+            ),
+        )
+        // Stale shadow falls through to playlist sibling.
+        assertEquals(
+            "cdn-sibling.example",
+            glassSourcesPreferredHost(
+                playingHost = "cdn-play.example",
+                playingLatencyMs = null,
+                playlistHosts = listOf("cdn-sibling.example"),
+                shadowHost = "cdn-shadow.example",
+                shadowStandbyAgeMs = SHADOW_FRESH_MS + 1,
+            ),
+        )
+        // Same-host shadow is skipped.
+        assertEquals(
+            "cdn-sibling.example",
+            glassSourcesPreferredHost(
+                playingHost = "cdn-play.example",
+                playingLatencyMs = null,
+                playlistHosts = listOf("cdn-sibling.example"),
+                shadowHost = "cdn-play.example",
+                shadowStandbyAgeMs = freshMs,
+            ),
+        )
+        // Live RTT on playing host still beats a fresh shadow.
+        assertEquals(
+            "cdn-play.example",
+            glassSourcesPreferredHost(
+                playingHost = "cdn-play.example",
+                playingLatencyMs = 42L,
+                playlistHosts = listOf("cdn-sibling.example"),
+                shadowHost = "cdn-shadow.example",
+                shadowStandbyAgeMs = freshMs,
+            ),
+        )
+        // Null shadow unchanged — playlist wins.
+        assertEquals(
+            "cdn-sibling.example",
+            glassSourcesPreferredHost(
+                playingHost = "cdn-play.example",
+                playingLatencyMs = null,
+                playlistHosts = listOf("cdn-sibling.example"),
+                shadowHost = null,
+                shadowStandbyAgeMs = -1L,
+            ),
+        )
+        assertNull(
+            glassSourcesShadowPreferredForKick(
+                playingHost = "cdn-play.example",
+                shadowHost = "cdn-shadow.example",
+                standbyAgeMs = SHADOW_FRESH_MS + 1,
+            ),
+        )
+        assertEquals(
+            "cdn-shadow.example",
+            glassSourcesShadowPreferredForKick(
+                playingHost = "cdn-play.example",
+                shadowHost = "cdn-shadow.example",
+                standbyAgeMs = freshMs,
             ),
         )
     }
