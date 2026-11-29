@@ -174,6 +174,11 @@ class PlayerGlassQualityTest {
             glassSourcePulseLabel(selected = false, latencyMs = null, score = -1, cold = true),
         )
         assertEquals("STANDBY", glassShadowStandbyLabel(null))
+        assertEquals("Looking for a fresh stream…", glassRefreshOverlayTitle(null))
+        assertEquals("Looking for a fresh stream…", glassRefreshOverlayTitle("  "))
+        assertEquals("Switching source · cdn-dead", glassRefreshOverlayTitle("cdn-dead"))
+        assertEquals("Handing off to standby", glassRefreshOverlayMeta(shadowReady = true))
+        assertEquals("Probing the next healthy CDN", glassRefreshOverlayMeta(shadowReady = false))
         assertEquals("STANDBY · 55ms", glassShadowStandbyLabel(55L))
         assertEquals(
             "AniPM · 1080p · SUB · failover",
