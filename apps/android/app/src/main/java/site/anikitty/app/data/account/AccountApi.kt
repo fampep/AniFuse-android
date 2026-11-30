@@ -14,21 +14,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Public origin for AniFuse cloud accounts (Caddy → :8792). */
-internal const val ACCOUNT_API_ORIGIN = "https://account.anikitty.moe"
+const val ACCOUNT_API_ORIGIN = "https://account.anikitty.moe"
 
-internal data class AccountUser(
+data class AccountUser(
     val id: Long,
     val email: String,
     val username: String,
 )
 
-internal data class AccountStats(
+data class AccountStats(
     val totalUsers: Long,
     val activeUsers24h: Long,
     val totalDownloads: Long,
 )
 
-internal data class ChatMessageDto(
+data class ChatMessageDto(
     val id: Long,
     val userId: Long,
     val username: String,
@@ -36,7 +36,7 @@ internal data class ChatMessageDto(
     val createdAt: String,
 )
 
-internal data class CommentDto(
+data class CommentDto(
     val id: Long,
     val userId: Long,
     val username: String,
@@ -49,7 +49,7 @@ internal data class CommentDto(
     val createdAt: String,
 )
 
-internal class AccountApi(
+class AccountApi(
     private val origin: String = ACCOUNT_API_ORIGIN,
 ) {
     suspend fun register(email: String, username: String, password: String): Pair<String, AccountUser> =

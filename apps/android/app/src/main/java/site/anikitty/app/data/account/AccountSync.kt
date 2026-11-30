@@ -21,7 +21,7 @@ import site.anikitty.app.data.local.WatchHistoryEntity
  * Sealed vault sync — pull-first on login, debounced push on every playhead write,
  * AniList link seal, offline comment flush.
  */
-internal class AccountSync(
+class AccountSync(
     private val api: AccountApi,
     private val account: AccountStore,
     private val historyDao: WatchHistoryDao,
