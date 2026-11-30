@@ -53,9 +53,11 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsBookmarkOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
+import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.components.stageGlassPlate
-import site.anikitty.app.ui.theme.kittyGlassSoft
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -438,60 +440,56 @@ fun MySpaceFeed(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .stageGlassPlate(shape = RoundedCornerShape(28.dp), elevated = true)
-                        .padding(18.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "YOUR STAGE",
+                            color = palette.faint,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.6.sp,
+                        )
+                        Text(
+                            "Library",
+                            color = palette.text,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 34.sp,
+                            letterSpacing = (-1.1).sp,
+                        )
+                    }
                     Row(
+                        modifier = Modifier
+                            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "YOUR STAGE",
-                                color = palette.faint,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                                letterSpacing = 1.6.sp,
-                            )
-                            Text(
-                                "Library",
-                                color = palette.text,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 34.sp,
-                                letterSpacing = (-1.1).sp,
-                            )
-                        }
                         Text(
                             text = if (selecting) "Cancel" else "Select",
                             color = palette.text,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
                                 .spacePress {
                                     if (selecting) leaveSelection() else selecting = true
-                                },
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                         )
                         ProfileMark(
                             imageUrl = viewer?.avatarUrl ?: avatarUrl,
-                            size = 52.dp,
-                            modifier = Modifier.spacePress(onOpenAccount),
+                            size = 34.dp,
+                            modifier = Modifier
+                                .padding(start = 2.dp, end = 2.dp)
+                                .spacePress(onOpenAccount),
                         )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LibraryStat("Continue", continueWatching.size.toString(), Modifier.weight(1f))
-                        LibraryStat("Week", "${weekMinutes}m", Modifier.weight(1f))
-                        LibraryStat("Saved", history.size.toString(), Modifier.weight(1f))
                     }
                 }
             }
@@ -499,8 +497,21 @@ fun MySpaceFeed(
             item {
                 Row(
                     modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LibraryStat("Continue", continueWatching.size.toString(), Modifier.weight(1f))
+                    LibraryStat("Week", "${weekMinutes}m", Modifier.weight(1f))
+                    LibraryStat("Saved", history.size.toString(), Modifier.weight(1f))
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf(
@@ -509,44 +520,39 @@ fun MySpaceFeed(
                         "alpha" to "A–Z",
                     ).forEach { (id, label) ->
                         val selected = librarySort == id
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        Text(
+                            label,
+                            color = if (selected) Color.Black else palette.muted,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .then(
+                                    if (selected) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color.White)
+                                            .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                    } else {
+                                        Modifier.kittyGlassRail(
+                                            shape = RoundedCornerShape(999.dp),
+                                            elevation = 4.dp,
+                                        )
+                                    },
+                                )
                                 .spacePress { librarySort = id }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                label,
-                                color = if (selected) palette.text else palette.muted,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .height(2.dp)
-                                    .width(if (selected) 22.dp else 0.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) Color.White else Color.Transparent),
-                            )
-                        }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
                     }
                 }
             }
             item {
-                val weekShape = RoundedCornerShape(16.dp)
+                val weekShape = RoundedCornerShape(18.dp)
                 Row(
                     modifier = Modifier
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 16.dp)
                         .fillMaxWidth()
-                        .kittyGlassSoft(weekShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
-                            ),
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), weekShape)
+                        .kittyGlassRail(shape = weekShape, elevation = 8.dp)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -684,13 +690,11 @@ fun MySpaceFeed(
 private fun LibraryStat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF151515))
-            .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
-        Text(label, color = Color(0xFF707070), fontSize = 11.sp, maxLines = 1)
+        Text(label, color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -757,18 +761,9 @@ private fun CloudSyncBlock(
                             .clip(CircleShape)
                             .then(
                                 if (syncing) {
-                                    Modifier
-                                        .stageGlassPlate(shape = CircleShape, elevated = true)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.14f),
-                                                    Color.Transparent,
-                                                ),
-                                            ),
-                                        )
+                                    Modifier.stageGlassPlate(shape = CircleShape, elevated = true)
                                 } else {
-                                    Modifier
+                                    Modifier.kittyGlassRail(shape = CircleShape, elevation = 4.dp)
                                 },
                             )
                             .clickable(enabled = !syncing, onClick = onSync),
@@ -918,11 +913,10 @@ private fun CloudSyncBlock(
             } else {
                 val row = postersForTab(selectedTab, favourites, cloudLists, history, downloads)
                 if (row.isEmpty()) {
-                    Text(
-                        "Nothing in $selectedTab yet.",
-                        color = palette.muted,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    KittyEmptyState(
+                        title = "Nothing in $selectedTab yet",
+                        body = "Favourite a show, or set it to Watching, and it lands here.",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 } else {
                     LazyRow(
@@ -974,11 +968,10 @@ private fun OfflineDownloadsShelf(
             .getOrDefault(0L)
     }
     if (downloads.isEmpty()) {
-        Text(
-            "Nothing in Downloads yet.",
-            color = palette.muted,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        KittyEmptyState(
+            title = "Nothing in Downloads yet",
+            body = "Save an episode offline from the player and it will show up here.",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         return
     }
@@ -1254,21 +1247,16 @@ private fun FavoritesBlock(
             color = palette.text.copy(alpha = 0.6f),
         )
         if (favourites.isEmpty()) {
-            EmptyPanel(
-                icon = {
-                    site.anikitty.app.ui.components.KittyFace(
-                        modifier = Modifier.size(56.dp),
-                        contentDescription = null,
-                    )
-                },
+            KittyEmptyState(
                 title = "Your favorites will gather here",
                 body = if (linked) {
                     "Favourite a show on AniList and it will show up in this row."
                 } else {
                     "Sign in and your AniList favorites will land here."
                 },
-                action = "Browse",
+                actionLabel = "Browse",
                 onAction = onBrowse,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         } else {
             Column(
@@ -1291,63 +1279,6 @@ private fun FavoritesBlock(
     }
 }
 
-@Composable
-private fun EmptyPanel(
-    icon: @Composable () -> Unit,
-    title: String,
-    body: String,
-    action: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .kittyGlassSoft(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
-                ),
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-            .padding(vertical = 40.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            icon()
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.text.copy(alpha = 0.8f),
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.muted,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            if (action != null && onAction != null) {
-                Text(
-                    text = action,
-                    color = palette.onAccent,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.accent)
-                        .spacePress(onAction)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun SpacePoster(
@@ -1842,17 +1773,10 @@ private fun WatchSelectBar(
 ) {
     val palette = LocalKittyPalette.current
     val ready = count > 0 && !busy
-    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .kittyGlassSoft(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
-                ),
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 16.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

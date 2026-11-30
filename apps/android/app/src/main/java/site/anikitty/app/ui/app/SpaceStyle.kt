@@ -40,6 +40,7 @@ import site.anikitty.app.ui.components.KittyAttention
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -233,29 +234,28 @@ fun SpaceChip(
 ) {
     val palette = LocalKittyPalette.current
     val text by animateColorAsState(
-        if (selected) palette.text else palette.muted,
+        if (selected) Color.Black else palette.muted,
         tween(KittyMotion.duration(180)),
         label = "chipText",
     )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Text(
+        text = label,
+        color = text,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+        fontSize = 13.sp,
         modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 44.dp)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                } else {
+                    Modifier.kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                },
+            )
             .spacePress(onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = label,
-            color = text,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 13.sp,
-        )
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(width = if (selected) 22.dp else 0.dp, height = 2.dp)
-                .clip(CircleShape)
-                .background(if (selected) Color.White else Color.Transparent),
-        )
-    }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    )
 }

@@ -22,13 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,7 +58,9 @@ import site.anikitty.app.data.download.downloadAhead
 import site.anikitty.app.data.download.downloadShelfSubtitle
 import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageArrive
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.data.updates.AppReleaseClient
@@ -70,6 +70,8 @@ import site.anikitty.app.data.updates.isNewerAppBuild
 import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.LookState
 
@@ -248,19 +250,18 @@ internal fun NotificationCenter(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .spacePress(onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = palette.text)
+            StageGlassDisc(onClick = onBack, size = 48.dp) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = palette.text,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(
                     "INBOX",
                     color = palette.muted,
@@ -276,22 +277,47 @@ internal fun NotificationCenter(
                     letterSpacing = (-0.6).sp,
                 )
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(
-                onClick = { persist(read + visible.map { it.id }, cleared) },
-                enabled = visible.any { it.id !in read },
+            val canMark = visible.any { it.id !in read }
+            val canClear = visible.isNotEmpty()
+            Row(
+                modifier = Modifier
+                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text("Mark read", color = if (visible.any { it.id !in read }) palette.text else palette.faint)
-            }
-            TextButton(
-                onClick = { persist(read, cleared + visible.map { it.id }) },
-                enabled = visible.isNotEmpty(),
-            ) {
-                Text("Clear", color = if (visible.isNotEmpty()) palette.text else palette.faint)
+                Text(
+                    "Mark read",
+                    color = if (canMark) palette.text else palette.faint,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .then(
+                            if (canMark) {
+                                Modifier.spacePress { persist(read + visible.map { it.id }, cleared) }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+                Text(
+                    "Clear",
+                    color = if (canClear) palette.text else palette.faint,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .then(
+                            if (canClear) {
+                                Modifier.spacePress { persist(read, cleared + visible.map { it.id }) }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
             }
         }
         when {
@@ -304,20 +330,11 @@ internal fun NotificationCenter(
                 )
             }
             visible.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 28.dp, vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("You're all caught up", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                    Text(
-                        "New episodes for shows you follow, finished downloads, and app updates show up here.",
-                        color = palette.muted,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
+                KittyEmptyState(
+                    title = "You're all caught up",
+                    body = "New episodes for shows you follow, finished downloads, and app updates show up here.",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 36.dp),
+                )
             }
             else -> {
                 LazyColumn(

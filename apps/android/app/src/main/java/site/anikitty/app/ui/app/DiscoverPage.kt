@@ -67,6 +67,7 @@ import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyChip
 import site.anikitty.app.ui.components.StageGlassDisc
+import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
@@ -74,6 +75,8 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 
 /** Genres worth a one-tap entry on Discover. */
@@ -273,7 +276,7 @@ fun DiscoverFeed(
             ),
     ) {
         Row(
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -292,16 +295,26 @@ fun DiscoverFeed(
                     letterSpacing = (-0.8).sp,
                 )
             }
-            DiscoverIconButton(Icons.Outlined.Search, "Search", onOpenSearch)
-            DiscoverIconButton(Icons.Outlined.Tune, "Filters", { sheet = true })
+            // Floating glass cluster — poster haze bleeds through the frost.
+            Row(
+                modifier = Modifier
+                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DiscoverIconButton(Icons.Outlined.Search, "Search", onOpenSearch)
+                DiscoverIconButton(Icons.Outlined.Tune, "Filters", { sheet = true })
+            }
         }
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 modifier = Modifier
+                    .padding(start = 12.dp, end = 8.dp, bottom = bottomInset)
                     .width(112.dp)
                     .fillMaxHeight()
+                    .kittyGlassRail(shape = RoundedCornerShape(22.dp), elevation = 8.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 8.dp, bottom = bottomInset),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 DISCOVER_CATEGORIES.forEach { name ->
@@ -309,11 +322,18 @@ fun DiscoverFeed(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (on) {
+                                    Modifier.stageFrosted(RoundedCornerShape(14.dp))
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .spacePress {
                                 category = name
                                 if (applied.active()) apply(DiscoverFilter())
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -382,7 +402,10 @@ fun DiscoverFeed(
                         color = palette.text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 20.sp,
-                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
                 if (filtering) {
