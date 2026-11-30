@@ -71,6 +71,34 @@ internal fun castSegmentWarmShouldRetargetOnPathHeightDrop(
 ): Boolean = castWarmKeysShouldRetagOnPathCeilingDrop(fromHeightKey, toHeightKey)
 
 /**
+ * Path-drop SoftReplace retarget window: prefer the live muted ShadowStandby
+ * buffered duration; fall back to the last span streamed into CastRelay so
+ * prepare-hit still covers media-sequence after the keeper/prefetcher clears.
+ */
+internal fun castPathDropRetargetSpanMs(
+    liveShadowBufferedMs: Long,
+    rememberedSpanMs: Long = 0L,
+): Long {
+    val live = liveShadowBufferedMs.coerceAtLeast(0L)
+    if (live > 0L) return live
+    return rememberedSpanMs.coerceAtLeast(0L)
+}
+
+/**
+ * Playhead for path-drop segment retarget: muted shadow position first, then
+ * the last span head, then the live Cast receiver clock.
+ */
+internal fun castPathDropRetargetPlayheadMs(
+    liveShadowPositionMs: Long,
+    receiverPlayheadMs: Long,
+    rememberedPlayheadMs: Long = 0L,
+): Long {
+    liveShadowPositionMs.takeIf { it > 0L }?.let { return it }
+    rememberedPlayheadMs.takeIf { it > 0L }?.let { return it }
+    return receiverPlayheadMs.coerceAtLeast(0L)
+}
+
+/**
  * Masters with STREAM-INF pick a different media playlist under a tighter
  * ceiling — segment URLs change. Media-only playlists share the same span
  * across height keys, so path-drop only needs a warm touch.

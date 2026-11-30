@@ -231,6 +231,18 @@ internal object CastAwayStandbyKeeper {
     }
 
     /**
+     * Live muted ShadowStandby buffered window — SoftReplace path-drop retarget
+     * streams this span into CastRelay by media-sequence under the tighter
+     * SoftReplace ceiling (not just the thin playhead lead).
+     */
+    fun shadowBufferedSpanMs(): Long =
+        prefetcher.get()?.bufferedDurationMs()?.coerceAtLeast(0L) ?: 0L
+
+    /** Muted shadow playhead; 0 when the keeper has no armed prefetcher. */
+    fun shadowPositionMs(): Long =
+        prefetcher.get()?.positionMs()?.coerceAtLeast(0L) ?: 0L
+
+    /**
      * Rate-limited keep-alive. Safe on the service main ticker — heavy work
      * (CastRelay prefetch + ShadowStandbyPrefetch arm) runs on [warmIo].
      */
@@ -359,11 +371,11 @@ internal object CastAwayStandbyKeeper {
             )
             // Second pass — stream ShadowStandbyPrefetch spans into CastRelay by
             // media-sequence so mid-show SoftReplace paints without seek-cold TTFB.
+            // Also stamps helper remembered span for path-drop SoftReplace retarget.
             segmentLead?.let { source ->
                 if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
-                    val shadow = prefetcher.get()
-                    val spanMs = shadow?.bufferedDurationMs()?.coerceAtLeast(0L) ?: 0L
-                    val shadowHead = shadow?.positionMs()?.takeIf { it > 0L } ?: playheadMs
+                    val spanMs = shadowBufferedSpanMs()
+                    val shadowHead = shadowPositionMs().takeIf { it > 0L } ?: playheadMs
                     runCatching {
                         helper.warmLeadSegments(
                             source = source,

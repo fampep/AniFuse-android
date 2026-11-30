@@ -256,7 +256,9 @@ class CastRelay(context: Context) {
      * SoftReplace path-height drop: after warm-key retag 1080→480, drop
      * taller-variant lead bodies and re-warm MAP + playhead span under the
      * tighter preferred variant so prepare-hit media matches the clamped
-     * playlist. Media-only playlists share segment URLs — warm-touch only.
+     * playlist. [spanMs] is the muted ShadowStandby buffered window — stream
+     * that media-sequence range (not just the thin playhead lead). Media-only
+     * playlists share segment URLs — warm-touch only.
      */
     fun retargetLeadSegmentsOnPathHeightDrop(
         url: String,

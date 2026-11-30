@@ -2659,6 +2659,7 @@ fun PlayerScreen(
     val latestShadowReady by rememberUpdatedState(shadowReadyNow())
     val latestAbrNetwork by rememberUpdatedState(liveAbrNetwork)
     val latestIsCasting by rememberUpdatedState(isCasting)
+    val latestCastHelper by rememberUpdatedState(castHelper)
     LaunchedEffect(anilistId, episode, shadowPrefetcher) {
         while (isActive) {
             val standby = latestShadowList.firstOrNull()
@@ -2710,6 +2711,15 @@ fun PlayerScreen(
                             needsReseek -> shadowPrefetcher.reseek(seek)
                         }
                         shadowPrefetchHot = shadowPrefetcher.isHot()
+                        // Theater owns ShadowStandby while hasScreen — stamp the
+                        // muted buffer so SoftReplace path-drop retarget streams
+                        // the span into CastRelay by media-sequence.
+                        if (latestIsCasting && shadowPrefetchHot) {
+                            latestCastHelper?.noteShadowStandbyWindow(
+                                spanMs = shadowPrefetcher.bufferedDurationMs(),
+                                playheadMs = shadowPrefetcher.positionMs(),
+                            )
+                        }
                     }
                 }
                 ShadowPrefetchLane.NextEpisode -> {

@@ -1120,6 +1120,15 @@ class CastLifetimeTest {
         // Segment-span retarget rides the same path-drop predicate.
         assertTrue(castSegmentWarmShouldRetargetOnPathHeightDrop(1080, 480))
         assertFalse(castSegmentWarmShouldRetargetOnPathHeightDrop(480, 0))
+        // Path-drop re-warm must carry ShadowStandby spanMs (not thin lead-only).
+        assertEquals(
+            5_000L,
+            castPathDropRetargetSpanMs(liveShadowBufferedMs = 5_000L, rememberedSpanMs = 0L),
+        )
+        assertEquals(
+            3_200L,
+            castPathDropRetargetSpanMs(liveShadowBufferedMs = 0L, rememberedSpanMs = 3_200L),
+        )
     }
 
     @Test

@@ -503,5 +503,88 @@ class CastRelayTest {
                 listOf("https://cdn-b.example/480/seg-10.m4s"),
             ).map { it.sourceUrl },
         )
+        // Path-drop retarget prefers live ShadowStandby span over remembered.
+        assertEquals(
+            6_000L,
+            castPathDropRetargetSpanMs(
+                liveShadowBufferedMs = 6_000L,
+                rememberedSpanMs = 2_400L,
+            ),
+        )
+        // Cleared keeper falls back to the last span streamed into CastRelay.
+        assertEquals(
+            4_000L,
+            castPathDropRetargetSpanMs(
+                liveShadowBufferedMs = 0L,
+                rememberedSpanMs = 4_000L,
+            ),
+        )
+        assertEquals(
+            0L,
+            castPathDropRetargetSpanMs(
+                liveShadowBufferedMs = 0L,
+                rememberedSpanMs = 0L,
+            ),
+        )
+        // Shadow playhead → remembered → receiver clock.
+        assertEquals(
+            18_000L,
+            castPathDropRetargetPlayheadMs(
+                liveShadowPositionMs = 18_000L,
+                receiverPlayheadMs = 12_000L,
+                rememberedPlayheadMs = 15_000L,
+            ),
+        )
+        assertEquals(
+            15_000L,
+            castPathDropRetargetPlayheadMs(
+                liveShadowPositionMs = 0L,
+                receiverPlayheadMs = 12_000L,
+                rememberedPlayheadMs = 15_000L,
+            ),
+        )
+        assertEquals(
+            12_000L,
+            castPathDropRetargetPlayheadMs(
+                liveShadowPositionMs = 0L,
+                receiverPlayheadMs = 12_000L,
+                rememberedPlayheadMs = 0L,
+            ),
+        )
+        // Mid-show path-drop with shadow span covers forward media-sequence
+        // under the tighter variant (not just the 2.4s playhead lead).
+        val media480 = """
+            #EXTM3U
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            seg-100.m4s
+            #EXTINF:4.0,
+            seg-101.m4s
+            #EXTINF:4.0,
+            seg-102.m4s
+            #EXTINF:4.0,
+            seg-103.m4s
+            #EXTINF:4.0,
+            seg-104.m4s
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "https://cdn.example/480/init.mp4",
+                "https://cdn.example/480/seg-102.m4s",
+                "https://cdn.example/480/seg-103.m4s",
+                "https://cdn.example/480/seg-104.m4s",
+            ),
+            castRelayPlayheadSegmentUrls(
+                playlistText = media480,
+                baseUrl = "https://cdn.example/480/index.m3u8",
+                playheadMs = 14_000L,
+                limit = 4,
+                spanMs = castPathDropRetargetSpanMs(
+                    liveShadowBufferedMs = 8_000L,
+                    rememberedSpanMs = 0L,
+                ),
+            ),
+        )
     }
 }

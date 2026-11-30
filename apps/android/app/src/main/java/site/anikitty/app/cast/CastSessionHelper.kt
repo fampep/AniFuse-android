@@ -181,6 +181,14 @@ class CastSessionHelper private constructor(
     @Volatile private var warmKeys: Map<String, Int> = emptyMap()
     private val warmKeysLock = Any()
 
+    /**
+     * Last muted ShadowStandby buffer window streamed into CastRelay (or noted
+     * from theater / browse-away prefetch). Path-drop SoftReplace retarget
+     * falls back here when the live keeper prefetcher is cleared.
+     */
+    @Volatile private var rememberedShadowSpanMs: Long = 0L
+    @Volatile private var rememberedShadowPlayheadMs: Long = 0L
+
     /** True after any successful upstream playlist cache for this cast session. */
     @Volatile var upstreamWarmed: Boolean = false
         private set
@@ -800,14 +808,32 @@ class CastSessionHelper private constructor(
         } else {
             receiverPositionMs().coerceAtLeast(0L)
         }
+        val span = spanMs.coerceAtLeast(0L)
+        if (span > 0L) {
+            noteShadowStandbyWindow(spanMs = span, playheadMs = head)
+        }
         return runCatching {
             relay.warmLeadSegmentsFor(
                 url = source.url,
                 maxHeight = maxVideoHeight,
                 playheadMs = head,
-                spanMs = spanMs.coerceAtLeast(0L),
+                spanMs = span,
             )
         }.getOrDefault(0)
+    }
+
+    /**
+     * Theater / browse-away ShadowStandby stamps the muted buffer window so
+     * SoftReplace path-drop retarget can re-warm by media-sequence under the
+     * tighter SoftReplace ceiling even after the prefetcher is released.
+     */
+    fun noteShadowStandbyWindow(spanMs: Long, playheadMs: Long = -1L) {
+        val span = spanMs.coerceAtLeast(0L)
+        if (span <= 0L) return
+        rememberedShadowSpanMs = span
+        if (playheadMs >= 0L) {
+            rememberedShadowPlayheadMs = playheadMs
+        }
     }
 
     /** How many lead segment bodies CastRelay currently holds. */
@@ -822,7 +848,8 @@ class CastSessionHelper private constructor(
      * (1080 / Auto) may retag down to the tighter SoftReplace height when the
      * CastRelay body is still present — presentPlaylist caps the uncapped
      * master, then [CastRelay.retargetLeadSegmentsOnPathHeightDrop] remaps the
-     * playhead-aligned lead span under the tighter variant.
+     * muted ShadowStandby media-sequence window ([spanMs]) under the tighter
+     * variant — not just the thin playhead lead.
      */
     private fun confirmWarmHit(url: String, heightKey: Int, maxVideoHeight: Int?): Boolean {
         val exactHit = castWarmKeyMatches(warmKeys, url, maxVideoHeight)
@@ -839,13 +866,24 @@ class CastSessionHelper private constructor(
             val fromKey = pathDropFrom
             if (fromKey != null) {
                 // Prepare-hit SoftReplace skips prefetch — retarget here so the
-                // TV does not paint a taller variant's warmed window.
+                // TV does not paint a taller variant's warmed window. Stream the
+                // muted shadow buffer span by media-sequence under the clamp.
+                val spanMs = castPathDropRetargetSpanMs(
+                    liveShadowBufferedMs = CastAwayStandbyKeeper.shadowBufferedSpanMs(),
+                    rememberedSpanMs = rememberedShadowSpanMs,
+                )
+                val playheadMs = castPathDropRetargetPlayheadMs(
+                    liveShadowPositionMs = CastAwayStandbyKeeper.shadowPositionMs(),
+                    receiverPlayheadMs = receiverPositionMs(),
+                    rememberedPlayheadMs = rememberedShadowPlayheadMs,
+                )
                 runCatching {
                     relay.retargetLeadSegmentsOnPathHeightDrop(
                         url = url,
                         fromHeightKey = fromKey,
                         maxHeight = maxVideoHeight,
-                        playheadMs = receiverPositionMs().coerceAtLeast(0L),
+                        playheadMs = playheadMs,
+                        spanMs = spanMs,
                     )
                 }
             }
@@ -1515,6 +1553,8 @@ class CastSessionHelper private constructor(
             warmKeys = emptyMap()
             upstreamWarmed = false
         }
+        rememberedShadowSpanMs = 0L
+        rememberedShadowPlayheadMs = 0L
         clearProgress()
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
         CastPlaybackService.demoteIfIdle()
@@ -1551,6 +1591,8 @@ class CastSessionHelper private constructor(
         loadLivePosition = null
         ticketItem.set(null)
         ticketSource.set(null)
+        rememberedShadowSpanMs = 0L
+        rememberedShadowPlayheadMs = 0L
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
         clearProgress()
         CastPlaybackService.demoteIfIdle()
