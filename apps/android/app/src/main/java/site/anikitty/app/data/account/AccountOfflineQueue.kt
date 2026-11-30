@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Durable offline queue for comments / likes / reports until vault flush. */
-internal class AccountOfflineQueue(context: Context) {
+class AccountOfflineQueue(context: Context) {
     private val prefs = context.getSharedPreferences("anikitty_account_queue", Context.MODE_PRIVATE)
 
     sealed class Item {
