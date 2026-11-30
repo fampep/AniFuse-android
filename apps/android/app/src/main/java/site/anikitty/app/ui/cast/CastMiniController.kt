@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -70,10 +72,11 @@ import site.anikitty.app.cast.castMiniProgressFraction
 import site.anikitty.app.cast.castMiniSeekTarget
 import site.anikitty.app.data.servers.playableHost
 import site.anikitty.app.ui.components.StageProgressBar
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.player.glassSkipLabel
 import site.anikitty.app.ui.theme.KittyHaptics
-import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
@@ -263,6 +266,7 @@ internal fun CastMiniControllerBar(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(22.dp)
     val progress = castMiniProgressFraction(snapshot.positionMs, snapshot.durationMs)
     val episodeLine = if (queueBusy) {
@@ -284,7 +288,7 @@ internal fun CastMiniControllerBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 6.dp)
             .semantics(mergeDescendants = false) { }
             .clearAndSetSemantics { contentDescription = talkBack },
@@ -292,7 +296,8 @@ internal fun CastMiniControllerBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .stageGlassPlate(shape = shape, elevated = true),
+                .kittyFloatingChrome(shape = shape, elevation = 18.dp)
+                .padding(bottom = 4.dp),
         ) {
             StageProgressBar(
                 fraction = progress,
@@ -321,7 +326,13 @@ internal fun CastMiniControllerBar(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.08f)),
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                            ),
+                        )
+                        .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
                 ) {
                     if (!snapshot.coverImageUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -334,7 +345,7 @@ internal fun CastMiniControllerBar(
                         Icon(
                             Icons.Rounded.CastConnected,
                             contentDescription = null,
-                            tint = PlayerChrome.Paper,
+                            tint = palette.text,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(22.dp),
@@ -344,8 +355,15 @@ internal fun CastMiniControllerBar(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        "ON TV",
+                        color = palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.6.sp,
+                    )
+                    Text(
                         snapshot.title,
-                        color = PlayerChrome.Paper,
+                        color = palette.text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -353,7 +371,7 @@ internal fun CastMiniControllerBar(
                     )
                     Text(
                         episodeLine,
-                        color = PlayerChrome.Graphite,
+                        color = palette.muted,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -423,13 +441,13 @@ internal fun CastMiniControllerBar(
                 val kind = skipKind ?: return@AnimatedVisibility
                 Text(
                     glassSkipLabel(kind),
-                    color = PlayerChrome.Paper,
+                    color = palette.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 10.dp)
-                        .stageGlassPlate(shape = RoundedCornerShape(14.dp), elevated = false)
+                        .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 6.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -456,10 +474,11 @@ private fun CastMiniIcon(
     description: String,
     onClick: () -> Unit,
 ) {
+    val palette = LocalKittyPalette.current
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(CircleShape)
+            .kittyGlassRail(shape = CircleShape, elevation = 0.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -475,7 +494,7 @@ private fun CastMiniIcon(
         Icon(
             icon,
             contentDescription = null,
-            tint = PlayerChrome.Paper,
+            tint = palette.text,
             modifier = Modifier.size(20.dp),
         )
     }
