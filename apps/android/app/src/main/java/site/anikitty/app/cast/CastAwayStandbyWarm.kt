@@ -326,11 +326,17 @@ internal object CastAwayStandbyKeeper {
                 runCatching { helper.prefetchForCastSwitch(sibling, ceiling) }
             }
             // SoftReplace lead: playlist may already be warm (prefetch null) —
-            // still pull MAP + opening segments (or absorb ShadowStandby disk).
+            // still pull MAP + playhead-aligned segments (or absorb ShadowStandby).
             val segmentLead = plan.shadowPrefetch ?: plan.prefetch
             segmentLead?.let { source ->
                 if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
-                    runCatching { helper.warmLeadSegments(source, ceiling) }
+                    runCatching {
+                        helper.warmLeadSegments(
+                            source = source,
+                            maxVideoHeight = ceiling,
+                            playheadMs = playheadMs,
+                        )
+                    }
                 }
             }
             armShadowPrefetch(
@@ -340,11 +346,21 @@ internal object CastAwayStandbyKeeper {
                 lead = plan.shadowPrefetch,
                 playheadMs = playheadMs,
             )
-            // Second pass after muted Exo had a tick — copy ShadowStandby spans
-            // into CastRelay so SoftReplace paints without waiting on /m/ miss.
+            // Second pass — stream ShadowStandbyPrefetch spans into CastRelay by
+            // media-sequence so mid-show SoftReplace paints without seek-cold TTFB.
             segmentLead?.let { source ->
                 if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
-                    runCatching { helper.warmLeadSegments(source, ceiling) }
+                    val shadow = prefetcher.get()
+                    val spanMs = shadow?.bufferedDurationMs()?.coerceAtLeast(0L) ?: 0L
+                    val shadowHead = shadow?.positionMs()?.takeIf { it > 0L } ?: playheadMs
+                    runCatching {
+                        helper.warmLeadSegments(
+                            source = source,
+                            maxVideoHeight = ceiling,
+                            playheadMs = shadowHead,
+                            spanMs = spanMs,
+                        )
+                    }
                 }
             }
         }

@@ -232,13 +232,19 @@ class CastRelay(context: Context) {
     }
 
     /**
-     * Prefetch MAP + opening media segments for a warm playlist URL so SoftReplace
-     * prepare-hit can paint without CDN segment TTFB. Prefers ShadowStandbyPrefetch
-     * disk bytes when present, else CDN via the cast unwrap stack.
+     * Prefetch MAP + playhead-aligned media segments for a warm playlist URL so
+     * SoftReplace prepare-hit paints without CDN segment TTFB. Prefers
+     * ShadowStandbyPrefetch disk bytes when present, else CDN via the cast unwrap
+     * stack. [playheadMs]/[spanMs] stream the muted shadow window by sequence.
      */
-    fun warmLeadSegmentsFor(url: String, maxHeight: Int? = null): Int {
+    fun warmLeadSegmentsFor(
+        url: String,
+        maxHeight: Int? = null,
+        playheadMs: Long = 0L,
+        spanMs: Long = 0L,
+    ): Int {
         val warm = findWarm(url) ?: return 0
-        return warmLeadSegments(warm.text, warm.baseUrl, maxHeight)
+        return warmLeadSegments(warm.text, warm.baseUrl, maxHeight, playheadMs, spanMs)
     }
 
     /** True when [url] already has unwrapped lead bytes in a segment warm slot. */
@@ -289,9 +295,15 @@ class CastRelay(context: Context) {
 
     /**
      * Resolve media playlist (follow Quality-capped variant when needed), then
-     * cache MAP + first media segment bodies into [segmentWarmSlots].
+     * cache MAP + playhead-aligned media segment bodies into [segmentWarmSlots].
      */
-    private fun warmLeadSegments(text: String, baseUrl: String, maxHeight: Int?): Int {
+    private fun warmLeadSegments(
+        text: String,
+        baseUrl: String,
+        maxHeight: Int?,
+        playheadMs: Long,
+        spanMs: Long,
+    ): Int {
         var mediaText = text
         var mediaBase = baseUrl
         if (text.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
@@ -301,7 +313,12 @@ class CastRelay(context: Context) {
             mediaText = nested
             mediaBase = variant
         }
-        val leads = castRelayLeadSegmentUrls(mediaText, mediaBase)
+        val leads = castRelayPlayheadSegmentUrls(
+            playlistText = mediaText,
+            baseUrl = mediaBase,
+            playheadMs = playheadMs.coerceAtLeast(0L),
+            spanMs = spanMs.coerceAtLeast(0L),
+        )
         if (leads.isEmpty()) return 0
         var warmed = 0
         for (segUrl in leads) {

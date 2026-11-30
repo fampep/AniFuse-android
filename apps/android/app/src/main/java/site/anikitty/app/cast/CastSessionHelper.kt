@@ -780,14 +780,31 @@ class CastSessionHelper private constructor(
     }
 
     /**
-     * SoftReplace first-segment warm — MAP + opening TS/fMP4 into CastRelay
-     * (ShadowStandbyPrefetch disk preferred). Safe off the SoftReplace critical
-     * path via [CastAwayStandbyKeeper]; prepare-hit still benefits when already hot.
+     * SoftReplace segment warm — MAP + playhead-aligned TS/fMP4 into CastRelay
+     * (ShadowStandbyPrefetch disk preferred). [playheadMs] < 0 reads the live
+     * receiver clock so mid-show SoftReplace seeks hit warm slots, not seg-1.
+     * [spanMs] streams a muted shadow buffer window by media-sequence.
+     * Safe off the SoftReplace critical path via [CastAwayStandbyKeeper].
      */
-    fun warmLeadSegments(source: PlayableSource, maxVideoHeight: Int? = null): Int {
+    fun warmLeadSegments(
+        source: PlayableSource,
+        maxVideoHeight: Int? = null,
+        playheadMs: Long = -1L,
+        spanMs: Long = 0L,
+    ): Int {
         if (closed.get() || source.url.isBlank()) return 0
+        val head = if (playheadMs >= 0L) {
+            playheadMs
+        } else {
+            receiverPositionMs().coerceAtLeast(0L)
+        }
         return runCatching {
-            relay.warmLeadSegmentsFor(source.url, maxVideoHeight)
+            relay.warmLeadSegmentsFor(
+                url = source.url,
+                maxHeight = maxVideoHeight,
+                playheadMs = head,
+                spanMs = spanMs.coerceAtLeast(0L),
+            )
         }.getOrDefault(0)
     }
 

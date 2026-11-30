@@ -22,12 +22,25 @@ import java.net.URI
 
 /**
  * Opening media bytes SoftReplace needs after a prepare-hit master swap.
- * MAP + first media URIs paint picture before CDN segment TTFB.
+ * MAP + playhead-aligned media URIs paint before CDN segment TTFB.
  */
 internal const val CAST_SEGMENT_WARM_CAP = 4
 
 /** Per-slot body ceiling — init + lead TS/fMP4 stay under a few MB. */
 internal const val CAST_SEGMENT_WARM_MAX_BYTES = 3 * 1024 * 1024
+
+/**
+ * Open the warm window this far behind the Cast playhead so SoftReplace seek
+ * lands inside already-cached bytes (mirrors ShadowStandbyPrefetch lead).
+ */
+internal const val CAST_SEGMENT_WARM_LEAD_MS = 2_400L
+
+/** One media URI with its EXTINF duration and absolute media-sequence. */
+internal data class CastRelayMediaSegment(
+    val url: String,
+    val durationMs: Long,
+    val mediaSequence: Long,
+)
 
 /** Unwrapped segment body keyed for CastRelay `/m/` serve hits. */
 internal data class WarmSegmentBody(
@@ -54,34 +67,174 @@ internal fun castRelayLeadSegmentUrls(
     playlistText: String,
     baseUrl: String,
     limit: Int = CAST_SEGMENT_WARM_CAP,
+): List<String> = castRelayPlayheadSegmentUrls(
+    playlistText = playlistText,
+    baseUrl = baseUrl,
+    playheadMs = 0L,
+    limit = limit,
+)
+
+/**
+ * MAP + media-sequence window around [playheadMs] (minus [leadMs]).
+ *
+ * Mid-episode SoftReplace seeks the TV to the live Cast playhead — warming
+ * playlist-head seg-1 misses ShadowStandbyPrefetch spans. When [spanMs] > 0
+ * (muted shadow buffered duration), take enough segments to cover that span
+ * up to [limit] so disk hits stream into CastRelay by sequence.
+ *
+ * Masters with STREAM-INF return empty — resolve a variant first.
+ */
+internal fun castRelayPlayheadSegmentUrls(
+    playlistText: String,
+    baseUrl: String,
+    playheadMs: Long,
+    limit: Int = CAST_SEGMENT_WARM_CAP,
+    leadMs: Long = CAST_SEGMENT_WARM_LEAD_MS,
+    spanMs: Long = 0L,
 ): List<String> {
     val cap = limit.coerceAtLeast(0)
     if (cap == 0 || playlistText.isBlank()) return emptyList()
     if (playlistText.contains("#EXT-X-STREAM-INF", ignoreCase = true)) return emptyList()
-    val base = runCatching { URI(baseUrl) }.getOrNull()
+    val parsed = castRelayParseMediaPlaylist(playlistText, baseUrl)
+    if (parsed.mapUrl == null && parsed.segments.isEmpty()) return emptyList()
     val out = ArrayList<String>(cap)
     val seen = LinkedHashSet<String>()
-    fun add(raw: String) {
+    fun add(url: String?) {
         if (out.size >= cap) return
-        val ref = raw.trim()
-        if (ref.isEmpty() || ref.startsWith("data:") || ref.startsWith("skd:")) return
-        val abs = castRelayResolveLead(base, ref)
+        val abs = url?.trim().orEmpty()
         if (abs.isEmpty() || !seen.add(abs)) return
         out += abs
     }
-    for (line in playlistText.lineSequence()) {
-        if (out.size >= cap) break
-        val trimmed = line.trim()
-        if (trimmed.isEmpty()) continue
-        if (trimmed.startsWith("#EXT-X-MAP", ignoreCase = true)) {
-            castRelayMapUri(trimmed)?.let(::add)
-            continue
-        }
-        if (trimmed.startsWith("#")) continue
-        add(trimmed)
+    add(parsed.mapUrl)
+    if (parsed.segments.isEmpty()) return out
+    val head = playheadMs <= 0L
+    val startIndex = if (head) {
+        0
+    } else {
+        castRelayPlayheadSegmentIndex(
+            segments = parsed.segments,
+            playheadMs = playheadMs,
+            leadMs = leadMs,
+        )
+    }
+    val needMs = if (head) {
+        Long.MAX_VALUE // take until cap
+    } else {
+        (spanMs.coerceAtLeast(0L) + leadMs.coerceAtLeast(0L)).coerceAtLeast(1L)
+    }
+    var covered = 0L
+    var i = startIndex.coerceIn(0, parsed.segments.lastIndex)
+    while (i < parsed.segments.size && out.size < cap) {
+        val seg = parsed.segments[i]
+        add(seg.url)
+        covered += seg.durationMs.coerceAtLeast(0L)
+        if (!head && covered >= needMs && out.size >= 2) break
+        i++
     }
     return out
 }
+
+/**
+ * Index of the media segment that covers (playhead − lead), clamped to the
+ * playlist. Empty lists return 0.
+ */
+internal fun castRelayPlayheadSegmentIndex(
+    segments: List<CastRelayMediaSegment>,
+    playheadMs: Long,
+    leadMs: Long = CAST_SEGMENT_WARM_LEAD_MS,
+): Int {
+    if (segments.isEmpty()) return 0
+    val target = (playheadMs.coerceAtLeast(0L) - leadMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    var elapsed = 0L
+    for (i in segments.indices) {
+        val dur = segments[i].durationMs.coerceAtLeast(0L)
+        val end = elapsed + dur
+        if (target < end || dur == 0L) return i
+        elapsed = end
+    }
+    return segments.lastIndex
+}
+
+/**
+ * Parse `#EXT-X-MEDIA-SEQUENCE`, optional MAP, and EXTINF media URIs from a
+ * *media* playlist. Masters return empty segments.
+ */
+internal fun castRelayParseMediaPlaylist(
+    playlistText: String,
+    baseUrl: String,
+): CastRelayParsedMediaPlaylist {
+    if (playlistText.isBlank()) {
+        return CastRelayParsedMediaPlaylist(mapUrl = null, mediaSequenceBase = 0L, segments = emptyList())
+    }
+    if (playlistText.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
+        return CastRelayParsedMediaPlaylist(mapUrl = null, mediaSequenceBase = 0L, segments = emptyList())
+    }
+    val base = runCatching { URI(baseUrl) }.getOrNull()
+    var mapUrl: String? = null
+    var seqBase = 0L
+    val segments = ArrayList<CastRelayMediaSegment>(64)
+    var pendingDurationMs: Long? = null
+    var nextSeq = 0L
+    var seqInitialized = false
+    for (line in playlistText.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) continue
+        when {
+            trimmed.startsWith("#EXT-X-MEDIA-SEQUENCE", ignoreCase = true) -> {
+                val value = trimmed.substringAfter(':', "").trim().toLongOrNull()
+                if (value != null) {
+                    seqBase = value.coerceAtLeast(0L)
+                    if (!seqInitialized) {
+                        nextSeq = seqBase
+                        seqInitialized = true
+                    }
+                }
+            }
+            trimmed.startsWith("#EXT-X-MAP", ignoreCase = true) -> {
+                castRelayMapUri(trimmed)?.let { ref ->
+                    val abs = castRelayResolveLead(base, ref)
+                    if (abs.isNotEmpty()) mapUrl = abs
+                }
+            }
+            trimmed.startsWith("#EXTINF", ignoreCase = true) -> {
+                val raw = trimmed.substringAfter(':', "").substringBefore(',').trim()
+                val seconds = raw.toDoubleOrNull() ?: 0.0
+                pendingDurationMs = (seconds * 1000.0).toLong().coerceAtLeast(0L)
+            }
+            trimmed.startsWith("#") -> Unit
+            else -> {
+                val abs = castRelayResolveLead(base, trimmed)
+                if (abs.isEmpty() || abs.startsWith("data:") || abs.startsWith("skd:")) {
+                    pendingDurationMs = null
+                    continue
+                }
+                if (!seqInitialized) {
+                    nextSeq = seqBase
+                    seqInitialized = true
+                }
+                segments += CastRelayMediaSegment(
+                    url = abs,
+                    durationMs = pendingDurationMs ?: 0L,
+                    mediaSequence = nextSeq,
+                )
+                nextSeq++
+                pendingDurationMs = null
+            }
+        }
+    }
+    return CastRelayParsedMediaPlaylist(
+        mapUrl = mapUrl,
+        mediaSequenceBase = seqBase,
+        segments = segments,
+    )
+}
+
+/** Parsed media playlist slice used by playhead / lead warm selectors. */
+internal data class CastRelayParsedMediaPlaylist(
+    val mapUrl: String?,
+    val mediaSequenceBase: Long,
+    val segments: List<CastRelayMediaSegment>,
+)
 
 /**
  * Tallest `#EXT-X-STREAM-INF` URI at or under [maxHeight] (Quality ceiling).

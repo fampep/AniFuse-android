@@ -4,6 +4,7 @@
 package site.anikitty.app.cast
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -347,6 +348,70 @@ class CastRelayTest {
                 "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n720.m3u8\n",
                 "https://cdn.example/master.m3u8",
             ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun playheadSegmentUrlsAlignToMediaSequenceWindow() {
+        val media = """
+            #EXTM3U
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            seg-100.m4s
+            #EXTINF:4.0,
+            seg-101.m4s
+            #EXTINF:4.0,
+            seg-102.m4s
+            #EXTINF:4.0,
+            seg-103.m4s
+            #EXTINF:4.0,
+            seg-104.m4s
+            #EXTINF:4.0,
+            seg-105.m4s
+        """.trimIndent()
+        val base = "https://cdn.example/v/index.m3u8"
+        val parsed = castRelayParseMediaPlaylist(media, base)
+        assertEquals(100L, parsed.mediaSequenceBase)
+        assertEquals(100L, parsed.segments.first().mediaSequence)
+        assertEquals(105L, parsed.segments.last().mediaSequence)
+        // 18s playhead − 2.4s lead → ~15.6s → seg-103 (sequence 103).
+        assertEquals(
+            listOf(
+                "https://cdn.example/v/init.mp4",
+                "https://cdn.example/v/seg-103.m4s",
+                "https://cdn.example/v/seg-104.m4s",
+                "https://cdn.example/v/seg-105.m4s",
+            ),
+            castRelayPlayheadSegmentUrls(
+                playlistText = media,
+                baseUrl = base,
+                playheadMs = 18_000L,
+                limit = 4,
+            ),
+        )
+        // Shadow span at playhead covers forward bytes by sequence.
+        assertEquals(
+            listOf(
+                "https://cdn.example/v/init.mp4",
+                "https://cdn.example/v/seg-102.m4s",
+                "https://cdn.example/v/seg-103.m4s",
+            ),
+            castRelayPlayheadSegmentUrls(
+                playlistText = media,
+                baseUrl = base,
+                playheadMs = 14_000L,
+                limit = 3,
+                spanMs = 4_000L,
+            ),
+        )
+        assertEquals(
+            0,
+            castRelayPlayheadSegmentIndex(parsed.segments, playheadMs = 0L, leadMs = 0L),
+        )
+        assertEquals(
+            3,
+            castRelayPlayheadSegmentIndex(parsed.segments, playheadMs = 18_000L, leadMs = 2_400L),
         )
     }
 
