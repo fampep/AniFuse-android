@@ -94,7 +94,6 @@ import site.anikitty.app.ui.components.AnimatedSearchIcon
 import site.anikitty.app.ui.components.ExtensionIcon
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittySectionHeading
-import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyGlassShape
 import site.anikitty.app.ui.theme.KittyHaptics
@@ -374,13 +373,9 @@ fun ExtensionStoreFeed(
                 onBack = onBack,
                 eyebrow = "SOURCES",
                 trailing = {
-                    Row(
-                        modifier = Modifier
-                            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StageGlassDisc(
+                    // SpaceHeaderChrome cluster — same floating grammar as Home / Discover / Search.
+                    SpaceHeaderChrome {
+                        SpaceChromeIcon(
                             onClick = { if (!busy) refreshStore() },
                             size = 40.dp,
                             selected = busy,

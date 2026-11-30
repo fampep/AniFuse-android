@@ -160,7 +160,7 @@ fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = com
 
 /**
  * Floating glass page header — matches Home / Discover / Inbox grammar:
- * optional back disc, uppercase eyebrow, black title, muted subtitle, trailing chrome.
+ * optional SpaceHeaderChrome back, uppercase eyebrow, black title, muted subtitle, trailing chrome.
  */
 @Composable
 fun SpacePageHeader(
@@ -178,16 +178,16 @@ fun SpacePageHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            site.anikitty.app.ui.components.StageGlassDisc(
-                onClick = onBack,
-                size = 48.dp,
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = palette.text,
-                    modifier = Modifier.size(22.dp),
-                )
+            // SpaceHeaderChrome cluster — same floating grammar as Home / Discover / Search.
+            SpaceHeaderChrome {
+                SpaceChromeIcon(onClick = onBack, size = 40.dp) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = palette.text,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
         Column(

@@ -60,7 +60,6 @@ import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
-import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageArrive
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.data.updates.AppReleaseClient
@@ -70,8 +69,6 @@ import site.anikitty.app.data.updates.isNewerAppBuild
 import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
-import site.anikitty.app.ui.theme.kittyFloatingChrome
-import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.LookState
 
@@ -253,13 +250,16 @@ internal fun NotificationCenter(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StageGlassDisc(onClick = onBack, size = 48.dp) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = palette.text,
-                    modifier = Modifier.size(22.dp),
-                )
+            // SpaceHeaderChrome cluster — same floating grammar as Home / Discover / Search.
+            SpaceHeaderChrome {
+                SpaceChromeIcon(onClick = onBack, size = 40.dp) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = palette.text,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(
@@ -279,44 +279,16 @@ internal fun NotificationCenter(
             }
             val canMark = visible.any { it.id !in read }
             val canClear = visible.isNotEmpty()
-            Row(
-                modifier = Modifier
-                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
+            SpaceHeaderChrome {
+                SpaceChromeAction(
                     "Mark read",
-                    color = if (canMark) palette.text else palette.faint,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                        .then(
-                            if (canMark) {
-                                Modifier.spacePress { persist(read + visible.map { it.id }, cleared) }
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    onClick = { persist(read + visible.map { it.id }, cleared) },
+                    enabled = canMark,
                 )
-                Text(
+                SpaceChromeAction(
                     "Clear",
-                    color = if (canClear) palette.text else palette.faint,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                        .then(
-                            if (canClear) {
-                                Modifier.spacePress { persist(read, cleared + visible.map { it.id }) }
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    onClick = { persist(read, cleared + visible.map { it.id }) },
+                    enabled = canClear,
                 )
             }
         }

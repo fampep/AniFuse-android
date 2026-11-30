@@ -52,7 +52,6 @@ import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.data.anifuse.AnifuseHealth
 import site.anikitty.app.data.anifuse.AnifuseProvider
 import site.anikitty.app.data.friendlyFailure
-import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyAccent
@@ -122,13 +121,16 @@ fun AnifuseProvidersPage(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StageGlassDisc(onClick = onBack, size = 40.dp) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = palette.text,
-                        modifier = Modifier.size(20.dp),
-                    )
+                // SpaceHeaderChrome cluster — same floating grammar as Home / Discover / Search.
+                SpaceHeaderChrome {
+                    SpaceChromeIcon(onClick = onBack, size = 40.dp) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = palette.text,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text("AniFuse API", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -140,20 +142,26 @@ fun AnifuseProvidersPage(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (refreshing) {
-                    CircularProgressIndicator(
-                        color = KittyAccent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp).padding(end = 6.dp),
-                    )
-                } else {
-                    StageGlassDisc(onClick = { reload(force = true) }, size = 40.dp) {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "Refresh providers",
-                            tint = palette.text,
-                            modifier = Modifier.size(20.dp),
-                        )
+                SpaceHeaderChrome {
+                    SpaceChromeIcon(
+                        onClick = { if (!refreshing) reload(force = true) },
+                        size = 40.dp,
+                        selected = refreshing,
+                    ) {
+                        if (refreshing) {
+                            CircularProgressIndicator(
+                                color = Color.Black,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Refresh providers",
+                                tint = palette.text,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
