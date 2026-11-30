@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +64,6 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyBottomSheet
-import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockFilled
@@ -74,7 +72,6 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 
@@ -294,15 +291,28 @@ fun DiscoverFeed(
                     letterSpacing = (-0.8).sp,
                 )
             }
-            // Floating glass cluster — poster haze bleeds through the frost.
-            Row(
-                modifier = Modifier
-                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DiscoverIconButton(Icons.Outlined.Search, "Search", onOpenSearch)
-                DiscoverIconButton(Icons.Outlined.Tune, "Filters", { sheet = true })
+            // SpaceHeaderChrome cluster — same floating grammar as Home / Search / Title / Settings.
+            SpaceHeaderChrome {
+                SpaceChromeIcon(onClick = onOpenSearch, size = 40.dp) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = "Search",
+                        tint = palette.text,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                SpaceChromeIcon(
+                    onClick = { sheet = true },
+                    size = 40.dp,
+                    selected = sheet || applied.active(),
+                ) {
+                    Icon(
+                        Icons.Outlined.Tune,
+                        contentDescription = "Filters",
+                        tint = if (sheet || applied.active()) Color.Black else palette.text,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -546,14 +556,6 @@ private fun FilterChipRow(
             val label = value.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() }
             SpaceChip(label = label, selected = selected == value, onClick = { onPick(value) })
         }
-    }
-}
-
-@Composable
-private fun DiscoverIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val palette = LocalKittyPalette.current
-    StageGlassDisc(onClick = onClick, size = 48.dp) {
-        Icon(icon, contentDescription = label, tint = palette.text, modifier = Modifier.size(22.dp))
     }
 }
 
