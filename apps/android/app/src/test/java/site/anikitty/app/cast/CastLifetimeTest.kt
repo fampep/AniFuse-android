@@ -1261,6 +1261,18 @@ class CastLifetimeTest {
                 ),
             ),
         )
+        // presentPlaylist / allow() deny fence: dropped trailing cannot re-enter.
+        val deny = castAllowlistExtendDenyFence(
+            denyFence = emptyList(),
+            dropUrls = listOf(
+                "https://cdn.example/ts/seg-1.ts",
+                "https://cdn.example/ts/seg-2.ts",
+            ),
+            keepUrls = hotLead,
+        )
+        assertFalse(castAllowlistMayAdmit("https://cdn.example/ts/seg-1.ts", deny))
+        assertTrue(castAllowlistMayAdmit("https://cdn.example/ts/seg-3.ts", deny))
+        assertTrue(castAllowlistMayAdmit("https://cdn.example/ts/seg-5.ts", deny))
     }
 
     @Test

@@ -227,10 +227,50 @@ internal fun castAllowlistDropTrailing(
 }
 
 /**
+ * Armed deny-fence gate for CastRelay [allow] / [publish]. Empty fence admits
+ * any URL; armed fence refuses identities SoftReplace already dropped as
+ * trailing/taller so [presentPlaylist] rewrite cannot re-admit them onto the
+ * TV or phone CDN path. Forward segments not on the deny list stay admitable.
+ */
+internal fun castAllowlistMayAdmit(
+    requestUrl: String,
+    denyFence: Collection<String>,
+): Boolean {
+    if (requestUrl.isBlank()) return false
+    if (denyFence.isEmpty()) return true
+    return denyFence.none { castSegmentWarmMatches(it, requestUrl) }
+}
+
+/**
+ * Merge freshly dropped trailing/taller URLs into the SoftReplace deny fence,
+ * then clear any identities that are back inside the hot-lead keep set
+ * (muted-window roll-forward / seek / path-height re-warm).
+ */
+internal fun castAllowlistExtendDenyFence(
+    denyFence: Collection<String>,
+    dropUrls: Collection<String>,
+    keepUrls: Collection<String>,
+): List<String> {
+    if (denyFence.isEmpty() && dropUrls.isEmpty()) return emptyList()
+    val out = ArrayList<String>(denyFence.size + dropUrls.size)
+    val seen = LinkedHashSet<String>()
+    fun consider(url: String) {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty() || !seen.add(trimmed)) return
+        if (keepUrls.any { castSegmentWarmMatches(it, trimmed) }) return
+        out += trimmed
+    }
+    for (url in denyFence) consider(url)
+    for (url in dropUrls) consider(url)
+    return out
+}
+
+/**
  * Armed keep-fence gate for SoftReplace absorb / warm. Empty fence (thin-lead /
  * stopped) admits any URL; armed fence only admits hot-lead identities so
- * playlist-rewritten trailing URLs cannot re-enter [putSegmentWarm] /
- * [serveBuffered] slots after muted-window roll or path-height retarget.
+ * trailing URLs cannot re-enter [putSegmentWarm] / [serveBuffered] slots after
+ * muted-window roll or path-height retarget — pair with [castAllowlistMayAdmit]
+ * so playlist rewrite also cannot re-admit them onto the CDN path.
  */
 internal fun castSegmentWarmMayAbsorb(
     requestUrl: String,

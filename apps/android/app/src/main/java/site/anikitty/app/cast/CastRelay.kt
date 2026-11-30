@@ -122,10 +122,16 @@ class CastRelay(context: Context) {
      * Armed muted-window / path-height hot-lead URLs. When non-empty,
      * [putSegmentWarm] / [serveBuffered] must not absorb CDN bodies outside
      * this fence, and [serveCachedSegment] must not rehydrate ShadowStandby
-     * disk outside it — playlist rewrite may re-allow trailing URLs, but
-     * SoftReplace slots stay on the hot lead only.
+     * disk outside it. SoftReplace only exposes the hot-lead set.
      */
     private var segmentWarmKeepFence: List<String> = emptyList()
+    /**
+     * Trailing / taller segment identities SoftReplace already dropped.
+     * [allow] / [publish] / [presentPlaylist] rewrite must not re-admit these
+     * onto the TV or phone CDN path even when the upstream playlist still
+     * lists them. Cleared for URLs that re-enter the hot-lead keep set.
+     */
+    private var segmentWarmDenyFence: List<String> = emptyList()
     /** "ts" or "fmp4" only when the playlist proves it. Null lets the receiver sniff. */
     @Volatile var segmentPack: String? = null
         private set
@@ -335,8 +341,8 @@ class CastRelay(context: Context) {
     private fun putSegmentWarm(entry: WarmSegmentBody) {
         if (entry.sourceUrl.isBlank() || entry.body.isEmpty()) return
         synchronized(segmentWarmLock) {
-            // Armed keep fence: playlist rewrite may re-allow trailing URLs, but
-            // SoftReplace must not re-warm them into RAM via serveBuffered / CDN.
+            // Armed keep fence: SoftReplace must not re-warm trailing URLs into
+            // RAM via serveBuffered / CDN (deny fence also blocks allow()).
             if (!castSegmentWarmMayAbsorb(entry.sourceUrl, segmentWarmKeepFence)) return
             val without = segmentWarmSlots.filterNot {
                 castSegmentWarmMatches(it.sourceUrl, entry.sourceUrl)
@@ -370,19 +376,25 @@ class CastRelay(context: Context) {
     /**
      * Drop warm bodies outside [leads] from RAM, arm the keep fence so
      * [putSegmentWarm] / [serveBuffered] refuse CDN absorb of trailing URLs,
-     * strip them from the live/prior allowlist, and remove ShadowStandby disk
-     * resources. Used by muted-window roll-forward and SoftReplace path-height
-     * retarget alike.
+     * extend the deny fence so [allow] / [presentPlaylist] cannot re-admit
+     * them, strip them from the live/prior allowlist, and remove ShadowStandby
+     * disk resources. Used by muted-window roll-forward and SoftReplace
+     * path-height retarget alike.
      */
     private fun fenceTrailingSegmentWarm(leads: List<String>) {
-        val dropped = synchronized(segmentWarmLock) {
+        val dropUrls = synchronized(segmentWarmLock) {
             val trailing = castSegmentWarmSlotsDroppedTrailing(segmentWarmSlots, leads)
             segmentWarmSlots = castSegmentWarmSlotsEvictTrailing(segmentWarmSlots, leads)
             segmentWarmKeepFence = leads
-            trailing
+            val urls = trailing.map { it.sourceUrl }
+            segmentWarmDenyFence = castAllowlistExtendDenyFence(
+                denyFence = segmentWarmDenyFence,
+                dropUrls = urls,
+                keepUrls = leads,
+            )
+            urls
         }
-        if (dropped.isEmpty()) return
-        val dropUrls = dropped.map { it.sourceUrl }
+        if (dropUrls.isEmpty()) return
         synchronized(allowLock) {
             liveAllowed = castAllowlistDropTrailing(liveAllowed, dropUrls)
             priorAllowed = castAllowlistDropTrailing(priorAllowed, dropUrls)
@@ -419,12 +431,17 @@ class CastRelay(context: Context) {
     private fun warmLeadSegmentBodies(leads: List<String>): Int {
         if (leads.isEmpty()) return 0
         // Intentional hot-lead fill: when a keep fence is already armed (prior
-        // muted roll / path-height retarget), retarget it onto [leads] so the
-        // new playhead span can enter SoftReplace without reopening trailing
-        // CDN absorb for URLs outside this set.
+        // muted roll / path-height retarget), retarget keep + clear deny for
+        // [leads] so the new playhead span can enter SoftReplace / allowlist
+        // without reopening trailing CDN absorb for URLs outside this set.
         synchronized(segmentWarmLock) {
             if (segmentWarmKeepFence.isNotEmpty()) {
                 segmentWarmKeepFence = leads
+                segmentWarmDenyFence = castAllowlistExtendDenyFence(
+                    denyFence = segmentWarmDenyFence,
+                    dropUrls = emptyList(),
+                    keepUrls = leads,
+                )
             }
         }
         var warmed = 0
@@ -630,9 +647,14 @@ class CastRelay(context: Context) {
 
     /** Swap the served playlist and allowlist when the receiver is given this load. */
     fun publish(playback: RelayPlayback) {
+        // SoftReplace prepare may rewrite the full media playlist into
+        // collecting — strip deny-fenced trailing/taller URLs so publish cannot
+        // re-admit them onto the TV / phone CDN path.
+        val deny = synchronized(segmentWarmLock) { segmentWarmDenyFence }
+        val admitted = playback.allowed.filter { castAllowlistMayAdmit(it, deny) }.toSet()
         synchronized(allowLock) {
-            priorAllowed = liveAllowed
-            liveAllowed = playback.allowed
+            priorAllowed = castAllowlistDropTrailing(liveAllowed, deny)
+            liveAllowed = admitted
             cachedPlaylist = playback.playlist
         }
     }
@@ -684,6 +706,7 @@ class CastRelay(context: Context) {
         synchronized(segmentWarmLock) {
             segmentWarmSlots = emptyList()
             segmentWarmKeepFence = emptyList()
+            segmentWarmDenyFence = emptyList()
         }
         synchronized(allowLock) {
             liveAllowed = emptySet()
@@ -927,8 +950,9 @@ class CastRelay(context: Context) {
             // (video can resync; audio stays silent on Chromecast / DMR).
             val serveAt = castRelayServePositionAfterUnwrap(body, media, position)
             // Keep lead slots hot for the next SoftReplace on this CDN path.
-            // Armed keep fence refuses absorb of playlist-rewritten trailing URLs
-            // — still serve the CDN body; SoftReplace slots stay on the hot lead.
+            // Deny fence blocks allow()/presentPlaylist re-admit of trailing
+            // URLs; armed keep fence also refuses SoftReplace absorb if a body
+            // somehow still reaches here.
             if (media.isNotEmpty() && media.size <= CAST_SEGMENT_WARM_MAX_BYTES) {
                 putSegmentWarm(WarmSegmentBody(sourceUrl = finalUrl, body = media))
             }
@@ -1027,6 +1051,9 @@ class CastRelay(context: Context) {
 
     private fun rewritePlaylist(text: String, baseUrl: String): String =
         castRelayRewritePlaylist(text, baseUrl) { absolute, kind ->
+            // presentPlaylist still rewrites every URI for a stable proxy shape,
+            // but allow() refuses deny-fenced trailing/taller identities so they
+            // never re-enter the TV / phone CDN allowlist.
             allow(absolute)
             proxy(absolute, kind)
         }
@@ -1044,6 +1071,10 @@ class CastRelay(context: Context) {
     }
 
     private fun allow(url: String) {
+        // Deny fence outranks collecting + live allowlist: SoftReplace must not
+        // re-admit trailing/taller URLs when presentPlaylist rewrite lists them.
+        val deny = synchronized(segmentWarmLock) { segmentWarmDenyFence }
+        if (!castAllowlistMayAdmit(url, deny)) return
         val set = collecting.get()
         if (set != null) {
             if (set.size < 8_000) set.add(url)
@@ -1056,8 +1087,12 @@ class CastRelay(context: Context) {
         }
     }
 
-    private fun permitted(url: String): Boolean = synchronized(allowLock) {
-        url in liveAllowed || url in priorAllowed
+    private fun permitted(url: String): Boolean {
+        val deny = synchronized(segmentWarmLock) { segmentWarmDenyFence }
+        if (!castAllowlistMayAdmit(url, deny)) return false
+        return synchronized(allowLock) {
+            url in liveAllowed || url in priorAllowed
+        }
     }
 
     private fun workers(): java.util.concurrent.ExecutorService {

@@ -583,8 +583,7 @@ class CastRelayTest {
                 emptyList(),
             ),
         )
-        // putSegmentWarm / serveBuffered absorb ride the same hot-lead fence —
-        // playlist rewrite may re-allow trailing URLs; SoftReplace must refuse.
+        // putSegmentWarm / serveBuffered absorb ride the same hot-lead fence.
         assertTrue(
             castSegmentWarmMayAbsorb(
                 "https://cdn.example/v/seg-12.m4s",
@@ -610,6 +609,57 @@ class CastRelayTest {
                 emptyList(),
             ),
         )
+        // Deny fence: presentPlaylist / allow() must not re-admit dropped trailing
+        // URLs onto the TV/phone CDN path — even when rewrite still lists them.
+        val denyTrailing = castAllowlistExtendDenyFence(
+            denyFence = emptyList(),
+            dropUrls = listOf(
+                "https://cdn.example/v/seg-10.m4s",
+                "https://cdn.example/v/seg-11.m4s",
+            ),
+            keepUrls = hotLead,
+        )
+        assertEquals(
+            listOf(
+                "https://cdn.example/v/seg-10.m4s",
+                "https://cdn.example/v/seg-11.m4s",
+            ),
+            denyTrailing,
+        )
+        assertFalse(
+            castAllowlistMayAdmit("https://cdn.example/v/seg-10.m4s", denyTrailing),
+        )
+        assertTrue(
+            castAllowlistMayAdmit("https://cdn.example/v/seg-12.m4s", denyTrailing),
+        )
+        // Forward segments never dropped stay admitable under SoftReplace.
+        assertTrue(
+            castAllowlistMayAdmit("https://cdn.example/v/seg-20.m4s", denyTrailing),
+        )
+        // Empty deny fence leaves allow()/publish unrestricted.
+        assertTrue(
+            castAllowlistMayAdmit("https://cdn.example/v/seg-10.m4s", emptyList()),
+        )
+        // Roll-forward / seek: clearing deny for URLs back inside the hot lead.
+        assertEquals(
+            listOf("https://cdn.example/v/seg-10.m4s"),
+            castAllowlistExtendDenyFence(
+                denyFence = denyTrailing,
+                dropUrls = emptyList(),
+                keepUrls = listOf(
+                    "https://cdn.example/v/init.mp4",
+                    "https://cdn.example/v/seg-11.m4s",
+                    "https://cdn.example/v/seg-12.m4s",
+                ),
+            ),
+        )
+        // Host-agnostic: CDN-B peer of a denied path stays refused.
+        assertFalse(
+            castAllowlistMayAdmit(
+                "https://cdn-b.example/v/seg-10.m4s",
+                listOf("https://cdn-a.example/v/seg-10.m4s"),
+            ),
+        )
         // Path-height retarget keep set is the same absorb fence as muted roll.
         val pathDropKeep = listOf(
             "https://cdn.example/480/init.mp4",
@@ -627,6 +677,21 @@ class CastRelayTest {
                 "https://cdn.example/480/seg-10.m4s",
                 pathDropKeep,
             ),
+        )
+        // Path-height deny: taller leftovers cannot be re-allowed by rewrite.
+        val pathDeny = castAllowlistExtendDenyFence(
+            denyFence = emptyList(),
+            dropUrls = listOf(
+                "https://cdn.example/1080/init.mp4",
+                "https://cdn.example/1080/seg-10.m4s",
+            ),
+            keepUrls = pathDropKeep,
+        )
+        assertFalse(
+            castAllowlistMayAdmit("https://cdn.example/1080/seg-10.m4s", pathDeny),
+        )
+        assertTrue(
+            castAllowlistMayAdmit("https://cdn.example/480/seg-10.m4s", pathDeny),
         )
         assertTrue(castSegmentWarmShouldEvictTrailingOnSpan(4_800L))
         assertFalse(castSegmentWarmShouldEvictTrailingOnSpan(0L))
