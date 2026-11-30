@@ -10,7 +10,7 @@
         <domain includeSubdomains="true">10.0.2.2</domain>
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">127.0.0.1</domain>
-        <!-- Subtitle library. Captions are SRT from this host, not scraped in the app. -->
+        <!-- Legacy caption host cleartext (pre-sub.anikitty.moe). Primary catalog is HTTPS. -->
         <domain includeSubdomains="false">143.246.203.212</domain>
     </domain-config>
 </network-security-config>

@@ -26,7 +26,7 @@ class SubtitleLibraryTest {
             """.trimIndent(),
         )
         assertEquals(3, parsed.size)
-        assertEquals("http://143.246.203.212/api/file?id=$key", parsed[0].url)
+        assertEquals("https://sub.anikitty.moe/v1/file?id=$key", parsed[0].url)
         assertEquals("application/x-subrip", parsed[0].mimeType)
         assertEquals("en", parsed[0].language)
         assertEquals("🇬🇧 English · AniGato", parsed[0].label)

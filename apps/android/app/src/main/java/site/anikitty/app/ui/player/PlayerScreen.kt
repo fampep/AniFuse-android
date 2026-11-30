@@ -4483,35 +4483,50 @@ fun PlayerScreen(
                     )
                 }
                 PlayerMenuSectionLabel("Subtitles")
-                if (captionsLoading) {
-                    Text(
-                        glassCaptionsLoadingLabel(),
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 11.sp,
-                        letterSpacing = 0.8.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    GlassResolutionChipRow(
-                        options = glassCaptionsLoadingChipOptions(),
-                        selectedId = "cc-warm",
-                        onSelect = { },
-                    )
-                } else {
-                    GlassResolutionChipRow(
-                        options = glassCaptionChipOptions(
-                            textOptions
-                                .filter { it.id != "off" && it.id != "auto" }
-                                .map { it.id to it.label },
+                val catalogEntries = remember(librarySubtitles, textOptions, playlist, sourceIndex) {
+                    val providerPairs = playlist.mapIndexed { index, src ->
+                        val name = src.serverName?.takeIf { it.isNotBlank() }
+                            ?: src.label.takeIf { it.isNotBlank() }
+                            ?: "source-$index"
+                        name to src.subtitles
+                    }
+                    val fromOptions = textOptions
+                        .filter { it.id != "off" && it.id != "auto" }
+                        .map { opt ->
+                            SubtitleCatalogCandidate(
+                                track = SubtitleTrack(
+                                    url = librarySubtitles.firstOrNull {
+                                        stableTextId(it.language, it.label) == opt.id
+                                    }?.url.orEmpty(),
+                                    label = opt.label,
+                                    language = languageFromTextOptionId(opt.id),
+                                ),
+                                sourceId = "player",
+                                sourceLabel = "Player",
+                                resolvedAtMs = 0L,
+                            )
+                        }
+                        .filter { it.track.url.isNotEmpty() || it.track.label.isNotBlank() }
+                    dedupeSubtitleCatalog(
+                        aggregateSubtitleCandidates(
+                            providerBySource = providerPairs,
+                            library = librarySubtitles,
+                            librarySourceId = "sub-anikitty",
+                            librarySourceLabel = "sub.anikitty.moe",
+                            catalogRows = fromOptions,
                         ),
-                        selectedId = glassSubsSelectedCaptionId(subsEnabled, selectedTextId),
-                        onSelect = { id ->
-                            val (on, sel) = glassCaptionSelectionAfterTap(id)
-                            subsEnabled = on
-                            selectedTextId = sel
-                        },
                     )
                 }
+                PlayerSubtitlePage(
+                    entries = catalogEntries,
+                    selectedId = glassSubsSelectedCaptionId(subsEnabled, selectedTextId),
+                    subsEnabled = subsEnabled,
+                    loading = captionsLoading,
+                    onSelect = { on, sel ->
+                        subsEnabled = on
+                        selectedTextId = sel
+                    },
+                )
                 PlayerMenuSectionLabel("Style")
                 CaptionPreview(subStyle)
                 Spacer(modifier = Modifier.height(10.dp))

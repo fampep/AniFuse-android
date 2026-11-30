@@ -101,7 +101,7 @@ class CastSubtitlesTest {
     @Test
     fun pushWhenCastingAndCaptionKeyDiffers() {
         val tracks = listOf(
-            SubtitleTrack(url = "http://143.246.203.212/api/file?id=${"a".repeat(64)}", label = "en"),
+            SubtitleTrack(url = "https://sub.anikitty.moe/v1/file?id=${"a".repeat(64)}", label = "en"),
         )
         assertTrue(castShouldPushCaptions(casting = true, sentKey = "", tracks = tracks))
         assertFalse(
@@ -140,7 +140,7 @@ class CastSubtitlesTest {
 
     @Test
     fun lateLibraryCaptionsArePushedOnce() {
-        val english = SubtitleTrack(url = "http://143.246.203.212/api/file?id=" + "a".repeat(64), label = "English")
+        val english = SubtitleTrack(url = "https://sub.anikitty.moe/v1/file?id=" + "a".repeat(64), label = "English")
         assertFalse(castShouldPushCaptions(casting = false, sentKey = "", tracks = listOf(english)))
         assertFalse(castShouldPushCaptions(casting = true, sentKey = "", tracks = emptyList()))
         assertTrue(castShouldPushCaptions(casting = true, sentKey = "", tracks = listOf(english)))
@@ -156,7 +156,7 @@ class CastSubtitlesTest {
 
     @Test
     fun librarySubripWithoutExtensionStillRelays() {
-        val library = "http://143.246.203.212/api/file?id=" + "b".repeat(64)
+        val library = "https://sub.anikitty.moe/v1/file?id=" + "b".repeat(64)
         assertTrue(castRelaySubtitleEligible(library, "application/x-subrip"))
         assertTrue(castRelaySubtitleEligible("file:///data/captions/en.srt", "text/vtt"))
         assertFalse(castRelaySubtitleEligible("ftp://cdn/en.vtt", "text/vtt"))

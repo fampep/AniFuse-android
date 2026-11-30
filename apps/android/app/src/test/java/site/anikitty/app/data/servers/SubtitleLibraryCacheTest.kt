@@ -17,7 +17,7 @@ class SubtitleLibraryCacheTest {
         val cache = CaptionMemoryCache(ttlMs = 100L, missTtlMs = 50L, clock = { now })
         val tracks = listOf(
             SubtitleTrack(
-                url = "http://143.246.203.212/api/file?id=${"a".repeat(64)}",
+                url = "https://sub.anikitty.moe/v1/file?id=${"a".repeat(64)}",
                 label = "English",
             ),
         )

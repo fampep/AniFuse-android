@@ -23,8 +23,11 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** Plain SRT files served by the subtitle library. The app does not scrape these. */
-internal const val SUBTITLE_LIBRARY_ORIGIN = "http://143.246.203.212"
+/**
+ * AniFuse subtitle catalog (Forgejo: anifuse/anifuse-subs).
+ * HTTPS only — SRT bodies stay on sub.anikitty.moe, sealed server-side.
+ */
+internal const val SUBTITLE_LIBRARY_ORIGIN = "https://sub.anikitty.moe"
 
 /** A listing stays warm for half an hour; the player usually opens far sooner. */
 internal const val CAPTION_TTL_MS = 30 * 60 * 1000L
@@ -209,7 +212,7 @@ internal object SubtitleLibrary {
     private suspend fun load(key: String, anilistId: Int, episode: Int): List<SubtitleTrack> {
         val stored = store?.read(key)
         if (stored != null && System.currentTimeMillis() - stored.savedAtMs <= CAPTION_TTL_MS) {
-            val fresh = withContext(Dispatchers.Default) { subtitleTracksFromLibrary(stored.body) }
+            val fresh = withContext(Dispatchers.Default) { subtitleTracksFromCatalogBody(stored.body) }
             if (fresh.isNotEmpty()) {
                 cache.put(key, fresh)
                 return fresh
@@ -218,9 +221,8 @@ internal object SubtitleLibrary {
         val body = try {
             fetchBody(anilistId, episode)
         } catch (error: Exception) {
-            // The library is unreachable. A copy from an earlier visit still
-            // gives the viewer a subtitle menu instead of none.
-            val fallback = stored?.let { subtitleTracksFromLibrary(it.body) }.orEmpty()
+            // Host unreachable — SoftReplace / offline disk listing still paints a menu.
+            val fallback = stored?.let { subtitleTracksFromCatalogBody(it.body) }.orEmpty()
             if (fallback.isNotEmpty()) {
                 cache.put(key, fallback)
                 return fallback
@@ -228,7 +230,7 @@ internal object SubtitleLibrary {
             throw error
         }
         val parsed = withContext(Dispatchers.Default) {
-            if (body.isEmpty()) emptyList() else subtitleTracksFromLibrary(body)
+            if (body.isEmpty()) emptyList() else subtitleTracksFromCatalogBody(body)
         }
         cache.put(key, parsed)
         if (body.isNotEmpty() && parsed.isNotEmpty()) store?.write(key, body)
@@ -236,22 +238,29 @@ internal object SubtitleLibrary {
     }
 
     private fun fetchBody(anilistId: Int, episode: Int): String {
-        val request = Request.Builder()
-            .url("$SUBTITLE_LIBRARY_ORIGIN/api/subs/$anilistId/$episode")
-            .header("Accept", "application/json")
-            .header("User-Agent", "AniFuse-Captions/1")
-            .build()
-        // A dropped connection is worth one more try. A real HTTP answer is not.
+        // Prefer /v1/subs (ages + source ids). Legacy /api/subs is SoftReplace fallback.
+        val urls = listOf(
+            "$SUBTITLE_LIBRARY_ORIGIN/v1/subs?anilistId=$anilistId&episode=$episode",
+            "$SUBTITLE_LIBRARY_ORIGIN/api/subs/$anilistId/$episode",
+        )
         var last: Exception? = null
-        repeat(2) { attempt ->
-            try {
-                http.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return ""
-                    return response.body?.string().orEmpty()
+        for (url in urls) {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", "AniFuse-Captions/1")
+                .build()
+            repeat(2) { attempt ->
+                try {
+                    http.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use
+                        val body = response.body?.string().orEmpty()
+                        if (body.isNotEmpty()) return body
+                    }
+                } catch (error: Exception) {
+                    last = error
+                    Log.w(TAG, "Caption listing failed for $url (try ${attempt + 1})", error)
                 }
-            } catch (error: Exception) {
-                last = error
-                Log.w(TAG, "Caption listing failed for $anilistId/$episode (try ${attempt + 1})", error)
             }
         }
         throw last ?: IOException("Caption listing failed")
@@ -292,10 +301,72 @@ internal fun promoteCaptionPeek(
     memory.get(key)?.let { return it }
     val stored = store?.read(key) ?: return null
     if (nowMs - stored.savedAtMs > ttlMs) return null
-    val tracks = subtitleTracksFromLibrary(stored.body)
+    val tracks = subtitleTracksFromCatalogBody(stored.body)
     if (tracks.isEmpty()) return null
     memory.put(key, tracks)
     return tracks
+}
+
+/** Parse `/v1/subs` or legacy `/api/subs` bodies into playable tracks. */
+internal fun subtitleTracksFromCatalogBody(
+    body: String,
+    origin: String = SUBTITLE_LIBRARY_ORIGIN,
+): List<SubtitleTrack> {
+    val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
+    val rows = root.optJSONArray("tracks") ?: return emptyList()
+    // v1 rows expose url/sourceId; legacy rows expose download/site.
+    val looksV1 = (0 until rows.length()).any { i ->
+        rows.optJSONObject(i)?.has("url") == true || rows.optJSONObject(i)?.has("sourceId") == true
+    }
+    return if (looksV1) {
+        subtitleTracksFromV1(rows, origin)
+    } else {
+        subtitleTracksFromLibrary(body, origin)
+    }
+}
+
+/** `/v1/subs` catalog rows — absolute file URLs preferred. */
+internal fun subtitleTracksFromV1(
+    rows: org.json.JSONArray,
+    origin: String = SUBTITLE_LIBRARY_ORIGIN,
+): List<SubtitleTrack> {
+    val out = ArrayList<SubtitleTrack>()
+    for (index in 0 until rows.length()) {
+        val row = rows.optJSONObject(index) ?: continue
+        val url = resolveCatalogFileUrl(row.optString("url").trim(), origin) ?: continue
+        val language = row.optString("language").trim().ifBlank { "und" }
+        val label = row.optString("label").trim().ifBlank {
+            val source = row.optString("source").trim()
+            if (source.isNotEmpty()) "$language · $source" else language
+        }
+        val mime = row.optString("mimeType").trim().ifBlank { "application/x-subrip" }
+        out += SubtitleTrack(
+            url = url,
+            label = label,
+            language = ISO_LANGUAGE[language.lowercase()] ?: language.lowercase().take(3).ifBlank { "und" },
+            mimeType = mime,
+        )
+    }
+    return out
+}
+
+internal fun resolveCatalogFileUrl(raw: String, origin: String = SUBTITLE_LIBRARY_ORIGIN): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+        // Only accept files on the catalog host.
+        if (!trimmed.startsWith(origin, ignoreCase = true)) return null
+        return trimmed
+    }
+    val fileId = LIBRARY_FILE.matchEntire(trimmed)?.groupValues?.get(1)
+        ?: LIBRARY_FILE.matchEntire(
+            trimmed.replace("/v1/file?", "/api/file?").let { path ->
+                if (path.startsWith("/api/file?")) path else trimmed
+            },
+        )?.groupValues?.get(1)
+        ?: Regex("""^/v1/file\?id=([a-fA-F0-9]{64})$""").matchEntire(trimmed)?.groupValues?.get(1)
+    if (fileId != null) return "$origin/v1/file?id=$fileId"
+    return null
 }
 
 /** Accept only library file ids. A track that points anywhere else is dropped. */
@@ -307,7 +378,9 @@ internal fun subtitleTracksFromLibrary(
     val parsed = ArrayList<Pair<SubtitleTrack, String>>()
     for (index in 0 until rows.length()) {
         val row = rows.optJSONObject(index) ?: continue
-        val fileId = LIBRARY_FILE.matchEntire(row.optString("download").trim())?.groupValues?.get(1)
+        val download = row.optString("download").trim()
+        val fileId = LIBRARY_FILE.matchEntire(download)?.groupValues?.get(1)
+            ?: Regex("""[?&]id=([a-fA-F0-9]{64})""").find(download)?.groupValues?.get(1)
             ?: continue
         val language = row.optString("language").trim().ifBlank { "Unknown" }
         val flag = row.optString("flag").trim()
@@ -322,7 +395,7 @@ internal fun subtitleTracksFromLibrary(
             if (sdh) append(" SDH")
         }
         parsed += SubtitleTrack(
-            url = "$origin/api/file?id=$fileId",
+            url = "$origin/v1/file?id=$fileId",
             label = label,
             language = ISO_LANGUAGE[language.lowercase()] ?: "und",
             mimeType = "application/x-subrip",
