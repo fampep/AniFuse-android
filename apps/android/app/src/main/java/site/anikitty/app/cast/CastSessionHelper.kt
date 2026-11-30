@@ -397,6 +397,8 @@ class CastSessionHelper private constructor(
     /**
      * SoftReplace / mid-cast prepare-hit probe — helper keys AND CastRelay warm
      * body still present (MRU-touch). False when keys outlived the relay slot.
+     * Path-ceiling drops retag a higher-headroom warm under [maxVideoHeight]
+     * in place so SoftReplace zero-reprepare still fires.
      */
     fun isWarmHit(url: String, maxVideoHeight: Int? = null): Boolean {
         if (closed.get() || url.isBlank()) return false
@@ -815,12 +817,21 @@ class CastSessionHelper private constructor(
     /**
      * Helper keys must agree with [CastRelay.touchWarm]. A keys-only hit
      * after the 3-slot MRU dropped the body is a miss — drop the stale key.
+     *
+     * SoftReplace path-ceiling drop: a warm stamped under more headroom
+     * (1080 / Auto) may retag down to the tighter SoftReplace height when the
+     * CastRelay body is still present — presentPlaylist caps the uncapped
+     * master, and segment warm stays URL-keyed so lead TS/fMP4 survive.
      */
     private fun confirmWarmHit(url: String, heightKey: Int, maxVideoHeight: Int?): Boolean {
-        val keysHit = castWarmKeyMatches(warmKeys, url, maxVideoHeight)
-        if (!keysHit) return false
+        val exactHit = castWarmKeyMatches(warmKeys, url, maxVideoHeight)
+        if (!exactHit) {
+            val existing = castWarmKeyHeight(warmKeys, url) ?: return false
+            if (!castWarmKeysShouldRetagOnPathCeilingDrop(existing, heightKey)) return false
+        }
         val bodyPresent = runCatching { relay.touchWarm(url, heightKey) }.getOrDefault(false)
-        if (castWarmHitConfirmed(keysHit, bodyPresent)) {
+        if (castWarmHitConfirmed(keysHit = true, bodyPresent = bodyPresent)) {
+            // Exact hit MRU-touches; path-drop retags helper keys under tighter height.
             rememberWarm(url, heightKey)
             return true
         }

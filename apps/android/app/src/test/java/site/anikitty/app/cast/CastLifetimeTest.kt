@@ -1071,6 +1071,55 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun warmKeysRetagOnSoftReplacePathCeilingDrop() {
+        // SoftReplace onto a weak RTT host: 1080 warm must retag to 480 so
+        // prepare-hit matches without cold-repreparing the uncapped master.
+        var keys = castWarmKeyPut(emptyMap(), "https://cdn/standby.m3u8", 1080)
+        keys = castWarmKeyPut(keys, "https://cdn/sibling.m3u8", 720)
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/standby.m3u8", 480))
+        assertTrue(
+            castWarmKeyMatchesAllowingPathDrop(keys, "https://cdn/standby.m3u8", 480),
+        )
+        assertTrue(
+            castWarmKeysShouldRetagOnPathCeilingDrop(
+                fromHeightKey = 1080,
+                toHeightKey = 480,
+            ),
+        )
+        // Auto / uncapped warm (0) also drops under a path clamp.
+        assertTrue(
+            castWarmKeysShouldRetagOnPathCeilingDrop(
+                fromHeightKey = 0,
+                toHeightKey = 480,
+            ),
+        )
+        // Lift stays on relay-reclamp / prefetch — not SoftReplace path-drop.
+        assertFalse(
+            castWarmKeysShouldRetagOnPathCeilingDrop(
+                fromHeightKey = 480,
+                toHeightKey = 1080,
+            ),
+        )
+        assertFalse(
+            castWarmKeysShouldRetagOnPathCeilingDrop(
+                fromHeightKey = 480,
+                toHeightKey = 0,
+            ),
+        )
+        keys = castWarmKeysRetagUrl(keys, "https://cdn/standby.m3u8", toHeightKey = 480)
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", 480))
+        // Sibling host keeps its own path key — SoftReplace retag is URL-scoped.
+        assertTrue(castWarmKeyMatches(keys, "https://cdn/sibling.m3u8", 720))
+        assertEquals(1080, castWarmKeyHeight(keys, "https://cdn/sibling.m3u8"))
+        assertEquals(480, castWarmKeyHeight(keys, "https://cdn/standby.m3u8"))
+        // Exact match still short-circuits allowing-path-drop.
+        assertTrue(castWarmKeyMatchesAllowingPathDrop(keys, "https://cdn/standby.m3u8", 480))
+        // Tighter→looser SoftReplace probe is not a path-drop retag.
+        assertTrue(!castWarmKeyMatches(keys, "https://cdn/standby.m3u8", 1080))
+        assertTrue(!castWarmKeyMatchesAllowingPathDrop(keys, "https://cdn/standby.m3u8", 1080))
+    }
+
+    @Test
     fun midCastDeferNetworkOnlyReloadDuringFailoverHold() {
         assertTrue(castMidCastDeferNetworkOnlyReload(AbrFailoverPhase.Cap))
         assertFalse(castMidCastDeferNetworkOnlyReload(AbrFailoverPhase.Idle))

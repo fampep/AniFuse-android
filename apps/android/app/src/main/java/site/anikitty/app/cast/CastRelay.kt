@@ -219,6 +219,11 @@ class CastRelay(context: Context) {
      * Confirm the warm HLS body is still in a slot and MRU-touch it.
      * Returns false when helper [warmKeys] outlived the relay body — callers
      * must drop the stale key and fall through to prefetch/warm.
+     *
+     * SoftReplace path-ceiling drop: when [heightKey] is tighter than the
+     * stamped slot key, retag in place — raw master stays uncapped;
+     * [presentPlaylist] applies the new ceiling. Segment warm is URL-keyed
+     * and is not cleared.
      */
     fun touchWarm(url: String, heightKey: Int): Boolean {
         val existing = findWarm(url) ?: return false
@@ -551,7 +556,8 @@ class CastRelay(context: Context) {
     /**
      * Network upgrade during AbrFailover hold — STANDBY / N+1 warm slots keep
      * uncapped CDN bodies; retag height keys so prepare matches the reclamped
-     * relay ceiling.
+     * relay ceiling. SoftReplace path-ceiling drops retag a single URL via
+     * [touchWarm] instead (sibling hosts keep their own path keys).
      */
     fun reclampWarmSlots(fromHeightKey: Int, toHeightKey: Int) {
         if (fromHeightKey == toHeightKey) return

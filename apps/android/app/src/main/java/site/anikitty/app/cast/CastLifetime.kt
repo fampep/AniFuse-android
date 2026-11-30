@@ -457,7 +457,8 @@ internal fun castPrefetchMaxHeight(
 /**
  * When the settled relay reclamps (LTE cap → Wi‑Fi uncapped), retag helper
  * warm keys so [castWarmKeyMatches] agrees with the lifted ceiling without
- * a cold CDN master trip.
+ * a cold CDN master trip. SoftReplace path-ceiling drops use
+ * [castWarmKeysRetagUrl] instead (URL-scoped, tighter rank only).
  */
 internal fun castWarmKeysRetag(
     keys: Map<String, Int>,
@@ -466,6 +467,62 @@ internal fun castWarmKeysRetag(
 ): Map<String, Int> {
     if (fromHeightKey == toHeightKey) return keys
     return keys.mapValues { (_, key) -> if (key == fromHeightKey) toHeightKey else key }
+}
+
+/** Lookup the helper warm height key for [url], or null when absent. */
+internal fun castWarmKeyHeight(
+    keys: Map<String, Int>,
+    url: String,
+): Int? = keys.entries.firstOrNull { castWarmMatches(it.key, url) }?.value
+
+/**
+ * SoftReplace path-ceiling drop — retag one warm URL under the tighter height
+ * so prepare-hit still matches. Preserves the slot URL string (MRU-touch via
+ * [castWarmKeyPut]); sibling hosts keep their own path keys.
+ */
+internal fun castWarmKeysRetagUrl(
+    keys: Map<String, Int>,
+    url: String,
+    toHeightKey: Int,
+): Map<String, Int> {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return keys
+    val hit = keys.entries.firstOrNull { castWarmMatches(it.key, trimmed) } ?: return keys
+    if (hit.value == toHeightKey) return keys
+    return castWarmKeyPut(keys, hit.key, toHeightKey)
+}
+
+/**
+ * SoftReplace onto a weaker RTT host clamps under a tighter path ceiling.
+ * Raw warm masters are uncapped ([CastRelay] presentPlaylist caps at prepare),
+ * so a 1080 / Auto warm may retag down to 480 without a cold CDN reprepare.
+ * Lifts stay on the existing relay-reclamp / prefetch path.
+ */
+internal fun castWarmKeysShouldRetagOnPathCeilingDrop(
+    fromHeightKey: Int,
+    toHeightKey: Int,
+): Boolean {
+    if (fromHeightKey == toHeightKey) return false
+    val fromRank = castRelayCeilingRank(fromHeightKey.takeIf { it > 0 })
+    val toRank = castRelayCeilingRank(toHeightKey.takeIf { it > 0 })
+    return toRank < fromRank
+}
+
+/**
+ * Exact warm-key hit, or SoftReplace path-drop retaggable (higher headroom
+ * stamped key → tighter SoftReplace ceiling). Body confirmation is separate.
+ */
+internal fun castWarmKeyMatchesAllowingPathDrop(
+    keys: Map<String, Int>,
+    url: String,
+    maxHeight: Int?,
+): Boolean {
+    if (castWarmKeyMatches(keys, url, maxHeight)) return true
+    val existing = castWarmKeyHeight(keys, url) ?: return false
+    return castWarmKeysShouldRetagOnPathCeilingDrop(
+        fromHeightKey = existing,
+        toHeightKey = castWarmHeightKey(maxHeight),
+    )
 }
 
 /** Mirror relay reclamp onto prefetch warm keys during AbrFailover hold. */
