@@ -247,18 +247,33 @@ fun SpaceChromeAction(
     label: String,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
     val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
     Text(
         label,
-        color = if (enabled) palette.text else palette.faint,
-        fontWeight = FontWeight.SemiBold,
+        color = when {
+            selected -> Color.Black
+            enabled -> palette.text
+            else -> palette.faint
+        },
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
-            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
+                },
+            )
             .then(
                 if (onClick != null && enabled) {
                     Modifier.spacePress(onClick)
