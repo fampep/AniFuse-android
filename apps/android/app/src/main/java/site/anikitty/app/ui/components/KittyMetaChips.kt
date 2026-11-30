@@ -5,30 +5,26 @@ package site.anikitty.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.theme.KittyAccent
-import site.anikitty.app.ui.theme.KittyOnAccent
-import site.anikitty.app.ui.theme.KittyOutlineSoft
-import site.anikitty.app.ui.theme.KittySurface
-import site.anikitty.app.ui.theme.KittyText
+import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 
-/** Solid meta pills for detail chrome. */
+/** Floating glass meta pills for detail chrome — monochrome SpaceChip rails. */
 @Composable
 fun KittyMetaChips(
     items: List<String>,
@@ -38,8 +34,11 @@ fun KittyMetaChips(
 ) {
     if (items.isEmpty()) return
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, label ->
@@ -60,26 +59,24 @@ fun KittyMetaChip(
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    Box(
+    Text(
+        label,
+        color = if (emphasized) Color.Black else Color.White,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        maxLines = 1,
         modifier = modifier
-            .clip(shape)
-            .background(if (emphasized) KittyAccent else KittySurface)
-            .border(
-                1.dp,
-                if (emphasized) KittyAccent else KittyOutlineSoft,
-                shape,
+            .then(
+                if (emphasized) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
+                },
             )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (emphasized) KittyOnAccent else KittyText,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            maxLines = 1,
-        )
-    }
+    )
 }

@@ -41,6 +41,7 @@ import site.anikitty.app.ui.theme.KittyElevation
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /** Flat page plate. Use [KittyCard] when the block should read as a raised group. */
@@ -115,26 +116,35 @@ fun KittyChip(
     )
 }
 
-/** Short label. Quality, audio, and the demo mark all use this. */
+/**
+ * Short label on flagship floating glass — quality, audio, and demo marks.
+ * Dark: [kittyGlassRail] pill. Light: solid white twin of SpaceChip selected.
+ */
 @Composable
 fun KittyBadge(
     label: String,
     modifier: Modifier = Modifier,
     onDark: Boolean = true,
 ) {
-    val ink = if (onDark) Color.White else Color.Black
-    val plate = if (onDark) Color(0xCC101010) else Color.White.copy(alpha = 0.92f)
     val shape = RoundedCornerShape(999.dp)
     Text(
         label,
-        color = ink,
+        color = if (onDark) Color.White else Color.Black,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.4.sp,
         maxLines = 1,
         modifier = modifier
-            .background(plate, shape)
-            .border(1.dp, ink.copy(alpha = 0.22f), shape)
+            .then(
+                if (onDark) {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                },
+            )
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }

@@ -360,23 +360,13 @@ fun KittyPosterCard(
                 ),
             )
             anime.scoreLabel()?.let { score ->
-                Row(
+                KittyBadge(
+                    label = score,
+                    onDark = true,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        score,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.sp,
-                    )
-                }
+                        .padding(6.dp),
+                )
             }
         }
         Text(
