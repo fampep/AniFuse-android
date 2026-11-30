@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,19 +26,25 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
-/** Phone scrubbers stay compact; tablets get a wider glass preview card. */
+/**
+ * Phone scrubbers get a readable glass still; tablets get a wider card.
+ * Sized so the frame is obvious while dragging the Video.js pill bar.
+ */
 internal fun seekPreviewCardWidthDp(maxWidthDp: Float): Float =
-    if (maxWidthDp < 480f) 118f else 156f
+    if (maxWidthDp < 480f) 168f else 200f
 
 /** 16:9 media plane height for the glass card — never collapse to footer-only. */
 internal fun seekPreviewMediaHeightDp(cardWidthDp: Float): Float =
@@ -68,8 +73,11 @@ internal fun seekPreviewDescription(timeLabel: String, chapterLabel: String?): S
 }
 
 /**
- * Thumbnail above the scrubber with a single glass footer.
- * The card is clamped to the bar so a phone edge never clips it.
+ * Thumbnail above the scrubber with a glass footer + stem.
+ *
+ * Uses a [Popup] with clipping disabled so the card escapes the Video.js
+ * frosted pill's `clip()` — the old in-layout draw was cropped to the bar
+ * and looked like scrubbing did nothing.
  */
 @Composable
 internal fun SeekPreview(
@@ -84,129 +92,151 @@ internal fun SeekPreview(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                // The card draws above the bar. Reporting height 0 keeps the
-                // scrubber and the pills from jumping when a frame arrives.
-                layout(placeable.width, 0) {
-                    placeable.placeRelative(0, -placeable.height)
-                }
-            },
+            // Anchor only — real chrome lives in the Popup above the rail.
+            .height(0.dp),
     ) {
+        val density = LocalDensity.current
         val cardWidthDp = seekPreviewCardWidthDp(maxWidth.value)
         val cardWidth = cardWidthDp.dp
         val cardHeight = seekPreviewMediaHeightDp(cardWidthDp).dp
+        val stemHeight = 14.dp
+        val gapAboveRail = 6.dp
         val clamped = fraction.coerceIn(0f, 1f)
-        val x = (maxWidth * clamped - cardWidth / 2).coerceIn(0.dp, (maxWidth - cardWidth).coerceAtLeast(0.dp))
+        val x = (maxWidth * clamped - cardWidth / 2)
+            .coerceIn(0.dp, (maxWidth - cardWidth).coerceAtLeast(0.dp))
+        val popupOffset = with(density) {
+            IntOffset(
+                x = x.roundToPx(),
+                // Popup origin is the top-left of this 0-height anchor (scrub rail top).
+                y = -(cardHeight + stemHeight + gapAboveRail).roundToPx(),
+            )
+        }
         val cardShape = RoundedCornerShape(20.dp)
         val fadeMs = scrubPreviewCrossfadeMs(prefersReducedMotion())
         val footer = seekPreviewFooter(timeLabel, chapterLabel)
         val a11y = seekPreviewDescription(timeLabel, chapterLabel)
-        Column(
-            modifier = Modifier
-                .offset(x = x)
-                .width(cardWidth)
-                .clearAndSetSemantics { contentDescription = a11y },
-            horizontalAlignment = Alignment.CenterHorizontally,
+
+        Popup(
+            offset = popupOffset,
+            properties = PopupProperties(
+                focusable = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+                clippingEnabled = false,
+            ),
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .kittyFloatingChrome(shape = cardShape, elevation = 18.dp)
-                    .border(
-                        width = 0.5.dp,
-                        color = seekChapterGlassBorder(chapterKind),
-                        shape = cardShape,
-                    ),
+                    .width(cardWidth)
+                    .clearAndSetSemantics { contentDescription = a11y },
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column {
-                    // Always reserve the 16:9 plane — cold VTT must not collapse
-                    // the card to a footer stub that jumps when the first crop lands.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(cardHeight)
-                            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                            .background(Color(0xCC101012)),
-                    ) {
-                        Crossfade(
-                            targetState = if (frame != null) frameKey else Long.MIN_VALUE,
-                            animationSpec = tween(fadeMs),
-                            label = "seekPreviewFrame",
-                        ) { key ->
-                            val bmp = frame
-                            if (key != Long.MIN_VALUE && bmp != null) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(cardHeight),
-                                )
-                            } else {
-                                // Cold glass shimmer — monochrome plane until the crop arrives.
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(cardHeight)
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.04f),
-                                                    Color.White.copy(alpha = 0.10f),
-                                                    Color.White.copy(alpha = 0.04f),
-                                                ),
-                                            ),
-                                        ),
-                                )
-                            }
-                        }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kittyFloatingChrome(shape = cardShape, elevation = 22.dp)
+                        .border(
+                            width = 0.5.dp,
+                            color = seekChapterGlassBorder(chapterKind),
+                            shape = cardShape,
+                        ),
+                ) {
+                    Column {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(cardHeight)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = seekChapterGlassSheen(chapterKind)),
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.28f),
+                                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                                .background(Color(0xCC101012)),
+                        ) {
+                            Crossfade(
+                                targetState = if (frame != null) frameKey else Long.MIN_VALUE,
+                                animationSpec = tween(fadeMs),
+                                label = "seekPreviewFrame",
+                            ) { key ->
+                                val bmp = frame
+                                if (key != Long.MIN_VALUE && bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(cardHeight),
+                                    )
+                                } else {
+                                    // Cold glass + live clock so drag always shows "where".
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(cardHeight)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        Color.White.copy(alpha = 0.05f),
+                                                        Color.White.copy(alpha = 0.12f),
+                                                        Color.White.copy(alpha = 0.05f),
+                                                    ),
+                                                ),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            timeLabel,
+                                            color = Color.White.copy(alpha = 0.72f),
+                                            fontSize = 18.sp,
+                                            fontFamily = FontFamily.SansSerif,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(cardHeight)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = seekChapterGlassSheen(chapterKind)),
+                                                Color.Transparent,
+                                                Color.Black.copy(alpha = 0.28f),
+                                            ),
                                         ),
                                     ),
-                                ),
+                            )
+                        }
+                        Text(
+                            footer,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.2.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
-                    Text(
-                        footer,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.2.sp,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    )
                 }
-            }
-            // Glass stem ties the floating card to the scrub rail.
-            Box(
-                modifier = Modifier
-                    .padding(top = 5.dp)
-                    .width(2.5.dp)
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.50f),
-                                Color.White.copy(alpha = 0.10f),
+                Box(
+                    modifier = Modifier
+                        .padding(top = gapAboveRail)
+                        .width(3.dp)
+                        .height(stemHeight)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.55f),
+                                    Color.White.copy(alpha = 0.08f),
+                                ),
                             ),
                         ),
-                    ),
-            )
+                )
+            }
         }
     }
 }
