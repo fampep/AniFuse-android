@@ -63,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -400,25 +399,10 @@ internal fun HomeTrendingReels(
                     Box(
                         modifier = Modifier
                             .size(74.dp)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.45f),
-                                spotColor = Color.Black.copy(alpha = 0.30f),
-                            )
-                            .clip(CircleShape)
-                            .border(2.dp, Color.White.copy(alpha = 0.92f), CircleShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.18f),
-                                        Color.Transparent,
-                                    ),
-                                ),
-                            )
+                            .kittyFloatingChrome(shape = CircleShape, elevation = 12.dp)
+                            .border(1.5.dp, Color.White.copy(alpha = 0.88f), CircleShape)
                             .padding(3.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF101012)),
+                            .clip(CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         KittyImage(
@@ -820,14 +804,7 @@ private fun HomeSeasonalPoster(
                 .sharedPoster(anime.id)
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(14.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.40f),
-                    spotColor = Color.Black.copy(alpha = 0.28f),
-                )
-                .clip(RoundedCornerShape(14.dp))
-                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp),
         )
         Row(
             modifier = Modifier
@@ -911,8 +888,7 @@ private fun HomePosterCell(
                 .sharedPoster(anime.id)
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(16.dp))
-                .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(16.dp)),
+                .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 12.dp),
         )
         Text(
             anime.title,
@@ -1197,7 +1173,7 @@ internal fun HomeRankRow(
                             .sharedPoster(anime.id)
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(8.dp)),
+                            .kittyFloatingChrome(shape = RoundedCornerShape(8.dp), elevation = 10.dp),
                     )
                     Text(
                         "${index + 1}",
@@ -1400,14 +1376,7 @@ private fun HomeLatestCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(14.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.40f),
-                    spotColor = Color.Black.copy(alpha = 0.28f),
-                )
-                .clip(RoundedCornerShape(14.dp))
-                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp)
                 .sharedPoster(anime.id),
         )
         Row(
