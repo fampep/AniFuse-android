@@ -283,8 +283,7 @@ main,
 .plat-dot.tv { background: #2dd4bf; }
 .plat-dot.forge { background: var(--accent); }
 
-/* —— Inside rail —— */
-.inside,
+/* —— Inside rail (Mizuki-style wide framed previews) —— */
 .why,
 .pulse,
 .builds {
@@ -294,13 +293,25 @@ main,
   border-top: 1px solid var(--line);
 }
 
+.inside {
+  margin: 0;
+  padding: clamp(2.5rem, 6vh, 4.5rem) 0;
+  border-top: 1px solid var(--line);
+}
+
+.inside-head {
+  max-width: var(--max);
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 var(--pad);
+  margin-bottom: 1.75rem;
+}
+
 .rail {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(14rem, 18rem);
-  gap: 1rem;
+  display: flex;
+  gap: 1.25rem;
   overflow-x: auto;
-  padding: 0.25rem 0.15rem 1.25rem;
+  padding: 0.35rem max(1.25rem, calc((100vw - var(--max)) / 2 + 1.25rem)) 1.5rem;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
 }
@@ -312,44 +323,97 @@ main,
 }
 
 .rail-card {
-  margin: 0;
+  position: relative;
+  flex: 0 0 auto;
+  width: min(82vw, 30rem);
   scroll-snap-align: start;
-  border-radius: var(--radius-lg);
+  border-radius: 1.15rem;
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(16px);
-  transition: transform 0.35s var(--ease), border-color 0.35s var(--ease);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0b0c13;
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
+  transition: transform 0.45s var(--ease), border-color 0.35s var(--ease);
 }
 
 .rail-card.is-in,
 .rail-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(249, 115, 22, 0.35);
+  border-color: rgba(249, 115, 22, 0.4);
 }
 
-.rail-card img {
+.rail-shot {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #07080c;
+}
+
+.rail-shot img {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  aspect-ratio: 9 / 16;
+  height: 100%;
   object-fit: cover;
-  background: #0a0c10;
+  object-position: top center;
+  transition: transform 0.7s var(--ease);
 }
 
-.rail-card figcaption {
-  padding: 0.95rem 1rem 1.1rem;
-  display: grid;
-  gap: 0.2rem;
+.rail-card:hover .rail-shot img {
+  transform: scale(1.04);
 }
 
-.rail-card strong {
-  font-size: 1rem;
+.rail-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 35%, rgba(5, 7, 11, 0.72) 78%, rgba(5, 7, 11, 0.94) 100%),
+    linear-gradient(90deg, rgba(5, 7, 11, 0.2), transparent 30%);
+  pointer-events: none;
+}
+
+.rail-index {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 2;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(10px);
+  font-family: var(--mono);
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.9);
 }
 
-.rail-card span {
-  color: var(--muted);
-  font-size: 0.86rem;
+.rail-caption {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem 1.25rem;
+}
+
+.rail-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+.rail-sub {
+  margin: 0.2rem 0 0;
+  color: #a1a1aa;
+  font-size: 0.84rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-card:hover .rail-shot img { transform: none; }
 }
 
 /* —— Why —— */
