@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,11 +41,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.tv.isTelevision
 
 /**
- * Flagship AniFuse subtitle dock — monochrome glass Off · Auto · lang chips
- * with compact age micro-chips (warm / live / cached / Nm ago).
+ * Flagship AniFuse subtitle dock — Space floating chrome tray with Off · Auto ·
+ * lang chips and compact age micro-chips (warm / live / cached / Nm ago).
  */
 @Composable
 internal fun PlayerSubtitlePage(
@@ -94,7 +97,11 @@ internal fun PlayerSubtitlePage(
                 "No sealed tracks yet",
                 color = PlayerChrome.Faint,
                 fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -113,7 +120,7 @@ internal fun GlassCaptionChipRow(
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val spacingPx = with(density) { 8.dp.toPx() }
-    val paddingStartPx = with(density) { 12.dp.toPx() }
+    val paddingStartPx = with(density) { 8.dp.toPx() }
     var viewportPx by remember { mutableStateOf(0f) }
     var widthsTick by remember { mutableStateOf(0) }
     val optionIds = options.map { it.first }
@@ -134,10 +141,12 @@ internal fun GlassCaptionChipRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
             .onSizeChanged { viewportPx = it.width.toFloat() }
-            .horizontalScroll(scroll, enabled = !television)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .horizontalScroll(scroll, enabled = !television),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { index, (id, label) ->
@@ -183,21 +192,20 @@ internal fun GlassCaptionChip(
             .onSizeChanged { onWidthPx?.invoke(it.width.toFloat()) }
             .menuInitialFocus(enabled = claimInitialFocus)
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
-            .clip(shape)
-            .background(
-                when {
-                    selected -> Color.White
-                    focused -> Color.White.copy(alpha = 0.18f)
-                    else -> Color.White.copy(alpha = 0.08f)
+            .defaultMinSize(minHeight = 40.dp)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
                 },
             )
             .border(
-                width = 2.dp,
-                color = when {
-                    focused -> Color.White
-                    selected -> Color.White.copy(alpha = 0.0f)
-                    else -> Color.White.copy(alpha = 0.16f)
-                },
+                width = if (focused && !selected) 2.dp else 0.dp,
+                color = if (focused && !selected) Color.White else Color.Transparent,
                 shape = shape,
             )
             .clickable(role = Role.Button) {
@@ -228,30 +236,19 @@ internal fun GlassCaptionChip(
     }
 }
 
-/** Dense age pill nested inside a caption dock chip — flagship, no clutter. */
+/** Dense age pill nested inside a caption dock chip — Space glass, no clutter. */
 @Composable
 internal fun CaptionDockAgeMicro(
     label: String,
     live: Boolean,
     onSelectedChip: Boolean,
 ) {
-    val fill = when {
-        onSelectedChip && live -> Color.Black
-        onSelectedChip -> Color.Black.copy(alpha = 0.08f)
-        live -> Color.White
-        else -> Color.White.copy(alpha = 0.12f)
-    }
+    val shape = RoundedCornerShape(999.dp)
     val ink = when {
         onSelectedChip && live -> Color.White
         onSelectedChip -> Color.Black.copy(alpha = 0.72f)
         live -> Color.Black
         else -> Color.White.copy(alpha = 0.88f)
-    }
-    val stroke = when {
-        onSelectedChip && live -> Color.Transparent
-        onSelectedChip -> Color.Black.copy(alpha = 0.14f)
-        live -> Color.Transparent
-        else -> Color.White.copy(alpha = 0.18f)
     }
     Text(
         label.uppercase(),
@@ -261,9 +258,28 @@ internal fun CaptionDockAgeMicro(
         letterSpacing = 0.35.sp,
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(fill)
-            .border(0.5.dp, stroke, RoundedCornerShape(999.dp))
+            .then(
+                when {
+                    onSelectedChip && live -> {
+                        Modifier
+                            .clip(shape)
+                            .background(Color.Black)
+                    }
+                    onSelectedChip -> {
+                        Modifier
+                            .clip(shape)
+                            .background(Color.Black.copy(alpha = 0.08f))
+                            .border(0.5.dp, Color.Black.copy(alpha = 0.14f), shape)
+                    }
+                    live -> {
+                        Modifier
+                            .clip(shape)
+                            .background(Color.White)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                    }
+                    else -> Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
+                },
+            )
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
