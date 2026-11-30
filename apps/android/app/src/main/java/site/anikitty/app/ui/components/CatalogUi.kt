@@ -100,6 +100,7 @@ import site.anikitty.app.ui.theme.KittyOutlineSoft
 import site.anikitty.app.ui.theme.KittySurface
 import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 
 @Composable
 fun KittyPageHeader(
@@ -268,11 +269,9 @@ fun KittySectionHeading(
             Row(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 36.dp)
-                    .spacePress(onMore)
                     .clearAndSetSemantics { contentDescription = "See all $title" }
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF101010))
-                    .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                    .spacePress(onMore)
                     .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

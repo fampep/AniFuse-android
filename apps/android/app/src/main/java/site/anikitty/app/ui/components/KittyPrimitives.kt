@@ -3,10 +3,6 @@
 
 package site.anikitty.app.ui.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,12 +20,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -42,7 +35,6 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyGlassRail
-import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /** Flat page plate. Use [KittyCard] when the block should read as a raised group. */
 @Composable
@@ -74,45 +66,6 @@ fun KittyCard(
             .border(0.5.dp, palette.hairline, shape)
             .padding(KittySpace.md),
         content = content,
-    )
-}
-
-@Composable
-fun KittyChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val reduced = prefersReducedMotion()
-    val fill = if (selected) Color.White else Color(0xFF101010)
-    val ink = if (selected) Color(0xFF080808) else Color(0xFFA1A1A1)
-    val shape = RoundedCornerShape(KittyRadius.pill)
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1.04f else 1f,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-        },
-        label = "chipScale",
-    )
-    Text(
-        label,
-        color = ink,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        fontSize = 12.sp,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(fill)
-            .border(1.dp, if (selected) Color.White else Color(0xFF292929), shape)
-            .spacePress(onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
@@ -209,7 +162,7 @@ fun KittyBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        containerColor = Color(0xFF101010),
+        containerColor = palette.page,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         contentColor = palette.text,
         tonalElevation = KittyElevation.sheet,
