@@ -106,17 +106,22 @@ internal class CaptionMemoryCache(
     fun clear() = entries.clear()
 }
 
-/** A stored listing body plus the moment the app saved it. */
-internal data class StoredCaptionBody(val body: String, val savedAtMs: Long)
+/** A stored listing body plus the moment the app saved it (and optional weak ETag). */
+internal data class StoredCaptionBody(
+    val body: String,
+    val savedAtMs: Long,
+    val etag: String? = null,
+)
 
 internal interface CaptionBodyStore {
     fun read(key: String): StoredCaptionBody?
-    fun write(key: String, body: String)
+    fun write(key: String, body: String, etag: String? = null)
 }
 
 /**
  * Best-effort copy of the listing under the app cache dir. A re-opened episode
  * then shows its subtitle menu before (or without) the network answering.
+ * Sidecar `.etag` lets the next hit send If-None-Match against sub.anikitty.moe.
  */
 internal class CaptionFileStore(private val dir: File) : CaptionBodyStore {
     override fun read(key: String): StoredCaptionBody? {
@@ -124,11 +129,13 @@ internal class CaptionFileStore(private val dir: File) : CaptionBodyStore {
             val file = fileFor(key)
             if (!file.isFile) return@runCatching null
             val body = file.readText()
-            if (body.isBlank()) null else StoredCaptionBody(body, file.lastModified())
+            if (body.isBlank()) return@runCatching null
+            val etag = etagFileFor(key).takeIf { it.isFile }?.readText()?.trim()?.ifBlank { null }
+            StoredCaptionBody(body, file.lastModified(), etag)
         }.getOrNull()
     }
 
-    override fun write(key: String, body: String) {
+    override fun write(key: String, body: String, etag: String?) {
         runCatching {
             dir.mkdirs()
             val target = fileFor(key)
@@ -138,10 +145,17 @@ internal class CaptionFileStore(private val dir: File) : CaptionBodyStore {
                 target.delete()
                 tmp.renameTo(target)
             }
+            val etagTarget = etagFileFor(key)
+            if (etag.isNullOrBlank()) {
+                etagTarget.delete()
+            } else {
+                etagTarget.writeText(etag.trim())
+            }
         }
     }
 
     private fun fileFor(key: String) = File(dir, key.replace('/', '_') + ".json")
+    private fun etagFileFor(key: String) = File(dir, key.replace('/', '_') + ".etag")
 }
 
 internal object SubtitleLibrary {
@@ -218,8 +232,8 @@ internal object SubtitleLibrary {
                 return fresh
             }
         }
-        val body = try {
-            fetchBody(anilistId, episode)
+        val fetched = try {
+            fetchCatalog(anilistId, episode, stored)
         } catch (error: Exception) {
             // Host unreachable — SoftReplace / offline disk listing still paints a menu.
             val fallback = stored?.let { subtitleTracksFromCatalogBody(it.body) }.orEmpty()
@@ -229,33 +243,68 @@ internal object SubtitleLibrary {
             }
             throw error
         }
+        val body = when (fetched) {
+            is CatalogFetch.NotModified -> stored?.body.orEmpty()
+            is CatalogFetch.Body -> fetched.body
+        }
         val parsed = withContext(Dispatchers.Default) {
             if (body.isEmpty()) emptyList() else subtitleTracksFromCatalogBody(body)
         }
         cache.put(key, parsed)
-        if (body.isNotEmpty() && parsed.isNotEmpty()) store?.write(key, body)
+        if (fetched is CatalogFetch.Body && body.isNotEmpty() && parsed.isNotEmpty()) {
+            store?.write(key, body, fetched.etag)
+        } else if (fetched is CatalogFetch.NotModified && stored != null && !fetched.etag.isNullOrBlank()) {
+            store?.write(key, stored.body, fetched.etag)
+        }
         return parsed
     }
 
-    private fun fetchBody(anilistId: Int, episode: Int): String {
-        // Prefer /v1/subs (ages + source ids). Legacy /api/subs is SoftReplace fallback.
+    private sealed class CatalogFetch {
+        data class Body(val body: String, val etag: String?) : CatalogFetch()
+        data class NotModified(val etag: String?) : CatalogFetch()
+    }
+
+    private fun fetchCatalog(
+        anilistId: Int,
+        episode: Int,
+        stored: StoredCaptionBody?,
+    ): CatalogFetch {
+        // Prefer /v1/subs (ages + source ids + ETag). Legacy /api/subs is SoftReplace fallback.
         val urls = listOf(
             "$SUBTITLE_LIBRARY_ORIGIN/v1/subs?anilistId=$anilistId&episode=$episode",
             "$SUBTITLE_LIBRARY_ORIGIN/api/subs/$anilistId/$episode",
         )
         var last: Exception? = null
         for (url in urls) {
-            val request = Request.Builder()
+            val builder = Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
                 .header("User-Agent", "AniFuse-Captions/1")
-                .build()
+            val priorEtag = stored?.etag?.trim().orEmpty()
+            if (priorEtag.isNotEmpty() && url.contains("/v1/subs")) {
+                builder.header("If-None-Match", priorEtag)
+            }
+            val request = builder.build()
             repeat(2) { attempt ->
                 try {
                     http.newCall(request).execute().use { response ->
+                        val etag = response.header("ETag")?.trim()?.ifBlank { null }
+                        val cachedHdr = response.header("X-AniFuse-Cached")
+                        if (response.code == 304 && !stored?.body.isNullOrBlank()) {
+                            Log.d(TAG, "Caption 304 for $anilistId/$episode (cached=$cachedHdr)")
+                            return CatalogFetch.NotModified(etag ?: priorEtag.ifBlank { null })
+                        }
                         if (!response.isSuccessful) return@use
                         val body = response.body?.string().orEmpty()
-                        if (body.isNotEmpty()) return body
+                        if (body.isNotEmpty()) {
+                            Log.d(
+                                TAG,
+                                "Caption listing $anilistId/$episode tracks=" +
+                                    (response.header("X-AniFuse-Track-Count") ?: "?") +
+                                    " cached=$cachedHdr",
+                            )
+                            return CatalogFetch.Body(body, etag)
+                        }
                     }
                 } catch (error: Exception) {
                     last = error
