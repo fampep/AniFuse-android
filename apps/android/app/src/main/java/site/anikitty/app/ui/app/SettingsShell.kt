@@ -56,8 +56,9 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyGlass
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyGlassSoft
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -916,7 +917,10 @@ internal fun SettingsFeed(
                             modifier = Modifier
                                 .padding(horizontal = 20.dp)
                                 .fillMaxWidth()
-                                .stageGlassPlate(shape = RoundedCornerShape(16.dp), elevated = selected && isEnabled)
+                                .kittyFloatingChrome(
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = if (selected && isEnabled) 14.dp else 8.dp,
+                                )
                                 .then(
                                     if (isEnabled) {
                                         Modifier.spacePress { catalog.select(server.id) }
@@ -1356,7 +1360,7 @@ internal fun SettingsGroup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .stageGlassPlate(shape = shape, elevated = false),
+                .kittyFloatingChrome(shape = shape, elevation = 10.dp),
             content = { content() },
         )
     }
@@ -1455,8 +1459,7 @@ private fun ThemeModeChip(
                         )
                         .border(0.5.dp, Color.White.copy(alpha = 0.70f), shape)
                 } else {
-                    Modifier
-                        .stageGlassPlate(shape = shape, elevated = false)
+                    Modifier.kittyGlassRail(shape = shape, elevation = 6.dp)
                 },
             )
             .clickable(onClick = onClick)

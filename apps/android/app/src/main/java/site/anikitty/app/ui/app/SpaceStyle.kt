@@ -40,7 +40,6 @@ import coil.compose.AsyncImage
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonOutline
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.components.KittyAttention
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -419,7 +418,7 @@ fun SpaceCard(
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .then(if (onClick != null) Modifier.spacePress(onClick, grabFocus) else Modifier)
-            .stageGlassPlate(shape = SpaceShape, elevated = false)
+            .kittyFloatingChrome(shape = SpaceShape, elevation = 10.dp)
             .padding(15.dp),
         content = content,
     )

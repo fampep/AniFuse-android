@@ -100,6 +100,7 @@ import site.anikitty.app.ui.theme.KittyOutlineSoft
 import site.anikitty.app.ui.theme.KittySurface
 import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 
 @Composable
@@ -152,7 +153,7 @@ fun KittyEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .stageGlassPlate(shape = shape, elevated = true)
+            .kittyFloatingChrome(shape = shape, elevation = 16.dp)
             .padding(horizontal = 22.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

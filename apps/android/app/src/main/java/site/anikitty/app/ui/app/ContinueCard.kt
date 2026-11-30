@@ -76,7 +76,6 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyMenu
 import site.anikitty.app.ui.components.KittyMenuEntry
 import site.anikitty.app.ui.components.StageProgressBar
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyAtmosphere
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyRadius
@@ -303,7 +302,7 @@ fun ContinueWatchCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .stageGlassPlate(shape = shape, elevated = true),
+                .kittyFloatingChrome(shape = shape, elevation = 18.dp),
         ) {
             if (image.isNullOrBlank()) {
                 // Poster still missing — ink plate with EP mark, not a stuck shimmer.

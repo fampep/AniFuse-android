@@ -65,13 +65,13 @@ import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.stageFrosted
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 
@@ -571,7 +571,7 @@ private fun DiscoverDoor(
     val shape = RoundedCornerShape(22.dp)
     Row(
         modifier = modifier
-            .stageGlassPlate(shape = shape)
+            .kittyFloatingChrome(shape = shape, elevation = 12.dp)
             .spacePress(onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,

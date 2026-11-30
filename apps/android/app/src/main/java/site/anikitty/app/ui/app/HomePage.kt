@@ -85,7 +85,6 @@ import site.anikitty.app.data.watchedAgo
 import site.anikitty.app.ui.components.HeroBanner
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.components.stageFrosted
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.components.StageSlider
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.PrismMark
@@ -96,6 +95,7 @@ import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 
 private val Hairline = Color.White.copy(alpha = 0.14f)
@@ -1008,7 +1008,7 @@ private fun ContinueArt(card: HomeContinueCard) {
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .stageGlassPlate(shape = shape, elevated = true),
+            .kittyFloatingChrome(shape = shape, elevation = 18.dp),
     ) {
         KittyImage(
             url = card.imageUrl,

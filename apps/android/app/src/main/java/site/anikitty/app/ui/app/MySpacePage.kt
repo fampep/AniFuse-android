@@ -51,7 +51,6 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.StageProgressBar
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.material3.Icon
@@ -1021,8 +1020,7 @@ private fun OfflineDownloadCard(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(artShape)
-                .stageGlassPlate(shape = artShape, elevated = true),
+                .kittyFloatingChrome(shape = artShape, elevation = 14.dp),
         ) {
             AsyncImage(
                 model = imageUrl,
@@ -1255,12 +1253,13 @@ private fun SpacePoster(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(artShape)
                 .then(
                     if (progress > 0f) {
-                        Modifier.stageGlassPlate(shape = artShape, elevated = true)
+                        Modifier.kittyFloatingChrome(shape = artShape, elevation = 14.dp)
                     } else {
-                        Modifier.background(palette.text.copy(alpha = 0.05f))
+                        Modifier
+                            .clip(artShape)
+                            .background(palette.text.copy(alpha = 0.05f))
                     },
                 ),
         ) {

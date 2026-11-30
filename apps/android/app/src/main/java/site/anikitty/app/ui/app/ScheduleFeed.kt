@@ -54,7 +54,6 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyShimmerBox
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -338,7 +337,7 @@ private fun ScheduleRow(
         modifier = Modifier
             .fillMaxWidth()
             .spacePress { onOpen(slot.anime, slot.episode) }
-            .stageGlassPlate(shape = shape, elevated = false)
+            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

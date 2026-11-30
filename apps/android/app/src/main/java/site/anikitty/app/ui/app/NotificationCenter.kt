@@ -61,7 +61,6 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.stageArrive
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.data.updates.AppReleaseClient
 import site.anikitty.app.data.updates.BuildChannelStore
 import site.anikitty.app.data.updates.channelBuild
@@ -69,6 +68,7 @@ import site.anikitty.app.data.updates.isNewerAppBuild
 import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.LookState
 
@@ -319,7 +319,10 @@ internal fun NotificationCenter(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .stageGlassPlate(shape = RoundedCornerShape(22.dp), elevated = unread)
+                                .kittyFloatingChrome(
+                                    shape = RoundedCornerShape(22.dp),
+                                    elevation = if (unread) 14.dp else 8.dp,
+                                )
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(

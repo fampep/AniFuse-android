@@ -53,13 +53,14 @@ import site.anikitty.app.data.anifuse.AnifuseHealth
 import site.anikitty.app.data.anifuse.AnifuseProvider
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.StageProgressBar
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyFaint
 import site.anikitty.app.ui.theme.KittyMuted
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 
 /**
@@ -233,7 +234,7 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .stageGlassPlate(shape = RoundedCornerShape(18.dp), elevated = true)
+            .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 16.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -258,7 +259,7 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
                     color = palette.muted,
                     fontSize = 11.sp,
                     modifier = Modifier
-                        .stageGlassPlate(shape = RoundedCornerShape(999.dp))
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -292,7 +293,7 @@ private fun ProviderRow(provider: AnifuseProvider) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .stageGlassPlate(shape = RoundedCornerShape(16.dp))
+            .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 10.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

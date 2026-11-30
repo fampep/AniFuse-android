@@ -94,7 +94,6 @@ import site.anikitty.app.ui.components.AnimatedSearchIcon
 import site.anikitty.app.ui.components.ExtensionIcon
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittySectionHeading
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyGlassShape
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -444,9 +443,9 @@ fun ExtensionStoreFeed(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .stageGlassPlate(
+                                    .kittyGlassRail(
                                         shape = RoundedCornerShape(999.dp),
-                                        elevated = selected,
+                                        elevation = if (selected) 8.dp else 4.dp,
                                     )
                                     .then(
                                         if (selected) {
@@ -666,7 +665,10 @@ fun ExtensionStoreFeed(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .stageGlassPlate(shape = KittyGlassShape, elevated = selected)
+                    .kittyFloatingChrome(
+                        shape = KittyGlassShape,
+                        elevation = if (selected) 14.dp else 8.dp,
+                    )
                     .then(
                         if (selected) {
                             Modifier.border(0.5.dp, palette.accent, KittyGlassShape)

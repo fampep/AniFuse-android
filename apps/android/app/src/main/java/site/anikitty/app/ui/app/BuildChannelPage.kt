@@ -74,7 +74,6 @@ import site.anikitty.app.data.updates.installApk
 import site.anikitty.app.data.updates.openDownload
 import site.anikitty.app.data.updates.openInstallPermission
 import site.anikitty.app.data.updates.uninstallThisApp
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyFaint
 import site.anikitty.app.ui.theme.KittyMuted
@@ -84,6 +83,7 @@ import site.anikitty.app.ui.theme.KittySurface
 import site.anikitty.app.ui.theme.KittySurfaceElevated
 import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import java.io.File
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -119,7 +119,7 @@ fun SideloadUpdateBanner(onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .stageGlassPlate(shape = bannerShape, elevated = true)
+            .kittyFloatingChrome(shape = bannerShape, elevation = 16.dp)
             .clickable(onClick = onOpen)
             .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
