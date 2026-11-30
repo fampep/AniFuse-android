@@ -1,0 +1,228 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.data.account
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import site.anikitty.app.data.anilist.AniListAuthStore
+import site.anikitty.app.data.local.WatchHistoryDao
+import site.anikitty.app.data.local.WatchHistoryEntity
+
+/**
+ * Sealed vault sync — pull-first on login, debounced push on every playhead write,
+ * AniList link seal, offline comment flush.
+ */
+internal class AccountSync(
+    private val api: AccountApi,
+    private val account: AccountStore,
+    private val historyDao: WatchHistoryDao,
+    private val aniListAuth: AniListAuthStore,
+    private val offlineQueue: AccountOfflineQueue,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+    private var debounceJob: Job? = null
+    @Volatile var lastSyncLabel: String? = null
+        private set
+    @Volatile var lastSyncedAtMs: Long = 0L
+        private set
+
+    /** Cold start / gate exit: pull remote vault before Home paints Continue. */
+    suspend fun pullFirst(): String = mutex.withLock {
+        val token = account.sessionToken ?: return "Sign in to sync"
+        runCatching {
+            api.heartbeat(token)
+            mergeRemote(token)
+            flushOfflineLocked(token)
+            linkAniListLocked(token)
+            stamp("Pulled vault")
+        }.getOrElse { it.message ?: "Pull failed" }
+    }
+
+    suspend fun pushAndPull(): String = mutex.withLock {
+        val token = account.sessionToken ?: return "Sign in to sync"
+        runCatching {
+            api.heartbeat(token)
+            pushLocalLocked(token)
+            mergeRemote(token)
+            flushOfflineLocked(token)
+            linkAniListLocked(token)
+            stamp("Synced")
+        }.getOrElse { it.message ?: "Sync failed" }
+    }
+
+    /** Debounced push after progress / cast playhead writes (~1.2s). */
+    fun schedulePush(delayMs: Long = 1_200L) {
+        if (account.sessionToken.isNullOrBlank()) return
+        debounceJob?.cancel()
+        debounceJob = scope.launch {
+            delay(delayMs)
+            runCatching { pushNow() }
+        }
+    }
+
+    suspend fun pushNow(): String = mutex.withLock {
+        val token = account.sessionToken ?: return "Sign in to sync"
+        runCatching {
+            api.heartbeat(token)
+            pushLocalLocked(token)
+            flushOfflineLocked(token)
+            stamp("Pushed vault")
+        }.getOrElse { it.message ?: "Push failed" }
+    }
+
+    suspend fun heartbeat(): String {
+        val token = account.sessionToken ?: return "offline"
+        return runCatching {
+            api.heartbeat(token)
+            "ok"
+        }.getOrElse { it.message ?: "heartbeat failed" }
+    }
+
+    suspend fun linkAniListNow(): String {
+        val token = account.sessionToken ?: return "Sign in first"
+        return mutex.withLock {
+            runCatching {
+                linkAniListLocked(token)
+                "AniList linked to AniFuse account"
+            }.getOrElse { it.message ?: "Link failed" }
+        }
+    }
+
+    fun enqueueComment(anilistId: Long, body: String, episode: Int?, spoiler: Boolean) {
+        offlineQueue.enqueueComment(anilistId, body, episode, spoiler)
+        schedulePush(400L)
+    }
+
+    fun enqueueLike(commentId: Long) {
+        offlineQueue.enqueueLike(commentId)
+        schedulePush(400L)
+    }
+
+    private suspend fun pushLocalLocked(token: String) {
+        val local = historyDao.getAll()
+        val vault = JSONObject().put(
+            "watch_history",
+            JSONArray().also { arr ->
+                local.forEach { e -> arr.put(historyToJson(e)) }
+            },
+        ).put("schema", 1)
+            .put("updated_at_ms", System.currentTimeMillis())
+        api.putVault(token, vault)
+    }
+
+    private suspend fun mergeRemote(token: String): Int {
+        val remote = api.getVault(token) ?: return 0
+        val arr = remote.optJSONArray("watch_history") ?: JSONArray()
+        var merged = 0
+        for (i in 0 until arr.length()) {
+            val row = arr.optJSONObject(i) ?: continue
+            val entity = jsonToHistory(row) ?: continue
+            val existing = historyDao.get(entity.anilistId)
+            if (shouldPreferRemote(existing, entity)) {
+                historyDao.upsert(entity)
+                merged++
+            }
+        }
+        return merged
+    }
+
+    /**
+     * Newer [updatedAtEpochMs] wins. Same timestamp: deeper episode / playhead wins
+     * so cast SoftReplace and phone scrub don't clobber each other wrongly.
+     */
+    private fun shouldPreferRemote(local: WatchHistoryEntity?, remote: WatchHistoryEntity): Boolean {
+        if (local == null) return true
+        if (remote.updatedAtEpochMs > local.updatedAtEpochMs) return true
+        if (remote.updatedAtEpochMs < local.updatedAtEpochMs) return false
+        if (remote.episode != local.episode) return remote.episode > local.episode
+        return remote.positionMs > local.positionMs
+    }
+
+    private suspend fun linkAniListLocked(token: String) {
+        val aniToken = aniListAuth.accessToken ?: return
+        if (aniToken.isBlank()) return
+        val meta = JSONObject()
+            .put("username", aniListAuth.username)
+            .put("user_id", aniListAuth.userId)
+            .put("avatar", aniListAuth.avatarUrl)
+        api.linkAniList(token, aniToken, meta)
+    }
+
+    private suspend fun flushOfflineLocked(token: String) {
+        val pending = offlineQueue.snapshot()
+        if (pending.isEmpty()) return
+        val kept = mutableListOf<AccountOfflineQueue.Item>()
+        for (item in pending) {
+            val ok = runCatching {
+                when (item) {
+                    is AccountOfflineQueue.Item.Comment -> {
+                        api.postComment(
+                            token = token,
+                            anilistId = item.anilistId,
+                            body = item.body,
+                            episode = item.episode,
+                            spoiler = item.spoiler,
+                        )
+                        true
+                    }
+                    is AccountOfflineQueue.Item.Like -> {
+                        api.likeComment(token, item.commentId)
+                        true
+                    }
+                    is AccountOfflineQueue.Item.Report -> {
+                        api.reportComment(token, item.commentId, item.reason)
+                        true
+                    }
+                }
+            }.getOrDefault(false)
+            if (!ok) kept += item
+        }
+        offlineQueue.replaceAll(kept)
+    }
+
+    private fun stamp(prefix: String): String {
+        lastSyncedAtMs = System.currentTimeMillis()
+        val label = "$prefix · ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(lastSyncedAtMs))}"
+        lastSyncLabel = label
+        return label
+    }
+
+    private fun historyToJson(e: WatchHistoryEntity) = JSONObject()
+        .put("anilistId", e.anilistId)
+        .put("title", e.title)
+        .put("coverImageUrl", e.coverImageUrl)
+        .put("episode", e.episode)
+        .put("positionMs", e.positionMs)
+        .put("durationMs", e.durationMs)
+        .put("updatedAtEpochMs", e.updatedAtEpochMs)
+        .put("listStatus", e.listStatus)
+        .put("malId", e.malId)
+        .put("listScore", e.listScore)
+
+    private fun jsonToHistory(o: JSONObject): WatchHistoryEntity? {
+        val id = o.optInt("anilistId", 0)
+        if (id <= 0) return null
+        return WatchHistoryEntity(
+            anilistId = id,
+            title = o.optString("title").ifBlank { "Title $id" },
+            coverImageUrl = o.optString("coverImageUrl").takeIf { it.isNotBlank() },
+            episode = o.optInt("episode", 1).coerceAtLeast(1),
+            positionMs = o.optLong("positionMs", 0L).coerceAtLeast(0L),
+            durationMs = o.optLong("durationMs", 0L).coerceAtLeast(0L),
+            updatedAtEpochMs = o.optLong("updatedAtEpochMs", 0L),
+            listStatus = o.optString("listStatus").takeIf { it.isNotBlank() },
+            malId = o.optInt("malId", 0).takeIf { it > 0 },
+            listScore = o.optInt("listScore", -1).takeIf { it in 0..100 },
+        )
+    }
+}

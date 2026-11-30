@@ -540,6 +540,10 @@ internal fun SettingsFeed(
     openAccountTick: Int = 0,
     onExportProgress: () -> Unit = {},
     onImportProgress: suspend (String) -> String = { "Import isn't available" },
+    accountStore: site.anikitty.app.data.account.AccountStore? = null,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
+    accountSync: site.anikitty.app.data.account.AccountSync? = null,
+    onAccountSignOut: () -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val selectedId by catalog.selectedId.collectAsState()
@@ -673,6 +677,32 @@ internal fun SettingsFeed(
                                 }
                             },
                         )
+                    }
+                    if (accountStore != null && accountApi != null && accountSync != null) {
+                        item {
+                            AniFuseAccountCard(
+                                accountStore = accountStore,
+                                accountApi = accountApi,
+                                accountSync = accountSync,
+                                aniListLinked = isLinked && !demo,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                onSignOut = onAccountSignOut,
+                            )
+                        }
+                        item {
+                            AccountPulseCard(
+                                accountApi = accountApi,
+                                accountSync = accountSync,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                        item {
+                            LiveChatPanel(
+                                accountStore = accountStore,
+                                accountApi = accountApi,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
                     }
                     if (isLinked && !demo) {
                         item {

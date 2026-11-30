@@ -11,6 +11,10 @@ import coil.memory.MemoryCache
 import site.anikitty.app.cast.CastStartup
 import site.anikitty.app.data.anifuse.AnifuseApi
 import site.anikitty.app.data.anifuse.AnifuseApiStore
+import site.anikitty.app.data.account.AccountApi
+import site.anikitty.app.data.account.AccountOfflineQueue
+import site.anikitty.app.data.account.AccountStore
+import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AniListSync
@@ -30,6 +34,12 @@ class AnikittyApp : Application(), ImageLoaderFactory {
     lateinit var aniListAuth: AniListAuthStore
         private set
     lateinit var aniListSync: AniListSync
+        private set
+    lateinit var accountStore: AccountStore
+        private set
+    lateinit var accountApi: AccountApi
+        private set
+    lateinit var accountSync: AccountSync
         private set
     lateinit var streamServers: ServerCatalog
         private set
@@ -75,6 +85,15 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         database = AppDatabase.create(this)
         aniList = AniListClient(this)
         aniListAuth = AniListAuthStore(this)
+        accountStore = AccountStore(this)
+        accountApi = AccountApi()
+        accountSync = AccountSync(
+            accountApi,
+            accountStore,
+            database.watchHistoryDao(),
+            aniListAuth,
+            AccountOfflineQueue(this),
+        )
         anifuseStore = AnifuseApiStore(this)
         anifuseApi = AnifuseApi(anifuseStore, java.io.File(filesDir, "anifuse-cache"))
         streamServers = ServerCatalog(this, anifuseStore)

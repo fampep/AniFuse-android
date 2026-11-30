@@ -183,6 +183,10 @@ internal fun TitleStage(
     onOpenRelation: (AnimeRelation) -> Unit,
     onOpenGenre: (String) -> Unit,
     loadAudioAvailability: (suspend (AnimeSummary) -> site.anikitty.app.data.servers.AnikotoAudioAvailability?)? = null,
+    accountStore: site.anikitty.app.data.account.AccountStore? = null,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
+    accountSync: site.anikitty.app.data.account.AccountSync? = null,
+    openCommentsTab: Boolean = false,
 ) {
     val palette = LocalKittyPalette.current
     val reduced = prefersReducedMotion()
@@ -195,7 +199,12 @@ internal fun TitleStage(
     var episodeSheet by remember(detail.id) { mutableStateOf<EpisodeSlide?>(null) }
     var listSheet by remember(detail.id) { mutableStateOf(false) }
     var showMore by remember(detail.id) { mutableStateOf(false) }
-    var detailTab by rememberSaveable(detail.id) { mutableStateOf("episodes") }
+    var detailTab by rememberSaveable(detail.id) {
+        mutableStateOf(if (openCommentsTab) "comments" else "episodes")
+    }
+    LaunchedEffect(openCommentsTab, detail.id) {
+        if (openCommentsTab) detailTab = "comments"
+    }
     var episodeDetail by remember(detail.id) { mutableStateOf<EpisodeDetail?>(null) }
     var tmdbPersonId by remember(detail.id) { mutableStateOf<Int?>(null) }
     var personProfile by remember(detail.id) { mutableStateOf<PersonProfile?>(null) }
@@ -1007,6 +1016,16 @@ internal fun TitleStage(
             }
             if (detailTab == "details") item(key = "links", contentType = "links") {
                 LinkRow(detail, art, onOpenUrl)
+            }
+            if (detailTab == "comments") item(key = "comments", contentType = "comments") {
+                CommentsSection(
+                    anilistId = detail.id.toLong(),
+                    episode = episode.takeIf { it > 0 },
+                    accountStore = accountStore,
+                    accountApi = accountApi,
+                    accountSync = accountSync,
+                    preferEpisodeScope = true,
+                )
             }
         }
 
@@ -2498,6 +2517,7 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
         listOf(
             "episodes" to "Episodes",
             "details" to "Details",
+            "comments" to "Comments",
             "recommendations" to "Recommendations",
         ).forEach { (id, label) ->
             val active = selected == id

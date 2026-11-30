@@ -233,6 +233,7 @@ private sealed class Screen {
         val anime: AnimeSummary,
         val startEpisode: Int? = null,
         val autoPlay: Boolean = false,
+        val openComments: Boolean = false,
     ) : Screen()
     data class Player(
         val anime: AnimeSummary,
@@ -263,6 +264,10 @@ fun LocalFirstApp(
     onAniListReady: () -> Unit = {},
     onSignOut: () -> Unit,
     demo: Boolean = false,
+    accountStore: site.anikitty.app.data.account.AccountStore? = null,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
+    accountSync: site.anikitty.app.data.account.AccountSync? = null,
+    onAccountSignOut: () -> Unit = {},
 ) {
     val context = LocalContext.current
     ContinueHidden.install(context)
@@ -744,6 +749,7 @@ fun LocalFirstApp(
                             malId = route.anime.malId ?: existing?.malId,
                         ),
                     )
+                    accountSync?.schedulePush(800L)
                 }
                 val hasMore = released <= 0 || nextEp < released
                 runCatching { SubtitleLibrary.prefetch(route.anilistId, nextEp) }
@@ -925,6 +931,7 @@ fun LocalFirstApp(
                         ?: error("AniList did not accept that sign-in")
                     aniListAuth.saveViewer(pendingAniListToken, viewer)
                     onAniListReady()
+                    accountSync?.linkAniListNow()
                     // The linked-account effect pulls once. A second pull here
                     // used to sit in front of Home on the same AniList lane.
                     aniLinkTick++
@@ -932,6 +939,16 @@ fun LocalFirstApp(
                 }.getOrElse { e -> friendlyFailure(e.message) }
                 onConsumedAniListToken()
             }
+        }
+    }
+
+    // Vault: pull-first once, then heartbeat + push every few minutes while open.
+    LaunchedEffect(accountStore?.sessionToken) {
+        if (accountStore?.signedIn != true || accountSync == null) return@LaunchedEffect
+        runCatching { accountSync.pullFirst() }
+        while (true) {
+            delay(3 * 60_000L)
+            runCatching { accountSync.pushAndPull() }
         }
     }
 
@@ -1415,6 +1432,10 @@ fun LocalFirstApp(
                     },
                     onOpenInbox = { screen = Screen.Inbox },
                     homeLayout = homeLayout,
+                    accountStore = accountStore,
+                    accountApi = accountApi,
+                    accountSync = accountSync,
+                    onAccountSignOut = onAccountSignOut,
                     onExportProgress = { shareWatchProgress(context, history) },
                     onImportProgress = import@{ raw ->
                         if (demo) return@import "Import doesn't change the demo library"
@@ -1881,7 +1902,11 @@ fun LocalFirstApp(
                         screen = Screen.Tabs
                     } else {
                         // Return to detail for this title without wiping related back-stack.
-                        screen = Screen.Detail(current.anime, current.episode)
+                        screen = Screen.Detail(
+                            anime = current.anime,
+                            startEpisode = current.episode,
+                            openComments = true,
+                        )
                     }
                 },
                 onDismiss = {
@@ -1893,6 +1918,7 @@ fun LocalFirstApp(
                         val finished = historyWrite.withLock {
                             historyDao.markEpisode(current.anime, number)
                         } ?: return@launch
+                        accountSync?.schedulePush(600L)
                         watchedThrough = maxOf(
                             current.anime.listState?.progress ?: 0,
                             finished,
@@ -1929,6 +1955,7 @@ fun LocalFirstApp(
                                     malId = current.anime.malId ?: row?.malId,
                                 )
                                 historyDao.upsert(written)
+                                accountSync?.schedulePush()
                                 written
                             }
                         }
@@ -2120,6 +2147,7 @@ fun LocalFirstApp(
                 anime = current.anime,
                 initialEpisode = current.startEpisode,
                 autoPlay = current.autoPlay,
+                openComments = current.openComments,
                 streamServers = streamServers,
                 historyDao = historyDao,
                 aniList = aniList,
@@ -2141,6 +2169,9 @@ fun LocalFirstApp(
                 },
                 aniListAuth = aniListAuth,
                 aniListSync = aniListSync,
+                accountStore = accountStore,
+                accountApi = accountApi,
+                accountSync = accountSync,
                 onPlay = { episode, sources, resolvedAnime ->
                     screen = Screen.Player(resolvedAnime, episode, sources)
                 },
@@ -2192,6 +2223,10 @@ fun LocalFirstApp(
                             screen = Screen.Inbox
                         },
                         homeLayout = homeLayout,
+                        accountStore = accountStore,
+                        accountApi = accountApi,
+                        accountSync = accountSync,
+                        onAccountSignOut = onAccountSignOut,
                         onExportProgress = { shareWatchProgress(context, history) },
                         onImportProgress = import@{ raw ->
                             if (demo) return@import "Import doesn't change the demo library"
@@ -3351,6 +3386,7 @@ private fun TitleDetailScreen(
     anime: AnimeSummary,
     initialEpisode: Int?,
     autoPlay: Boolean = false,
+    openComments: Boolean = false,
     streamServers: ServerCatalog,
     historyDao: WatchHistoryDao,
     aniList: AniListClient,
@@ -3362,6 +3398,9 @@ private fun TitleDetailScreen(
     aniListSync: AniListSync,
     onPlay: (episode: Int, sources: List<PlayableSource>, anime: AnimeSummary) -> Unit,
     posterModifier: Modifier = Modifier,
+    accountStore: site.anikitty.app.data.account.AccountStore? = null,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
+    accountSync: site.anikitty.app.data.account.AccountSync? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -3919,6 +3958,10 @@ private fun TitleDetailScreen(
         },
         onPlay = { playSelected() },
         onBack = onBack,
+        accountStore = accountStore,
+        accountApi = accountApi,
+        accountSync = accountSync,
+        openCommentsTab = openComments,
         onMyList = {
             if (listStatus == null) applyListStatus("PLANNING") else removeFromList()
         },

@@ -68,6 +68,9 @@ import site.anikitty.app.ui.tv.awaitTvFocus
 import site.anikitty.app.ui.tv.historyBackupForPair
 import site.anikitty.app.ui.tv.isTelevision
 import java.util.Locale
+import site.anikitty.app.data.account.AccountApi
+import site.anikitty.app.data.account.AccountStore
+import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AniListOAuth
@@ -92,7 +95,7 @@ import site.anikitty.app.ui.theme.LocalDemoMode
 import site.anikitty.app.ui.theme.kittyGlass
 
 /**
- * AniList sign-in is the account. Lists, progress, and profile come from AniList.
+ * AniFuse cloud account is mandatory. AniList remains the optional linked list provider.
  */
 @Composable
 fun AppRoot(
@@ -101,6 +104,9 @@ fun AppRoot(
     aniList: AniListClient,
     aniListAuth: AniListAuthStore,
     aniListSync: AniListSync,
+    accountStore: AccountStore,
+    accountApi: AccountApi,
+    accountSync: AccountSync,
     historyDao: WatchHistoryDao,
     streamServers: ServerCatalog,
     anifuseApi: AnifuseApi,
@@ -113,6 +119,7 @@ fun AppRoot(
     pendingPair: PairOffer? = null,
     onConsumedPair: () -> Unit = {},
 ) {
+    var accountReady by remember { mutableStateOf(accountStore.signedIn) }
     var signedIn by remember { mutableStateOf(aniListAuth.isLinked) }
     var demo by rememberSaveable { mutableStateOf(false) }
     var browse by rememberSaveable { mutableStateOf(false) }
@@ -123,10 +130,21 @@ fun AppRoot(
     LaunchedEffect(requestBrowse) {
         if (requestBrowse) browse = true
     }
-    val showApp = signedIn || demo || browse || !pendingAniListToken.isNullOrBlank()
+    // Cloud account unlocks the app. AniList stays optional (link from Profile).
+    val showApp = accountReady
 
     if (showSplash) {
         SplashScreen(onFinished = { showSplash = false })
+        return
+    }
+
+    if (!accountReady) {
+        AccountGateScreen(
+            accountStore = accountStore,
+            accountApi = accountApi,
+            accountSync = accountSync,
+            onSignedIn = { accountReady = true },
+        )
         return
     }
 
@@ -213,6 +231,13 @@ fun AppRoot(
                     PairedDeviceStore(context).setLocalSession(null, null)
                     signedIn = false
                 }
+            },
+            accountStore = accountStore,
+            accountApi = accountApi,
+            accountSync = accountSync,
+            onAccountSignOut = {
+                accountStore.clear()
+                accountReady = false
             },
         )
     }

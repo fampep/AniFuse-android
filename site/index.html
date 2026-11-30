@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=fuse15">
+  <link rel="stylesheet" href="/styles.css?v=fuse16">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true">
@@ -29,7 +29,7 @@
     </a>
     <nav aria-label="Primary">
       <a href="#player">Player</a>
-      <a href="#look">Look</a>
+      <a href="#community">Community</a>
       <a href="#builds">Builds</a>
       <a href="https://git.anikitty.moe/anifuse/anifuse-android" rel="noopener">Source</a>
     </nav>
@@ -124,6 +124,49 @@
       </div>
     </section>
 
+    <section class="pulse" id="community" aria-label="Community">
+      <header class="block-head">
+        <h2>Live pulse.</h2>
+        <p>Accounts sync an encrypted vault. Comments live on every title. Chat stays here.</p>
+      </header>
+      <div class="metrics" id="metrics" aria-live="polite">
+        <div class="metric">
+          <span class="metric-value" id="stat-users">—</span>
+          <span class="metric-label">Accounts</span>
+        </div>
+        <div class="metric">
+          <span class="metric-value" id="stat-active">—</span>
+          <span class="metric-label">Active 24h</span>
+        </div>
+        <div class="metric">
+          <span class="metric-value" id="stat-downloads">—</span>
+          <span class="metric-label">Downloads</span>
+        </div>
+      </div>
+      <div class="chat-shell">
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <form class="chat-compose" id="chat-form" autocomplete="off">
+          <div class="chat-auth" id="chat-auth">
+            <input type="email" id="chat-email" name="email" placeholder="Email" required>
+            <input type="password" id="chat-password" name="password" placeholder="Password" minlength="10" required>
+            <input type="text" id="chat-username" name="username" placeholder="Username (create)" minlength="3" maxlength="24">
+            <div class="chat-auth-actions">
+              <button type="button" class="btn ghost" id="chat-login">Sign in</button>
+              <button type="button" class="btn ghost" id="chat-register">Create</button>
+            </div>
+            <p class="chat-status" id="chat-status"></p>
+          </div>
+          <div class="chat-send is-hidden" id="chat-send">
+            <p class="chat-who" id="chat-who"></p>
+            <div class="chat-row">
+              <input type="text" id="chat-body" maxlength="500" placeholder="Say something…" disabled>
+              <button type="submit" class="btn solid" id="chat-submit" disabled>Send</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
     <section class="builds" id="builds">
       <header class="block-head">
         <h2>Builds</h2>
@@ -162,6 +205,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=fuse15"></script>
+  <script src="/app.js?v=fuse16"></script>
 </body>
 </html>
