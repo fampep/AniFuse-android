@@ -78,7 +78,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -427,14 +426,10 @@ internal fun TitleStage(
                                         modifier = Modifier
                                             .width(96.dp)
                                             .height(138.dp)
-                                            .shadow(
-                                                elevation = 16.dp,
+                                            .kittyFloatingChrome(
                                                 shape = RoundedCornerShape(18.dp),
-                                                ambientColor = Color.Black.copy(alpha = 0.55f),
-                                                spotColor = Color.Black.copy(alpha = 0.4f),
-                                            )
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
+                                                elevation = 16.dp,
+                                            ),
                                     )
                                     Box(modifier = Modifier.padding(bottom = 8.dp)) {
                                         SpaceHeaderChrome {
@@ -1519,15 +1514,10 @@ private fun PlayButton(
     }
     val palette = LocalKittyPalette.current
     val playShape = RoundedCornerShape(18.dp)
+    // Nested inside the stage action dock chrome — accent fill only, no second hand shadow.
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 12.dp,
-                shape = playShape,
-                ambientColor = Color.Black.copy(alpha = 0.35f),
-                spotColor = Color.Black.copy(alpha = 0.22f),
-            )
             .clip(playShape)
             .background(palette.accent)
             .background(
@@ -1600,8 +1590,7 @@ private fun TvTitleIcon(
     Box(
         modifier = Modifier
             .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.14f))
+            .kittyGlassRail(shape = RoundedCornerShape(12.dp), elevation = 8.dp)
             .spacePress(onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -1732,8 +1721,10 @@ private fun TrailerRow(clips: List<VideoClip>, onOpenUrl: (String) -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(KittyRadius.md))
-                            .background(Color(0xFF141416)),
+                            .kittyFloatingChrome(
+                                shape = RoundedCornerShape(KittyRadius.md),
+                                elevation = 10.dp,
+                            ),
                     ) {
                         AsyncImage(
                             model = "https://i.ytimg.com/vi/${clip.youtubeId}/hqdefault.jpg",
@@ -1994,7 +1985,6 @@ private fun galleryTiles(art: TitleArt?): List<GalleryTile> {
 
 @Composable
 private fun BackdropStrip(tiles: List<GalleryTile>, selected: Int, onSelect: (Int) -> Unit) {
-    val palette = LocalKittyPalette.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = KittySpace.md, vertical = KittySpace.sm),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2002,6 +1992,7 @@ private fun BackdropStrip(tiles: List<GalleryTile>, selected: Int, onSelect: (In
         items(tiles.size, key = { tiles[it].url }, contentType = { _ -> "still" }) { index ->
             val tile = tiles[index]
             val shape = RoundedCornerShape(10.dp)
+            val picked = tile.backdropIndex == selected
             AsyncImage(
                 model = tile.url,
                 contentDescription = if (tile.wide) "Image ${index + 1}" else "Poster ${index + 1}",
@@ -2009,12 +2000,16 @@ private fun BackdropStrip(tiles: List<GalleryTile>, selected: Int, onSelect: (In
                 modifier = Modifier
                     .width(if (tile.wide) 168.dp else 78.dp)
                     .height(94.dp)
-                    .clip(shape)
-                    .background(palette.surface)
-                    .border(
-                        width = if (tile.backdropIndex == selected) 2.dp else 0.dp,
-                        color = palette.text,
+                    .kittyFloatingChrome(
                         shape = shape,
+                        elevation = if (picked) 12.dp else 8.dp,
+                    )
+                    .then(
+                        if (picked) {
+                            Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), shape)
+                        } else {
+                            Modifier
+                        },
                     )
                     .spacePress { tile.backdropIndex?.let(onSelect) },
             )
@@ -2182,14 +2177,10 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
                             .sharedPoster(card.id)
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f)
-                            .shadow(
-                                elevation = 10.dp,
+                            .kittyFloatingChrome(
                                 shape = RoundedCornerShape(14.dp),
-                                ambientColor = Color.Black.copy(alpha = 0.4f),
-                                spotColor = Color.Black.copy(alpha = 0.28f),
-                            )
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
+                                elevation = 12.dp,
+                            ),
                     )
                     card.caption?.let {
                         Text(
