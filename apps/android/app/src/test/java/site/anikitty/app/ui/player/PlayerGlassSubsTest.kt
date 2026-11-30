@@ -45,6 +45,27 @@ class PlayerGlassSubsTest {
         assertEquals("warm", glassSubtitleAutoAgeLabel(loading = true, entryAgeLabels = emptyList()))
         assertEquals("live", glassSubtitleAutoAgeLabel(loading = false, entryAgeLabels = listOf("live")))
         assertEquals("cached", glassSubtitleAutoAgeLabel(loading = false, entryAgeLabels = listOf("2m ago")))
+        assertEquals(
+            mapOf("auto" to "warm", "cc-warm" to "warm", "en" to "2m ago"),
+            glassCaptionChipAgeById(
+                loading = true,
+                languageAges = listOf("en" to "2m ago"),
+            ),
+        )
+        assertEquals(
+            mapOf("auto" to "live", "ja" to "live"),
+            glassCaptionChipAgeById(
+                loading = false,
+                languageAges = listOf("ja" to "live"),
+            ),
+        )
+        assertEquals(
+            mapOf("auto" to "cached", "en" to "2m ago"),
+            glassCaptionChipAgeById(
+                loading = false,
+                languageAges = listOf("en" to "2m ago"),
+            ),
+        )
     }
 
     @Test

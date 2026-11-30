@@ -96,3 +96,25 @@ internal fun glassSubtitleAutoAgeLabel(
     } -> "cached"
     else -> "live"
 }
+
+/**
+ * Age micro-chip map for the theater caption dock — Auto warm/cached/live,
+ * language rows from sealed catalog ages, loading CC · WARM slot.
+ * Off stays blank (no micro-chip).
+ */
+internal fun glassCaptionChipAgeById(
+    loading: Boolean,
+    languageAges: List<Pair<String, String>>,
+): Map<String, String> = buildMap {
+    put(
+        "auto",
+        glassSubtitleAutoAgeLabel(loading, languageAges.map { it.second }),
+    )
+    if (loading) put("cc-warm", "warm")
+    languageAges.forEach { (id, age) ->
+        val trimmed = age.trim()
+        if (id != "off" && id != "auto" && trimmed.isNotEmpty()) {
+            put(id, trimmed)
+        }
+    }
+}
