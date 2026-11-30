@@ -125,7 +125,6 @@ import site.anikitty.app.ui.components.StageSlider
 import site.anikitty.app.ui.components.enrichEpisodeSlides
 import site.anikitty.app.ui.components.rememberDockScroll
 import site.anikitty.app.ui.components.KittyBottomSheet
-import site.anikitty.app.ui.components.KittyChip
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.components.QualityMarks
@@ -869,6 +868,11 @@ internal fun TitleStage(
                     AboutAnimeBlock(detail, audioAvailability)
                 }
             }
+            if (detailTab == "details" && detail.tags.isNotEmpty()) {
+                item(key = "tags", contentType = "tags") {
+                    KeywordRow(detail.tags)
+                }
+            }
             }
             if (detailTab == "details" && !art?.clips.isNullOrEmpty()) {
                 item(key = "trailers", contentType = "trailers") {
@@ -885,12 +889,16 @@ internal fun TitleStage(
                         },
                     ) { if (it.id > 0) tmdbPersonId = it.id }
                     Spacer(Modifier.height(KittySpace.sm))
-                    KittyChip(
-                        label = "Full cast & crew",
-                        selected = false,
-                        onClick = { showCast = true },
+                    Row(
                         modifier = Modifier.padding(horizontal = KittySpace.md),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SpaceChip(
+                            label = "Full cast & crew",
+                            selected = false,
+                            onClick = { showCast = true },
+                        )
+                    }
                 }
             } else if (detailTab == "details" && !detailLoading && cast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
@@ -1098,41 +1106,61 @@ internal fun TitleStage(
                 )
             }
             Spacer(Modifier.height(KittySpace.md))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-            ) {
-                listOf(
-                    "CURRENT" to "Watching",
-                    "PLANNING" to "Plan",
-                    "PAUSED" to "Paused",
-                    "COMPLETED" to "Done",
-                    "DROPPED" to "Dropped",
-                ).forEach { (value, label) ->
-                    KittyChip(
-                        label = label,
-                        selected = listStatus.equals(value, ignoreCase = true),
-                        onClick = { onListStatus(value) },
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .kittyFloatingChrome(
+                        shape = RoundedCornerShape(22.dp),
+                        elevation = 14.dp,
                     )
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "STATUS",
+                        color = palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.6.sp,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                    listOf(
+                        "CURRENT" to "Watching",
+                        "PLANNING" to "Plan",
+                        "PAUSED" to "Paused",
+                        "COMPLETED" to "Done",
+                        "DROPPED" to "Dropped",
+                    ).forEach { (value, label) ->
+                        SpaceChip(
+                            label = label,
+                            selected = listStatus.equals(value, ignoreCase = true),
+                            onClick = { onListStatus(value) },
+                        )
+                    }
                 }
-            }
-            Spacer(Modifier.height(KittySpace.md))
-            Text(
-                if (listScore > 0) "Your score ${listScore / 10}" else "Your score",
-                color = palette.muted,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.height(KittySpace.sm))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                (1..10).forEach { point ->
-                    KittyChip(
-                        label = point.toString(),
-                        selected = listScore / 10 == point,
-                        onClick = { onScore(point) },
-                    )
+                Text(
+                    if (listScore > 0) "Your score ${listScore / 10}" else "Your score",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    (1..10).forEach { point ->
+                        SpaceChip(
+                            label = point.toString(),
+                            selected = listScore / 10 == point,
+                            onClick = { onScore(point) },
+                        )
+                    }
                 }
             }
             if (listStatus != null) {
@@ -1189,7 +1217,7 @@ internal fun TitleStage(
                 }
             }
             Spacer(Modifier.height(KittySpace.md))
-            KittyChip(
+            SpaceChip(
                 label = "AniList",
                 selected = false,
                 onClick = {
@@ -1271,10 +1299,14 @@ internal fun TitleStage(
                 }
             }
             Spacer(Modifier.height(KittySpace.md))
-            KittyChip(label = "Play episode ${slide.number}", selected = true, onClick = {
-                onPlayEpisode(slide.number)
-                episodeSheet = null
-            })
+            SpaceChip(
+                label = "Play episode ${slide.number}",
+                selected = true,
+                onClick = {
+                    onPlayEpisode(slide.number)
+                    episodeSheet = null
+                },
+            )
         }
     }
 
@@ -1325,7 +1357,7 @@ internal fun TitleStage(
             }
             if (personFailed && profile == null) {
                 Spacer(Modifier.height(KittySpace.md))
-                KittyChip(label = "Try again", selected = false, onClick = { personAttempt++ })
+                SpaceChip(label = "Try again", selected = false, onClick = { personAttempt++ })
             }
             profile?.bio?.let { bio ->
                 Text(
@@ -2055,15 +2087,36 @@ private fun ProviderRow(
 
 @Composable
 private fun KeywordRow(words: List<String>) {
-    Row(
+    val palette = LocalKittyPalette.current
+    if (words.isEmpty()) return
+    Column(
         modifier = Modifier
             .padding(horizontal = KittySpace.md)
             .padding(bottom = KittySpace.sm)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+            .fillMaxWidth()
+            .kittyFloatingChrome(
+                shape = RoundedCornerShape(22.dp),
+                elevation = 14.dp,
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        words.forEach { word ->
-            KittyChip(label = word, selected = false, onClick = {})
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "TAGS",
+                color = palette.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                letterSpacing = 1.6.sp,
+                modifier = Modifier.padding(end = 2.dp),
+            )
+            words.take(16).forEach { word ->
+                SpaceChip(label = word, selected = false, onClick = {})
+            }
         }
     }
 }
@@ -2141,15 +2194,16 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
                     card.caption?.let {
                         Text(
                             it,
-                            color = Color.White,
+                            color = Color.White.copy(alpha = 0.88f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             modifier = Modifier
                                 .padding(top = 7.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                                .kittyGlassRail(
+                                    shape = RoundedCornerShape(999.dp),
+                                    elevation = 0.dp,
+                                )
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -2364,43 +2418,77 @@ private fun ScoreBreakdown(detail: AnimeSummary) {
 
 @Composable
 private fun LinkRow(detail: AnimeSummary, art: TitleArt?, onOpenUrl: (String) -> Unit) {
-    Row(
+    val palette = LocalKittyPalette.current
+    val mal = detail.malId?.takeIf { it > 0 } ?: art?.malId?.takeIf { it > 0 }
+    Column(
         modifier = Modifier
             .padding(horizontal = KittySpace.md, vertical = KittySpace.lg)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+            .fillMaxWidth()
+            .kittyFloatingChrome(
+                shape = RoundedCornerShape(22.dp),
+                elevation = 14.dp,
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        KittyChip(label = "AniList", selected = false, onClick = {
-            onOpenUrl("https://anilist.co/anime/${detail.id}")
-        })
-        val mal = detail.malId?.takeIf { it > 0 } ?: art?.malId?.takeIf { it > 0 }
-        mal?.let { id ->
-            KittyChip(label = "MyAnimeList", selected = false, onClick = {
-                onOpenUrl("https://myanimelist.net/anime/$id")
-            })
-        }
-        art?.tmdbId?.takeIf { it > 0 }?.let { id ->
-            val path = if (art.movie) "movie" else "tv"
-            KittyChip(label = "TMDB", selected = false, onClick = {
-                onOpenUrl("https://www.themoviedb.org/$path/$id")
-            })
-        }
-        art?.tvdbId?.takeIf { it > 0 }?.let { id ->
-            KittyChip(label = "TVDB", selected = false, onClick = {
-                onOpenUrl("https://www.thetvdb.com/dereferrer/series/$id")
-            })
-        }
-        art?.kitsuId?.takeIf { it > 0 }?.let { id ->
-            KittyChip(label = "Kitsu", selected = false, onClick = {
-                onOpenUrl("https://kitsu.io/anime/$id")
-            })
-        }
-        detail.externalLinks
-            .filter { it.site !in setOf("AniList", "MyAnimeList") }
-            .take(4)
-            .forEach { link ->
-                KittyChip(label = link.site, selected = false, onClick = { onOpenUrl(link.url) })
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "LINKS",
+                color = palette.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                letterSpacing = 1.6.sp,
+                modifier = Modifier.padding(end = 2.dp),
+            )
+            SpaceChip(
+                label = "AniList",
+                selected = false,
+                onClick = { onOpenUrl("https://anilist.co/anime/${detail.id}") },
+            )
+            mal?.let { id ->
+                SpaceChip(
+                    label = "MyAnimeList",
+                    selected = false,
+                    onClick = { onOpenUrl("https://myanimelist.net/anime/$id") },
+                )
             }
+            art?.tmdbId?.takeIf { it > 0 }?.let { id ->
+                val path = if (art.movie) "movie" else "tv"
+                SpaceChip(
+                    label = "TMDB",
+                    selected = false,
+                    onClick = { onOpenUrl("https://www.themoviedb.org/$path/$id") },
+                )
+            }
+            art?.tvdbId?.takeIf { it > 0 }?.let { id ->
+                SpaceChip(
+                    label = "TVDB",
+                    selected = false,
+                    onClick = { onOpenUrl("https://www.thetvdb.com/dereferrer/series/$id") },
+                )
+            }
+            art?.kitsuId?.takeIf { it > 0 }?.let { id ->
+                SpaceChip(
+                    label = "Kitsu",
+                    selected = false,
+                    onClick = { onOpenUrl("https://kitsu.io/anime/$id") },
+                )
+            }
+            detail.externalLinks
+                .filter { it.site !in setOf("AniList", "MyAnimeList") }
+                .take(4)
+                .forEach { link ->
+                    SpaceChip(
+                        label = link.site,
+                        selected = false,
+                        onClick = { onOpenUrl(link.url) },
+                    )
+                }
+        }
     }
 }
 

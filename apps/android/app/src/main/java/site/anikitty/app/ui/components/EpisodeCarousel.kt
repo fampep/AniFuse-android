@@ -241,13 +241,22 @@ private fun EpisodeThumb(
     var menu by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val view = LocalView.current
-    val shape = RoundedCornerShape(8.dp)
-    val border by animateDpAsState(
-        if (focused || selected) 2.dp else 0.dp,
-        tween(KittyMotion.duration(180)),
-        label = "epBorder",
+    val shape = RoundedCornerShape(14.dp)
+    val lift by animateDpAsState(
+        targetValue = when {
+            focused || selected -> 12.dp
+            else -> 6.dp
+        },
+        animationSpec = tween(KittyMotion.duration(180)),
+        label = "epThumbLift",
     )
     val art = slide.imageUrl?.takeIf { it.isNotBlank() } ?: fallbackArt
+    // Flagship monochrome still plate — same ink as EpisodeStillCard.
+    val plate = Color(0xFF141416)
+    val showWatchedMark = watched && progress >= 1f &&
+        minutesLeft == null &&
+        !peek &&
+        slide.marker.isNullOrBlank()
     Column(
         modifier = Modifier
             .width(168.dp)
@@ -308,9 +317,23 @@ private fun EpisodeThumb(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(94.dp)
+                .shadow(
+                    elevation = lift,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = 0.48f),
+                    spotColor = Color.Black.copy(alpha = 0.32f),
+                )
                 .clip(shape)
-                .background(surface)
-                .border(border, if (focused || selected) ink else Color.Transparent, shape),
+                .background(plate)
+                .border(
+                    width = if (focused || selected) 1.5.dp else 0.5.dp,
+                    color = if (focused || selected) {
+                        Color.White.copy(alpha = 0.88f)
+                    } else {
+                        Color.White.copy(alpha = 0.18f)
+                    },
+                    shape = shape,
+                ),
         ) {
             if (art != null) {
                 SubcomposeAsyncImage(
@@ -320,30 +343,33 @@ private fun EpisodeThumb(
                     modifier = Modifier.fillMaxSize(),
                     loading = { ShimmerBox(Modifier.fillMaxSize()) },
                     error = {
-                        ThumbFallback(slide.number, ink, surface)
+                        ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f), plate)
                     },
                 )
             } else {
-                ThumbFallback(slide.number, ink, surface)
+                ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f), plate)
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.72f),
+                            0.52f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.55f),
                         ),
                     ),
             )
             Text(
-                "${slide.number}",
+                "E${slide.number}",
                 color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 0.4.sp,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 8.dp, bottom = if (progress > 0f) 8.dp else 6.dp)
+                    .align(Alignment.TopStart)
+                    .padding(7.dp)
+                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
                     .clearAndSetSemantics { },
             )
             QualityMarks(
@@ -360,10 +386,11 @@ private fun EpisodeThumb(
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                         .clearAndSetSemantics { },
                 )
@@ -382,11 +409,30 @@ private fun EpisodeThumb(
                     }
                 },
             )
+            if (showWatchedMark) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
             if (peek && minutesLeft == null) {
                 KittyFace(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(7.dp)
                         .size(22.dp),
                     animated = false,
                     contentDescription = null,
@@ -400,20 +446,20 @@ private fun EpisodeThumb(
                     fontSize = 10.sp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .padding(7.dp)
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                         .clearAndSetSemantics { },
                 )
             }
             if (progress > 0f) {
                 StageProgressBar(
                     fraction = progress.coerceIn(0.04f, 1f),
-                    barHeight = 2.5.dp,
+                    barHeight = 3.dp,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(horizontal = 7.dp, vertical = 7.dp),
                 )
             }
         }
@@ -430,8 +476,14 @@ private fun EpisodeThumb(
             Text(
                 air,
                 color = mute,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 3.dp)
+                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
             )
         }
     }
