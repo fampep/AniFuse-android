@@ -233,29 +233,41 @@ internal fun PlayerMenuFrame(
                     .then(if (side || tablet) Modifier.width(panelWidth) else Modifier.fillMaxWidth())
                     .then(if (side) Modifier.heightIn(max = maxHeight * 0.94f) else Modifier.heightIn(max = panelMax))
                     .shadow(
-                        elevation = 22.dp,
+                        elevation = 26.dp,
                         shape = shape,
-                        ambientColor = Color.Black.copy(alpha = 0.55f),
-                        spotColor = Color.Black.copy(alpha = 0.40f),
+                        ambientColor = Color.Black.copy(alpha = 0.60f),
+                        spotColor = Color.Black.copy(alpha = 0.44f),
                     )
                     .clip(shape)
-                    .background(Color(0xE8101012))
+                    .background(Color(0xF0101012))
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                            listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.04f),
+                            ),
                         ),
                     )
-                    .border(0.5.dp, Color.White.copy(alpha = 0.26f), shape)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.30f), shape)
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 if (sheet) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 10.dp)
+                            .padding(top = 11.dp)
                             .align(Alignment.CenterHorizontally)
-                            .size(width = 40.dp, height = 4.dp)
+                            .size(width = 44.dp, height = 4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.28f)),
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.38f),
+                                        Color.White.copy(alpha = 0.12f),
+                                    ),
+                                ),
+                            ),
                     )
                 }
                 if (page != PlayerMenuPage.None) {
@@ -373,17 +385,30 @@ internal fun PlayerMenuRow(
             .clip(shape)
             .background(
                 when {
-                    focused -> Color.White.copy(alpha = 0.16f)
-                    selected -> Color.White.copy(alpha = 0.12f)
-                    else -> Color.White.copy(alpha = 0.045f)
+                    focused -> Color.White.copy(alpha = 0.18f)
+                    selected -> Color.White.copy(alpha = 0.14f)
+                    else -> Color.White.copy(alpha = 0.05f)
                 },
+            )
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(
+                            alpha = when {
+                                focused || selected -> 0.10f
+                                else -> 0.04f
+                            },
+                        ),
+                        Color.Transparent,
+                    ),
+                ),
             )
             .border(
                 0.5.dp,
                 Color.White.copy(
                     alpha = when {
-                        focused || selected -> 0.28f
-                        else -> 0.08f
+                        focused || selected -> 0.34f
+                        else -> 0.10f
                     },
                 ),
                 shape,

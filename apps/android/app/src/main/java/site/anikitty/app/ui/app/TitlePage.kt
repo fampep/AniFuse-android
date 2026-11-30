@@ -130,6 +130,7 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.components.QualityMarks
 import site.anikitty.app.ui.components.sharedPoster
+import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -602,19 +603,19 @@ internal fun TitleStage(
                         )
                         Spacer(Modifier.height(KittySpace.sm))
                     }
-                    // Floating glass action dock — Play owns the row; watchlist is a glass twin.
+                    // Floating glass action dock — Play owns the row; watchlist is a frosted twin.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .kittyFloatingChrome(
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = 18.dp,
+                                shape = RoundedCornerShape(26.dp),
+                                elevation = 20.dp,
                             )
-                            .padding(10.dp),
+                            .padding(11.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.weight(1.2f)) {
+                        Box(Modifier.weight(1.25f)) {
                             PlayButton(
                                 label = playLabel,
                                 busy = resolving,
@@ -628,8 +629,16 @@ internal fun TitleStage(
                                 .weight(1f)
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.14f),
+                                            Color.Transparent,
+                                        ),
+                                    ),
+                                )
+                                .border(0.5.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
                                 .spacePress { if (canEditList) listSheet = true else onMyList() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1567,39 +1576,38 @@ private fun TitleAction(
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = modifier
-            .defaultMinSize(minHeight = 56.dp)
+            .defaultMinSize(minHeight = 58.dp)
             .shadow(
-                elevation = 10.dp,
+                elevation = 12.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.42f),
-                spotColor = Color.Black.copy(alpha = 0.28f),
+                ambientColor = Color.Black.copy(alpha = 0.48f),
+                spotColor = Color.Black.copy(alpha = 0.32f),
             )
-            .clip(shape)
-            .background(Color(0xD6101012))
+            .stageFrosted(shape)
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.04f),
+                        Color.White.copy(alpha = 0.10f),
                         Color.Transparent,
+                        Color.White.copy(alpha = 0.03f),
                     ),
                 ),
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
             // spacePress already fires Confirm — skip a second Tick.
             .spacePress(onClick)
-            .padding(vertical = 11.dp),
+            .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(19.dp))
         Text(
             label,
             color = palette.text,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
         )
     }
 }
@@ -1612,7 +1620,7 @@ private fun Synopsis(text: String) {
     Column(
         Modifier
             .padding(horizontal = KittySpace.md, vertical = KittySpace.md)
-            .kittyGlassSoft(RoundedCornerShape(22.dp))
+            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 10.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
@@ -1620,7 +1628,7 @@ private fun Synopsis(text: String) {
             color = palette.text,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
-            letterSpacing = 0.4.sp,
+            letterSpacing = 0.6.sp,
             modifier = Modifier.padding(bottom = 8.dp),
         )
         Text(
@@ -2354,8 +2362,8 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .stageFrosted(RoundedCornerShape(999.dp))
             .padding(4.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2368,15 +2376,27 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
             val active = selected == id
             Text(
                 label,
-                color = if (active) Color.Black else Color.White.copy(alpha = 0.72f),
+                color = if (active) Color.Black else Color.White.copy(alpha = 0.70f),
                 fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                 fontSize = 13.sp,
+                letterSpacing = if (active) 0.1.sp else 0.sp,
                 maxLines = 1,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (active) Color.White else Color.Transparent)
+                    .then(
+                        if (active) {
+                            Modifier.border(
+                                0.5.dp,
+                                Color.White.copy(alpha = 0.55f),
+                                RoundedCornerShape(999.dp),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
                     .spacePress { onSelect(id) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 15.dp, vertical = 11.dp),
             )
         }
     }
@@ -2399,22 +2419,20 @@ private fun HeaderIcon(
         modifier = modifier
             .size(46.dp)
             .shadow(
-                elevation = 10.dp,
+                elevation = 12.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = Color.Black.copy(alpha = 0.32f),
+                ambientColor = Color.Black.copy(alpha = 0.50f),
+                spotColor = Color.Black.copy(alpha = 0.36f),
             )
-            .clip(CircleShape)
-            .background(if (onDark) Color(0xD6101012) else palette.surface)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = if (onDark) 0.14f else 0.08f), Color.Transparent),
-                ),
-            )
-            .border(
-                0.5.dp,
-                if (onDark) Color.White.copy(alpha = 0.26f) else palette.hairline,
-                CircleShape,
+            .then(
+                if (onDark) {
+                    Modifier.stageFrosted(CircleShape)
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(palette.surface)
+                        .border(0.5.dp, palette.hairline, CircleShape)
+                },
             )
             .spacePress(onClick),
         contentAlignment = Alignment.Center,

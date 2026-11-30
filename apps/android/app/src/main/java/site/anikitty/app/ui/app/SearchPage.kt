@@ -108,7 +108,10 @@ import site.anikitty.app.data.local.touchFromCatalog
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.shadow
 
 private val SearchGenres = listOf(
     "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror",
@@ -540,17 +543,24 @@ fun SearchFeed(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xFF101010))
-                            .border(1.dp, Color(0xFF292929), RoundedCornerShape(22.dp))
-                            .padding(horizontal = 12.dp),
+                            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 12.dp)
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = palette.text.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = palette.text.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (query.isEmpty()) {
-                                Text("Titles, genres, specials...", color = palette.text.copy(alpha = 0.35f), fontSize = 13.sp)
+                                Text(
+                                    "Titles, genres, specials…",
+                                    color = palette.text.copy(alpha = 0.38f),
+                                    fontSize = 14.sp,
+                                )
                             }
                             inner()
                         }
@@ -558,7 +568,7 @@ fun SearchFeed(
                             Icon(
                                 Icons.Filled.Close,
                                 contentDescription = "Clear search",
-                                tint = palette.text.copy(alpha = 0.6f),
+                                tint = palette.text.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clickable {
@@ -814,14 +824,21 @@ private fun SearchFilterChip(text: String, selected: Boolean, onClick: () -> Uni
     val palette = LocalKittyPalette.current
     Text(
         text,
-        color = if (selected) palette.text else palette.text.copy(alpha = 0.7f),
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = if (selected) Color.Black else palette.text.copy(alpha = 0.78f),
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
         modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) palette.text.copy(alpha = 0.16f) else palette.text.copy(alpha = 0.04f))
-            .border(0.5.dp, palette.text.copy(alpha = if (selected) 0.4f else 0.08f), RoundedCornerShape(10.dp))
+            .defaultMinSize(minHeight = 44.dp)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                } else {
+                    Modifier.kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                },
+            )
             .spacePress(onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     )
@@ -859,8 +876,14 @@ private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Uni
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.40f),
+                    spotColor = Color.Black.copy(alpha = 0.28f),
+                )
                 .clip(RoundedCornerShape(16.dp))
-                .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(16.dp)),
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp)),
         )
         Spacer(Modifier.height(6.dp))
         Text(

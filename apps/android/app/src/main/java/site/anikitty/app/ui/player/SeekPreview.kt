@@ -99,7 +99,7 @@ internal fun SeekPreview(
         val cardHeight = seekPreviewMediaHeightDp(cardWidthDp).dp
         val clamped = fraction.coerceIn(0f, 1f)
         val x = (maxWidth * clamped - cardWidth / 2).coerceIn(0.dp, (maxWidth - cardWidth).coerceAtLeast(0.dp))
-        val cardShape = RoundedCornerShape(18.dp)
+        val cardShape = RoundedCornerShape(20.dp)
         val fadeMs = scrubPreviewCrossfadeMs(prefersReducedMotion())
         val footer = seekPreviewFooter(timeLabel, chapterLabel)
         val a11y = seekPreviewDescription(timeLabel, chapterLabel)
@@ -133,7 +133,7 @@ internal fun SeekPreview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(cardHeight)
-                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                             .background(Color(0xCC101012)),
                     ) {
                         Crossfade(
@@ -201,15 +201,15 @@ internal fun SeekPreview(
             // Glass stem ties the floating card to the scrub rail.
             Box(
                 modifier = Modifier
-                    .padding(top = 4.dp)
-                    .width(2.dp)
-                    .height(10.dp)
+                    .padding(top = 5.dp)
+                    .width(2.5.dp)
+                    .height(12.dp)
                     .clip(RoundedCornerShape(1.dp))
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.42f),
-                                Color.White.copy(alpha = 0.08f),
+                                Color.White.copy(alpha = 0.50f),
+                                Color.White.copy(alpha = 0.10f),
                             ),
                         ),
                     ),

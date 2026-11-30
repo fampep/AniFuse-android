@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -97,6 +98,7 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 
 private val Hairline = Color.White.copy(alpha = 0.14f)
 
@@ -125,23 +127,23 @@ internal fun HomeBar(
                 "ANIFUSE",
                 color = ink,
                 fontWeight = FontWeight.Black,
-                fontSize = 28.sp,
-                letterSpacing = (-1.1).sp,
+                fontSize = 30.sp,
+                letterSpacing = (-1.3).sp,
                 maxLines = 1,
             )
             Text(
                 "Tonight",
                 color = palette.muted,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                letterSpacing = 0.4.sp,
-                modifier = Modifier.padding(top = 2.dp),
+                fontSize = 12.sp,
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
-        // Brand + one glass cluster. Shuffle/refresh live on pull — not chrome noise.
+        // Brand + one floating glass cluster. Artwork bleeds through the frost.
         Row(
             modifier = Modifier
-                .stageFrosted(RoundedCornerShape(999.dp))
+                .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -408,12 +410,26 @@ internal fun HomeTrendingReels(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(74.dp)
+                            .shadow(
+                                elevation = 10.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.45f),
+                                spotColor = Color.Black.copy(alpha = 0.30f),
+                            )
                             .clip(CircleShape)
-                            .border(2.dp, Color.White.copy(alpha = 0.88f), CircleShape)
+                            .border(2.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.18f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            )
                             .padding(3.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF141416)),
+                            .background(Color(0xFF101012)),
                         contentAlignment = Alignment.Center,
                     ) {
                         KittyImage(
@@ -629,7 +645,7 @@ internal fun HomeSeasonalSection(
             LazyRow(
                 modifier = Modifier
                     .weight(1f)
-                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 10.dp)
+                    .stageFrosted(RoundedCornerShape(999.dp))
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -637,18 +653,30 @@ internal fun HomeSeasonalSection(
                     val active = pick == selected
                     Text(
                         pick.label(),
-                        color = if (active) Color.Black else Color.White.copy(alpha = 0.70f),
+                        color = if (active) Color.Black else Color.White.copy(alpha = 0.72f),
                         fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 12.sp,
+                        letterSpacing = if (active) 0.1.sp else 0.sp,
                         maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (active) Color.White else Color.Transparent)
+                            .then(
+                                if (active) {
+                                    Modifier.border(
+                                        0.5.dp,
+                                        Color.White.copy(alpha = 0.55f),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .spacePress {
                                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                                 onSelectSeason(pick)
                             }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -752,9 +780,9 @@ private fun SeasonalScrollDisc(
     val view = LocalView.current
     Box(
         modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .border(1.dp, Hairline, CircleShape)
+            .size(34.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.42f }
+            .stageFrosted(CircleShape)
             .then(
                 if (enabled) {
                     Modifier.spacePress {
@@ -803,8 +831,14 @@ private fun HomeSeasonalPoster(
                 .sharedPoster(anime.id)
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.40f),
+                    spotColor = Color.Black.copy(alpha = 0.28f),
+                )
                 .clip(RoundedCornerShape(14.dp))
-                .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp)),
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
         )
         Row(
             modifier = Modifier
@@ -1019,18 +1053,27 @@ private fun ContinueArt(card: HomeContinueCard) {
                 modifier = Modifier.size(26.dp),
             )
         }
-        Text(
-            card.title,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            letterSpacing = (-0.15).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        )
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                    ),
+                )
+                .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 12.dp),
+        ) {
+            Text(
+                card.title,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (card.progress > 0f) {
             StageProgressBar(
                 fraction = continueRailProgress(card.progress),
@@ -1059,16 +1102,16 @@ internal data class HomeAiringCard(
 internal fun HomeAiringRow(cards: List<HomeAiringCard>) {
     Column(
         modifier = Modifier.padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         cards.forEach { card ->
+            val shape = RoundedCornerShape(16.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp)
+                    .height(76.dp)
                     .spacePress(card.onClick)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0F0F13)),
+                    .kittyGlassRail(shape = shape, elevation = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 KittyImage(
@@ -1077,29 +1120,31 @@ internal fun HomeAiringRow(cards: List<HomeAiringCard>) {
                     widthPx = 140,
                     heightPx = 200,
                     modifier = Modifier
-                        .width(54.dp)
-                        .fillMaxHeight(),
+                        .width(56.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)),
                 )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 14.dp),
                 ) {
                     Text(
                         card.title,
                         color = Color.White,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.1).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         "${card.whenLabel}  ·  ${card.episodeLabel}",
-                        color = Color.White.copy(alpha = 0.45f),
+                        color = Color.White.copy(alpha = 0.55f),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = 3.dp),
                     )
                 }
             }
@@ -1115,21 +1160,19 @@ internal fun HomeGenreRow(
     val palette = LocalKittyPalette.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(names, key = { it }, contentType = { "genre" }) { name ->
             Text(
                 name,
                 color = palette.text,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(palette.surface)
-                    .border(1.dp, palette.hairline, RoundedCornerShape(16.dp))
+                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 6.dp)
                     .spacePress { onOpen(name) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
     }
@@ -1226,24 +1269,31 @@ internal fun HomeLatestEpisodes(
             Text(
                 "Recently Updated",
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                fontSize = 20.sp,
+                letterSpacing = (-0.5).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            HomeAudioChip(label = "Sub", selected = audio == "sub") {
-                audioPref = "sub"
-                prefs.edit().putString("audio", "sub").apply()
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            HomeAudioChip(
-                label = "Dub",
-                selected = audio == "dub",
-                enabled = dubSlots.isNotEmpty(),
+            Row(
+                modifier = Modifier
+                    .stageFrosted(RoundedCornerShape(999.dp))
+                    .padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                audioPref = "dub"
-                prefs.edit().putString("audio", "dub").apply()
+                HomeAudioChip(label = "Sub", selected = audio == "sub") {
+                    audioPref = "sub"
+                    prefs.edit().putString("audio", "sub").apply()
+                }
+                HomeAudioChip(
+                    label = "Dub",
+                    selected = audio == "dub",
+                    enabled = dubSlots.isNotEmpty(),
+                ) {
+                    audioPref = "dub"
+                    prefs.edit().putString("audio", "dub").apply()
+                }
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -1294,19 +1344,18 @@ private fun HomeAudioChip(
     Text(
         label,
         color = when {
-            selected -> palette.page
-            enabled -> palette.text
+            selected -> Color.Black
+            enabled -> Color.White.copy(alpha = 0.78f)
             else -> palette.faint
         },
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
         modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) palette.text else Color.Transparent)
-            .border(1.dp, if (selected) palette.text else Hairline, RoundedCornerShape(14.dp))
+            .defaultMinSize(minHeight = 40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) Color.White else Color.Transparent)
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
@@ -1362,8 +1411,14 @@ private fun HomeLatestCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.40f),
+                    spotColor = Color.Black.copy(alpha = 0.28f),
+                )
                 .clip(RoundedCornerShape(14.dp))
-                .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
                 .sharedPoster(anime.id),
         )
         Row(

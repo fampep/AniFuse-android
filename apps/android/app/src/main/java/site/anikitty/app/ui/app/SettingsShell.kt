@@ -1363,9 +1363,15 @@ internal fun SettingsHubRow(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.page),
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                            ),
+                        )
+                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
@@ -1413,26 +1419,39 @@ private fun ThemeModeChip(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = modifier
-            .clip(shape)
-            .background(if (selected) Color.White else Color(0xFF101010))
-            .border(1.dp, if (selected) Color.White else Color(0xFF292929), shape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White, Color(0xFFF0F0F0)),
+                            ),
+                        )
+                        .border(0.5.dp, Color.White.copy(alpha = 0.70f), shape)
+                } else {
+                    Modifier
+                        .stageGlassPlate(shape = shape, elevated = false)
+                },
+            )
             .clickable(onClick = onClick)
-            .padding(14.dp),
+            .padding(15.dp),
     ) {
         Text(
             label,
             color = if (selected) Color(0xFF080808) else palette.text,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         )
         Text(
             detail,
             color = if (selected) Color(0xFF505050) else palette.muted,
             fontSize = 11.sp,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 3.dp),
         )
     }
 }

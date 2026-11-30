@@ -313,13 +313,13 @@ internal fun AniFusePlayerChrome(
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(
-                        elevation = 18.dp,
-                        shape = RoundedCornerShape(26.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.55f),
-                        spotColor = Color.Black.copy(alpha = 0.38f),
+                        elevation = 22.dp,
+                        shape = RoundedCornerShape(28.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.58f),
+                        spotColor = Color.Black.copy(alpha = 0.42f),
                     )
-                    .stageGlassPlate(shape = RoundedCornerShape(26.dp), elevated = true)
-                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                    .stageGlassPlate(shape = RoundedCornerShape(28.dp), elevated = true)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -429,11 +429,11 @@ private fun ActionPill(
     val reduced = prefersReducedMotion()
     val shape = RoundedCornerShape(999.dp)
     val scale by animateFloatAsState(
-        targetValue = if (emphasized) 1.03f else 1f,
+        targetValue = if (emphasized) 1.04f else 1f,
         animationSpec = if (reduced) {
             snap()
         } else {
-            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+            spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium)
         },
         label = "pillScale",
     )
@@ -443,20 +443,34 @@ private fun ActionPill(
                 scaleX = scale
                 scaleY = scale
             }
+            .shadow(
+                elevation = if (emphasized) 10.dp else 4.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.40f),
+                spotColor = Color.Black.copy(alpha = 0.28f),
+            )
             .clip(shape)
             .background(
-                if (emphasized) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+                if (emphasized) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+            )
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (emphasized) 0.20f else 0.12f),
+                        Color.Transparent,
+                    ),
+                ),
             )
             .border(
                 0.5.dp,
-                Color.White.copy(alpha = if (emphasized) 0.34f else 0.14f),
+                Color.White.copy(alpha = if (emphasized) 0.42f else 0.18f),
                 shape,
             )
             .spacePress {
                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
@@ -466,6 +480,7 @@ private fun ActionPill(
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
+            letterSpacing = 0.1.sp,
             maxLines = 1,
         )
     }

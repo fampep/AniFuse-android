@@ -81,12 +81,48 @@ fun Modifier.kittyFloatingChrome(
         elevation = elevation,
         shape = shape,
         clip = false,
-        ambientColor = Color.Black.copy(alpha = 0.55f),
-        spotColor = Color.Black.copy(alpha = 0.38f),
+        ambientColor = Color.Black.copy(alpha = 0.58f),
+        spotColor = Color.Black.copy(alpha = 0.40f),
     )
     .clip(shape)
     .background(KittyChromeFill)
+    .background(
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.14f),
+                Color.Transparent,
+                Color.White.copy(alpha = 0.04f),
+            ),
+        ),
+    )
     .border(0.5.dp, KittyChromeStroke, shape)
+
+/**
+ * Horizontal shelf / section rail — floating glass strip that lets poster
+ * colour bleed under the chrome while keeping typography monochrome.
+ */
+fun Modifier.kittyGlassRail(
+    shape: Shape = KittyGlassShapeTight,
+    elevation: Dp = 10.dp,
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = 0.48f),
+        spotColor = Color.Black.copy(alpha = 0.32f),
+    )
+    .clip(shape)
+    .background(Color(0xD6101012))
+    .background(
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.12f),
+                Color.Transparent,
+            ),
+        ),
+    )
+    .border(0.5.dp, Color.White.copy(alpha = 0.20f), shape)
 
 /** Page atmosphere — dark glass gradient, or flat black in AMOLED mode. */
 @Composable

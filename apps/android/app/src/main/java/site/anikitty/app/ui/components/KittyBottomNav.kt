@@ -142,8 +142,9 @@ fun KittyBottomNav(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (nightDock) 0.10f else 0.06f),
+                            Color.White.copy(alpha = if (nightDock) 0.14f else 0.08f),
                             Color.Transparent,
+                            Color.White.copy(alpha = if (nightDock) 0.04f else 0.02f),
                         ),
                     ),
                     shape,
@@ -158,8 +159,8 @@ fun KittyBottomNav(
                         snap()
                     } else {
                         spring(
-                            dampingRatio = 0.72f,
-                            stiffness = Spring.StiffnessMedium,
+                            dampingRatio = 0.68f,
+                            stiffness = Spring.StiffnessMediumLow,
                         )
                     },
                     label = "dockSlide",
@@ -175,13 +176,13 @@ fun KittyBottomNav(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = if (nightDock) 0.22f else 0.14f),
+                                    Color.White.copy(alpha = if (nightDock) 0.28f else 0.18f),
                                     Color.Transparent,
-                                    Color.White.copy(alpha = if (nightDock) 0.06f else 0.04f),
+                                    Color.White.copy(alpha = if (nightDock) 0.08f else 0.05f),
                                 ),
                             ),
                         )
-                        .border(0.5.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(22.dp)),
+                        .border(0.5.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(22.dp)),
                 )
             }
             Row(

@@ -37,6 +37,7 @@ import coil.compose.AsyncImage
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonOutline
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.components.KittyAttention
+import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.prefersReducedMotion
@@ -213,16 +214,13 @@ fun SpaceCard(
     grabFocus: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .clip(SpaceShape)
             .then(if (onClick != null) Modifier.spacePress(onClick, grabFocus) else Modifier)
-            .background(palette.surface)
-            .border(0.5.dp, palette.hairline, SpaceShape)
-            .padding(14.dp),
+            .stageGlassPlate(shape = SpaceShape, elevated = false)
+            .padding(15.dp),
         content = content,
     )
 }

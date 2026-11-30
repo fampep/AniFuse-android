@@ -44,17 +44,21 @@ internal fun Modifier.theaterGestureGlass(
     .shadow(
         elevation = elevation,
         shape = shape,
-        ambientColor = Color.Black.copy(alpha = 0.48f),
-        spotColor = Color.Black.copy(alpha = 0.32f),
+        ambientColor = Color.Black.copy(alpha = 0.55f),
+        spotColor = Color.Black.copy(alpha = 0.38f),
     )
     .clip(shape)
-    .background(Color(0xE8101012))
+    .background(Color(0xF0101012))
     .background(
         Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+            listOf(
+                Color.White.copy(alpha = 0.20f),
+                Color.Transparent,
+                Color.White.copy(alpha = 0.05f),
+            ),
         ),
     )
-    .border(0.5.dp, Color.White.copy(alpha = 0.30f), shape)
+    .border(0.5.dp, Color.White.copy(alpha = 0.36f), shape)
 
 /**
  * One-time hint for the player's touch gestures. Shown once per install and
@@ -65,30 +69,30 @@ internal fun PlayerGestureHint(
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = modifier
             .padding(horizontal = 24.dp)
-            .theaterGestureGlass(shape = shape, elevation = 18.dp)
+            .theaterGestureGlass(shape = shape, elevation = 22.dp)
             .clickable(role = Role.Button, onClick = onDismiss)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 22.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             "Touch gestures",
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            letterSpacing = (-0.2).sp,
+            fontSize = 17.sp,
+            letterSpacing = (-0.3).sp,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             "Double-tap left or right to seek 10s\nDrag the left edge for brightness, the right edge for volume\nLong-press to play at 2×",
-            color = Color.White.copy(alpha = 0.76f),
+            color = Color.White.copy(alpha = 0.78f),
             fontSize = 13.sp,
-            lineHeight = 19.sp,
+            lineHeight = 20.sp,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             "Got it",
             color = Color.Black,
@@ -97,7 +101,8 @@ internal fun PlayerGestureHint(
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White)
-                .padding(horizontal = 18.dp, vertical = 9.dp),
+                .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 20.dp, vertical = 10.dp),
         )
     }
 }

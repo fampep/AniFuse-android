@@ -32,9 +32,9 @@ import androidx.compose.ui.unit.dp
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
-val StageGlassFill = Color(0xD6101010)
-val StageGlassStroke = Color(0xFF292929)
-val StageGlassSheen = Color.White.copy(alpha = 0.10f)
+val StageGlassFill = Color(0xD8101010)
+val StageGlassStroke = Color(0x47FFFFFF)
+val StageGlassSheen = Color.White.copy(alpha = 0.14f)
 
 /** Floating glass disc used by home chrome, headers, and search tools. */
 @Composable
@@ -91,19 +91,23 @@ fun Modifier.stageGlassPlate(
     elevated: Boolean = false,
 ): Modifier = this
     .shadow(
-        elevation = if (elevated) 16.dp else 8.dp,
+        elevation = if (elevated) 18.dp else 10.dp,
         shape = shape,
-        ambientColor = Color.Black.copy(alpha = 0.50f),
-        spotColor = Color.Black.copy(alpha = 0.34f),
+        ambientColor = Color.Black.copy(alpha = 0.55f),
+        spotColor = Color.Black.copy(alpha = 0.38f),
     )
     .clip(shape)
-    .background(if (elevated) Color(0xE6101012) else Color(0xD6101010))
+    .background(if (elevated) Color(0xE8101012) else Color(0xD8101010))
     .background(
         Brush.verticalGradient(
-            listOf(StageGlassSheen, Color.Transparent),
+            listOf(
+                Color.White.copy(alpha = if (elevated) 0.16f else 0.12f),
+                Color.Transparent,
+                Color.White.copy(alpha = if (elevated) 0.05f else 0.03f),
+            ),
         ),
     )
-    .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
+    .border(0.5.dp, Color.White.copy(alpha = if (elevated) 0.28f else 0.22f), shape)
 
 /** Progress fill that reads as a white light bar on charcoal. */
 @Composable
