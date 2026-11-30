@@ -3,131 +3,188 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AniFuse — Your AniList. On device.</title>
-  <meta name="description" content="AniFuse 1.2.15 — monochrome glass Android client for AniList with Video.js theater chrome, Space floating UI, Cast SoftReplace, and Forgejo-mirrored APKs.">
+  <title>AniFuse — Download. Watch your AniList.</title>
+  <meta name="description" content="AniFuse — free open-source Android anime client. AniList-native, Video.js theater, encrypted cloud vault, multi-source failover. Never hosts video.">
   <meta property="og:title" content="AniFuse">
-  <meta property="og:description" content="Your AniList. On device. Video.js theater. Forgejo builds.">
+  <meta property="og:description" content="Download AniFuse. Watch your AniList your way.">
   <meta property="og:image" content="https://anikitty.moe/assets/screens/home.png">
   <meta property="og:url" content="https://anikitty.moe/">
-  <meta name="theme-color" content="#050505">
+  <meta name="theme-color" content="#05070b">
   <link rel="icon" href="/assets/icon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=fuse16">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=fuse17">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-mark"></div>
     <div class="atmosphere-glow"></div>
     <div class="atmosphere-grain"></div>
   </div>
 
   <header class="top" id="topbar">
-    <a class="logo" href="#top">
-      <img src="/assets/icon.png" width="28" height="28" alt="">
+    <a class="logo" href="#top" aria-label="AniFuse home">
+      <img src="/assets/icon.png" width="32" height="32" alt="">
       <span>AniFuse</span>
     </a>
     <nav aria-label="Primary">
-      <a href="#player">Player</a>
+      <a href="#inside">Inside</a>
+      <a href="#why">Why</a>
       <a href="#community">Community</a>
-      <a href="#builds">Builds</a>
-      <a href="https://git.anikitty.moe/anifuse/anifuse-android" rel="noopener">Source</a>
+      <a href="#builds">Downloads</a>
+      <a class="nav-source" href="https://git.anikitty.moe/anifuse/anifuse-android" rel="noopener">Source</a>
     </nav>
   </header>
 
   <main id="top">
-    <!-- First viewport: brand + one line + CTAs + full-bleed product plane -->
     <section class="hero" aria-label="Download">
-      <div class="hero-plane" aria-hidden="true">
-        <img
-          src="/assets/screens/home.png"
-          alt=""
-          width="1440"
-          height="2960"
-          fetchpriority="high"
-        >
-        <div class="hero-wash"></div>
+      <p class="eyebrow">Free &amp; open source</p>
+      <h1>
+        Download AniFuse.<br>
+        <span class="accent">Watch your way.</span>
+      </h1>
+      <p class="lede">
+        The free AniList-native anime app for Android. Multi-source playback,
+        Video.js theater, encrypted vault sync, and zero ads — AniFuse never hosts video.
+      </p>
+      <div class="cta" id="download">
+        <a class="btn solid" id="btn-stable" href="#builds">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="btn-label">Get AniFuse</span>
+          <span class="btn-meta" id="stable-meta">APK</span>
+        </a>
+        <a class="btn ghost" href="#inside">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.14v13.72L19 12 8 5.14Z"/>
+          </svg>
+          <span class="btn-label">Look inside</span>
+        </a>
+        <a class="btn ghost" id="btn-dev" href="#builds">
+          <span class="btn-label">Rolling dev</span>
+          <span class="btn-meta" id="dev-meta">can break</span>
+        </a>
       </div>
-
-      <div class="hero-copy">
-        <p class="brand-mark">AniFuse</p>
-        <h1>Your AniList.<br>On device.</h1>
-        <p class="lede">Monochrome glass. Video.js theater. Streams from live sites — AniFuse never hosts video.</p>
-        <div class="cta" id="download">
-          <a class="btn solid" id="btn-stable" href="#builds">
-            <span class="btn-label">Download stable</span>
-            <span class="btn-meta" id="stable-meta">APK</span>
-          </a>
-          <a class="btn ghost" id="btn-dev" href="#builds">
-            <span class="btn-label">Rolling dev</span>
-            <span class="btn-meta" id="dev-meta">can break</span>
-          </a>
-        </div>
-        <p class="fine">Android 8+ · Install only from this site · Forgejo-signed</p>
-      </div>
+      <ul class="platforms" aria-label="Platforms">
+        <li>
+          <span class="plat-dot android"></span>
+          Android 8+
+        </li>
+        <li>
+          <span class="plat-dot tv"></span>
+          Android TV
+        </li>
+        <li>
+          <span class="plat-dot forge"></span>
+          Forgejo-signed
+        </li>
+      </ul>
     </section>
 
-    <section class="feature" id="player">
-      <div class="feature-copy">
-        <p class="eyebrow">Player · 1.2.15</p>
-        <h2>Video.js Default. Media3 underneath.</h2>
-        <p>
-          Frosted pill bar, circular white big-play, inline scrub with timestamp stills.
-          Cast SoftReplace fences keep the TV on the hot lead — phone and TV share one path ceiling.
-        </p>
-      </div>
-      <figure class="feature-shot">
-        <img src="/assets/screens/player.png" alt="AniFuse player theater" width="720" height="1480" loading="lazy">
-      </figure>
-    </section>
-
-    <section class="feature feature-flip" id="space">
-      <div class="feature-copy">
-        <p class="eyebrow">Space glass</p>
-        <h2>Floating chrome. Art carries the colour.</h2>
-        <p>
-          Home, Discover, Title, and My Space sit on Space floating glass.
-          Tablets get a capped feed, larger posters, and a wider Miruro stage — not a stretched phone layout.
-        </p>
-      </div>
-      <figure class="feature-shot">
-        <img src="/assets/screens/title.png" alt="AniFuse title stage" width="720" height="1480" loading="lazy">
-      </figure>
-    </section>
-
-    <section class="look" id="look">
+    <section class="inside" id="inside">
       <header class="block-head">
-        <h2>The whole surface.</h2>
-        <p>Home · Title · Player · Library · Profile — Pixel 8 captures of the monochrome system.</p>
+        <p class="eyebrow">Inside the app</p>
+        <h2>Every screen built for watching.</h2>
+        <p>Real Pixel captures — no mockups. Scroll the rail.</p>
       </header>
-      <div class="film" role="list">
-        <figure role="listitem">
-          <img src="/assets/screens/home.png" alt="Home" loading="lazy">
-          <figcaption>Home</figcaption>
+      <div class="rail" role="list">
+        <figure class="rail-card" role="listitem">
+          <img src="/assets/screens/home.png" alt="AniFuse Home" width="720" height="1480" loading="lazy">
+          <figcaption>
+            <strong>Home</strong>
+            <span>Continue + shelves</span>
+          </figcaption>
         </figure>
-        <figure role="listitem">
-          <img src="/assets/screens/title.png" alt="Title" loading="lazy">
-          <figcaption>Title</figcaption>
+        <figure class="rail-card" role="listitem">
+          <img src="/assets/screens/title.png" alt="AniFuse Title" width="720" height="1480" loading="lazy">
+          <figcaption>
+            <strong>Title</strong>
+            <span>Episodes · comments</span>
+          </figcaption>
         </figure>
-        <figure role="listitem">
-          <img src="/assets/screens/player.png" alt="Player" loading="lazy">
-          <figcaption>Player</figcaption>
+        <figure class="rail-card" role="listitem">
+          <img src="/assets/screens/player.png" alt="AniFuse Player" width="720" height="1480" loading="lazy">
+          <figcaption>
+            <strong>Player</strong>
+            <span>Video.js theater</span>
+          </figcaption>
         </figure>
-        <figure role="listitem">
-          <img src="/assets/screens/library.png" alt="Library" loading="lazy">
-          <figcaption>Library</figcaption>
+        <figure class="rail-card" role="listitem">
+          <img src="/assets/screens/library.png" alt="AniFuse Library" width="720" height="1480" loading="lazy">
+          <figcaption>
+            <strong>Library</strong>
+            <span>AniList lists</span>
+          </figcaption>
         </figure>
-        <figure role="listitem">
-          <img src="/assets/screens/profile.png" alt="Profile" loading="lazy">
-          <figcaption>Profile</figcaption>
+        <figure class="rail-card" role="listitem">
+          <img src="/assets/screens/profile.png" alt="AniFuse Profile" width="720" height="1480" loading="lazy">
+          <figcaption>
+            <strong>Profile</strong>
+            <span>Vault · chat · pulse</span>
+          </figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section class="why" id="why">
+      <header class="block-head">
+        <p class="eyebrow">Why AniFuse</p>
+        <h2>Everything it should be.<br>Nothing it shouldn’t.</h2>
+        <p>Built for people who already live in AniList — local-first, extension-raced, never ad-funded.</p>
+      </header>
+      <div class="why-grid">
+        <article class="why-card">
+          <h3>Ad-free</h3>
+          <p>No banners, no popups, no “skip in 5”. Just playback.</p>
+        </article>
+        <article class="why-card">
+          <h3>Multi-source</h3>
+          <p>Extensions race with health-aware failover. One CDN dying never kills the episode.</p>
+        </article>
+        <article class="why-card">
+          <h3>AniList-native</h3>
+          <p>Progress, lists, scores — synced when you want, offline-safe when you don’t.</p>
+        </article>
+        <article class="why-card">
+          <h3>Encrypted vault</h3>
+          <p>Cloud account seals watch history with AES-GCM. Argon2id passwords. Link AniList when ready.</p>
+        </article>
+        <article class="why-card">
+          <h3>Video.js theater</h3>
+          <p>Frosted pill chrome, scrub preview stills, Cast SoftReplace — Media3 underneath.</p>
+        </article>
+        <article class="why-card">
+          <h3>Open source</h3>
+          <p>Every line on Forgejo. Audit it, fork it, or build your own APK.</p>
+        </article>
+      </div>
+      <div class="stat-strip" aria-label="Highlights">
+        <div class="stat">
+          <span class="stat-num">$0</span>
+          <span class="stat-lab">Free forever</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">0</span>
+          <span class="stat-lab">Ads served. Ever.</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">100%</span>
+          <span class="stat-lab">Open source</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num accent">AniList</span>
+          <span class="stat-lab">First-class sync</span>
+        </div>
       </div>
     </section>
 
     <section class="pulse" id="community" aria-label="Community">
       <header class="block-head">
-        <h2>Live pulse.</h2>
-        <p>Accounts sync an encrypted vault. Comments live on every title. Chat stays here.</p>
+        <p class="eyebrow">Live pulse</p>
+        <h2>Accounts. Comments. Chat.</h2>
+        <p>Encrypted vault sync across devices. Title threads in-app. Chat lives here too.</p>
       </header>
       <div class="metrics" id="metrics" aria-live="polite">
         <div class="metric">
@@ -169,8 +226,9 @@
 
     <section class="builds" id="builds">
       <header class="block-head">
-        <h2>Builds</h2>
-        <p>Mirrored from Forgejo. The app reads <code>/api/releases.json</code> — never GitHub.</p>
+        <p class="eyebrow">Start watching tonight</p>
+        <h2>Get AniFuse.</h2>
+        <p>Signed APKs mirrored from Forgejo. The app reads <code>/api/releases.json</code> — never GitHub.</p>
       </header>
 
       <div class="build-bar">
@@ -183,28 +241,29 @@
 
       <div class="build-list" id="build-list" aria-live="polite"></div>
     </section>
-
-    <section class="close">
-      <h2>Local-first. AniList-native.</h2>
-      <p>Progress stays on device. Extensions race with health-aware failover. AniFuse never hosts video.</p>
-      <a class="btn solid" href="#download">Get the APK</a>
-    </section>
   </main>
 
   <footer class="foot">
-    <div class="foot-mark">
-      <img src="/assets/icon.png" width="24" height="24" alt="">
-      <span>AniFuse</span>
+    <div class="foot-top">
+      <div class="foot-mark">
+        <img src="/assets/icon.png" width="28" height="28" alt="">
+        <span>AniFuse</span>
+      </div>
+      <div class="foot-links">
+        <a href="https://git.anikitty.moe/anifuse/anifuse-android">Source</a>
+        <a href="https://t.me/Anikittymoe">Telegram</a>
+        <a href="https://ko-fi.com/E6C820K9H8">Donate</a>
+        <a href="#builds">Downloads</a>
+      </div>
     </div>
-    <p>
-      Unofficial. Not affiliated with AniList, any studio, or any streaming site.
-      Apache 2.0 ·
-      <a href="https://git.anikitty.moe/anifuse/anifuse-android">Source</a> ·
-      <a href="https://t.me/Anikittymoe">Telegram</a> ·
-      <a href="https://ko-fi.com/E6C820K9H8">Ko-fi</a>
+    <p class="disclaimer">
+      AniFuse does not store or host any media files. Streams and metadata come from
+      publicly available third-party services and APIs. Unofficial — not affiliated with
+      AniList, any studio, or any streaming site.
     </p>
+    <p class="copy">© 2026 AniFuse · Apache 2.0 · Free &amp; open source</p>
   </footer>
 
-  <script src="/app.js?v=fuse16"></script>
+  <script src="/app.js?v=fuse17"></script>
 </body>
 </html>

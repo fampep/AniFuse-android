@@ -115,7 +115,7 @@
       if (apk?.browser_download_url) stableBtn.href = apk.browser_download_url;
       const label = stableBtn.querySelector(".btn-label");
       if (label) {
-        label.textContent = stable ? "Download stable" : "Download latest";
+        label.textContent = stable ? "Get AniFuse" : "Get latest";
       }
       if (stableMeta) stableMeta.textContent = primary.tag_name || "APK";
     }
@@ -251,7 +251,7 @@
     });
   });
 
-  const reveal = document.querySelectorAll(".film figure, .feature-shot");
+  const reveal = document.querySelectorAll(".rail-card, .why-card, .stat");
   if ("IntersectionObserver" in window) {
     const io = new IntersectionObserver(
       (entries) => {
