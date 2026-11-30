@@ -34,6 +34,7 @@ import site.anikitty.app.ui.theme.KittyElevation
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 
 /** Flat page plate. Use [KittyCard] when the block should read as a raised group. */
@@ -55,15 +56,12 @@ fun KittyCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(KittyRadius.lg)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
             .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
-            .background(palette.surface)
-            .border(0.5.dp, palette.hairline, shape)
+            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
             .padding(KittySpace.md),
         content = content,
     )

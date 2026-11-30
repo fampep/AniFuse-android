@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,8 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -101,7 +98,6 @@ import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import kotlin.math.roundToInt
-import androidx.compose.ui.draw.shadow
 
 private val SearchGenres = listOf(
     "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror",
@@ -335,19 +331,18 @@ fun SearchFeed(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (asGrid) 150.dp else 84.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(16.dp)),
                     )
                 }
             } else if (error != null && items.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error ?: "Search failed", color = palette.text, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = { runSearch(query) },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.text, contentColor = palette.onAccent),
-                        ) { Text("Retry", fontWeight = FontWeight.Bold) }
-                    }
+                    KittyEmptyState(
+                        title = error ?: "Search failed",
+                        body = "Check your connection and try again.",
+                        actionLabel = "Retry",
+                        onAction = { runSearch(query) },
+                        modifier = Modifier.padding(top = 48.dp),
+                    )
                 }
             } else if (showingResults && items.isEmpty() && !loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -360,24 +355,13 @@ fun SearchFeed(
             } else {
                 if (!showingResults && discover.isEmpty() && discoverError != null && !loading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                discoverError ?: "Couldn't load suggestions",
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = { discoverTick++ },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.text,
-                                    contentColor = palette.onAccent,
-                                ),
-                            ) { Text("Retry", fontWeight = FontWeight.Bold) }
-                        }
+                        KittyEmptyState(
+                            title = discoverError ?: "Couldn't load suggestions",
+                            body = "Trending titles will show here when the catalog is reachable.",
+                            actionLabel = "Retry",
+                            onAction = { discoverTick++ },
+                            modifier = Modifier.padding(top = 28.dp),
+                        )
                     }
                 }
                 if (showingResults && items.isNotEmpty()) {
@@ -455,35 +439,23 @@ fun SearchFeed(
                 }
                 if (error != null && items.isNotEmpty() && !loading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                error ?: "Couldn't load more",
-                                color = palette.text,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Button(
-                                onClick = { runSearch(query, more = true) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = palette.onAccent,
-                                ),
-                            ) { Text("Retry", fontWeight = FontWeight.Bold) }
-                        }
+                        KittyEmptyState(
+                            title = error ?: "Couldn't load more",
+                            body = "Your current results are still here — retry to fetch the next page.",
+                            actionLabel = "Retry",
+                            onAction = { runSearch(query, more = true) },
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
                     }
                 }
                 if (loading && items.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         ShimmerBox(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(vertical = 12.dp)
                                 .fillMaxWidth()
                                 .height(72.dp)
-                                .clip(RoundedCornerShape(8.dp)),
+                                .clip(RoundedCornerShape(16.dp)),
                         )
                     }
                 }
@@ -847,6 +819,7 @@ private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Uni
     val palette = LocalKittyPalette.current
     val aired = anime.airedLabel()
     val releasing = anime.status.equals("RELEASING", true)
+    val artShape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .spacePress(onClick)
@@ -863,14 +836,7 @@ private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Uni
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(16.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.40f),
-                    spotColor = Color.Black.copy(alpha = 0.28f),
-                )
-                .clip(RoundedCornerShape(16.dp))
-                .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp)),
+                .kittyFloatingChrome(shape = artShape, elevation = 12.dp),
         )
         Spacer(Modifier.height(6.dp))
         Text(
@@ -932,12 +898,11 @@ private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Uni
 @Composable
 private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Unit) {
     val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.surface)
-            .border(0.5.dp, palette.text.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
             .spacePress(onClick)
             .semantics {
                 contentDescription = searchResultDescription(
@@ -948,15 +913,14 @@ private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Un
                     badge,
                 )
             }
-            .padding(8.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .width(72.dp)
                 .aspectRatio(0.7f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(palette.surface)
+                .kittyFloatingChrome(shape = RoundedCornerShape(10.dp), elevation = 6.dp)
                 .clearAndSetSemantics { },
         ) {
             KittyImage(
@@ -968,7 +932,7 @@ private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Un
                 modifier = Modifier.fillMaxSize(),
             )
             anime.averageScore?.let { score ->
-                ScoreBadge("$score%", score, Modifier.align(Alignment.BottomStart).padding(4.dp))
+                ScoreBadge("$score%", Modifier.align(Alignment.BottomStart).padding(4.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -1014,7 +978,11 @@ private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Un
                     color = palette.text,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clearAndSetSemantics { },
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clearAndSetSemantics { },
                 )
             }
         }
@@ -1022,12 +990,11 @@ private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Un
 }
 
 @Composable
-private fun ScoreBadge(text: String, score: Int, modifier: Modifier = Modifier) {
+private fun ScoreBadge(text: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.Black.copy(alpha = 0.7f))
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(FluentuiSystemIconsStarFilled, contentDescription = "Score", tint = Color.White, modifier = Modifier.size(11.dp))

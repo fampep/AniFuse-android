@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,14 +27,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,9 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +59,6 @@ import site.anikitty.app.data.updates.appReleaseListCache
 import site.anikitty.app.data.updates.BuildChannel
 import site.anikitty.app.data.updates.BuildChannelStore
 import site.anikitty.app.data.updates.InstallDecision
-import site.anikitty.app.data.updates.PublishedBuild
 import site.anikitty.app.data.updates.PullRequestChange
 import site.anikitty.app.data.updates.canRequestInstall
 import site.anikitty.app.data.updates.channelBuild
@@ -74,16 +72,11 @@ import site.anikitty.app.data.updates.installApk
 import site.anikitty.app.data.updates.openDownload
 import site.anikitty.app.data.updates.openInstallPermission
 import site.anikitty.app.data.updates.uninstallThisApp
-import site.anikitty.app.ui.theme.KittyAccent
-import site.anikitty.app.ui.theme.KittyFaint
-import site.anikitty.app.ui.theme.KittyMuted
-import site.anikitty.app.ui.theme.KittyOnAccent
-import site.anikitty.app.ui.theme.KittyOutlineSoft
-import site.anikitty.app.ui.theme.KittySurface
-import site.anikitty.app.ui.theme.KittySurfaceElevated
-import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
+import site.anikitty.app.ui.theme.kittyPageBrush
 import java.io.File
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -142,12 +135,13 @@ fun SideloadUpdateBanner(onOpen: () -> Unit) {
         }
         Text(
             "Update",
-            color = palette.onAccent,
+            color = Color.Black,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(palette.accent)
+                .background(Color.White)
+                .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
         IconButton(
@@ -178,6 +172,8 @@ fun AppBuildsRow(onClick: () -> Unit) {
 fun BuildChannelPage(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    LookState.ensure(context)
     val store = remember { BuildChannelStore(context) }
     val client = remember { AppReleaseClient() }
     val scope = rememberCoroutineScope()
@@ -214,28 +210,29 @@ fun BuildChannelPage(onBack: () -> Unit) {
     val devs = devBuildsSinceStable(numberedReleases(releases))
     val selectedBuild = if (channel == BuildChannel.Dev) devs.firstOrNull() else stable
     val groups = if (channel == BuildChannel.Dev) devs else listOfNotNull(stable)
+    val channelLabel = if (channel == BuildChannel.Dev) "Dev" else "Stable"
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(kittyPageBrush(LookState.look != "amoled"))
             .windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = KittyText)
-                }
-                Column {
-                    Text("App", color = KittyText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text(
-                        "On this phone · $installed",
-                        color = KittyMuted,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
+            SpacePageHeader(
+                title = "App builds",
+                subtitle = "On this phone · $installed",
+                onBack = onBack,
+                eyebrow = "UPDATES / CHANNEL",
+                trailing = {
+                    SpaceHeaderChrome {
+                        SpaceChromeAction(channelLabel, selected = true)
+                        SpaceChromeAction("v$installed")
+                    }
+                },
+            )
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -274,120 +271,149 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 } else {
                     "Stable builds are named like 1.2.13. This is the version for everyday watching. These pull requests are what shipped in it."
                 },
-                color = KittyMuted,
+                color = palette.muted,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
         when {
             loading -> item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+                        .padding(vertical = 28.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    CircularProgressIndicator(color = KittyAccent, modifier = Modifier.size(28.dp))
+                    CircularProgressIndicator(color = palette.text, modifier = Modifier.size(28.dp))
                 }
             }
             error != null -> item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(error ?: "Couldn't load releases", color = KittyText, fontSize = 14.sp)
-                    OutlinedButton(onClick = { reload(force = true) }) {
-                        Text("Try again", color = KittyText)
-                    }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(error ?: "Couldn't load releases", color = palette.text, fontSize = 14.sp)
+                    GlassRailAction(
+                        label = "Try again",
+                        onClick = { reload(force = true) },
+                        selected = false,
+                    )
                 }
             }
             selectedBuild == null -> item {
                 Text(
                     if (channel == BuildChannel.Dev) "No dev build has been published yet."
                     else "No stable build has been published yet.",
-                    color = KittyText,
+                    color = palette.text,
                     fontSize = 14.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+                        .padding(16.dp),
                 )
             }
             else -> {
                 item {
                     val build = selectedBuild
                     val installedThis = build.versionName == installed
-                    Button(
-                        onClick = {
-                            if (installedThis || busy) return@Button
-                            if (!canRequestInstall(context)) {
-                                notice = "Allow AniFuse to install builds, then try again."
-                                openInstallPermission(context)
-                                return@Button
-                            }
-                            busy = true
-                            progress = 0
-                            notice = null
-                            replaceUrl = null
-                            scope.launch {
-                                runCatching {
-                                    val dest = File(context.cacheDir, "updates/${build.versionName}.apk")
-                                    client.download(build.apkUrl, dest) { progress = it }
-                                    decideInstall(context, dest, build.versionName)
-                                }.onSuccess { decision ->
-                                    when (decision) {
-                                        InstallDecision.AlreadyInstalled -> notice = "This build is already installed."
-                                        is InstallDecision.Install -> installApk(context, decision.apk)
-                                        is InstallDecision.ReplaceFirst -> {
-                                            notice = decision.reason
-                                            replaceUrl = build.apkUrl
-                                        }
-                                    }
-                                }.onFailure {
-                                    notice = it.message ?: "Couldn't download that build"
-                                }
-                                busy = false
-                                progress = -1
-                            }
-                        },
-                        enabled = !installedThis && !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = KittyAccent,
-                            contentColor = KittyOnAccent,
-                            disabledContainerColor = KittySurfaceElevated,
-                            disabledContentColor = KittyMuted,
-                        ),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 16.dp)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            when {
+                        GlassRailAction(
+                            label = when {
                                 busy && progress >= 0 -> "Downloading $progress%"
                                 installedThis -> "Installed"
                                 else -> "Install ${build.versionName}"
                             },
-                            fontWeight = FontWeight.Bold,
+                            onClick = {
+                                if (installedThis || busy) return@GlassRailAction
+                                if (!canRequestInstall(context)) {
+                                    notice = "Allow AniFuse to install builds, then try again."
+                                    openInstallPermission(context)
+                                    return@GlassRailAction
+                                }
+                                busy = true
+                                progress = 0
+                                notice = null
+                                replaceUrl = null
+                                scope.launch {
+                                    runCatching {
+                                        val dest = File(context.cacheDir, "updates/${build.versionName}.apk")
+                                        client.download(build.apkUrl, dest) { progress = it }
+                                        decideInstall(context, dest, build.versionName)
+                                    }.onSuccess { decision ->
+                                        when (decision) {
+                                            InstallDecision.AlreadyInstalled -> notice = "This build is already installed."
+                                            is InstallDecision.Install -> installApk(context, decision.apk)
+                                            is InstallDecision.ReplaceFirst -> {
+                                                notice = decision.reason
+                                                replaceUrl = build.apkUrl
+                                            }
+                                        }
+                                    }.onFailure {
+                                        notice = it.message ?: "Couldn't download that build"
+                                    }
+                                    busy = false
+                                    progress = -1
+                                }
+                            },
+                            enabled = !installedThis && !busy,
+                            selected = !installedThis && !busy,
+                            fill = true,
                         )
-                    }
-                    if (!notice.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(notice ?: "", color = KittyMuted, fontSize = 13.sp, lineHeight = 18.sp)
-                    }
-                    if (replaceUrl != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { openDownload(context, replaceUrl!!) }) {
-                                Text("Download", color = KittyText, fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(onClick = { uninstallThisApp(context) }) {
-                                Text("Uninstall", color = KittyText, fontWeight = FontWeight.SemiBold)
+                        if (!notice.isNullOrBlank()) {
+                            Text(
+                                notice ?: "",
+                                color = palette.muted,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                        if (replaceUrl != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlassRailAction(
+                                    label = "Download",
+                                    onClick = { openDownload(context, replaceUrl!!) },
+                                    selected = false,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                GlassRailAction(
+                                    label = "Uninstall",
+                                    onClick = { uninstallThisApp(context) },
+                                    selected = false,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
                 }
                 groups.forEach { build ->
                     item(key = build.tag) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 build.versionName,
-                                color = KittyText,
+                                color = palette.text,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                             )
                             Text(
                                 formatReleaseDate(build.publishedAt),
-                                color = KittyFaint,
+                                color = palette.faint,
                                 fontSize = 12.sp,
                             )
                         }
@@ -396,8 +422,9 @@ fun BuildChannelPage(onBack: () -> Unit) {
                         item(key = "${build.tag}-empty") {
                             Text(
                                 "This release has no pull request list.",
-                                color = KittyMuted,
+                                color = palette.muted,
                                 fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
                     } else {
@@ -420,31 +447,44 @@ private fun ChannelCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = modifier
-            .clip(shape)
-            .background(if (selected) KittyAccent else KittySurface)
-            .border(1.dp, if (selected) KittyAccent else KittyOutlineSoft, shape)
-            .clickable(onClick = onClick)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White, Color(0xFFF0F0F0)),
+                            ),
+                        )
+                        .border(0.5.dp, Color.White.copy(alpha = 0.70f), shape)
+                } else {
+                    Modifier.kittyFloatingChrome(shape = shape, elevation = 10.dp)
+                },
+            )
+            .spacePress(onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             title,
-            color = if (selected) KittyOnAccent else KittyText,
+            color = if (selected) Color(0xFF080808) else palette.text,
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
         )
         Text(
             subtitle,
-            color = if (selected) KittyOnAccent.copy(alpha = 0.7f) else KittyMuted,
+            color = if (selected) Color(0xFF505050) else palette.muted,
             fontSize = 12.sp,
         )
         if (onThisPhone) {
             Text(
                 "On this phone",
-                color = if (selected) KittyOnAccent else KittyFaint,
+                color = if (selected) Color(0xFF303030) else palette.faint,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -452,17 +492,63 @@ private fun ChannelCard(
     }
 }
 
+/**
+ * Soft glass rail CTA — white invert when selected/primary, frost when secondary.
+ * Keeps install/replace flows as tap targets without Material Button chrome.
+ */
+@Composable
+private fun GlassRailAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    fill: Boolean = false,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(16.dp)
+    Text(
+        label,
+        color = when {
+            !enabled -> palette.faint
+            selected -> Color.Black
+            else -> palette.text
+        },
+        fontWeight = FontWeight.Bold,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .defaultMinSize(minHeight = 48.dp)
+            .then(
+                if (selected && enabled) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 4.dp)
+                },
+            )
+            .then(
+                if (enabled) Modifier.spacePress(onClick) else Modifier,
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    )
+}
+
 @Composable
 private fun PullRequestRow(change: PullRequestChange) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(14.dp)
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(KittySurface)
-            .border(1.dp, KittyOutlineSoft, shape)
-            .clickable {
+            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
+            .spacePress {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(change.url)))
             }
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -472,16 +558,15 @@ private fun PullRequestRow(change: PullRequestChange) {
         Text(
             "#${change.number}",
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(KittySurfaceElevated)
+                .kittyGlassRail(shape = RoundedCornerShape(8.dp), elevation = 0.dp)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            color = KittyText,
+            color = palette.text,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
         )
         Text(
             change.title,
-            color = KittyText,
+            color = palette.text,
             fontSize = 14.sp,
             lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,

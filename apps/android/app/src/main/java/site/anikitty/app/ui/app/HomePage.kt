@@ -1470,9 +1470,7 @@ internal fun HomeRail(
             .padding(horizontal = if (inset) 16.dp else 0.dp)
             .padding(top = if (inset) 18.dp else 0.dp)
             .fillMaxWidth()
-            .clip(shape)
-            .background(palette.surface)
-            .border(1.dp, palette.hairline, shape)
+            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
@@ -1531,8 +1529,7 @@ private fun HomeRailPoster(entry: HomeRailEntry) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(0.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
+                    .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp)
                     .sharedPoster(entry.id),
             )
             if (entry.live) {

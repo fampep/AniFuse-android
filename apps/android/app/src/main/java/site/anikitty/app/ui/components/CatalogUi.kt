@@ -95,11 +95,8 @@ import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.KittyMuted
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittyOnAccent
-import site.anikitty.app.ui.theme.KittyOutline
 import site.anikitty.app.ui.theme.KittyOutlineSoft
-import site.anikitty.app.ui.theme.KittySurface
 import site.anikitty.app.ui.theme.KittyText
-import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 
@@ -213,8 +210,7 @@ fun KittyShimmerBox(
     )
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(palette.surface)
+            .kittyFloatingChrome(shape = shape, elevation = 8.dp)
             .background(
                 Brush.horizontalGradient(
                     0f to Color.Transparent,
@@ -331,8 +327,7 @@ fun KittyPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(shape)
-                .background(KittySurface),
+                .kittyFloatingChrome(shape = shape, elevation = 12.dp),
         ) {
             KittyImage(
                 url = anime.coverImageUrl,
@@ -632,9 +627,10 @@ fun KittyGenreTiles(
                         .width(136.dp)
                         .aspectRatio(16f / 9f)
                         .spacePress { onSelect(name) }
-                        .clip(shape)
-                        .background(Color(0xFF0C0C10))
-                        .border(if (picked) 1.5.dp else 0.5.dp, stroke, shape),
+                        .kittyFloatingChrome(shape = shape, elevation = if (picked) 14.dp else 10.dp)
+                        .then(
+                            if (picked) Modifier.border(1.5.dp, stroke, shape) else Modifier,
+                        ),
                 ) {
                     if (!image.isNullOrBlank()) {
                         AsyncImage(
@@ -836,8 +832,7 @@ fun KittyHero(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyText),
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(KittySurface)
+                            .kittyGlassRail(shape = CircleShape, elevation = 6.dp)
                             .border(1.dp, KittyAccent.copy(alpha = 0.35f), CircleShape),
                         contentPadding = PaddingValues(0.dp),
                     ) {
@@ -872,9 +867,7 @@ fun KittyContinueCard(
                 .width(280.dp)
                 .height(108.dp)
                 .spacePress(onClick)
-                .clip(shape)
-                .background(Color(0xFF0C0C10))
-                .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape),
+                .kittyFloatingChrome(shape = shape, elevation = 14.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -892,9 +885,8 @@ fun KittyContinueCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp,
@@ -967,9 +959,7 @@ fun KittyContinueCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0C0C10))
-                .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                .kittyFloatingChrome(shape = RoundedCornerShape(12.dp), elevation = 12.dp)
                 .clickable(onClick = onClick)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
