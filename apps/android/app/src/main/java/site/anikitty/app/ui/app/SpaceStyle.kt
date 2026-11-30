@@ -13,10 +13,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +42,7 @@ import site.anikitty.app.ui.components.KittyAttention
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import androidx.compose.runtime.Composable
@@ -58,6 +61,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.tv.awaitTvFocus
@@ -192,7 +196,7 @@ fun SpacePageHeader(
         ) {
             if (!eyebrow.isNullOrBlank()) {
                 Text(
-                    eyebrow,
+                    eyebrow.uppercase(),
                     color = palette.muted,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.sp,
@@ -219,16 +223,81 @@ fun SpacePageHeader(
     }
 }
 
+/**
+ * Capsule floating chrome for header actions — same frost cluster as
+ * Home / Discover / Inbox / Continue trailing controls.
+ */
+@Composable
+fun SpaceHeaderChrome(
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        content = content,
+    )
+}
+
+/** Glass pill inside [SpaceHeaderChrome] — tap target or status chip. */
+@Composable
+fun SpaceChromeAction(
+    label: String,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val palette = LocalKittyPalette.current
+    Text(
+        label,
+        color = if (enabled) palette.text else palette.faint,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 40.dp)
+            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .then(
+                if (onClick != null && enabled) {
+                    Modifier.spacePress(onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
 @Composable
 fun SpaceLabel(text: String, padded: Boolean = true) {
     Text(
         text = text,
         modifier = if (padded) Modifier.padding(horizontal = 20.dp) else Modifier,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-        ),
         color = LocalKittyPalette.current.muted,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        letterSpacing = 1.8.sp,
+    )
+}
+
+/** Status / toast chip — same frost pill as Sources / Account feedback. */
+@Composable
+fun SpaceStatusChip(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    Text(
+        label,
+        color = palette.muted,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Medium,
+        modifier = modifier
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
     )
 }
 

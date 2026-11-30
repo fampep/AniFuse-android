@@ -665,6 +665,12 @@ internal fun SettingsFeed(
                                 "AniFuse — Discover. Stream. Enjoy."
                             },
                             onBack = onClose,
+                            eyebrow = "YOU",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction("v${BuildConfig.VERSION_NAME}")
+                                }
+                            },
                         )
                     }
                     if (isLinked && !demo) {
@@ -705,6 +711,19 @@ internal fun SettingsFeed(
                             title = "Devices",
                             subtitle = "Sign in, sign out, and pair a TV on the same Wi-Fi.",
                             onBack = { page = "hub" },
+                            eyebrow = "PAIR",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    when {
+                                        demo -> SpaceChromeAction("Demo")
+                                        isLinked -> SpaceChromeAction("Signed in")
+                                        else -> SpaceChromeAction(
+                                            "Sign in",
+                                            onClick = { AniListOAuth.openAuthorize(context) },
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
                     item {
@@ -732,6 +751,55 @@ internal fun SettingsFeed(
                                 else -> "Sign in to load your lists."
                             },
                             onBack = { page = "hub" },
+                            eyebrow = "ANILIST",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    when {
+                                        demo -> SpaceChromeAction(
+                                            "Leave demo",
+                                            onClick = onSignOut,
+                                        )
+                                        isLinked -> SpaceChromeAction(
+                                            "Sync",
+                                            onClick = {
+                                                scope.launch {
+                                                    onSyncLabel(cloudSyncPhaseLabel(AniListSyncPhase.Pushing))
+                                                    withContext(NonCancellable) {
+                                                        runCatching {
+                                                            val result = aniListSync.pull(
+                                                                forceRefresh = true,
+                                                                onPhase = { onSyncLabel(cloudSyncPhaseLabel(it)) },
+                                                            )
+                                                            if (result.frontierWarms.isNotEmpty()) {
+                                                                val audio = context.getSharedPreferences(
+                                                                    "anikitty_watch",
+                                                                    android.content.Context.MODE_PRIVATE,
+                                                                ).getString("audio", "sub")
+                                                                    ?.takeIf { it == "dub" } ?: "sub"
+                                                                site.anikitty.app.data.servers.launchWarmFrontierContinues(
+                                                                    catalog = catalog,
+                                                                    targets = result.frontierWarms,
+                                                                    audio = audio,
+                                                                    appContext = context.applicationContext,
+                                                                )
+                                                            }
+                                                            onSyncLabel(aniListSyncResultLabel(result))
+                                                        }.onFailure { e ->
+                                                            if (anilistShouldStampSyncFailure(e)) {
+                                                                onSyncLabel(friendlyFailure(e.message))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        else -> SpaceChromeAction(
+                                            "Sign in",
+                                            onClick = { AniListOAuth.openAuthorize(context) },
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
                     if (demo) {
@@ -761,58 +829,10 @@ internal fun SettingsFeed(
                                 onSignOut = onSignOut,
                             )
                         }
-                        item {
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        onSyncLabel(cloudSyncPhaseLabel(AniListSyncPhase.Pushing))
-                                        // NonCancellable — leaving Settings must not cancel the
-                                        // await or drop the terminal syncLabel while pullScope
-                                        // still owns the force flight.
-                                        withContext(NonCancellable) {
-                                            runCatching {
-                                                val result = aniListSync.pull(
-                                                    forceRefresh = true,
-                                                    onPhase = { onSyncLabel(cloudSyncPhaseLabel(it)) },
-                                                )
-                                                if (result.frontierWarms.isNotEmpty()) {
-                                                    val audio = context.getSharedPreferences(
-                                                        "anikitty_watch",
-                                                        android.content.Context.MODE_PRIVATE,
-                                                    ).getString("audio", "sub")
-                                                        ?.takeIf { it == "dub" } ?: "sub"
-                                                    // Process scope — SettingsFeed dispose must not cancel Continue re-warm.
-                                                    site.anikitty.app.data.servers.launchWarmFrontierContinues(
-                                                        catalog = catalog,
-                                                        targets = result.frontierWarms,
-                                                        audio = audio,
-                                                        appContext = context.applicationContext,
-                                                    )
-                                                }
-                                                onSyncLabel(aniListSyncResultLabel(result))
-                                            }.onFailure { e ->
-                                                if (anilistShouldStampSyncFailure(e)) {
-                                                    onSyncLabel(friendlyFailure(e.message))
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = palette.onAccent,
-                                ),
-                            ) { Text("Sync now", fontWeight = FontWeight.Bold) }
-                            if (!linkStatus.isNullOrBlank()) {
-                                Text(
-                                    linkStatus,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.text.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        if (!linkStatus.isNullOrBlank() || !syncLabel.isNullOrBlank()) {
+                            item {
+                                SpaceStatusChip(
+                                    syncLabel?.takeIf { it.isNotBlank() } ?: linkStatus.orEmpty(),
                                 )
                             }
                         }
@@ -831,13 +851,10 @@ internal fun SettingsFeed(
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
-                            if (!linkStatus.isNullOrBlank()) {
-                                Text(
-                                    linkStatus,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.text.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                                )
+                        }
+                        if (!linkStatus.isNullOrBlank()) {
+                            item {
+                                SpaceStatusChip(linkStatus)
                             }
                         }
                     }
@@ -848,6 +865,12 @@ internal fun SettingsFeed(
                             title = "Home",
                             subtitle = "Turn rows on or off, and move them.",
                             onBack = { page = "hub" },
+                            eyebrow = "LAYOUT",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction("$homeShown on")
+                                }
+                            },
                         )
                     }
                     item { HomeLayoutSettings(homeLayout) }
@@ -862,46 +885,24 @@ internal fun SettingsFeed(
                                     .map { it.server.name },
                             ),
                             onBack = { page = "hub" },
+                            eyebrow = "RESOLVERS",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction("Store", onClick = onOpenStore)
+                                    SpaceChromeAction(
+                                        "Enable all",
+                                        onClick = {
+                                            catalog.extensions.enableAll()
+                                            extensionStatus = "All live sites and extensions enabled"
+                                        },
+                                    )
+                                }
+                            },
                         )
                     }
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Button(
-                                onClick = onOpenStore,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = palette.onAccent,
-                                ),
-                            ) {
-                                Text("Store", fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    catalog.extensions.enableAll()
-                                    extensionStatus = "All live sites and extensions enabled"
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, palette.hairline),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
-                            ) {
-                                Text("Enable all", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        if (extensionStatus != null) {
-                            Text(
-                                extensionStatus!!,
-                                color = palette.text.copy(alpha = 0.5f),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            )
+                    if (extensionStatus != null) {
+                        item {
+                            SpaceStatusChip(extensionStatus!!)
                         }
                     }
                     lazyItems(sourceRows, key = { it.id }) { server ->
@@ -1051,20 +1052,41 @@ internal fun SettingsFeed(
                 }
                 "player" -> {
                     item {
+                        val defaultAudio = context.getSharedPreferences("anikitty_watch", 0)
+                            .getString("audio", "sub")
+                            ?.takeIf { it == "dub" } ?: "sub"
                         SpacePageHeader(
                             title = "Player",
                             subtitle = "Defaults the video player uses. Changes apply the next time you play.",
                             onBack = { page = "hub" },
+                            eyebrow = "PLAYBACK",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction(if (defaultAudio == "dub") "Dub" else "Sub")
+                                }
+                            },
                         )
                     }
                     item { PlayerSettingsCard() }
                 }
                 "anifuse" -> {
                     item {
+                        val hostChip = runCatching {
+                            java.net.URI(apiEndpoint).host?.takeIf { it.isNotBlank() }
+                        }.getOrNull() ?: "API"
                         SpacePageHeader(
                             title = "AniFuse API (optional)",
                             subtitle = "Playback uses live site extensions on this phone. This hosted API is optional for self-hosters only.",
                             onBack = { page = "hub" },
+                            eyebrow = "HOSTED",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction(
+                                        hostChip,
+                                        onClick = onOpenProviders,
+                                    )
+                                }
+                            },
                         )
                     }
                     item {
@@ -1081,6 +1103,12 @@ internal fun SettingsFeed(
                             title = "App",
                             subtitle = "Version ${BuildConfig.VERSION_NAME}",
                             onBack = { page = "hub" },
+                            eyebrow = "SYSTEM",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction("v${BuildConfig.VERSION_NAME}")
+                                }
+                            },
                         )
                     }
                     item { AppBuildsRow(onClick = onOpenBuilds) }
@@ -1321,16 +1349,9 @@ internal fun SettingsGroup(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-        Text(
-            title.uppercase(),
-            color = palette.muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.6.sp,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-        )
+        SpaceLabel(title.uppercase(), padded = false)
+        Spacer(modifier = Modifier.height(8.dp))
         val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.lg)
         Column(
             modifier = Modifier
