@@ -36,7 +36,7 @@ fun CastRouteButton(
     if (unavailable != null) {
         Box(
             modifier = modifier
-                .size(48.dp)
+                .size(40.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -64,6 +64,6 @@ fun CastRouteButton(
                 }
             }
         },
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(40.dp),
     )
 }

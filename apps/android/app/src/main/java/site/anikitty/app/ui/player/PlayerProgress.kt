@@ -77,6 +77,8 @@ internal fun LiveTimeline(
     modifier: Modifier = Modifier,
     showClock: Boolean = true,
     thinScrubber: Boolean = false,
+    /** Video.js Default progress-holder colors (inline control-bar scrub). */
+    vjsScrubber: Boolean = false,
 ) {
     var liveMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(player, scrubbing) {
@@ -266,6 +268,7 @@ internal fun LiveTimeline(
                 onScrubFinished = onScrubFinished,
                 skipTimes = skipTimes,
                 thin = thinScrubber,
+                vjs = vjsScrubber,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (scrubbing && durationMs > 0L) {

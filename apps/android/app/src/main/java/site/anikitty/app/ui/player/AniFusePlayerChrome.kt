@@ -9,13 +9,12 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,12 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Icon
@@ -49,8 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,16 +58,18 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome — Video.js Default skin (control bar + big-play).
+ * Phone theater chrome — **1:1 Video.js Default skin** (Media3 under the hood).
  *
- * Layout mirrors https://github.com/videojs/video.js default CSS:
- * - Centered big-play when paused
- * - Solid `#2B333F` control bar
- * - Progress holder above the button row
- * - Play · ±10 · Mute · `current / duration` | Settings · Cast · Download? · PiP · Fullscreen
+ * Mirrored from https://github.com/videojs/video.js `video-js.css` + ControlBar children:
+ * ```
+ * playToggle · volumePanel · remainingTime · progressControl(flex) ·
+ * playbackRate · subsCaps · [settings/cast AniFuse] · pictureInPicture · fullscreen
+ * ```
  *
- * Episodes / Sources / Quality / Subs / Speed stay in the Settings sheet.
- * Engine remains Media3 — Video.js is the chrome grammar, not a JS runtime.
+ * - `.vjs-big-play-button` centered when paused
+ * - `.vjs-control-bar` single flex row, `rgba(43,51,63,0.7)`, height `3em`
+ * - Progress **inline** (not stacked) — `.vjs-progress-control { flex: auto }`
+ * - Skip ±10 omitted unless Video.js `skipButtons` would be enabled (stock = off)
  */
 @Composable
 internal fun AniFusePlayerChrome(
@@ -77,7 +77,7 @@ internal fun AniFusePlayerChrome(
     episodeLine: String,
     @Suppress("UNUSED_PARAMETER") statusPill: String,
     playing: Boolean,
-    @Suppress("UNUSED_PARAMETER") speedLabel: String,
+    speedLabel: String,
     @Suppress("UNUSED_PARAMETER") qualityLabel: String,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
@@ -95,14 +95,14 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") onLock: () -> Unit,
     onSettings: () -> Unit,
     onPlayPause: () -> Unit,
-    onSeekBack: () -> Unit,
-    onSeekForward: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSeekBack: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSeekForward: () -> Unit,
     onEpisodes: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSources: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
+    onSubtitles: () -> Unit,
+    onSpeed: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
@@ -116,81 +116,61 @@ internal fun AniFusePlayerChrome(
     onDownload: (() -> Unit)? = null,
 ) {
     val reduced = prefersReducedMotion()
-    val scrubLift by animateFloatAsState(
-        targetValue = if (scrubbing && !reduced) 1f else 0f,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-        },
-        label = "scrubLift",
-    )
     val barAlpha by animateFloatAsState(
-        targetValue = if (scrubbing) 0.72f else 1f,
+        targetValue = if (scrubbing) 0.85f else 1f,
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
         label = "barAlpha",
     )
-    // video.js default control-bar fill: rgba(43, 51, 63, 0.7)
-    val vjsBar = Color(0xB32B333F)
-    val vjsBigPlayBorder = Color.White.copy(alpha = 0.85f)
-    val vjsBigPlayFill = Color(0x8073859F)
+    // video.js tokens (font-size base 10px → 3em bar = 30px; phone uses 14px → 42dp)
+    val vjsBar = Color(0xB32B333F) // rgba(43, 51, 63, 0.7)
+    val vjsBigPlayIdle = Color(0xB32B333F)
+    val vjsBigPlayBorder = Color.White
+    val barHeight = 42.dp
+    val controlW = 40.dp // 4em @ ~10px base, touch-friendly
 
     Box(modifier.fillMaxSize()) {
-        // Minimal exit + title strip (Android needs back; Video.js has no chrome title).
-        Row(
+        // Android-only exit — Video.js has no back; keep glyph-only, no title chrome.
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-                .graphicsLayer {
-                    alpha = 0.9f + 0.1f * (1f - scrubLift)
-                },
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(8.dp),
         ) {
-            VjsIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack, size = 22.dp)
-            Spacer(Modifier.width(8.dp))
-            Column(
+            VjsControl(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                description = "Back",
+                onClick = onBack,
+                width = controlW,
+            )
+        }
+        // Optional title tap → episodes (not in stock VJS; AniFuse library need).
+        if (title.isNotBlank()) {
+            Text(
+                text = if (episodeLine.isNotBlank()) "$title · $episodeLine" else title,
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
                 modifier = Modifier
-                    .weight(1f)
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                    .padding(top = 14.dp, start = 56.dp, end = 16.dp)
                     .then(
-                        if (showEpisodes) {
-                            Modifier.spacePress(onClick = onEpisodes)
-                        } else {
-                            Modifier
-                        },
+                        if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
                     ),
-            ) {
-                Text(
-                    title,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (episodeLine.isNotBlank()) {
-                    Text(
-                        episodeLine,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            )
         }
 
-        // video.js .vjs-big-play-button — centered when paused / not scrubbing.
+        // .vjs-big-play-button — width 3em, height 1.63332em, radius 0.3em, border 0.06666em
+        // At 30px em-base: 90 × 49, radius 9, border ~2.
         if (!playing && !scrubbing) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(width = 92.dp, height = 58.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(vjsBigPlayFill)
-                    .border(2.dp, vjsBigPlayBorder, RoundedCornerShape(10.dp))
+                    .size(width = 90.dp, height = 49.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(vjsBigPlayIdle)
+                    .border(2.dp, vjsBigPlayBorder, RoundedCornerShape(9.dp))
                     .spacePress(onClick = onPlayPause),
                 contentAlignment = Alignment.Center,
             ) {
@@ -198,25 +178,53 @@ internal fun AniFusePlayerChrome(
                     Icons.Outlined.PlayArrow,
                     contentDescription = "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(30.dp),
                 )
             }
         }
 
-        // video.js .vjs-control-bar
-        Column(
+        // .vjs-control-bar — single flex row, progress inline
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .graphicsLayer {
-                    alpha = barAlpha
-                    translationY = (-2).dp.toPx() * scrubLift
-                }
+                .graphicsLayer { alpha = barAlpha }
                 .background(vjsBar)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .height(barHeight)
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // .vjs-progress-control sits above the button row in Default layout.
+            // playToggle
+            VjsControl(
+                icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                description = if (playing) "Pause" else "Play",
+                onClick = onPlayPause,
+                width = controlW,
+            )
+            // volumePanel (mute-toggle-only — stock mobile / no hover volume)
+            if (onMute != null) {
+                VjsControl(
+                    icon = if (muted) {
+                        Icons.AutoMirrored.Outlined.VolumeOff
+                    } else {
+                        Icons.AutoMirrored.Outlined.VolumeUp
+                    },
+                    description = if (muted) "Unmute" else "Mute",
+                    onClick = onMute,
+                    width = controlW,
+                )
+            }
+            // remainingTimeDisplay (current/duration hidden by default CSS)
+            LiveClockText(
+                player = player,
+                scrubbing = scrubbing,
+                scrubValue = scrubValue,
+                durationMs = durationMs,
+                remainingOnly = true,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+            // progressControl { flex: auto }
             LiveTimeline(
                 player = player,
                 scrubbing = scrubbing,
@@ -228,55 +236,77 @@ internal fun AniFusePlayerChrome(
                 onScrub = onScrub,
                 onScrubFinished = onScrubFinished,
                 showClock = false,
-                thinScrubber = true,
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(
+                thinScrubber = false,
+                vjsScrubber = true,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 8.dp),
+            )
+            // playbackRateMenuButton
+            Box(
+                modifier = Modifier
+                    .width(controlW)
+                    .fillMaxHeight()
+                    .spacePress(onClick = onSpeed),
+                contentAlignment = Alignment.Center,
             ) {
-                VjsIcon(
-                    if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    if (playing) "Pause" else "Play",
-                    onPlayPause,
+                Text(
+                    // .vjs-playback-rate-value — e.g. "1x" / "1.5x"
+                    text = speedLabel.ifBlank { "1x" },
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
-                VjsIcon(Icons.Outlined.Replay10, "Back 10 seconds", onSeekBack)
-                VjsIcon(Icons.Outlined.Forward10, "Forward 10 seconds", onSeekForward)
-                if (onMute != null) {
-                    VjsIcon(
-                        if (muted) Icons.AutoMirrored.Outlined.VolumeOff
-                        else Icons.AutoMirrored.Outlined.VolumeUp,
-                        if (muted) "Unmute" else "Mute",
-                        onMute,
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                LiveClockText(
-                    player = player,
-                    scrubbing = scrubbing,
-                    scrubValue = scrubValue,
-                    durationMs = durationMs,
-                    slashTotal = true,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+            }
+            // subsCapsButton
+            VjsControl(
+                icon = Icons.Outlined.ClosedCaption,
+                description = "Captions",
+                onClick = onSubtitles,
+                width = controlW,
+            )
+            // AniFuse: settings stands in for chapters/quality menus
+            VjsControl(
+                icon = Icons.Outlined.Settings,
+                description = "Settings",
+                onClick = onSettings,
+                width = controlW,
+            )
+            CastRouteButton(
+                unavailable = castUnavailable,
+                onUnavailable = onCastUnavailable,
+                modifier = Modifier
+                    .width(controlW)
+                    .fillMaxHeight(),
+            )
+            if (onDownload != null) {
+                VjsControl(
+                    icon = Icons.Outlined.Download,
+                    description = "Download",
+                    onClick = onDownload,
+                    width = controlW,
                 )
-                Spacer(Modifier.weight(1f))
-                VjsIcon(Icons.Outlined.Settings, "Settings", onSettings)
-                CastRouteButton(
-                    unavailable = castUnavailable,
-                    onUnavailable = onCastUnavailable,
-                    modifier = Modifier.size(40.dp),
+            }
+            // pictureInPictureToggle
+            if (onPip != null) {
+                VjsControl(
+                    icon = Icons.Outlined.PictureInPicture,
+                    description = "Picture in picture",
+                    onClick = onPip,
+                    width = controlW,
                 )
-                if (onDownload != null) {
-                    VjsIcon(Icons.Outlined.Download, "Download", onDownload)
-                }
-                if (onPip != null) {
-                    VjsIcon(Icons.Outlined.PictureInPicture, "Picture in picture", onPip)
-                }
-                if (onFullscreen != null) {
-                    VjsIcon(Icons.Rounded.Fullscreen, "Fullscreen", onFullscreen)
-                }
+            }
+            // fullscreenToggle
+            if (onFullscreen != null) {
+                VjsControl(
+                    icon = Icons.Rounded.Fullscreen,
+                    description = "Fullscreen",
+                    onClick = onFullscreen,
+                    width = controlW,
+                )
             }
         }
     }
@@ -289,16 +319,18 @@ internal fun chromeShowsPreviousEpisode(showEpisodes: Boolean, episode: Int): Bo
 internal fun chromeShowsNextEpisode(showNext: Boolean): Boolean = showNext
 
 @Composable
-private fun VjsIcon(
+private fun VjsControl(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
-    size: Dp = 22.dp,
+    width: Dp = 40.dp,
+    iconSize: Dp = 22.dp,
 ) {
-    // video.js .vjs-button — ~3em hit target, white glyph.
+    // .vjs-control — width 4em, height 100%, centered white glyph
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .width(width)
+            .fillMaxHeight()
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -306,7 +338,7 @@ private fun VjsIcon(
             icon,
             contentDescription = description,
             tint = Color.White,
-            modifier = Modifier.size(size),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

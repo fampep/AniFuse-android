@@ -66,6 +66,11 @@ fun GlassScrubber(
     modifier: Modifier = Modifier,
     /** Gotaku thin bar — light track, smaller thumb, less bloom. */
     thin: Boolean = false,
+    /**
+     * Video.js Default `.vjs-progress-holder` colors/heights
+     * (rgba load rail + white play-progress + circle thumb).
+     */
+    vjs: Boolean = false,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val reduced = prefersReducedMotion()
@@ -82,7 +87,11 @@ fun GlassScrubber(
     )
     val thumbScale by animateFloatAsState(
         targetValue = if (scrubbing && !reduced) {
-            if (thin) 1.28f else 1.42f
+            when {
+                vjs -> 1.15f
+                thin -> 1.28f
+                else -> 1.42f
+            }
         } else {
             1f
         },
@@ -95,6 +104,9 @@ fun GlassScrubber(
     )
     val trackHeightDp by animateFloatAsState(
         targetValue = when {
+            // video.js: 0.3em; hover/scrub → ~1.67× via font-size bump on holder
+            vjs && scrubbing -> 5f
+            vjs -> 3f
             thin && scrubbing -> 3.2f
             thin -> 2.4f
             scrubbing -> 6f
@@ -111,11 +123,22 @@ fun GlassScrubber(
     val latestOnFinished by rememberUpdatedState(onScrubFinished)
     val density = LocalDensity.current
     val view = LocalView.current
-    val trackIdle = remember(thin) {
-        if (thin) Color.White.copy(alpha = 0.28f) else Color(0xFF2A2A2E)
+    // video.js .vjs-slider / .vjs-load-progress: rgba(115, 133, 159, …)
+    val vjsRail = Color(0x8073859F)
+    val vjsLoad = Color(0xBF73859F)
+    val trackIdle = remember(thin, vjs) {
+        when {
+            vjs -> vjsRail
+            thin -> Color.White.copy(alpha = 0.28f)
+            else -> Color(0xFF2A2A2E)
+        }
     }
-    val trackBuffered = remember(thin) {
-        if (thin) Color.White.copy(alpha = 0.42f) else Color(0xFF8A8A8E)
+    val trackBuffered = remember(thin, vjs) {
+        when {
+            vjs -> vjsLoad
+            thin -> Color.White.copy(alpha = 0.42f)
+            else -> Color(0xFF8A8A8E)
+        }
     }
     val playhead = remember { Color.White }
     var focused by remember { mutableStateOf(false) }
@@ -180,7 +203,13 @@ fun GlassScrubber(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (thin) 28.dp else 32.dp)
+                .height(
+                    when {
+                        vjs -> 28.dp
+                        thin -> 28.dp
+                        else -> 32.dp
+                    },
+                )
                 // Restart only when the drag coordinate space changes.
                 // Duration (0→real) and late AniSkip stamps must not cancel
                 // an in-flight drag — live values via rememberUpdatedState.
@@ -272,23 +301,33 @@ fun GlassScrubber(
 
             val bufferedW = size.width * buffered.coerceIn(0f, 1f)
             if (bufferedW > 0f) {
-                // Soft glass rail ahead of the playhead — buffer reads as depth, not chalk.
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            bufferedColor.copy(alpha = 0.55f),
-                            bufferedColor.copy(alpha = 0.88f),
+                if (vjs) {
+                    // .vjs-load-progress — flat blue-gray rail
+                    drawRoundRect(
+                        color = bufferedColor,
+                        topLeft = Offset(0f, cy - trackH / 2f),
+                        size = Size(bufferedW, trackH),
+                        cornerRadius = radius,
+                    )
+                } else {
+                    // Soft glass rail ahead of the playhead — buffer reads as depth, not chalk.
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                bufferedColor.copy(alpha = 0.55f),
+                                bufferedColor.copy(alpha = 0.88f),
+                            ),
                         ),
-                    ),
-                    topLeft = Offset(0f, cy - trackH / 2f),
-                    size = Size(bufferedW, trackH),
-                    cornerRadius = radius,
-                )
+                        topLeft = Offset(0f, cy - trackH / 2f),
+                        size = Size(bufferedW, trackH),
+                        cornerRadius = radius,
+                    )
+                }
             }
 
             val progressW = size.width * animatedProgress
             if (progressW > 0f) {
-                if (!thin) {
+                if (!thin && !vjs) {
                     // Soft bloom under the white rail so the playhead reads luminous.
                     val bloomH = trackH * 2.4f
                     drawRoundRect(
@@ -350,6 +389,9 @@ fun GlassScrubber(
             }
 
             val thumbBase = when {
+                // video.js play-progress :before circle ≈ 0.9em at progress font-size
+                vjs && scrubbing -> 5.5.dp
+                vjs -> 4.5.dp
                 thin && scrubbing -> 5.5.dp
                 thin -> 4.5.dp
                 scrubbing -> 8.dp
@@ -358,12 +400,14 @@ fun GlassScrubber(
             val thumbR = thumbBase.toPx() * thumbScale
             val thumbX = progressW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
             val thumbCenter = Offset(thumbX, cy)
-            if (thin) {
-                drawCircle(
-                    color = Color.Black.copy(alpha = if (scrubbing) 0.35f else 0.22f),
-                    radius = thumbR + 1.6.dp.toPx(),
-                    center = thumbCenter,
-                )
+            if (vjs || thin) {
+                if (!vjs) {
+                    drawCircle(
+                        color = Color.Black.copy(alpha = if (scrubbing) 0.35f else 0.22f),
+                        radius = thumbR + 1.6.dp.toPx(),
+                        center = thumbCenter,
+                    )
+                }
                 drawCircle(
                     color = Color.White,
                     radius = thumbR,

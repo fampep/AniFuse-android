@@ -82,6 +82,8 @@ internal fun LiveClockText(
     spread: Boolean = false,
     /** Gotaku / YouTube: `elapsed / duration` (unpadded minutes). */
     slashTotal: Boolean = false,
+    /** Video.js Default `.vjs-remaining-time` — `−M:SS` / `−H:MM:SS`. */
+    remainingOnly: Boolean = false,
 ) {
     var liveMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(player, scrubbing) {
@@ -100,6 +102,17 @@ internal fun LiveClockText(
         contentDescription = playbackClockDescription(shown, durationMs)
     }
     when {
+        remainingOnly -> {
+            Text(
+                "−${formatClock(remain)}",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                modifier = modifier.then(semantics),
+            )
+        }
         slashTotal -> {
             Text(
                 "${formatClock(shown)} / ${formatClock(durationMs.coerceAtLeast(0L))}",
