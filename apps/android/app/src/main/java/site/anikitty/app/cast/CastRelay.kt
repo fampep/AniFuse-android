@@ -119,9 +119,11 @@ class CastRelay(context: Context) {
     private val segmentWarmLock = Any()
     private var segmentWarmSlots: List<WarmSegmentBody> = emptyList()
     /**
-     * Armed muted-window hot-lead URLs. When non-empty, [serveCachedSegment]
-     * must not rehydrate ShadowStandby disk bodies outside this fence after
-     * trailing RAM eviction.
+     * Armed muted-window / path-height hot-lead URLs. When non-empty,
+     * [putSegmentWarm] / [serveBuffered] must not absorb CDN bodies outside
+     * this fence, and [serveCachedSegment] must not rehydrate ShadowStandby
+     * disk outside it — playlist rewrite may re-allow trailing URLs, but
+     * SoftReplace slots stay on the hot lead only.
      */
     private var segmentWarmKeepFence: List<String> = emptyList()
     /** "ts" or "fmp4" only when the playlist proves it. Null lets the receiver sniff. */
@@ -260,10 +262,11 @@ class CastRelay(context: Context) {
 
     /**
      * SoftReplace path-height drop: after warm-key retag 1080→480, drop
-     * taller-variant lead bodies and re-warm MAP + playhead span under the
-     * tighter preferred variant so prepare-hit media matches the clamped
-     * playlist. [spanMs] is the muted ShadowStandby buffered window — stream
-     * that media-sequence range (not just the thin playhead lead). Media-only
+     * taller-variant lead bodies (RAM + allowlist + ShadowStandby disk), arm
+     * the keep fence so CDN/[serveBuffered] cannot re-absorb taller leftovers,
+     * and re-warm MAP + playhead span under the tighter preferred variant.
+     * [spanMs] is the muted ShadowStandby buffered window — stream that
+     * media-sequence range (not just the thin playhead lead). Media-only
      * playlists share segment URLs — warm-touch only.
      */
     fun retargetLeadSegmentsOnPathHeightDrop(
@@ -287,9 +290,9 @@ class CastRelay(context: Context) {
             spanMs = spanMs,
         )
         if (leads.isEmpty()) return 0
-        synchronized(segmentWarmLock) {
-            segmentWarmSlots = castSegmentWarmSlotsRetarget(segmentWarmSlots, leads)
-        }
+        // Same keep fence as muted-window roll: drop taller leftovers from RAM /
+        // allowlist / ShadowStandby disk and refuse later CDN absorb outside leads.
+        fenceTrailingSegmentWarm(leads)
         return warmLeadSegmentBodies(leads)
     }
 
@@ -332,6 +335,9 @@ class CastRelay(context: Context) {
     private fun putSegmentWarm(entry: WarmSegmentBody) {
         if (entry.sourceUrl.isBlank() || entry.body.isEmpty()) return
         synchronized(segmentWarmLock) {
+            // Armed keep fence: playlist rewrite may re-allow trailing URLs, but
+            // SoftReplace must not re-warm them into RAM via serveBuffered / CDN.
+            if (!castSegmentWarmMayAbsorb(entry.sourceUrl, segmentWarmKeepFence)) return
             val without = segmentWarmSlots.filterNot {
                 castSegmentWarmMatches(it.sourceUrl, entry.sourceUrl)
             }
@@ -362,9 +368,11 @@ class CastRelay(context: Context) {
     }
 
     /**
-     * Drop trailing warm bodies from RAM, arm the disk-rehydrate keep fence,
+     * Drop warm bodies outside [leads] from RAM, arm the keep fence so
+     * [putSegmentWarm] / [serveBuffered] refuse CDN absorb of trailing URLs,
      * strip them from the live/prior allowlist, and remove ShadowStandby disk
-     * resources so SoftReplace cannot paint obsolete sequence slots.
+     * resources. Used by muted-window roll-forward and SoftReplace path-height
+     * retarget alike.
      */
     private fun fenceTrailingSegmentWarm(leads: List<String>) {
         val dropped = synchronized(segmentWarmLock) {
@@ -410,6 +418,15 @@ class CastRelay(context: Context) {
     /** Pull / absorb [leads] into segment warm slots (ShadowStandby preferred). */
     private fun warmLeadSegmentBodies(leads: List<String>): Int {
         if (leads.isEmpty()) return 0
+        // Intentional hot-lead fill: when a keep fence is already armed (prior
+        // muted roll / path-height retarget), retarget it onto [leads] so the
+        // new playhead span can enter SoftReplace without reopening trailing
+        // CDN absorb for URLs outside this set.
+        synchronized(segmentWarmLock) {
+            if (segmentWarmKeepFence.isNotEmpty()) {
+                segmentWarmKeepFence = leads
+            }
+        }
         var warmed = 0
         for (segUrl in leads) {
             if (findSegmentWarm(segUrl) != null) {
@@ -910,6 +927,8 @@ class CastRelay(context: Context) {
             // (video can resync; audio stays silent on Chromecast / DMR).
             val serveAt = castRelayServePositionAfterUnwrap(body, media, position)
             // Keep lead slots hot for the next SoftReplace on this CDN path.
+            // Armed keep fence refuses absorb of playlist-rewritten trailing URLs
+            // — still serve the CDN body; SoftReplace slots stay on the hot lead.
             if (media.isNotEmpty() && media.size <= CAST_SEGMENT_WARM_MAX_BYTES) {
                 putSegmentWarm(WarmSegmentBody(sourceUrl = finalUrl, body = media))
             }

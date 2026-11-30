@@ -583,6 +583,51 @@ class CastRelayTest {
                 emptyList(),
             ),
         )
+        // putSegmentWarm / serveBuffered absorb ride the same hot-lead fence —
+        // playlist rewrite may re-allow trailing URLs; SoftReplace must refuse.
+        assertTrue(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/v/seg-12.m4s",
+                hotLead,
+            ),
+        )
+        assertFalse(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/v/seg-10.m4s",
+                hotLead,
+            ),
+        )
+        // Host-agnostic: CDN-B peer of a hot-lead path is still inside the fence.
+        assertTrue(
+            castSegmentWarmMayAbsorb(
+                "https://cdn-b.example/v/seg-12.m4s",
+                listOf("https://cdn-a.example/v/seg-12.m4s"),
+            ),
+        )
+        assertTrue(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/v/seg-10.m4s",
+                emptyList(),
+            ),
+        )
+        // Path-height retarget keep set is the same absorb fence as muted roll.
+        val pathDropKeep = listOf(
+            "https://cdn.example/480/init.mp4",
+            "https://cdn.example/480/seg-10.m4s",
+            "https://cdn.example/480/seg-11.m4s",
+        )
+        assertFalse(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/1080/seg-10.m4s",
+                pathDropKeep,
+            ),
+        )
+        assertTrue(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/480/seg-10.m4s",
+                pathDropKeep,
+            ),
+        )
         assertTrue(castSegmentWarmShouldEvictTrailingOnSpan(4_800L))
         assertFalse(castSegmentWarmShouldEvictTrailingOnSpan(0L))
         // Thin-lead fill must not clear a prior muted span via empty keep.

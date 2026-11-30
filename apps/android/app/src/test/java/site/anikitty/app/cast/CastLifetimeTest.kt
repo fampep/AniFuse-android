@@ -1234,6 +1234,19 @@ class CastLifetimeTest {
                 hotLead,
             ),
         )
+        // CDN absorb (putSegmentWarm / serveBuffered) refuses the same trailing set.
+        assertFalse(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/ts/seg-1.ts",
+                hotLead,
+            ),
+        )
+        assertTrue(
+            castSegmentWarmMayAbsorb(
+                "https://cdn.example/ts/seg-3.ts",
+                hotLead,
+            ),
+        )
         assertEquals(
             setOf("https://cdn.example/ts/seg-3.ts"),
             castAllowlistDropTrailing(

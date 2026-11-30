@@ -227,11 +227,12 @@ internal fun castAllowlistDropTrailing(
 }
 
 /**
- * Disk→RAM rehydrate fence for [serveCachedSegment]. An armed muted-window keep
- * fence only admits hot-lead URLs; an empty fence (thin-lead / stopped) leaves
- * ShadowStandby handoff unrestricted.
+ * Armed keep-fence gate for SoftReplace absorb / warm. Empty fence (thin-lead /
+ * stopped) admits any URL; armed fence only admits hot-lead identities so
+ * playlist-rewritten trailing URLs cannot re-enter [putSegmentWarm] /
+ * [serveBuffered] slots after muted-window roll or path-height retarget.
  */
-internal fun castSegmentWarmMayRehydrateFromDisk(
+internal fun castSegmentWarmMayAbsorb(
     requestUrl: String,
     keepFence: Collection<String>,
 ): Boolean {
@@ -239,6 +240,15 @@ internal fun castSegmentWarmMayRehydrateFromDisk(
     if (keepFence.isEmpty()) return true
     return keepFence.any { castSegmentWarmMatches(it, requestUrl) }
 }
+
+/**
+ * Disk→RAM rehydrate fence for [serveCachedSegment] — same hot-lead predicate as
+ * [castSegmentWarmMayAbsorb] so ShadowStandby cannot resurrect trailing MAP/TS.
+ */
+internal fun castSegmentWarmMayRehydrateFromDisk(
+    requestUrl: String,
+    keepFence: Collection<String>,
+): Boolean = castSegmentWarmMayAbsorb(requestUrl, keepFence)
 
 /**
  * Muted-window warm ([spanMs] > 0) must evict trailing obsolete bodies before
