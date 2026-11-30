@@ -222,8 +222,8 @@ class CastRelay(context: Context) {
      *
      * SoftReplace path-ceiling drop: when [heightKey] is tighter than the
      * stamped slot key, retag in place — raw master stays uncapped;
-     * [presentPlaylist] applies the new ceiling. Segment warm is URL-keyed
-     * and is not cleared.
+     * [presentPlaylist] applies the new ceiling. Callers must also
+     * [retargetLeadSegmentsOnPathHeightDrop] so lead TS/fMP4 match the clamp.
      */
     fun touchWarm(url: String, heightKey: Int): Boolean {
         val existing = findWarm(url) ?: return false
@@ -250,6 +250,39 @@ class CastRelay(context: Context) {
     ): Int {
         val warm = findWarm(url) ?: return 0
         return warmLeadSegments(warm.text, warm.baseUrl, maxHeight, playheadMs, spanMs)
+    }
+
+    /**
+     * SoftReplace path-height drop: after warm-key retag 1080→480, drop
+     * taller-variant lead bodies and re-warm MAP + playhead span under the
+     * tighter preferred variant so prepare-hit media matches the clamped
+     * playlist. Media-only playlists share segment URLs — warm-touch only.
+     */
+    fun retargetLeadSegmentsOnPathHeightDrop(
+        url: String,
+        fromHeightKey: Int,
+        maxHeight: Int? = null,
+        playheadMs: Long = 0L,
+        spanMs: Long = 0L,
+    ): Int {
+        val toKey = castWarmHeightKey(maxHeight)
+        if (!castSegmentWarmShouldRetargetOnPathHeightDrop(fromHeightKey, toKey)) return 0
+        val warm = findWarm(url) ?: return 0
+        if (!castSegmentWarmNeedsVariantRetarget(warm.text)) {
+            return warmLeadSegments(warm.text, warm.baseUrl, maxHeight, playheadMs, spanMs)
+        }
+        val leads = resolvePlayheadLeadUrls(
+            text = warm.text,
+            baseUrl = warm.baseUrl,
+            maxHeight = maxHeight,
+            playheadMs = playheadMs,
+            spanMs = spanMs,
+        )
+        if (leads.isEmpty()) return 0
+        synchronized(segmentWarmLock) {
+            segmentWarmSlots = castSegmentWarmSlotsRetarget(segmentWarmSlots, leads)
+        }
+        return warmLeadSegmentBodies(leads)
     }
 
     /** True when [url] already has unwrapped lead bytes in a segment warm slot. */
@@ -309,21 +342,38 @@ class CastRelay(context: Context) {
         playheadMs: Long,
         spanMs: Long,
     ): Int {
+        val leads = resolvePlayheadLeadUrls(text, baseUrl, maxHeight, playheadMs, spanMs)
+        if (leads.isEmpty()) return 0
+        return warmLeadSegmentBodies(leads)
+    }
+
+    /** Preferred-variant media playlist → MAP + playhead-aligned segment URLs. */
+    private fun resolvePlayheadLeadUrls(
+        text: String,
+        baseUrl: String,
+        maxHeight: Int?,
+        playheadMs: Long,
+        spanMs: Long,
+    ): List<String> {
         var mediaText = text
         var mediaBase = baseUrl
         if (text.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
-            val variant = castRelayPreferredVariantUri(text, baseUrl, maxHeight) ?: return 0
-            val nested = fetchText(variant) ?: return 0
+            val variant = castRelayPreferredVariantUri(text, baseUrl, maxHeight) ?: return emptyList()
+            val nested = fetchText(variant) ?: return emptyList()
             allow(variant)
             mediaText = nested
             mediaBase = variant
         }
-        val leads = castRelayPlayheadSegmentUrls(
+        return castRelayPlayheadSegmentUrls(
             playlistText = mediaText,
             baseUrl = mediaBase,
             playheadMs = playheadMs.coerceAtLeast(0L),
             spanMs = spanMs.coerceAtLeast(0L),
         )
+    }
+
+    /** Pull / absorb [leads] into segment warm slots (ShadowStandby preferred). */
+    private fun warmLeadSegmentBodies(leads: List<String>): Int {
         if (leads.isEmpty()) return 0
         var warmed = 0
         for (segUrl in leads) {

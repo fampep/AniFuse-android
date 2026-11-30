@@ -60,6 +60,41 @@ internal fun castSegmentWarmMatches(cachedUrl: String?, requestUrl: String): Boo
 }
 
 /**
+ * SoftReplace path-height drop: warmed MAP / TS / fMP4 bodies were fetched
+ * under a taller variant. After the master clamps, those URLs miss the TV's
+ * tighter playlist — retarget (drop stale + re-warm) with the warm-key path
+ * ceiling drop.
+ */
+internal fun castSegmentWarmShouldRetargetOnPathHeightDrop(
+    fromHeightKey: Int,
+    toHeightKey: Int,
+): Boolean = castWarmKeysShouldRetagOnPathCeilingDrop(fromHeightKey, toHeightKey)
+
+/**
+ * Masters with STREAM-INF pick a different media playlist under a tighter
+ * ceiling — segment URLs change. Media-only playlists share the same span
+ * across height keys, so path-drop only needs a warm touch.
+ */
+internal fun castSegmentWarmNeedsVariantRetarget(playlistText: String): Boolean =
+    playlistText.contains("#EXT-X-STREAM-INF", ignoreCase = true)
+
+/**
+ * Keep only segment warm slots that still appear in the tighter variant's
+ * playhead-aligned lead span. Taller-variant leftovers would paint a 1080
+ * window after SoftReplace already clamped the master to 480.
+ */
+internal fun castSegmentWarmSlotsRetarget(
+    slots: List<WarmSegmentBody>,
+    keepUrls: Collection<String>,
+): List<WarmSegmentBody> {
+    if (slots.isEmpty()) return slots
+    if (keepUrls.isEmpty()) return emptyList()
+    return slots.filter { slot ->
+        keepUrls.any { castSegmentWarmMatches(slot.sourceUrl, it) }
+    }
+}
+
+/**
  * EXT-X-MAP URI (if any) plus the first media segment URLs from a *media*
  * playlist. Masters with STREAM-INF return empty — resolve a variant first.
  */

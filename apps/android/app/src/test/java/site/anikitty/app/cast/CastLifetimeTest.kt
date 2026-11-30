@@ -1117,6 +1117,9 @@ class CastLifetimeTest {
         // Tighter→looser SoftReplace probe is not a path-drop retag.
         assertTrue(!castWarmKeyMatches(keys, "https://cdn/standby.m3u8", 1080))
         assertTrue(!castWarmKeyMatchesAllowingPathDrop(keys, "https://cdn/standby.m3u8", 1080))
+        // Segment-span retarget rides the same path-drop predicate.
+        assertTrue(castSegmentWarmShouldRetargetOnPathHeightDrop(1080, 480))
+        assertFalse(castSegmentWarmShouldRetargetOnPathHeightDrop(480, 0))
     }
 
     @Test

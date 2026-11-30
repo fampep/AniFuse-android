@@ -821,18 +821,34 @@ class CastSessionHelper private constructor(
      * SoftReplace path-ceiling drop: a warm stamped under more headroom
      * (1080 / Auto) may retag down to the tighter SoftReplace height when the
      * CastRelay body is still present — presentPlaylist caps the uncapped
-     * master, and segment warm stays URL-keyed so lead TS/fMP4 survive.
+     * master, then [CastRelay.retargetLeadSegmentsOnPathHeightDrop] remaps the
+     * playhead-aligned lead span under the tighter variant.
      */
     private fun confirmWarmHit(url: String, heightKey: Int, maxVideoHeight: Int?): Boolean {
         val exactHit = castWarmKeyMatches(warmKeys, url, maxVideoHeight)
+        var pathDropFrom: Int? = null
         if (!exactHit) {
             val existing = castWarmKeyHeight(warmKeys, url) ?: return false
             if (!castWarmKeysShouldRetagOnPathCeilingDrop(existing, heightKey)) return false
+            pathDropFrom = existing
         }
         val bodyPresent = runCatching { relay.touchWarm(url, heightKey) }.getOrDefault(false)
         if (castWarmHitConfirmed(keysHit = true, bodyPresent = bodyPresent)) {
             // Exact hit MRU-touches; path-drop retags helper keys under tighter height.
             rememberWarm(url, heightKey)
+            val fromKey = pathDropFrom
+            if (fromKey != null) {
+                // Prepare-hit SoftReplace skips prefetch — retarget here so the
+                // TV does not paint a taller variant's warmed window.
+                runCatching {
+                    relay.retargetLeadSegmentsOnPathHeightDrop(
+                        url = url,
+                        fromHeightKey = fromKey,
+                        maxHeight = maxVideoHeight,
+                        playheadMs = receiverPositionMs().coerceAtLeast(0L),
+                    )
+                }
+            }
             return true
         }
         forgetWarm(url)

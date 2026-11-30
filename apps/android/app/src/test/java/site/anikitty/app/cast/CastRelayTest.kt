@@ -453,4 +453,55 @@ class CastRelayTest {
         )
         assertFalse(castSegmentWarmMatches(null, "https://cdn.example/seg.ts"))
     }
+
+    @Test
+    fun segmentWarmRetargetsOnSoftReplacePathHeightDrop() {
+        // SoftReplace 1080→480: taller-variant lead bodies must leave the span.
+        assertTrue(castSegmentWarmShouldRetargetOnPathHeightDrop(1080, 480))
+        assertTrue(castSegmentWarmShouldRetargetOnPathHeightDrop(0, 480))
+        assertFalse(castSegmentWarmShouldRetargetOnPathHeightDrop(480, 1080))
+        assertFalse(castSegmentWarmShouldRetargetOnPathHeightDrop(480, 480))
+        val master = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080
+            1080.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x480
+            480.m3u8
+        """.trimIndent()
+        assertTrue(castSegmentWarmNeedsVariantRetarget(master))
+        assertFalse(
+            castSegmentWarmNeedsVariantRetarget(
+                "#EXTM3U\n#EXTINF:4.0,\nseg-1.ts\n",
+            ),
+        )
+        val slots = listOf(
+            WarmSegmentBody("https://cdn.example/1080/init.mp4", byteArrayOf(1)),
+            WarmSegmentBody("https://cdn.example/1080/seg-10.m4s", byteArrayOf(2)),
+            WarmSegmentBody("https://cdn.example/480/init.mp4", byteArrayOf(3)),
+            WarmSegmentBody("https://cdn.example/480/seg-10.m4s", byteArrayOf(4)),
+        )
+        val keep = listOf(
+            "https://cdn.example/480/init.mp4",
+            "https://cdn.example/480/seg-10.m4s",
+            "https://cdn.example/480/seg-11.m4s",
+        )
+        val retargeted = castSegmentWarmSlotsRetarget(slots, keep)
+        assertEquals(
+            listOf(
+                "https://cdn.example/480/init.mp4",
+                "https://cdn.example/480/seg-10.m4s",
+            ),
+            retargeted.map { it.sourceUrl },
+        )
+        // Empty keep forces a full clear so SoftReplace cannot paint stale 1080.
+        assertTrue(castSegmentWarmSlotsRetarget(slots, emptyList()).isEmpty())
+        // Host-agnostic identity still matches across CDN peers under keep.
+        assertEquals(
+            listOf("https://cdn-a.example/480/seg-10.m4s"),
+            castSegmentWarmSlotsRetarget(
+                listOf(WarmSegmentBody("https://cdn-a.example/480/seg-10.m4s", byteArrayOf(9))),
+                listOf("https://cdn-b.example/480/seg-10.m4s"),
+            ).map { it.sourceUrl },
+        )
+    }
 }
