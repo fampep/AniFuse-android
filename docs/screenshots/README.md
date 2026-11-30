@@ -1,11 +1,16 @@
 # Screenshots
 
 Raw captures live in `raw/`. The PNGs next to this file are the same shots
-composited onto Google's Pixel 8 device art (with a generated shadow).
+composited onto Google's Pixel 8 device art (2× supersampled, system nav
+cropped, soft contact shadow).
 
-These are for the project README only. Google's device art must not be used in
-Play Store listings. Bezel files download when the frame script runs; they are
-not stored in the repo.
+`python3 scripts/frame_screenshots.py` also writes cinematic 16:9 stages to
+`site/assets/screens/` for anikitty.moe — full device on a dark glow canvas,
+never a weird top-crop of a tall phone dump.
+
+These framed phones are for the project README / marketing site only. Google's
+device art must not be used in Play Store listings. Bezel files download when
+the frame script runs; they are not stored in the repo.
 
 ## Launch
 
