@@ -5688,6 +5688,27 @@ fun PlayerScreen(
                 if (phoneChrome) {
                     val res = shortQuality(qualityLabel)
                     val mode = if (audio == "dub") "DUB" else "SUB"
+                    val subsAgeHint = remember(
+                        librarySubtitles,
+                        captionsLoading,
+                        subsEnabled,
+                        selectedTextId,
+                    ) {
+                        val nowMs = System.currentTimeMillis()
+                        glassSubsActionPillAgeHint(
+                            subsEnabled = subsEnabled,
+                            selectedTextId = selectedTextId,
+                            loading = captionsLoading,
+                            languageAges = librarySubtitles.map { track ->
+                                stableTextId(track.language, track.label) to
+                                    subtitleCatalogAgeLabel(
+                                        track.resolvedAtMs,
+                                        track.ageLabel,
+                                        nowMs,
+                                    )
+                            },
+                        )
+                    }
                     AniFusePlayerChrome(
                         title = title,
                         episodeLine = if (isMovie) {
@@ -5779,6 +5800,7 @@ fun PlayerScreen(
                             controlsVisible = true
                         },
                         onNext = { goNextEpisode() },
+                        subsAgeHint = subsAgeHint,
                         onScrub = {
                             scrubbing = true
                             scrubValue = it

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -118,6 +117,8 @@ internal fun AniFusePlayerChrome(
     castMode: Boolean = false,
     muted: Boolean = false,
     onMute: (() -> Unit)? = null,
+    /** Compact live/warm/cached (or Nm ago) cue beside Subs — null hides it. */
+    subsAgeHint: String? = null,
 ) {
     val reduced = prefersReducedMotion()
     val scrubLift by animateFloatAsState(
@@ -338,7 +339,12 @@ internal fun AniFusePlayerChrome(
                     }
                     ActionPill(Icons.Outlined.Layers, "Sources", onSources)
                     ActionPill(Icons.Outlined.Equalizer, qualityLabel, onQuality)
-                    ActionPill(Icons.Outlined.ClosedCaption, "Subs", onSubtitles)
+                    ActionPill(
+                        Icons.Outlined.ClosedCaption,
+                        "Subs",
+                        onSubtitles,
+                        ageHint = subsAgeHint,
+                    )
                     if (castMode && onMute != null) {
                         ActionPill(
                             if (muted) Icons.AutoMirrored.Outlined.VolumeOff
@@ -424,10 +430,12 @@ private fun ActionPill(
     label: String,
     onClick: () -> Unit,
     emphasized: Boolean = false,
+    ageHint: String? = null,
 ) {
     val view = LocalView.current
     val reduced = prefersReducedMotion()
     val shape = RoundedCornerShape(999.dp)
+    val hint = ageHint?.trim()?.takeIf { it.isNotEmpty() }
     val scale by animateFloatAsState(
         targetValue = if (emphasized) 1.04f else 1f,
         animationSpec = if (reduced) {
@@ -472,9 +480,9 @@ private fun ActionPill(
             }
             .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(7.dp))
         Text(
             label,
             color = Color.White,
@@ -483,5 +491,12 @@ private fun ActionPill(
             letterSpacing = 0.1.sp,
             maxLines = 1,
         )
+        if (hint != null) {
+            CaptionDockAgeMicro(
+                label = hint,
+                live = subtitleAgeChipLive(hint),
+                onSelectedChip = false,
+            )
+        }
     }
 }

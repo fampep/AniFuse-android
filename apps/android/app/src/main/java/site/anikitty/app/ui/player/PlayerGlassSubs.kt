@@ -118,3 +118,31 @@ internal fun glassCaptionChipAgeById(
         }
     }
 }
+
+/**
+ * Compact freshness cue for the theater chrome Subs ActionPill.
+ * Warm while the listing is in flight; selected-language [ageLabel] when
+ * known; otherwise Auto aggregate live/cached. Blank until we have a signal
+ * (no sealed rows and not loading) so the pill stays uncluttered.
+ */
+internal fun glassSubsActionPillAgeHint(
+    subsEnabled: Boolean,
+    selectedTextId: String,
+    loading: Boolean,
+    languageAges: List<Pair<String, String>>,
+): String? {
+    if (loading) return "warm"
+    if (languageAges.isEmpty()) return null
+    val selected = glassSubsSelectedCaptionId(subsEnabled, selectedTextId)
+    if (selected != "off" && selected != "auto") {
+        val age = languageAges
+            .firstOrNull { it.first.equals(selected, ignoreCase = true) }
+            ?.second
+            ?.trim()
+        if (!age.isNullOrBlank()) return age
+    }
+    return glassSubtitleAutoAgeLabel(
+        loading = false,
+        entryAgeLabels = languageAges.map { it.second },
+    )
+}

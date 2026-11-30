@@ -69,6 +69,55 @@ class PlayerGlassSubsTest {
     }
 
     @Test
+    fun subsActionPillAgeHintStaysCompact() {
+        assertEquals(
+            null,
+            glassSubsActionPillAgeHint(
+                subsEnabled = true,
+                selectedTextId = "auto",
+                loading = false,
+                languageAges = emptyList(),
+            ),
+        )
+        assertEquals(
+            "warm",
+            glassSubsActionPillAgeHint(
+                subsEnabled = true,
+                selectedTextId = "auto",
+                loading = true,
+                languageAges = emptyList(),
+            ),
+        )
+        assertEquals(
+            "live",
+            glassSubsActionPillAgeHint(
+                subsEnabled = false,
+                selectedTextId = "off",
+                loading = false,
+                languageAges = listOf("en" to "live"),
+            ),
+        )
+        assertEquals(
+            "cached",
+            glassSubsActionPillAgeHint(
+                subsEnabled = true,
+                selectedTextId = "auto",
+                loading = false,
+                languageAges = listOf("en" to "2m ago"),
+            ),
+        )
+        assertEquals(
+            "2m ago",
+            glassSubsActionPillAgeHint(
+                subsEnabled = true,
+                selectedTextId = "en",
+                loading = false,
+                languageAges = listOf("en" to "2m ago"),
+            ),
+        )
+    }
+
+    @Test
     fun rematchTextSticksLanguageAcrossIdRewriteAndEmptyPulse() {
         val rewritten = listOf(
             TextOption(id = "off", label = "Off"),
