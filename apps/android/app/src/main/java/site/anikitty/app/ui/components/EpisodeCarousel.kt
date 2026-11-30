@@ -67,7 +67,9 @@ import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import androidx.compose.ui.draw.shadow
 
 data class EpisodeSlide(
     val number: Int,
@@ -497,21 +499,22 @@ fun EpisodeCardSkeletonRow() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.md)),
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
                 )
                 Spacer(modifier = Modifier.height(site.anikitty.app.ui.theme.KittySpace.sm))
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth(0.84f)
                         .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp)),
+                        .clip(RoundedCornerShape(999.dp)),
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth(0.46f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp)),
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(999.dp)),
                 )
             }
         }
@@ -536,7 +539,16 @@ private fun EpisodeStillCard(
     var menu by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val view = LocalView.current
-    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.md)
+    val reduced = prefersReducedMotion()
+    val shape = RoundedCornerShape(16.dp)
+    val lift by animateDpAsState(
+        targetValue = when {
+            focused || selected -> 14.dp
+            else -> 8.dp
+        },
+        animationSpec = tween(KittyMotion.duration(180)),
+        label = "epCardLift",
+    )
     val art = slide.imageUrl?.takeIf { it.isNotBlank() } ?: fallbackArt
     val title = slide.title.trim()
     val line = if (title.isEmpty() || title.equals("Episode ${slide.number}", ignoreCase = true)) {
@@ -544,17 +556,25 @@ private fun EpisodeStillCard(
     } else {
         "E${slide.number} · $title"
     }
-    val meta = buildList {
+    val metaBits = buildList {
         if (watched && progress >= 1f) add("Watched")
         slide.runtimeMinutes?.takeIf { it > 0 }?.let { add("$it min") }
         slide.airLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
-    }.joinToString(" · ").ifBlank { " " }
+    }
     Column(
         modifier = Modifier
             .width(EpisodeCardWidth)
             .onFocusChanged { focused = it.hasFocus }
+            .graphicsLayer {
+                val bump = if (!reduced && (focused || selected)) 1.02f else 1f
+                scaleX = bump
+                scaleY = bump
+            }
             .combinedClickable(
-                onClick = onClick,
+                onClick = {
+                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                    onClick()
+                },
                 onLongClick = {
                     KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                     menu = true
@@ -565,9 +585,23 @@ private fun EpisodeStillCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
+                .shadow(
+                    elevation = lift,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = 0.48f),
+                    spotColor = Color.Black.copy(alpha = 0.32f),
+                )
                 .clip(shape)
-                .then(if (focused || selected) Modifier.border(2.dp, ink, shape) else Modifier)
-                .background(Color(0xFF141416)),
+                .background(Color(0xFF141416))
+                .border(
+                    width = if (focused || selected) 1.5.dp else 0.5.dp,
+                    color = if (focused || selected) {
+                        Color.White.copy(alpha = 0.88f)
+                    } else {
+                        Color.White.copy(alpha = 0.18f)
+                    },
+                    shape = shape,
+                ),
         ) {
             if (art != null) {
                 SubcomposeAsyncImage(
@@ -583,14 +617,40 @@ private fun EpisodeStillCard(
                 // eternal shimmer that looks like a stuck load.
                 ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f), Color(0xFF141416))
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.52f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.55f),
+                        ),
+                    ),
+            )
+            if (art != null) {
+                Text(
+                    "E${slide.number}",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.4.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clearAndSetSemantics { },
+                )
+            }
             if (watched && progress >= 1f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(18.dp)
+                        .padding(8.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -620,11 +680,12 @@ private fun EpisodeStillCard(
             )
             if (progress > 0f) {
                 StageProgressBar(
-                    fraction = progress.coerceIn(0f, 1f),
-                    barHeight = 2.5.dp,
+                    fraction = progress.coerceIn(0.04f, 1f),
+                    barHeight = 3.dp,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                 )
             }
         }
@@ -638,15 +699,44 @@ private fun EpisodeStillCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            meta,
-            color = mute,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        if (metaBits.isNotEmpty()) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                metaBits.forEachIndexed { index, bit ->
+                    val watchedMark = index == 0 && watched && progress >= 1f && bit == "Watched"
+                    Text(
+                        bit,
+                        color = if (watchedMark) Color.Black else mute,
+                        fontSize = 10.sp,
+                        fontWeight = if (watchedMark) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .then(
+                                if (watchedMark) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White)
+                                        .border(
+                                            0.5.dp,
+                                            Color.White.copy(alpha = 0.55f),
+                                            RoundedCornerShape(999.dp),
+                                        )
+                                } else {
+                                    Modifier.kittyGlassRail(
+                                        shape = RoundedCornerShape(999.dp),
+                                        elevation = 0.dp,
+                                    )
+                                },
+                            )
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

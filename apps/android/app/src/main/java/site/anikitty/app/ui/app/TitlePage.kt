@@ -130,7 +130,6 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.components.QualityMarks
 import site.anikitty.app.ui.components.sharedPoster
-import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -1792,84 +1791,128 @@ private fun EpisodeBlock(
                 else -> "$maxEp"
             },
         )
-        if (choices.size > 1) {
-            Spacer(Modifier.height(KittySpace.sm))
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = KittySpace.md),
-                horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-            ) {
-                choices.forEach { choice ->
-                    KittyChip(
-                        label = choice.label,
-                        selected = choice.selected,
-                        onClick = { choice.relation?.let(onOpenRelation) },
-                    )
-                }
-            }
-        }
-        if (rangeCount > 1) {
-            Spacer(Modifier.height(KittySpace.sm))
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = KittySpace.md),
-                horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-            ) {
-                for (index in 0 until rangeCount) {
-                    val start = index * episodePageSize + 1
-                    val end = minOf(maxEp, start + episodePageSize - 1)
-                    KittyChip(
-                        label = "$start–$end",
-                        selected = browseRange == index,
-                        onClick = { onBrowseRange(index) },
-                    )
-                }
-            }
-        }
+        // Floating glass browse dock — seasons, ranges, Sub/Dub, and jump share hero grammar.
         Spacer(Modifier.height(KittySpace.sm))
-        Row(
+        Column(
             modifier = Modifier
                 .padding(horizontal = KittySpace.md)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxWidth()
+                .kittyFloatingChrome(
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = 14.dp,
+                )
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 10.dp)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                listOf("sub" to "Sub", "dub" to "Dub").forEach { (key, label) ->
-                    val selected = audio == key
+            if (choices.size > 1) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        label,
-                        color = if (selected) Color.Black else Color.White.copy(alpha = 0.72f),
+                        "SEASON",
+                        color = palette.muted,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) Color.White else Color.Transparent)
-                            .spacePress { onAudio(key) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        fontSize = 10.sp,
+                        letterSpacing = 1.6.sp,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                    choices.forEach { choice ->
+                        SpaceChip(
+                            label = choice.label,
+                            selected = choice.selected,
+                            onClick = { choice.relation?.let(onOpenRelation) },
+                        )
+                    }
+                }
+            }
+            if (rangeCount > 1) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "RANGE",
+                        color = palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.6.sp,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                    for (index in 0 until rangeCount) {
+                        val start = index * episodePageSize + 1
+                        val end = minOf(maxEp, start + episodePageSize - 1)
+                        SpaceChip(
+                            label = "$start–$end",
+                            selected = browseRange == index,
+                            onClick = { onBrowseRange(index) },
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    listOf("sub" to "Sub", "dub" to "Dub").forEach { (key, label) ->
+                        val selected = audio == key
+                        Text(
+                            label,
+                            color = if (selected) Color.Black else Color.White.copy(alpha = 0.72f),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) Color.White else Color.Transparent)
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(
+                                            0.5.dp,
+                                            Color.White.copy(alpha = 0.55f),
+                                            RoundedCornerShape(999.dp),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .spacePress { onAudio(key) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                JumpField(epJump, onEpJump, onJumpCommit)
+                SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
+                if (episode < maxEp) {
+                    SpaceChip(
+                        label = "Next",
+                        selected = false,
+                        onClick = { onPickEpisode(episode + 1) },
                     )
                 }
             }
-            JumpField(epJump, onEpJump, onJumpCommit)
-            KittyChip(label = "Go", selected = false, onClick = onJumpCommit)
-            if (episode < maxEp) {
-                KittyChip(label = "Next", selected = false, onClick = { onPickEpisode(episode + 1) })
+            activeServer?.let { server ->
+                Text(
+                    server.name,
+                    color = palette.muted,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .kittyGlassRail(
+                            shape = RoundedCornerShape(999.dp),
+                            elevation = 0.dp,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
             }
-        }
-        activeServer?.let { server ->
-            Text(
-                server.name,
-                color = palette.muted,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = KittySpace.md, top = 8.dp),
-            )
         }
         Spacer(Modifier.height(KittySpace.sm))
         if (slides.isNotEmpty()) {
@@ -1895,7 +1938,10 @@ private fun EpisodeBlock(
                 lineHeight = 18.sp,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
+                modifier = Modifier
+                    .padding(horizontal = KittySpace.md, vertical = KittySpace.sm)
+                    .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             )
         }
     }
@@ -2034,12 +2080,14 @@ private fun JumpField(value: String, onValue: (String) -> Unit, onGo: () -> Unit
         singleLine = true,
         modifier = Modifier
             .width(72.dp)
-            .clip(RoundedCornerShape(KittyRadius.pill))
-            .background(palette.surface)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .defaultMinSize(minHeight = 44.dp)
+            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         decorationBox = { inner ->
-            if (value.isEmpty()) Text("Ep", color = palette.muted, fontSize = 13.sp)
-            inner()
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text("Ep", color = palette.muted, fontSize = 13.sp)
+                inner()
+            }
         },
     )
 }
@@ -2362,10 +2410,11 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .stageFrosted(RoundedCornerShape(999.dp))
-            .padding(4.dp)
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(
             "episodes" to "Episodes",
@@ -2381,17 +2430,22 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
                 letterSpacing = if (active) 0.1.sp else 0.sp,
                 maxLines = 1,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (active) Color.White else Color.Transparent)
+                    .defaultMinSize(minHeight = 44.dp)
                     .then(
                         if (active) {
-                            Modifier.border(
-                                0.5.dp,
-                                Color.White.copy(alpha = 0.55f),
-                                RoundedCornerShape(999.dp),
-                            )
-                        } else {
                             Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White)
+                                .border(
+                                    0.5.dp,
+                                    Color.White.copy(alpha = 0.55f),
+                                    RoundedCornerShape(999.dp),
+                                )
+                        } else {
+                            Modifier.kittyGlassRail(
+                                shape = RoundedCornerShape(999.dp),
+                                elevation = 0.dp,
+                            )
                         },
                     )
                     .spacePress { onSelect(id) }
@@ -2417,15 +2471,9 @@ private fun HeaderIcon(
     Box(
         modifier = modifier
             .size(46.dp)
-            .shadow(
-                elevation = 12.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.50f),
-                spotColor = Color.Black.copy(alpha = 0.36f),
-            )
             .then(
                 if (onDark) {
-                    Modifier.stageFrosted(CircleShape)
+                    Modifier.kittyGlassRail(shape = CircleShape, elevation = 12.dp)
                 } else {
                     Modifier
                         .clip(CircleShape)
