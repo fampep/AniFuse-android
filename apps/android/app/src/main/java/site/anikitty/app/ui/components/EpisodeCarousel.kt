@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,15 +60,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
-import site.anikitty.app.ui.app.spacePress
 import kotlinx.coroutines.delay
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
-import androidx.compose.ui.draw.shadow
 
 data class EpisodeSlide(
     val number: Int,
@@ -194,7 +192,6 @@ fun EpisodeCarousel(
                 fallbackArt = fallbackArt,
                 ink = if (onDark || palette.dark) Color.White else palette.text,
                 mute = if (onDark) Color.White.copy(alpha = 0.55f) else palette.muted,
-                surface = if (onDark) Color(0xFF16161A) else palette.surface,
                 scale = scale,
                 minutesLeft = if (selected) minutesLeft else null,
                 peek = peekNumber == slide.number,
@@ -229,7 +226,6 @@ private fun EpisodeThumb(
     fallbackArt: String?,
     ink: Color,
     mute: Color,
-    surface: Color,
     scale: Float,
     minutesLeft: Int?,
     peek: Boolean,
@@ -244,15 +240,13 @@ private fun EpisodeThumb(
     val shape = RoundedCornerShape(14.dp)
     val lift by animateDpAsState(
         targetValue = when {
-            focused || selected -> 12.dp
-            else -> 6.dp
+            focused || selected -> 14.dp
+            else -> 8.dp
         },
         animationSpec = tween(KittyMotion.duration(180)),
         label = "epThumbLift",
     )
     val art = slide.imageUrl?.takeIf { it.isNotBlank() } ?: fallbackArt
-    // Flagship monochrome still plate — same ink as EpisodeStillCard.
-    val plate = Color(0xFF141416)
     val showWatchedMark = watched && progress >= 1f &&
         minutesLeft == null &&
         !peek &&
@@ -317,22 +311,13 @@ private fun EpisodeThumb(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(94.dp)
-                .shadow(
-                    elevation = lift,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.48f),
-                    spotColor = Color.Black.copy(alpha = 0.32f),
-                )
-                .clip(shape)
-                .background(plate)
-                .border(
-                    width = if (focused || selected) 1.5.dp else 0.5.dp,
-                    color = if (focused || selected) {
-                        Color.White.copy(alpha = 0.88f)
+                .kittyFloatingChrome(shape = shape, elevation = lift)
+                .then(
+                    if (focused || selected) {
+                        Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), shape)
                     } else {
-                        Color.White.copy(alpha = 0.18f)
+                        Modifier
                     },
-                    shape = shape,
                 ),
         ) {
             if (art != null) {
@@ -343,11 +328,11 @@ private fun EpisodeThumb(
                     modifier = Modifier.fillMaxSize(),
                     loading = { ShimmerBox(Modifier.fillMaxSize()) },
                     error = {
-                        ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f), plate)
+                        ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f))
                     },
                 )
             } else {
-                ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f), plate)
+                ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f))
             }
             Box(
                 modifier = Modifier
@@ -551,8 +536,7 @@ fun EpisodeCardSkeletonRow() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                        .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 8.dp),
                 )
                 Spacer(modifier = Modifier.height(site.anikitty.app.ui.theme.KittySpace.sm))
                 ShimmerBox(
@@ -637,22 +621,13 @@ private fun EpisodeStillCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .shadow(
-                    elevation = lift,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.48f),
-                    spotColor = Color.Black.copy(alpha = 0.32f),
-                )
-                .clip(shape)
-                .background(Color(0xFF141416))
-                .border(
-                    width = if (focused || selected) 1.5.dp else 0.5.dp,
-                    color = if (focused || selected) {
-                        Color.White.copy(alpha = 0.88f)
+                .kittyFloatingChrome(shape = shape, elevation = lift)
+                .then(
+                    if (focused || selected) {
+                        Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), shape)
                     } else {
-                        Color.White.copy(alpha = 0.18f)
+                        Modifier
                     },
-                    shape = shape,
                 ),
         ) {
             if (art != null) {
@@ -662,12 +637,12 @@ private fun EpisodeStillCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     loading = { ShimmerBox(Modifier.fillMaxSize()) },
-                    error = { ThumbFallback(slide.number, Color.White, Color(0xFF141416)) },
+                    error = { ThumbFallback(slide.number, Color.White) },
                 )
             } else {
-                // No still yet — show the episode number glass plate, never an
+                // No still yet — show the episode number on glass chrome, never an
                 // eternal shimmer that looks like a stuck load.
-                ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f), Color(0xFF141416))
+                ThumbFallback(slide.number, Color.White.copy(alpha = 0.82f))
             }
             Box(
                 modifier = Modifier
@@ -793,9 +768,10 @@ private fun EpisodeStillCard(
 }
 
 @Composable
-private fun ThumbFallback(number: Int, ink: Color, surface: Color) {
+private fun ThumbFallback(number: Int, ink: Color) {
+    // Parent already paints kittyFloatingChrome — keep the sheen, ink the number.
     Box(
-        Modifier.fillMaxSize().background(surface).clearAndSetSemantics { },
+        Modifier.fillMaxSize().clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
         Text("$number", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
