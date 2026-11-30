@@ -63,8 +63,8 @@ import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.KittyImage
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 
 /** Episodes per range chip, matching the reference app's 1–100 selector. */
 internal const val EpisodeBlockSize = 100
@@ -369,7 +369,7 @@ internal fun EpisodeRowCell(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .stageGlassPlate(shape = shape, elevated = current)
+            .kittyFloatingChrome(shape = shape, elevation = if (current) 14.dp else 8.dp)
             .then(
                 if (current) {
                     Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), shape)

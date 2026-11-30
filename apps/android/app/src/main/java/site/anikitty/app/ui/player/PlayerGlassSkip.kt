@@ -3,21 +3,15 @@
 
 package site.anikitty.app.ui.player
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.stageGlassPlate
+import site.anikitty.app.ui.app.SpaceChromePill
 import site.anikitty.app.ui.theme.KittyHaptics
 
 /** Human label for AniSkip / credits chips (Plex-style CTA copy). */
@@ -47,22 +41,15 @@ internal fun GlassSkipChip(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val shape = RoundedCornerShape(if (casting) 16.dp else 14.dp)
-    Text(
-        glassSkipLabel(kind),
-        color = androidx.compose.ui.graphics.Color.White,
-        fontSize = if (casting) 15.sp else 14.sp,
-        fontWeight = FontWeight.SemiBold,
+    // Cast keeps a touch of extra breathing room beside the taller cast dock.
+    SpaceChromePill(
+        label = glassSkipLabel(kind),
+        onClick = {
+            KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+            onSkip()
+        },
         modifier = modifier
-            .stageGlassPlate(shape = shape, elevated = true)
-            .clickable(role = Role.Button) {
-                KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
-                onSkip()
-            }
-            .clearAndSetSemantics { contentDescription = skipActionDescription(kind) }
-            .padding(
-                horizontal = if (casting) 18.dp else 16.dp,
-                vertical = if (casting) 12.dp else 10.dp,
-            ),
+            .then(if (casting) Modifier.padding(2.dp) else Modifier)
+            .clearAndSetSemantics { contentDescription = skipActionDescription(kind) },
     )
 }

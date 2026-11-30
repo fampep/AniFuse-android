@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -35,7 +34,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.stageGlassPlate
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /** Phone scrubbers stay compact; tablets get a wider glass preview card. */
@@ -113,13 +112,7 @@ internal fun SeekPreview(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 18.dp,
-                        shape = cardShape,
-                        ambientColor = Color.Black.copy(alpha = 0.55f),
-                        spotColor = Color.Black.copy(alpha = 0.38f),
-                    )
-                    .stageGlassPlate(shape = cardShape, elevated = true)
+                    .kittyFloatingChrome(shape = cardShape, elevation = 18.dp)
                     .border(
                         width = 0.5.dp,
                         color = seekChapterGlassBorder(chapterKind),

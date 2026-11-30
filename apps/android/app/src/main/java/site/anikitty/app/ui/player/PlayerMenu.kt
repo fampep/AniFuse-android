@@ -59,7 +59,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -73,8 +72,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import site.anikitty.app.ui.app.SpaceChromeIcon
+import site.anikitty.app.ui.app.SpaceChromePill
 import site.anikitty.app.ui.tv.awaitTvFocus
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 internal enum class PlayerMenuPage {
@@ -232,24 +234,7 @@ internal fun PlayerMenuFrame(
                     )
                     .then(if (side || tablet) Modifier.width(panelWidth) else Modifier.fillMaxWidth())
                     .then(if (side) Modifier.heightIn(max = maxHeight * 0.94f) else Modifier.heightIn(max = panelMax))
-                    .shadow(
-                        elevation = 26.dp,
-                        shape = shape,
-                        ambientColor = Color.Black.copy(alpha = 0.60f),
-                        spotColor = Color.Black.copy(alpha = 0.44f),
-                    )
-                    .clip(shape)
-                    .background(Color(0xF0101012))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.16f),
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.04f),
-                            ),
-                        ),
-                    )
-                    .border(0.5.dp, Color.White.copy(alpha = 0.30f), shape)
+                    .kittyFloatingChrome(shape = shape, elevation = 26.dp)
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 if (sheet) {
@@ -279,12 +264,12 @@ internal fun PlayerMenuFrame(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (page != PlayerMenuPage.Root) {
-                            Box(
+                            SpaceChromeIcon(
+                                onClick = onBack,
+                                size = if (compactHeight) 40.dp else 44.dp,
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .playerFocusCue(CircleShape)
-                                    .clickable(role = Role.Button, onClick = onBack),
-                                contentAlignment = Alignment.Center,
+                                    .padding(start = 4.dp)
+                                    .playerFocusCue(CircleShape),
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Outlined.ArrowBack,
@@ -306,25 +291,14 @@ internal fun PlayerMenuFrame(
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
-                        Box(
+                        SpaceChromePill(
+                            label = "Done",
+                            onClick = onDismiss,
                             modifier = Modifier
                                 .padding(end = 6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                                 .playerFocusCue(RoundedCornerShape(999.dp))
-                                .clickable(role = Role.Button, onClick = onDismiss)
-                                .clearAndSetSemantics { contentDescription = "Close menu" }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "Done",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                                .clearAndSetSemantics { contentDescription = "Close menu" },
+                        )
                     }
                 }
                 Column(

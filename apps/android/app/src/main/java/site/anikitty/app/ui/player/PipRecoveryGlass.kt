@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.stageGlassPlate
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.PlayerChrome
 
 /**
@@ -129,7 +129,7 @@ internal fun PipRecoveryGlass(
     ) {
         Row(
             modifier = Modifier
-                .stageGlassPlate(shape = shape, elevated = true)
+                .kittyFloatingChrome(shape = shape, elevation = 14.dp)
                 .clearAndSetSemantics {
                     contentDescription = shown
                     liveRegion = LiveRegionMode.Polite

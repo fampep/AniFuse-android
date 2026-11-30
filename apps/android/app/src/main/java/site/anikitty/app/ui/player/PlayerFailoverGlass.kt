@@ -20,9 +20,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 
 internal data class PlayerFailoverGlassState(
     val mode: PlayerFailoverMode,
@@ -54,7 +54,7 @@ internal fun PlayerFailoverGlassPlate(
     ) {
         Column(
             modifier = Modifier
-                .stageGlassPlate(shape = RoundedCornerShape(18.dp), elevated = true)
+                .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 16.dp)
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

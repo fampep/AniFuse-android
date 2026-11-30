@@ -44,9 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.tv.isTelevision
 
 /** Compact chip label for Auto / 1080p / 720p rows. */
@@ -587,7 +587,7 @@ internal fun GlassSourceCard(
             .background(Color.White.copy(alpha = 0.12f))
             .border(2.dp, Color.White, shape)
         else -> Modifier
-            .stageGlassPlate(shape = shape)
+            .kittyGlassRail(shape = shape, elevation = 6.dp)
             .border(2.dp, Color.Transparent, shape)
     }
     Row(

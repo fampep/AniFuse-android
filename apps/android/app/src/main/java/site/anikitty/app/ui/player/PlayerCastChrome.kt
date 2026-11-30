@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 
 /** Compact status line for AniFuse cast chrome / TalkBack. */
 internal fun castTheaterStatusPill(
@@ -93,7 +93,7 @@ internal fun CastStatusBadge(
     val line = if (isMovie) title else "EP $episode · $title"
     Row(
         modifier = modifier
-            .stageGlassPlate(shape = shape, elevated = true)
+            .kittyFloatingChrome(shape = shape, elevation = 16.dp)
             .clearAndSetSemantics {
                 contentDescription = castStatusDescription(
                     buffering,

@@ -182,11 +182,11 @@ import site.anikitty.app.cast.safeSeekTarget
 import site.anikitty.app.cast.seekPlayerCastAware
 import site.anikitty.app.cast.setPlaybackParametersCastAware
 import site.anikitty.app.ui.components.EpisodeSlide
-import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyDarkPalette
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -5006,12 +5006,7 @@ fun PlayerScreen(
             val flashShape = RoundedCornerShape(20.dp)
             Column(
                 modifier = Modifier
-                    .stageGlassPlate(shape = flashShape, elevated = true)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                        ),
-                    )
+                    .kittyFloatingChrome(shape = flashShape, elevation = 18.dp)
                     .clearAndSetSemantics {
                         contentDescription = seekFlashDescription(seekFlashMs)
                         liveRegion = LiveRegionMode.Polite
