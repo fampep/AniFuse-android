@@ -80,6 +80,8 @@ internal fun LiveClockText(
     modifier: Modifier = Modifier,
     /** Plex timeline: elapsed left, −remaining right under the scrubber. */
     spread: Boolean = false,
+    /** Gotaku / YouTube: `elapsed / duration` (unpadded minutes). */
+    slashTotal: Boolean = false,
 ) {
     var liveMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(player, scrubbing) {
@@ -97,39 +99,53 @@ internal fun LiveClockText(
     val semantics = Modifier.clearAndSetSemantics {
         contentDescription = playbackClockDescription(shown, durationMs)
     }
-    if (spread) {
-        Row(
-            modifier = modifier.then(semantics),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    when {
+        slashTotal -> {
             Text(
-                formatClockPadded(shown),
-                color = Color.White,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-            Text(
-                "−${formatClockPadded(remain)}",
-                color = Color.White.copy(alpha = 0.72f),
+                "${formatClock(shown)} / ${formatClock(durationMs.coerceAtLeast(0L))}",
+                color = Color.White.copy(alpha = 0.88f),
                 fontSize = 12.sp,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                modifier = modifier.then(semantics),
             )
         }
-    } else {
-        Text(
-            "${formatClockPadded(shown)}  −${formatClockPadded(remain)}",
-            color = Color.White,
-            fontSize = 13.sp,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            modifier = modifier.then(semantics),
-        )
+        spread -> {
+            Row(
+                modifier = modifier.then(semantics),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    formatClockPadded(shown),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                Text(
+                    "−${formatClockPadded(remain)}",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+        else -> {
+            Text(
+                "${formatClockPadded(shown)}  −${formatClockPadded(remain)}",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = modifier.then(semantics),
+            )
+        }
     }
 }
 

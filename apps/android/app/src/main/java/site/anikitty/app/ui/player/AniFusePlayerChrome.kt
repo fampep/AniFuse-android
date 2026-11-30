@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,27 +22,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,37 +50,32 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import site.anikitty.app.data.skip.SkipTimes
-import site.anikitty.app.ui.app.SpaceChromeIcon
-import site.anikitty.app.ui.app.SpaceChromePill
-import site.anikitty.app.ui.app.SpaceHeaderChrome
 import site.anikitty.app.ui.app.spacePress
-import site.anikitty.app.ui.theme.kittyFloatingChrome
-import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome — Plex-inspired transport geometry, Space floating glass skin.
+ * Phone theater chrome — Gotaku-inspired layout.
  *
- * Center row: Previous · −10 · Play/Pause · +10 · Next
- * Bottom: scrubber + Plex elapsed/−remaining clock, then glass dock
- * (Episodes / Sources / Quality / Subs / Speed).
- * [castMode] keeps the same glass dock and adds Mute for the TV speaker.
+ * Top: Home › Title › Episode (thin breadcrumb)
+ * Bottom: soft gradient · thin scrubber · transport left / utilities right
+ * Episodes / Sources / Quality / Subs / Speed live in the Settings sheet.
  */
 @Composable
 internal fun AniFusePlayerChrome(
     title: String,
     episodeLine: String,
-    statusPill: String,
+    @Suppress("UNUSED_PARAMETER") statusPill: String,
     playing: Boolean,
-    speedLabel: String,
-    qualityLabel: String,
+    @Suppress("UNUSED_PARAMETER") speedLabel: String,
+    @Suppress("UNUSED_PARAMETER") qualityLabel: String,
     showEpisodes: Boolean,
-    showPrevious: Boolean,
-    showNext: Boolean,
+    @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
+    @Suppress("UNUSED_PARAMETER") showNext: Boolean,
     castUnavailable: String?,
     onCastUnavailable: (String) -> Unit,
     player: Player?,
@@ -97,26 +86,28 @@ internal fun AniFusePlayerChrome(
     thumbnails: site.anikitty.app.data.servers.ThumbnailTrack?,
     mediaUrl: String?,
     onBack: () -> Unit,
-    onLock: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onLock: () -> Unit,
     onSettings: () -> Unit,
     onPlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onEpisodes: () -> Unit,
-    onPrevious: () -> Unit,
-    onSources: () -> Unit,
-    onQuality: () -> Unit,
-    onSubtitles: () -> Unit,
-    onSpeed: () -> Unit,
-    onNext: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSources: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    castMode: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") castMode: Boolean = false,
     muted: Boolean = false,
     onMute: (() -> Unit)? = null,
-    /** Compact live/warm/cached (or Nm ago) cue beside Subs — null hides it. */
-    subsAgeHint: String? = null,
+    @Suppress("UNUSED_PARAMETER") subsAgeHint: String? = null,
+    onPip: (() -> Unit)? = null,
+    onFullscreen: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
 ) {
     val reduced = prefersReducedMotion()
     val scrubLift by animateFloatAsState(
@@ -128,64 +119,55 @@ internal fun AniFusePlayerChrome(
         },
         label = "scrubLift",
     )
-    val transportAlpha by animateFloatAsState(
-        targetValue = if (scrubbing) 0.42f else 1f,
+    val controlsAlpha by animateFloatAsState(
+        targetValue = if (scrubbing) 0.55f else 1f,
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
-        label = "transportAlpha",
+        label = "controlsAlpha",
     )
 
     Box(modifier.fillMaxSize()) {
-        // Cinematic vignettes — soft top metadata veil, deep bottom dock ink.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(168.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.88f),
-                            Color.Black.copy(alpha = 0.42f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
+        // Soft bottom veil only — no heavy glass dock ink.
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(268.dp)
+                .height(148.dp)
                 .background(
                     Brush.verticalGradient(
                         listOf(
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.55f),
-                            Color.Black.copy(alpha = 0.94f),
+                            Color.Black.copy(alpha = 0.42f),
+                            Color.Black.copy(alpha = 0.78f),
                         ),
                     ),
                 ),
         )
 
-        // Top chrome — SpaceHeaderChrome clusters match Home / Discover / Search.
+        // Gotaku breadcrumb — Home › Title › Episode
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .graphicsLayer {
-                    alpha = 0.88f + 0.12f * (1f - scrubLift)
-                    translationY = -4.dp.toPx() * scrubLift
+                    alpha = 0.92f + 0.08f * (1f - scrubLift)
+                    translationY = (-3).dp.toPx() * scrubLift
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SpaceHeaderChrome {
-                TheaterChromeIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
-            }
-            Column(
+            GotakuIcon(Icons.Outlined.Home, "Home", onBack, size = 20.dp)
+            GotakuChevron()
+            Text(
+                title,
+                color = Color.White.copy(alpha = 0.92f),
+                fontWeight = FontWeight.Normal,
+                fontSize = 14.sp,
+                letterSpacing = 0.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
+                    .weight(1f, fill = false)
                     .then(
                         if (showEpisodes) {
                             Modifier.spacePress(onClick = onEpisodes)
@@ -193,87 +175,26 @@ internal fun AniFusePlayerChrome(
                             Modifier
                         },
                     ),
-            ) {
-                Text(
-                    title,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    letterSpacing = (-0.25).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            )
+            if (episodeLine.isNotBlank()) {
+                GotakuChevron()
                 Text(
                     episodeLine,
-                    color = Color.White.copy(alpha = 0.70f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 1.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(
+                            if (showEpisodes) {
+                                Modifier.spacePress(onClick = onEpisodes)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
-                if (statusPill.isNotBlank()) {
-                    Text(
-                        statusPill,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(top = 8.dp)
-                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 8.dp)
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
-                    )
-                }
-            }
-            SpaceHeaderChrome {
-                TheaterChromeIcon(Icons.Outlined.Lock, "Lock controls", onLock)
-                CastRouteButton(
-                    unavailable = castUnavailable,
-                    onUnavailable = onCastUnavailable,
-                    modifier = Modifier.size(40.dp),
-                )
-                TheaterChromeIcon(Icons.Outlined.Settings, "Settings", onSettings)
-            }
-        }
-
-        // Plex-style center transport — dims while scrubbing so the plate owns focus.
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .graphicsLayer {
-                    alpha = transportAlpha
-                    scaleX = 1f - 0.04f * scrubLift
-                    scaleY = 1f - 0.04f * scrubLift
-                },
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showPrevious) {
-                RoundTransport(
-                    Icons.Outlined.SkipPrevious,
-                    "Previous episode",
-                    48.dp,
-                    onPrevious,
-                )
-            } else {
-                Spacer(Modifier.size(48.dp))
-            }
-            RoundTransport(Icons.Outlined.Replay10, "Back 10 seconds", 56.dp, onSeekBack)
-            RoundTransport(
-                if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                if (playing) "Pause" else "Play",
-                88.dp,
-                onPlayPause,
-                primary = true,
-            )
-            RoundTransport(Icons.Outlined.Forward10, "Forward 10 seconds", 56.dp, onSeekForward)
-            if (showNext) {
-                RoundTransport(Icons.Outlined.SkipNext, "Next episode", 48.dp, onNext)
-            } else {
-                Spacer(Modifier.size(48.dp))
             }
         }
 
@@ -282,9 +203,10 @@ internal fun AniFusePlayerChrome(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .graphicsLayer {
-                    translationY = (-6).dp.toPx() * scrubLift
+                    alpha = controlsAlpha
+                    translationY = (-4).dp.toPx() * scrubLift
                 },
         ) {
             LiveTimeline(
@@ -297,44 +219,69 @@ internal fun AniFusePlayerChrome(
                 mediaUrl = mediaUrl,
                 onScrub = onScrub,
                 onScrubFinished = onScrubFinished,
+                showClock = false,
+                thinScrubber = true,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .kittyFloatingChrome(shape = RoundedCornerShape(28.dp), elevation = 22.dp)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showEpisodes) {
-                    TheaterActionPill(
-                        Icons.Outlined.VideoLibrary,
-                        "Episodes",
-                        onEpisodes,
-                        selected = true,
+                // Transport — Play · −10 · +10 · Volume · elapsed / duration
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    GotakuIcon(
+                        if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        if (playing) "Pause" else "Play",
+                        onPlayPause,
+                    )
+                    GotakuIcon(Icons.Outlined.Replay10, "Back 10 seconds", onSeekBack)
+                    GotakuIcon(Icons.Outlined.Forward10, "Forward 10 seconds", onSeekForward)
+                    if (onMute != null) {
+                        GotakuIcon(
+                            if (muted) Icons.AutoMirrored.Outlined.VolumeOff
+                            else Icons.AutoMirrored.Outlined.VolumeUp,
+                            if (muted) "Unmute" else "Volume",
+                            onMute,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    LiveClockText(
+                        player = player,
+                        scrubbing = scrubbing,
+                        scrubValue = scrubValue,
+                        durationMs = durationMs,
+                        slashTotal = true,
                     )
                 }
-                TheaterActionPill(Icons.Outlined.Layers, "Sources", onSources)
-                TheaterActionPill(Icons.Outlined.Equalizer, qualityLabel, onQuality)
-                TheaterActionPill(
-                    Icons.Outlined.ClosedCaption,
-                    "Subs",
-                    onSubtitles,
-                    ageHint = subsAgeHint,
-                )
-                if (castMode && onMute != null) {
-                    TheaterActionPill(
-                        if (muted) Icons.AutoMirrored.Outlined.VolumeOff
-                        else Icons.AutoMirrored.Outlined.VolumeUp,
-                        if (muted) "Unmute" else "Mute",
-                        onMute,
-                        selected = muted,
+                Spacer(Modifier.weight(1f))
+                // Utilities — Settings · Cast · Download? · PiP · Fullscreen
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    GotakuIcon(Icons.Outlined.Settings, "Settings", onSettings)
+                    CastRouteButton(
+                        unavailable = castUnavailable,
+                        onUnavailable = onCastUnavailable,
+                        modifier = Modifier.size(36.dp),
                     )
+                    if (onDownload != null) {
+                        GotakuIcon(Icons.Outlined.Download, "Download", onDownload)
+                    }
+                    if (onPip != null) {
+                        GotakuIcon(
+                            Icons.Outlined.PictureInPicture,
+                            "Picture in picture",
+                            onPip,
+                        )
+                    }
+                    if (onFullscreen != null) {
+                        GotakuIcon(Icons.Rounded.Fullscreen, "Exit fullscreen", onFullscreen)
+                    }
                 }
-                TheaterActionPill(Icons.Outlined.Speed, speedLabel, onSpeed)
             }
         }
     }
@@ -347,93 +294,35 @@ internal fun chromeShowsPreviousEpisode(showEpisodes: Boolean, episode: Int): Bo
 internal fun chromeShowsNextEpisode(showNext: Boolean): Boolean = showNext
 
 @Composable
-private fun TheaterChromeIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
-    SpaceChromeIcon(onClick = onClick, size = 40.dp) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp))
-    }
+private fun GotakuChevron() {
+    Icon(
+        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+        contentDescription = null,
+        tint = Color.White.copy(alpha = 0.42f),
+        modifier = Modifier
+            .padding(horizontal = 2.dp)
+            .size(16.dp),
+    )
 }
 
 @Composable
-private fun RoundTransport(
+private fun GotakuIcon(
     icon: ImageVector,
     description: String,
-    size: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
-    primary: Boolean = false,
+    size: Dp = 22.dp,
 ) {
-    val reduced = prefersReducedMotion()
-    val pulse by animateFloatAsState(
-        targetValue = if (primary) 1.04f else 1f,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-        },
-        label = "transportPulse",
-    )
-    SpaceChromeIcon(
-        onClick = onClick,
-        size = size,
-        selected = primary,
-        modifier = Modifier.graphicsLayer {
-            scaleX = pulse
-            scaleY = pulse
-        },
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = description,
-            tint = if (primary) Color.Black else Color.White,
-            modifier = Modifier.size(if (size >= 80.dp) 40.dp else if (size > 52.dp) 26.dp else 22.dp),
+            tint = Color.White.copy(alpha = 0.94f),
+            modifier = Modifier.size(size),
         )
     }
-}
-
-@Composable
-private fun TheaterActionPill(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    selected: Boolean = false,
-    ageHint: String? = null,
-) {
-    val reduced = prefersReducedMotion()
-    val hint = ageHint?.trim()?.takeIf { it.isNotEmpty() }
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1.04f else 1f,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium)
-        },
-        label = "pillScale",
-    )
-    SpaceChromePill(
-        label = label,
-        onClick = onClick,
-        selected = selected,
-        modifier = Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-        leading = {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (selected) Color.Black else Color.White,
-                modifier = Modifier.size(17.dp),
-            )
-        },
-        trailing = if (hint != null) {
-            {
-                CaptionDockAgeMicro(
-                    label = hint,
-                    live = subtitleAgeChipLive(hint),
-                    onSelectedChip = selected,
-                )
-            }
-        } else {
-            null
-        },
-    )
 }

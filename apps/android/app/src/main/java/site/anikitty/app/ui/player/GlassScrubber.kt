@@ -64,6 +64,8 @@ fun GlassScrubber(
     skipTimes: SkipTimes = SkipTimes(),
     buffered: Float = 0f,
     modifier: Modifier = Modifier,
+    /** Gotaku thin bar — light track, smaller thumb, less bloom. */
+    thin: Boolean = false,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val reduced = prefersReducedMotion()
@@ -79,7 +81,11 @@ fun GlassScrubber(
         label = "scrubProgress",
     )
     val thumbScale by animateFloatAsState(
-        targetValue = if (scrubbing && !reduced) 1.42f else 1f,
+        targetValue = if (scrubbing && !reduced) {
+            if (thin) 1.28f else 1.42f
+        } else {
+            1f
+        },
         animationSpec = if (reduced) {
             snap()
         } else {
@@ -88,7 +94,12 @@ fun GlassScrubber(
         label = "thumbScale",
     )
     val trackHeightDp by animateFloatAsState(
-        targetValue = if (scrubbing) 6f else 4.5f,
+        targetValue = when {
+            thin && scrubbing -> 3.2f
+            thin -> 2.4f
+            scrubbing -> 6f
+            else -> 4.5f
+        },
         animationSpec = if (reduced) {
             snap()
         } else {
@@ -100,8 +111,12 @@ fun GlassScrubber(
     val latestOnFinished by rememberUpdatedState(onScrubFinished)
     val density = LocalDensity.current
     val view = LocalView.current
-    val trackIdle = remember { Color(0xFF2A2A2E) }
-    val trackBuffered = remember { Color(0xFF8A8A8E) }
+    val trackIdle = remember(thin) {
+        if (thin) Color.White.copy(alpha = 0.28f) else Color(0xFF2A2A2E)
+    }
+    val trackBuffered = remember(thin) {
+        if (thin) Color.White.copy(alpha = 0.42f) else Color(0xFF8A8A8E)
+    }
     val playhead = remember { Color.White }
     var focused by remember { mutableStateOf(false) }
     var latestFraction by remember { mutableFloatStateOf(clamped) }
@@ -165,7 +180,7 @@ fun GlassScrubber(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp)
+                .height(if (thin) 28.dp else 32.dp)
                 // Restart only when the drag coordinate space changes.
                 // Duration (0→real) and late AniSkip stamps must not cancel
                 // an in-flight drag — live values via rememberUpdatedState.
@@ -273,20 +288,22 @@ fun GlassScrubber(
 
             val progressW = size.width * animatedProgress
             if (progressW > 0f) {
-                // Soft bloom under the white rail so the playhead reads luminous.
-                val bloomH = trackH * 2.4f
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0f),
-                            Color.White.copy(alpha = if (scrubbing) 0.28f else 0.16f),
-                            Color.White.copy(alpha = 0f),
+                if (!thin) {
+                    // Soft bloom under the white rail so the playhead reads luminous.
+                    val bloomH = trackH * 2.4f
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0f),
+                                Color.White.copy(alpha = if (scrubbing) 0.28f else 0.16f),
+                                Color.White.copy(alpha = 0f),
+                            ),
                         ),
-                    ),
-                    topLeft = Offset(0f, cy - bloomH / 2f),
-                    size = Size(progressW, bloomH),
-                    cornerRadius = CornerRadius(bloomH / 2f, bloomH / 2f),
-                )
+                        topLeft = Offset(0f, cy - bloomH / 2f),
+                        size = Size(progressW, bloomH),
+                        cornerRadius = CornerRadius(bloomH / 2f, bloomH / 2f),
+                    )
+                }
                 drawRoundRect(
                     color = played,
                     topLeft = Offset(0f, cy - trackH / 2f),
@@ -332,48 +349,67 @@ fun GlassScrubber(
                 }
             }
 
-            val thumbR = (if (scrubbing) 8.dp else 7.dp).toPx() * thumbScale
+            val thumbBase = when {
+                thin && scrubbing -> 5.5.dp
+                thin -> 4.5.dp
+                scrubbing -> 8.dp
+                else -> 7.dp
+            }
+            val thumbR = thumbBase.toPx() * thumbScale
             val thumbX = progressW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
             val thumbCenter = Offset(thumbX, cy)
-            // Soft ground shadow under the glass thumb.
-            drawCircle(
-                color = Color.Black.copy(alpha = if (scrubbing) 0.48f else 0.35f),
-                radius = thumbR + 3.5.dp.toPx(),
-                center = thumbCenter,
-            )
-            // Specular rim — reads as floating glass, not a flat white disc.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        Color.White.copy(alpha = 0.18f),
-                        Color.Transparent,
-                    ),
-                    center = thumbCenter,
-                    radius = thumbR + 2.4.dp.toPx(),
-                ),
-                radius = thumbR + 2.4.dp.toPx(),
-                center = thumbCenter,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White,
-                        Color(0xFFF2F2F4),
-                        Color(0xFFE8E8EC),
-                    ),
-                    center = Offset(thumbX - thumbR * 0.28f, cy - thumbR * 0.32f),
-                    radius = thumbR * 1.35f,
-                ),
-                radius = thumbR,
-                center = thumbCenter,
-            )
-            if (scrubbing) {
+            if (thin) {
                 drawCircle(
-                    color = Color.Black.copy(alpha = 0.14f),
-                    radius = thumbR * 0.28f,
+                    color = Color.Black.copy(alpha = if (scrubbing) 0.35f else 0.22f),
+                    radius = thumbR + 1.6.dp.toPx(),
                     center = thumbCenter,
                 )
+                drawCircle(
+                    color = Color.White,
+                    radius = thumbR,
+                    center = thumbCenter,
+                )
+            } else {
+                // Soft ground shadow under the glass thumb.
+                drawCircle(
+                    color = Color.Black.copy(alpha = if (scrubbing) 0.48f else 0.35f),
+                    radius = thumbR + 3.5.dp.toPx(),
+                    center = thumbCenter,
+                )
+                // Specular rim — reads as floating glass, not a flat white disc.
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.18f),
+                            Color.Transparent,
+                        ),
+                        center = thumbCenter,
+                        radius = thumbR + 2.4.dp.toPx(),
+                    ),
+                    radius = thumbR + 2.4.dp.toPx(),
+                    center = thumbCenter,
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White,
+                            Color(0xFFF2F2F4),
+                            Color(0xFFE8E8EC),
+                        ),
+                        center = Offset(thumbX - thumbR * 0.28f, cy - thumbR * 0.32f),
+                        radius = thumbR * 1.35f,
+                    ),
+                    radius = thumbR,
+                    center = thumbCenter,
+                )
+                if (scrubbing) {
+                    drawCircle(
+                        color = Color.Black.copy(alpha = 0.14f),
+                        radius = thumbR * 0.28f,
+                        center = thumbCenter,
+                    )
+                }
             }
         }
     }

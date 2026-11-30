@@ -75,6 +75,8 @@ internal fun LiveTimeline(
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    showClock: Boolean = true,
+    thinScrubber: Boolean = false,
 ) {
     var liveMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(player, scrubbing) {
@@ -263,6 +265,7 @@ internal fun LiveTimeline(
                 onScrub = onScrub,
                 onScrubFinished = onScrubFinished,
                 skipTimes = skipTimes,
+                thin = thinScrubber,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (scrubbing && durationMs > 0L) {
@@ -279,16 +282,18 @@ internal fun LiveTimeline(
                 )
             }
         }
-        // Plex-style elapsed / −remaining under the scrub map.
-        Spacer(modifier = Modifier.height(8.dp))
-        LiveClockText(
-            player = player,
-            scrubbing = scrubbing,
-            scrubValue = scrubValue,
-            durationMs = durationMs,
-            modifier = Modifier.fillMaxWidth(),
-            spread = true,
-        )
+        if (showClock) {
+            // Plex-style elapsed / −remaining under the scrub map (TV / legacy).
+            Spacer(modifier = Modifier.height(8.dp))
+            LiveClockText(
+                player = player,
+                scrubbing = scrubbing,
+                scrubValue = scrubValue,
+                durationMs = durationMs,
+                modifier = Modifier.fillMaxWidth(),
+                spread = true,
+            )
+        }
     }
 }
 

@@ -5684,7 +5684,7 @@ fun PlayerScreen(
                         episodeLine = if (isMovie) {
                             "Movie"
                         } else {
-                            "Episode $episode of $totalEpisodes"
+                            "Episode $episode"
                         },
                         statusPill = if (castChromeUp) {
                             castTheaterStatusPill(
@@ -5798,11 +5798,13 @@ fun PlayerScreen(
                         },
                         castMode = castScreenUp || isCasting,
                         muted = muted,
-                        onMute = if (castChromeUp) {
-                            { toggleMute() }
+                        onMute = { toggleMute() },
+                        onPip = if (!playbackEnded && !castBlocks) {
+                            { enterPip() }
                         } else {
                             null
                         },
+                        onFullscreen = { leaveTheater() },
                     )
                 }
                 // TV wash only — phone cast uses AniFuse glass chrome.
