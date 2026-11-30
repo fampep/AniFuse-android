@@ -5,6 +5,8 @@ package site.anikitty.app.cast
 
 import android.content.Context
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.data.servers.PlaybackHostHealth
+import site.anikitty.app.data.servers.playableHost
 import site.anikitty.app.ui.player.AbrFailoverPhase
 import site.anikitty.app.ui.player.AbrNetworkClass
 import site.anikitty.app.ui.player.abrNetworkCastMaxHeight
@@ -95,22 +97,46 @@ internal fun castSelectedChipHeight(
 }
 
 /**
- * Cast relay height for Auto / locked Quality under the live network class.
- * Auto uses the net cap; a locked chip also clamps under the net so 1080p
- * on LTE cannot outrun the phone uplink.
+ * Remembered CDN path RTT for SoftReplace / CastRelay ceiling math.
+ * Blank / unknown host → null (network-only ladder).
+ */
+internal fun castHostPathRttMs(url: String?): Long? {
+    val host = playableHost(url.orEmpty()).takeIf { it.isNotBlank() } ?: return null
+    return PlaybackHostHealth.latencyMs(host)
+}
+
+/**
+ * Cast relay height for Auto / locked Quality under live network ∩ host path.
+ * Auto uses the path-aware net cap; a locked chip also clamps under the same
+ * ceiling so SoftReplace onto a weak mirror cannot outrun phone ABR / uplink.
  */
 internal fun castEffectiveMaxHeight(
     selectedHeight: Int?,
     network: AbrNetworkClass,
+    hostRttMs: Long? = null,
 ): Int? {
     val selected = selectedHeight?.takeIf { it > 0 }
-    val net = abrNetworkCastMaxHeight(network)
+    val net = abrNetworkCastMaxHeight(network, hostRttMs)
     return when {
         selected == null -> net
         net == null -> selected
         else -> minOf(selected, net)
     }
 }
+
+/**
+ * SoftReplace / standby warm ceiling for a concrete mirror URL — stamped
+ * Quality lock ∩ live network ∩ remembered CDN RTT for that host.
+ */
+internal fun castSoftReplaceMaxHeight(
+    stampedHeight: Int?,
+    network: AbrNetworkClass,
+    mirrorUrl: String?,
+): Int? = castEffectiveMaxHeight(
+    selectedHeight = stampedHeight,
+    network = network,
+    hostRttMs = castHostPathRttMs(mirrorUrl),
+)
 
 /** Mid-cast LE must only reload when the relay ceiling key actually moves. */
 internal fun castRelayCeilingChanged(previousKey: Int, nextKey: Int): Boolean =
@@ -133,11 +159,16 @@ internal fun castFailoverShouldReclampCeiling(
     nextNetwork: AbrNetworkClass,
     selectedHeight: Int?,
     phase: AbrFailoverPhase,
+    hostRttMs: Long? = null,
 ): Boolean {
     if (phase == AbrFailoverPhase.Idle) return false
     if (previousNetwork == nextNetwork) return false
-    val prev = castRelayCeilingRank(castEffectiveMaxHeight(selectedHeight, previousNetwork))
-    val next = castRelayCeilingRank(castEffectiveMaxHeight(selectedHeight, nextNetwork))
+    val prev = castRelayCeilingRank(
+        castEffectiveMaxHeight(selectedHeight, previousNetwork, hostRttMs),
+    )
+    val next = castRelayCeilingRank(
+        castEffectiveMaxHeight(selectedHeight, nextNetwork, hostRttMs),
+    )
     return next > prev
 }
 
@@ -408,13 +439,20 @@ internal fun castWarmKeyDrop(
 
 /**
  * STANDBY / N+1 prefetch stamps [castWarmHeightKey] under the live relay
- * ceiling — same net ladder as [castEffectiveMaxHeight], including mid-hold
- * Wi‑Fi return while Cap/Soft/Climb owns the phone track selector.
+ * ceiling — same network ∩ path ladder as [castEffectiveMaxHeight], including
+ * mid-hold Wi‑Fi return while Cap/Soft/Climb owns the phone track selector.
+ * Pass the standby/next mirror URL so weak SoftReplace leads warm under the
+ * path ceiling the TV will actually SoftReplace with.
  */
 internal fun castPrefetchMaxHeight(
     selectedHeight: Int?,
     network: AbrNetworkClass,
-): Int? = castEffectiveMaxHeight(selectedHeight = selectedHeight, network = network)
+    hostRttMs: Long? = null,
+): Int? = castEffectiveMaxHeight(
+    selectedHeight = selectedHeight,
+    network = network,
+    hostRttMs = hostRttMs,
+)
 
 /**
  * When the settled relay reclamps (LTE cap → Wi‑Fi uncapped), retag helper

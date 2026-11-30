@@ -16,6 +16,7 @@ import site.anikitty.app.ui.player.AbrNetworkClass
 import site.anikitty.app.ui.player.ShadowPrefetchLane
 import site.anikitty.app.ui.player.ShadowPrefetchTarget
 import site.anikitty.app.ui.player.ShadowStandbyPrefetcher
+import site.anikitty.app.ui.player.abrNetworkClassFor
 import site.anikitty.app.ui.player.playbackHost
 import site.anikitty.app.ui.player.shadowPrefetchLane
 import site.anikitty.app.ui.player.shadowPrefetchNeedsReseek
@@ -268,9 +269,15 @@ internal object CastAwayStandbyKeeper {
         if (playlist.isEmpty() || anilistId <= 0 || episode <= 0) return
         val audioKey = audio.trim().lowercase().ifBlank { "sub" }
         val settledUrl = helper.playingItem?.url ?: helper.loadedItem?.url
-        val ceiling = CastAwayHandoff.prefs?.maxVideoHeight
+        val stampedCeiling = CastAwayHandoff.prefs?.maxVideoHeight
             ?: helper.playingItem?.height?.takeIf { it > 0 }
             ?: helper.loadedItem?.height?.takeIf { it > 0 }
+        val liveNetwork = abrNetworkClassFor(context)
+        fun softReplaceCeiling(url: String?): Int? = castSoftReplaceMaxHeight(
+            stampedHeight = stampedCeiling,
+            network = liveNetwork,
+            mirrorUrl = url,
+        )
         val peekedStandby = PlayableWarmCache.peek(
             anilistId, episode, audioKey, PlayableWarmCache.LANE_STANDBY,
         )
@@ -318,12 +325,16 @@ internal object CastAwayStandbyKeeper {
                 return@execute
             }
             plan.prefetch?.let { source ->
-                runCatching { helper.prefetchForCastSwitch(source, ceiling) }
+                runCatching {
+                    helper.prefetchForCastSwitch(source, softReplaceCeiling(source.url))
+                }
             }
             for (sibling in plan.siblings) {
                 if (helper.isLoadInFlight() || CastAwayHandoff.failoverBusy) break
                 if (helper.hasScreen()) break
-                runCatching { helper.prefetchForCastSwitch(sibling, ceiling) }
+                runCatching {
+                    helper.prefetchForCastSwitch(sibling, softReplaceCeiling(sibling.url))
+                }
             }
             // SoftReplace lead: playlist may already be warm (prefetch null) —
             // still pull MAP + playhead-aligned segments (or absorb ShadowStandby).
@@ -333,7 +344,7 @@ internal object CastAwayStandbyKeeper {
                     runCatching {
                         helper.warmLeadSegments(
                             source = source,
-                            maxVideoHeight = ceiling,
+                            maxVideoHeight = softReplaceCeiling(source.url),
                             playheadMs = playheadMs,
                         )
                     }
@@ -356,7 +367,7 @@ internal object CastAwayStandbyKeeper {
                     runCatching {
                         helper.warmLeadSegments(
                             source = source,
-                            maxVideoHeight = ceiling,
+                            maxVideoHeight = softReplaceCeiling(source.url),
                             playheadMs = shadowHead,
                             spanMs = spanMs,
                         )

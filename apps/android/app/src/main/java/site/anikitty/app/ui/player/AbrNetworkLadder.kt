@@ -266,17 +266,33 @@ internal fun abrPathStatusPill(
 }
 
 /**
+ * Map a live bitrate ceiling onto Chromecast HLS max-height.
  * Chromecast has no Media3 TrackSelector — [castRelayCapHeight] is the only
- * ladder ceiling. Mirror live bitrate caps as HLS max-height so Auto on
- * metered/LTE cannot burn the phone uplink at 1080p/4K.
- * Null = uncapped (Wi‑Fi).
+ * ladder ceiling. Null = uncapped (Wi‑Fi / hot path).
+ *
+ * Buckets mirror [abrNetworkLiveCeilingBps] + [abrHostPathCeilingBps]:
+ * Offline 800k → 360, Metered/weak 1.2M → 480, Cellular/hold 2.4M → 720,
+ * soft-path 4.8M → 1080, uncapped → null.
  */
-internal fun abrNetworkCastMaxHeight(network: AbrNetworkClass): Int? = when (network) {
-    AbrNetworkClass.Wifi -> null
-    AbrNetworkClass.UnmeteredCellular -> 720
-    AbrNetworkClass.Metered -> 480
-    AbrNetworkClass.Offline -> 360
+internal fun abrBitrateToCastMaxHeight(bitrateBps: Int): Int? = when {
+    bitrateBps == Int.MAX_VALUE || bitrateBps <= 0 -> null
+    bitrateBps <= 800_000 -> 360
+    bitrateBps <= 1_200_000 -> 480
+    bitrateBps <= 2_400_000 -> 720
+    bitrateBps <= 4_800_000 -> 1080
+    else -> null
 }
+
+/**
+ * Chromecast SoftReplace / Auto ceiling: network class ∩ remembered CDN path
+ * RTT, expressed as HLS max-height. Weak Wi‑Fi mirrors hard-cap even when the
+ * phone network class is uncapped so SoftReplace cannot uplink-thrash a dying
+ * edge while phone ABR is already path-clamped. Null host RTT → network only.
+ */
+internal fun abrNetworkCastMaxHeight(
+    network: AbrNetworkClass,
+    hostRttMs: Long? = null,
+): Int? = abrBitrateToCastMaxHeight(abrPathMaxVideoBitrate(network, hostRttMs))
 
 /**
  * Do not fight AbrFailover Cap/Soft/Climb. Live network rebind only while Idle.

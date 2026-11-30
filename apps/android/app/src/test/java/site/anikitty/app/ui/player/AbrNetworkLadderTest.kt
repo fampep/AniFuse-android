@@ -196,6 +196,27 @@ class AbrNetworkLadderTest {
         assertEquals(720, abrNetworkCastMaxHeight(AbrNetworkClass.UnmeteredCellular))
         assertEquals(480, abrNetworkCastMaxHeight(AbrNetworkClass.Metered))
         assertEquals(360, abrNetworkCastMaxHeight(AbrNetworkClass.Offline))
+        // Bitrate → HLS height buckets mirror phone path ceilings.
+        assertEquals(null, abrBitrateToCastMaxHeight(Int.MAX_VALUE))
+        assertEquals(1080, abrBitrateToCastMaxHeight(4_800_000))
+        assertEquals(720, abrBitrateToCastMaxHeight(2_400_000))
+        assertEquals(480, abrBitrateToCastMaxHeight(1_200_000))
+        assertEquals(360, abrBitrateToCastMaxHeight(800_000))
+    }
+
+    @Test
+    fun castMaxHeightIntersectsHostPathCeilingLikePhoneAbr() {
+        // Weak Wi‑Fi mirror SoftReplace cannot thrash 4K while phone ABR is clamped.
+        assertEquals(480, abrNetworkCastMaxHeight(AbrNetworkClass.Wifi, hostRttMs = 600L))
+        assertEquals(720, abrNetworkCastMaxHeight(AbrNetworkClass.Wifi, hostRttMs = 400L))
+        assertEquals(1080, abrNetworkCastMaxHeight(AbrNetworkClass.Wifi, hostRttMs = 200L))
+        assertEquals(null, abrNetworkCastMaxHeight(AbrNetworkClass.Wifi, hostRttMs = 90L))
+        // Metered stays tighter than a soft path; Offline floors at 360.
+        assertEquals(480, abrNetworkCastMaxHeight(AbrNetworkClass.Metered, hostRttMs = 90L))
+        assertEquals(480, abrNetworkCastMaxHeight(AbrNetworkClass.Metered, hostRttMs = 600L))
+        assertEquals(360, abrNetworkCastMaxHeight(AbrNetworkClass.Offline, hostRttMs = 600L))
+        assertEquals(720, abrNetworkCastMaxHeight(AbrNetworkClass.UnmeteredCellular, hostRttMs = 90L))
+        assertEquals(480, abrNetworkCastMaxHeight(AbrNetworkClass.UnmeteredCellular, hostRttMs = 600L))
     }
 
     @Test

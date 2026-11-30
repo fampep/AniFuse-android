@@ -171,6 +171,7 @@ import site.anikitty.app.cast.castAwaySoftReplacePrepareHit
 import site.anikitty.app.cast.castAwaySoftReplaceSkipPrefetch
 import site.anikitty.app.cast.castAwayPrepareSource
 import site.anikitty.app.cast.castAwayQueueLoadOrder
+import site.anikitty.app.cast.castSoftReplaceMaxHeight
 import site.anikitty.app.cast.CastLifetime
 import site.anikitty.app.cast.CastNowPlaying
 import site.anikitty.app.cast.CastNowPlayingSnapshot
@@ -186,6 +187,7 @@ import site.anikitty.app.data.skip.chooseSkip
 import site.anikitty.app.data.skip.malIdFromTitleHint
 import site.anikitty.app.ui.cast.CastMiniControllerHost
 import site.anikitty.app.ui.player.PlayerScreen
+import site.anikitty.app.ui.player.abrNetworkClassFor
 import site.anikitty.app.ui.tv.TvShell
 import site.anikitty.app.ui.tv.isTelevision
 import site.anikitty.app.ui.theme.KittyAccent
@@ -393,6 +395,14 @@ fun LocalFirstApp(
             language = prefs.captionLanguage,
             label = prefs.captionLabel,
         )
+        // SoftReplace path ceiling: stamped Quality ∩ live network ∩ this host's
+        // remembered RTT — mirrors phone abrPathMaxVideoBitrate so a weak lead
+        // cannot uplink-thrash while phone ABR is already clamped.
+        val ceiling = castSoftReplaceMaxHeight(
+            stampedHeight = prefs.maxVideoHeight,
+            network = abrNetworkClassFor(context),
+            mirrorUrl = prepared.url,
+        )
         // Zero-reprepare: LANE_STANDBY/SHADOW + CastRelay warm body → skip CDN
         // prefetch and let load → prepare reuse the already-warm playlist.
         val audioKey = prefs.audio.trim().lowercase().ifBlank { "sub" }
@@ -405,7 +415,7 @@ fun LocalFirstApp(
                 route.anilistId, episode, audioKey, PlayableWarmCache.LANE_SHADOW,
             ),
         )
-        val warmHit = helper.isWarmHit(prepared.url, prefs.maxVideoHeight)
+        val warmHit = helper.isWarmHit(prepared.url, ceiling)
         val prepareHit = castAwaySoftReplacePrepareHit(laneHolds, warmHit)
         if (castAwaySoftReplaceSkipPrefetch(prepareHit)) {
             android.util.Log.i(
@@ -413,8 +423,8 @@ fun LocalFirstApp(
                 "Cast-away SoftReplace prepare-hit host=${playableHost(prepared.url)} — zero-reprepare",
             )
         } else if (!warmHit) {
-            // Cold SoftReplace lead — prime CastRelay under the Quality ceiling.
-            runCatching { helper.prefetchForCastSwitch(prepared, prefs.maxVideoHeight) }
+            // Cold SoftReplace lead — prime CastRelay under the path-aware ceiling.
+            runCatching { helper.prefetchForCastSwitch(prepared, ceiling) }
         }
         helper.load(
             source = prepared,
@@ -422,7 +432,7 @@ fun LocalFirstApp(
             episode = episode,
             positionMs = positionMs,
             anilistId = route.anilistId,
-            maxVideoHeight = prefs.maxVideoHeight,
+            maxVideoHeight = ceiling,
             onReady = {
                 CastAwayHandoff.endFailover()
                 CastAwayHandoff.bindPlaylist(sources, srcIndex)

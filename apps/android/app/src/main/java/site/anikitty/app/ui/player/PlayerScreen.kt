@@ -130,6 +130,7 @@ import site.anikitty.app.cast.CAST_CAPTION_PUSH_POLL_MS
 import site.anikitty.app.cast.castCaptionKey
 import site.anikitty.app.cast.castEffectiveMaxHeight
 import site.anikitty.app.cast.castHeightKey
+import site.anikitty.app.cast.castHostPathRttMs
 import site.anikitty.app.cast.castMidCastIdentityHeight
 import site.anikitty.app.cast.castMidCastShouldDeferNetworkOnlyReload
 import site.anikitty.app.cast.castMidCastShouldReclampRelayNotReload
@@ -2227,9 +2228,16 @@ fun PlayerScreen(
         return castSelectedChipHeight(selectedVideoId = id, optionHeight = fromOpt)
     }
 
-    /** Relay ceiling — Auto / locked chips clamped under liveAbrNetwork. */
-    fun castMaxHeight(): Int? =
-        castEffectiveMaxHeight(selectedHeight = castSelectedHeight(), network = liveAbrNetwork)
+    /**
+     * Relay ceiling — Auto / locked chips clamped under liveAbrNetwork ∩
+     * remembered CDN path RTT for [forUrl] (SoftReplace target / settled mirror).
+     */
+    fun castMaxHeight(forUrl: String? = source?.url): Int? =
+        castEffectiveMaxHeight(
+            selectedHeight = castSelectedHeight(),
+            network = liveAbrNetwork,
+            hostRttMs = castHostPathRttMs(forUrl),
+        )
 
     fun loadOntoCast(helper: CastSessionHelper, src: PlayableSource) {
         if (!castAlive.get()) return
@@ -2757,7 +2765,8 @@ fun PlayerScreen(
         ) {
             return@LaunchedEffect
         }
-        val ceiling = castMaxHeight()
+        // Path-cap under the SoftReplace lead host — not the settled mirror.
+        val ceiling = castMaxHeight(standby.url)
         withContext(Dispatchers.IO) {
             helper.prefetchForCastSwitch(standby, ceiling)
         }
@@ -2806,7 +2815,7 @@ fun PlayerScreen(
         ) {
             return@LaunchedEffect
         }
-        val ceiling = castMaxHeight()
+        val ceiling = castMaxHeight(next.url)
         withContext(Dispatchers.IO) {
             helper.prefetchForCastSwitch(next, ceiling)
         }
@@ -3066,7 +3075,6 @@ fun PlayerScreen(
             limit = free,
         )
         if (indices.isEmpty()) return@LaunchedEffect
-        val ceiling = castMaxHeight()
         withContext(Dispatchers.IO) {
             for (index in indices) {
                 if (helper.isLoadInFlight()) break
@@ -3081,7 +3089,8 @@ fun PlayerScreen(
                 )
                 if (freeNow <= 0) break
                 val sibling = playlist.getOrNull(index) ?: continue
-                helper.prefetchForCastSwitch(sibling, ceiling)
+                // Per-sibling path ceiling — weak Race peers warm under SoftReplace caps.
+                helper.prefetchForCastSwitch(sibling, castMaxHeight(sibling.url))
             }
         }
     }

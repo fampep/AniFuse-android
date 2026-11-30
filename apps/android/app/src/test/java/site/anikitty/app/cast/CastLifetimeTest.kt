@@ -900,6 +900,68 @@ class CastLifetimeTest {
     }
 
     @Test
+    fun softReplaceCeilingClampsWeakPathEvenOnWifi() {
+        // SoftReplace Auto onto a dying mirror — path ∩ network, not stamp alone.
+        assertEquals(
+            480,
+            castEffectiveMaxHeight(
+                selectedHeight = null,
+                network = AbrNetworkClass.Wifi,
+                hostRttMs = 600L,
+            ),
+        )
+        assertEquals(
+            480,
+            castEffectiveMaxHeight(
+                selectedHeight = 1080,
+                network = AbrNetworkClass.Wifi,
+                hostRttMs = 600L,
+            ),
+        )
+        assertEquals(
+            720,
+            castEffectiveMaxHeight(
+                selectedHeight = 1080,
+                network = AbrNetworkClass.Wifi,
+                hostRttMs = 400L,
+            ),
+        )
+        assertEquals(
+            1080,
+            castEffectiveMaxHeight(
+                selectedHeight = 1080,
+                network = AbrNetworkClass.Wifi,
+                hostRttMs = 200L,
+            ),
+        )
+        assertEquals(
+            1080,
+            castEffectiveMaxHeight(
+                selectedHeight = 1080,
+                network = AbrNetworkClass.Wifi,
+                hostRttMs = 80L,
+            ),
+        )
+        // Metered SoftReplace stays at the tighter of stamp / path / net.
+        assertEquals(
+            480,
+            castSoftReplaceMaxHeight(
+                stampedHeight = 1080,
+                network = AbrNetworkClass.Metered,
+                mirrorUrl = null,
+            ),
+        )
+        assertEquals(
+            null,
+            castSoftReplaceMaxHeight(
+                stampedHeight = null,
+                network = AbrNetworkClass.Wifi,
+                mirrorUrl = null,
+            ),
+        )
+    }
+
+    @Test
     fun selectedChipHeightKeepsAutoNullForJoinLive() {
         assertEquals(null, castSelectedChipHeight(selectedVideoId = "auto", optionHeight = 1080))
         assertEquals(720, castSelectedChipHeight(selectedVideoId = "720p", optionHeight = 720))
