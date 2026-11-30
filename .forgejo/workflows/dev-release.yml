@@ -52,9 +52,13 @@ jobs:
       - name: Checkout
         # Repo is public — clone without auth. JWT is Bearer-only and breaks
         # actions/checkout basic-auth; elevated writes use JWT later.
+        # Full history + tags so release notes can list every commit since the
+        # previous tag in one place.
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
 
       - name: Next dev version
@@ -226,16 +230,29 @@ jobs:
         run: |
           set -euo pipefail
           auth=(-H "Authorization: Bearer ${FORGEJO_TOKEN}")
+          sha="${{ steps.commit.outputs.sha }}"
+          version="${{ steps.ver.outputs.name }}"
+          prev=""
           if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
-            curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=100" \
-              | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{JSON.parse(d).filter(r=>!r.prerelease).forEach(r=>console.log(r.tag_name))})" > stable-tags.txt
-            prev="$(head -n 1 stable-tags.txt || true)"
-            rm -f stable-tags.txt
+            # Prefer previous Forgejo stable release; fall back to newest x.y.z git tag.
+            prev="$(
+              curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=100" \
+                | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const a=JSON.parse(d).filter(r=>!r.prerelease); process.stdout.write((a[0]&&a[0].tag_name)||'')})"
+            )"
+            if [ -z "$prev" ]; then
+              prev="$(git tag -l --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
+            fi
           else
-            prev="$(curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=1" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const a=JSON.parse(d); process.stdout.write((a[0]&&a[0].tag_name)||'')})")"
+            prev="$(
+              curl -fsS "${auth[@]}" "$API/repos/$REPO/releases?limit=1" \
+                | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const a=JSON.parse(d); process.stdout.write((a[0]&&a[0].tag_name)||'')})"
+            )"
+          fi
+          # Never compare a tag to itself (rolling republish / first cut race).
+          if [ -n "$prev" ] && [ "$prev" = "$version" ]; then
+            prev="$(git tag -l --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | grep -vxF "$version" | head -n1 || true)"
           fi
           echo "previous=$prev" >> "$GITHUB_OUTPUT"
-          version="${{ steps.ver.outputs.name }}"
           {
             if [ -f docs/release-notes/_readme-warning.md ]; then
               cat docs/release-notes/_readme-warning.md
@@ -254,11 +271,24 @@ jobs:
               cat "docs/release-notes/v${version}.md"
               printf '\n'
             fi
-            if [ -n "$prev" ]; then
-              printf '## Full Changelog\n\n'
-              printf 'Compared to `%s` → `%s` (`%s`).\n' "$prev" "$version" "${{ steps.commit.outputs.sha }}"
+            printf '## Full Changelog\n\n'
+            if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
+              printf 'Compared to `%s` → `%s` (`%s`).\n\n' "$prev" "$version" "$sha"
+              printf '### Commits\n\n'
+              # One list, every subject since the previous tag (skip empty / version-bump noise kept for honesty).
+              git log --reverse --pretty=format:'- %s (`%h`)' "${prev}..${sha}"
+              printf '\n'
+            elif [ -n "$prev" ]; then
+              printf 'Compared to `%s` → `%s` (`%s`).\n\n' "$prev" "$version" "$sha"
+              printf '### Commits\n\n'
+              # Tag missing locally — still list recent history on this SHA.
+              git log --reverse --pretty=format:'- %s (`%h`)' --max-count=200 "$sha"
+              printf '\n'
             else
-              printf '## Full Changelog\n\nFirst Forgejo-hosted release on this line.\n'
+              printf 'First Forgejo-hosted release on this line.\n\n'
+              printf '### Commits\n\n'
+              git log --reverse --pretty=format:'- %s (`%h`)' --max-count=200 "$sha"
+              printf '\n'
             fi
           } > notes.md
 
