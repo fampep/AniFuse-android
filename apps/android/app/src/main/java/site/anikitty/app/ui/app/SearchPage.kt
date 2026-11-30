@@ -44,22 +44,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Close
-import site.anikitty.app.ui.icons.FluentuiSystemIconsFilter
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
@@ -78,17 +72,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -390,27 +380,46 @@ fun SearchFeed(
                         }
                     }
                 }
+                if (showingResults && items.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "${items.size}${if (!end) "+" else ""} results",
+                            color = palette.text,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 13.sp,
+                            letterSpacing = (-0.2).sp,
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 if (!showingResults && recent.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
                         Text(
                             "Recent",
-                            color = palette.muted,
-                            fontWeight = FontWeight.SemiBold,
+                            color = palette.text,
+                            fontWeight = FontWeight.Black,
                             fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            letterSpacing = (-0.2).sp,
+                            modifier = Modifier
+                                .padding(bottom = 8.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             recent.forEach { saved ->
-                                SearchFilterChip(saved, selected = false) {
+                                SpaceChip(saved, selected = false) {
                                     query = saved
                                     runSearch(saved)
                                 }
                             }
-                            SearchFilterChip("Clear", selected = true) { persistRecent(emptyList()) }
+                            SpaceChip("Clear", selected = true) { persistRecent(emptyList()) }
                         }
                         }
                     }
@@ -420,9 +429,13 @@ fun SearchFeed(
                         Text(
                             "Trending",
                             color = palette.text,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            fontWeight = FontWeight.Black,
+                            fontSize = 16.sp,
+                            letterSpacing = (-0.3).sp,
+                            modifier = Modifier
+                                .padding(top = 8.dp, bottom = 8.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -481,15 +494,14 @@ fun SearchFeed(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .background(palette.page.copy(alpha = 0.94f))
                 .statusBarsPadding()
                 .padding(bottom = 8.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         "FIND",
                         color = palette.muted,
@@ -505,21 +517,15 @@ fun SearchFeed(
                         letterSpacing = (-0.8).sp,
                     )
                 }
-                HeaderDisc(onClick = { asGrid = !asGrid }) {
-                    Icon(
-                        if (asGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                        contentDescription = if (asGrid) "List" else "Grid",
-                        tint = palette.text.copy(alpha = 0.75f),
-                        modifier = Modifier.size(16.dp),
+                SpaceHeaderChrome {
+                    SpaceChromeAction(
+                        if (asGrid) "List" else "Grid",
+                        onClick = { asGrid = !asGrid },
                     )
-                }
-                Spacer(Modifier.width(8.dp))
-                HeaderDisc(onClick = { filtersOpen = true }, selected = filtersOpen || pick.on()) {
-                    Icon(
-                        FluentuiSystemIconsFilter,
-                        contentDescription = "Filters",
-                        tint = if (filtersOpen || pick.on()) palette.text else palette.text.copy(alpha = 0.75f),
-                        modifier = Modifier.size(16.dp),
+                    SpaceChromeAction(
+                        if (chips.isNotEmpty()) "Filters · ${chips.size}" else "Filters",
+                        onClick = { filtersOpen = true },
+                        selected = filtersOpen || pick.on(),
                     )
                 }
             }
@@ -590,7 +596,7 @@ fun SearchFeed(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     suggestions.forEach { anime ->
-                        SearchFilterChip(anime.title, selected = false) {
+                        SpaceChip(anime.title, selected = false) {
                             scope.launch { historyDao.touchFromCatalog(anime) }
                             onOpen(anime)
                         }
@@ -599,23 +605,39 @@ fun SearchFeed(
             }
             if (chips.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    lazyItems(chips, key = { it.label }) { chip ->
+                    chips.forEach { chip ->
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.text.copy(alpha = 0.12f))
-                                .border(1.dp, palette.text.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                                .clickable(onClick = chip.clear)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .defaultMinSize(minHeight = 36.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                                .spacePress(chip.clear)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .semantics { contentDescription = "Remove ${chip.label}" },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(chip.label, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(
+                                chip.label,
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
                             Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Filled.Close, contentDescription = "Remove ${chip.label}", tint = palette.text, modifier = Modifier.size(12.dp))
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = null,
+                                tint = palette.text.copy(alpha = 0.75f),
+                                modifier = Modifier.size(12.dp),
+                            )
                         }
                     }
                 }
@@ -639,7 +661,12 @@ fun SearchFeed(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Filters", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                SpaceHeaderChrome {
+                    SpaceChromeAction("Filters")
+                    if (pick.on()) {
+                        SpaceChromeAction("Clear", onClick = { update(SearchPick()) })
+                    }
+                }
                 FilterChoice("FORMAT", listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"), pick.format, ::formatLabel) {
                     update(pick.copy(format = it))
                 }
@@ -685,28 +712,22 @@ fun SearchFeed(
                 ) { a, b ->
                     update(pick.copy(durationFrom = a.takeIf { it > 1 }, durationTo = b.takeIf { it < 180 }))
                 }
-                Text("GENRES", color = palette.text.copy(alpha = 0.4f), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                SpaceLabel("GENRES", padded = false)
                 FlowChips(SearchGenres, pick.genres) { name ->
                     val next = if (name in pick.genres) pick.genres - name else pick.genres + name
                     update(pick.copy(genres = next))
                 }
-                Text("TAGS", color = palette.text.copy(alpha = 0.4f), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                SpaceLabel("TAGS", padded = false)
                 FlowChips(SearchTags, pick.tags) { name ->
                     val next = if (name in pick.tags) pick.tags - name else pick.tags + name
                     update(pick.copy(tags = next))
                 }
-                Text("SORT BY", color = palette.text.copy(alpha = 0.4f), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                SpaceLabel("SORT BY", padded = false)
                 FlowChips(
                     listOf("POPULARITY_DESC", "SCORE_DESC", "TRENDING_DESC", "START_DATE_DESC", "EPISODES_DESC"),
                     setOf(pick.sort),
                     label = ::sortLabel,
                 ) { id -> update(pick.copy(sort = id)) }
-                Button(
-                    onClick = { update(SearchPick()) },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.text.copy(alpha = 0.12f), contentColor = palette.text),
-                ) { Text("Clear all filters", fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -753,16 +774,15 @@ private fun FilterChoice(
     label: (String) -> String,
     onPick: (String?) -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     Column {
-        Text(title, color = palette.text.copy(alpha = 0.4f), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+        SpaceLabel(title, padded = false)
         Spacer(Modifier.height(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                SearchFilterChip("Any", selected = selected == null) { onPick(null) }
+                SpaceChip("Any", selected = selected == null) { onPick(null) }
             }
             lazyItems(values) { value ->
-                SearchFilterChip(label(value), selected = selected == value) {
+                SpaceChip(label(value), selected = selected == value) {
                     onPick(if (selected == value) null else value)
                 }
             }
@@ -779,7 +799,7 @@ private fun FlowChips(
 ) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         lazyItems(values) { value ->
-            SearchFilterChip(label(value), selected = value in selected) { onToggle(value) }
+            SpaceChip(label(value), selected = value in selected) { onToggle(value) }
         }
     }
 }
@@ -797,12 +817,15 @@ private fun RangeBlock(
     var local by remember(start, end) { mutableStateOf(start..end) }
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, color = palette.text.copy(alpha = 0.4f), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+            SpaceLabel(title, padded = false)
             Text(
                 label(local.start.roundToInt(), local.endInclusive.roundToInt()),
                 color = palette.text,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
+                modifier = Modifier
+                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
         RangeSlider(
@@ -816,42 +839,6 @@ private fun RangeBlock(
                 inactiveTrackColor = palette.hairline,
             ),
         )
-    }
-}
-
-@Composable
-private fun SearchFilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val palette = LocalKittyPalette.current
-    Text(
-        text,
-        color = if (selected) Color.Black else palette.text.copy(alpha = 0.78f),
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-        fontSize = 12.sp,
-        modifier = Modifier
-            .defaultMinSize(minHeight = 44.dp)
-            .then(
-                if (selected) {
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                } else {
-                    Modifier.kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                },
-            )
-            .spacePress(onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    )
-}
-
-@Composable
-private fun HeaderDisc(onClick: () -> Unit, selected: Boolean = false, content: @Composable () -> Unit) {
-    site.anikitty.app.ui.components.StageGlassDisc(
-        onClick = onClick,
-        size = 48.dp,
-        selected = selected,
-    ) {
-        content()
     }
 }
 
