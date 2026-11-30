@@ -503,6 +503,34 @@ class CastRelayTest {
                 listOf("https://cdn-b.example/480/seg-10.m4s"),
             ).map { it.sourceUrl },
         )
+        // Roll-forward: drop trailing obsolete MAP/TS behind the new playhead;
+        // keep overlapping hot lead + init MAP.
+        val rolled = listOf(
+            WarmSegmentBody("https://cdn.example/v/init.mp4", byteArrayOf(1)),
+            WarmSegmentBody("https://cdn.example/v/seg-10.m4s", byteArrayOf(2)),
+            WarmSegmentBody("https://cdn.example/v/seg-11.m4s", byteArrayOf(3)),
+            WarmSegmentBody("https://cdn.example/v/seg-12.m4s", byteArrayOf(4)),
+        )
+        val hotLead = listOf(
+            "https://cdn.example/v/init.mp4",
+            "https://cdn.example/v/seg-12.m4s",
+            "https://cdn.example/v/seg-13.m4s",
+            "https://cdn.example/v/seg-14.m4s",
+        )
+        assertEquals(
+            listOf(
+                "https://cdn.example/v/init.mp4",
+                "https://cdn.example/v/seg-12.m4s",
+            ),
+            castSegmentWarmSlotsEvictTrailing(rolled, hotLead).map { it.sourceUrl },
+        )
+        assertTrue(castSegmentWarmShouldEvictTrailingOnSpan(4_800L))
+        assertFalse(castSegmentWarmShouldEvictTrailingOnSpan(0L))
+        // Thin-lead fill must not clear a prior muted span via empty keep.
+        assertEquals(
+            rolled.map { it.sourceUrl },
+            castSegmentWarmSlotsEvictTrailing(rolled, rolled.map { it.sourceUrl }).map { it.sourceUrl },
+        )
         // Path-drop retarget prefers live ShadowStandby span over remembered.
         assertEquals(
             6_000L,

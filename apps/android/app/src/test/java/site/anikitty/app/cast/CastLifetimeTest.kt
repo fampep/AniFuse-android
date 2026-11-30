@@ -1198,6 +1198,24 @@ class CastLifetimeTest {
         )
         assertEquals(3_200L, CAST_ROLLING_FORWARD_WARM_MARGIN_MS)
         assertEquals(2_000L, CAST_ROLLING_FORWARD_SETTLE_INTERVAL_MS)
+        // Roll-forward muted span must evict trailing bodies; thin lead must not.
+        assertTrue(castSegmentWarmShouldEvictTrailingOnSpan(6_000L))
+        assertFalse(castSegmentWarmShouldEvictTrailingOnSpan(0L))
+        val trailing = listOf(
+            WarmSegmentBody("https://cdn.example/ts/seg-1.ts", byteArrayOf(1)),
+            WarmSegmentBody("https://cdn.example/ts/seg-2.ts", byteArrayOf(2)),
+            WarmSegmentBody("https://cdn.example/ts/seg-3.ts", byteArrayOf(3)),
+        )
+        assertEquals(
+            listOf("https://cdn.example/ts/seg-3.ts"),
+            castSegmentWarmSlotsEvictTrailing(
+                trailing,
+                listOf(
+                    "https://cdn.example/ts/seg-3.ts",
+                    "https://cdn.example/ts/seg-4.ts",
+                ),
+            ).map { it.sourceUrl },
+        )
     }
 
     @Test

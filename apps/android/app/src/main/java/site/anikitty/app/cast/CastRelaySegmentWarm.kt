@@ -160,11 +160,11 @@ internal fun castSegmentWarmNeedsVariantRetarget(playlistText: String): Boolean 
     playlistText.contains("#EXT-X-STREAM-INF", ignoreCase = true)
 
 /**
- * Keep only segment warm slots that still appear in the tighter variant's
- * playhead-aligned lead span. Taller-variant leftovers would paint a 1080
- * window after SoftReplace already clamped the master to 480.
+ * Keep only segment warm slots that still appear in [keepUrls]. Used by
+ * SoftReplace path-height retarget (drop taller-variant leftovers) and by
+ * muted-window roll-forward (drop trailing obsolete MAP/TS/fMP4).
  */
-internal fun castSegmentWarmSlotsRetarget(
+internal fun castSegmentWarmSlotsKeepLead(
     slots: List<WarmSegmentBody>,
     keepUrls: Collection<String>,
 ): List<WarmSegmentBody> {
@@ -174,6 +174,33 @@ internal fun castSegmentWarmSlotsRetarget(
         keepUrls.any { castSegmentWarmMatches(slot.sourceUrl, it) }
     }
 }
+
+/**
+ * Keep only segment warm slots that still appear in the tighter variant's
+ * playhead-aligned lead span. Taller-variant leftovers would paint a 1080
+ * window after SoftReplace already clamped the master to 480.
+ */
+internal fun castSegmentWarmSlotsRetarget(
+    slots: List<WarmSegmentBody>,
+    keepUrls: Collection<String>,
+): List<WarmSegmentBody> = castSegmentWarmSlotsKeepLead(slots, keepUrls)
+
+/**
+ * When the muted media-sequence window rolls forward, drop MAP/TS/fMP4 bodies
+ * that fall behind the new playhead. Keeps only the hot lead span so
+ * SoftReplace cannot paint obsolete trailing sequence slots.
+ */
+internal fun castSegmentWarmSlotsEvictTrailing(
+    slots: List<WarmSegmentBody>,
+    keepUrls: Collection<String>,
+): List<WarmSegmentBody> = castSegmentWarmSlotsKeepLead(slots, keepUrls)
+
+/**
+ * Muted-window warm ([spanMs] > 0) must evict trailing obsolete bodies before
+ * filling the new hot lead. Thin-lead fills ([spanMs] = 0) leave siblings alone.
+ */
+internal fun castSegmentWarmShouldEvictTrailingOnSpan(spanMs: Long): Boolean =
+    spanMs.coerceAtLeast(0L) > 0L
 
 /**
  * EXT-X-MAP URI (if any) plus the first media segment URLs from a *media*

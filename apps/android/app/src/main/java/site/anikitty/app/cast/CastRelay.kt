@@ -336,6 +336,8 @@ class CastRelay(context: Context) {
     /**
      * Resolve media playlist (follow Quality-capped variant when needed), then
      * cache MAP + playhead-aligned media segment bodies into [segmentWarmSlots].
+     * Muted-window rolls ([spanMs] > 0) evict trailing obsolete bodies first so
+     * SoftReplace cannot paint MAP/TS/fMP4 behind the new playhead.
      */
     private fun warmLeadSegments(
         text: String,
@@ -346,6 +348,11 @@ class CastRelay(context: Context) {
     ): Int {
         val leads = resolvePlayheadLeadUrls(text, baseUrl, maxHeight, playheadMs, spanMs)
         if (leads.isEmpty()) return 0
+        if (castSegmentWarmShouldEvictTrailingOnSpan(spanMs)) {
+            synchronized(segmentWarmLock) {
+                segmentWarmSlots = castSegmentWarmSlotsEvictTrailing(segmentWarmSlots, leads)
+            }
+        }
         return warmLeadSegmentBodies(leads)
     }
 
