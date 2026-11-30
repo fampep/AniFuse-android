@@ -524,6 +524,65 @@ class CastRelayTest {
             ),
             castSegmentWarmSlotsEvictTrailing(rolled, hotLead).map { it.sourceUrl },
         )
+        // Dropped trailing URLs are the SoftReplace disk/allowlist fence targets.
+        assertEquals(
+            listOf(
+                "https://cdn.example/v/seg-10.m4s",
+                "https://cdn.example/v/seg-11.m4s",
+            ),
+            castSegmentWarmSlotsDroppedTrailing(rolled, hotLead).map { it.sourceUrl },
+        )
+        assertEquals(
+            setOf(
+                "https://cdn.example/v/init.mp4",
+                "https://cdn.example/v/seg-12.m4s",
+                "https://cdn.example/master.m3u8",
+            ),
+            castAllowlistDropTrailing(
+                allowed = setOf(
+                    "https://cdn.example/v/init.mp4",
+                    "https://cdn.example/v/seg-10.m4s",
+                    "https://cdn.example/v/seg-11.m4s",
+                    "https://cdn.example/v/seg-12.m4s",
+                    "https://cdn.example/master.m3u8",
+                ),
+                dropUrls = listOf(
+                    "https://cdn.example/v/seg-10.m4s",
+                    "https://cdn.example/v/seg-11.m4s",
+                ),
+            ),
+        )
+        // Host-agnostic: CDN-B peer of a dropped path leaves the allowlist too.
+        assertEquals(
+            setOf("https://cdn-a.example/v/seg-12.m4s"),
+            castAllowlistDropTrailing(
+                allowed = setOf(
+                    "https://cdn-a.example/v/seg-10.m4s",
+                    "https://cdn-a.example/v/seg-12.m4s",
+                ),
+                dropUrls = listOf("https://cdn-b.example/v/seg-10.m4s"),
+            ),
+        )
+        // Armed keep fence blocks disk→RAM rehydrate of trailing sequences.
+        assertTrue(
+            castSegmentWarmMayRehydrateFromDisk(
+                "https://cdn.example/v/seg-12.m4s",
+                hotLead,
+            ),
+        )
+        assertFalse(
+            castSegmentWarmMayRehydrateFromDisk(
+                "https://cdn.example/v/seg-10.m4s",
+                hotLead,
+            ),
+        )
+        // Empty fence (thin-lead / stopped) leaves ShadowStandby handoff open.
+        assertTrue(
+            castSegmentWarmMayRehydrateFromDisk(
+                "https://cdn.example/v/seg-10.m4s",
+                emptyList(),
+            ),
+        )
         assertTrue(castSegmentWarmShouldEvictTrailingOnSpan(4_800L))
         assertFalse(castSegmentWarmShouldEvictTrailingOnSpan(0L))
         // Thin-lead fill must not clear a prior muted span via empty keep.

@@ -1206,15 +1206,47 @@ class CastLifetimeTest {
             WarmSegmentBody("https://cdn.example/ts/seg-2.ts", byteArrayOf(2)),
             WarmSegmentBody("https://cdn.example/ts/seg-3.ts", byteArrayOf(3)),
         )
+        val hotLead = listOf(
+            "https://cdn.example/ts/seg-3.ts",
+            "https://cdn.example/ts/seg-4.ts",
+        )
         assertEquals(
             listOf("https://cdn.example/ts/seg-3.ts"),
-            castSegmentWarmSlotsEvictTrailing(
-                trailing,
-                listOf(
+            castSegmentWarmSlotsEvictTrailing(trailing, hotLead).map { it.sourceUrl },
+        )
+        // Disk/allowlist fence targets = RAM slots SoftReplace must not rehydrate.
+        assertEquals(
+            listOf(
+                "https://cdn.example/ts/seg-1.ts",
+                "https://cdn.example/ts/seg-2.ts",
+            ),
+            castSegmentWarmSlotsDroppedTrailing(trailing, hotLead).map { it.sourceUrl },
+        )
+        assertFalse(
+            castSegmentWarmMayRehydrateFromDisk(
+                "https://cdn.example/ts/seg-1.ts",
+                hotLead,
+            ),
+        )
+        assertTrue(
+            castSegmentWarmMayRehydrateFromDisk(
+                "https://cdn.example/ts/seg-3.ts",
+                hotLead,
+            ),
+        )
+        assertEquals(
+            setOf("https://cdn.example/ts/seg-3.ts"),
+            castAllowlistDropTrailing(
+                allowed = setOf(
+                    "https://cdn.example/ts/seg-1.ts",
+                    "https://cdn.example/ts/seg-2.ts",
                     "https://cdn.example/ts/seg-3.ts",
-                    "https://cdn.example/ts/seg-4.ts",
                 ),
-            ).map { it.sourceUrl },
+                dropUrls = listOf(
+                    "https://cdn.example/ts/seg-1.ts",
+                    "https://cdn.example/ts/seg-2.ts",
+                ),
+            ),
         )
     }
 

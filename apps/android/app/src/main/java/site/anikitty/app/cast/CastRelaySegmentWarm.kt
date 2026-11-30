@@ -196,6 +196,51 @@ internal fun castSegmentWarmSlotsEvictTrailing(
 ): List<WarmSegmentBody> = castSegmentWarmSlotsKeepLead(slots, keepUrls)
 
 /**
+ * Segment warm slots that fall behind the new muted-window lead — RAM eviction
+ * targets. SoftReplace must also fence these off disk / allowlist so
+ * [serveCachedSegment] cannot rehydrate them into warm slots.
+ */
+internal fun castSegmentWarmSlotsDroppedTrailing(
+    slots: List<WarmSegmentBody>,
+    keepUrls: Collection<String>,
+): List<WarmSegmentBody> {
+    if (slots.isEmpty()) return emptyList()
+    if (keepUrls.isEmpty()) return slots
+    return slots.filter { slot ->
+        keepUrls.none { castSegmentWarmMatches(slot.sourceUrl, it) }
+    }
+}
+
+/**
+ * Strip trailing/evicted segment URLs from a CastRelay allowlist so SoftReplace
+ * cannot request obsolete MAP/TS after muted-window roll-forward. Host-agnostic
+ * identity matches CDN-A / CDN-B peers of the same path.
+ */
+internal fun castAllowlistDropTrailing(
+    allowed: Set<String>,
+    dropUrls: Collection<String>,
+): Set<String> {
+    if (allowed.isEmpty() || dropUrls.isEmpty()) return allowed
+    return allowed.filterNot { url ->
+        dropUrls.any { castSegmentWarmMatches(url, it) }
+    }.toSet()
+}
+
+/**
+ * Disk→RAM rehydrate fence for [serveCachedSegment]. An armed muted-window keep
+ * fence only admits hot-lead URLs; an empty fence (thin-lead / stopped) leaves
+ * ShadowStandby handoff unrestricted.
+ */
+internal fun castSegmentWarmMayRehydrateFromDisk(
+    requestUrl: String,
+    keepFence: Collection<String>,
+): Boolean {
+    if (requestUrl.isBlank()) return false
+    if (keepFence.isEmpty()) return true
+    return keepFence.any { castSegmentWarmMatches(it, requestUrl) }
+}
+
+/**
  * Muted-window warm ([spanMs] > 0) must evict trailing obsolete bodies before
  * filling the new hot lead. Thin-lead fills ([spanMs] = 0) leave siblings alone.
  */
@@ -422,6 +467,28 @@ internal fun castRelayPreferredVariantUri(
             .thenBy { it.uri },
     )
     return ranked.firstOrNull()?.uri?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * Drop trailing/evicted sequence bodies from the shared ShadowStandby LRU so
+ * SoftReplace cannot rehydrate them into CastRelay warm slots after RAM eviction.
+ */
+@OptIn(UnstableApi::class)
+internal fun shadowStandbyRemoveCached(
+    context: Context,
+    urls: Collection<String>,
+) {
+    if (urls.isEmpty()) return
+    runCatching {
+        val cache = ShadowStandbyCache.get(context)
+        val keyFactory = shadowStandbyCacheKeyFactory()
+        for (url in urls) {
+            val trimmed = url.trim()
+            if (trimmed.isEmpty()) continue
+            val key = keyFactory.buildCacheKey(DataSpec(Uri.parse(trimmed)))
+            cache.removeResource(key)
+        }
+    }
 }
 
 /**

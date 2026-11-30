@@ -118,6 +118,12 @@ class CastRelay(context: Context) {
      */
     private val segmentWarmLock = Any()
     private var segmentWarmSlots: List<WarmSegmentBody> = emptyList()
+    /**
+     * Armed muted-window hot-lead URLs. When non-empty, [serveCachedSegment]
+     * must not rehydrate ShadowStandby disk bodies outside this fence after
+     * trailing RAM eviction.
+     */
+    private var segmentWarmKeepFence: List<String> = emptyList()
     /** "ts" or "fmp4" only when the playlist proves it. Null lets the receiver sniff. */
     @Volatile var segmentPack: String? = null
         private set
@@ -336,8 +342,9 @@ class CastRelay(context: Context) {
     /**
      * Resolve media playlist (follow Quality-capped variant when needed), then
      * cache MAP + playhead-aligned media segment bodies into [segmentWarmSlots].
-     * Muted-window rolls ([spanMs] > 0) evict trailing obsolete bodies first so
-     * SoftReplace cannot paint MAP/TS/fMP4 behind the new playhead.
+     * Muted-window rolls ([spanMs] > 0) evict trailing obsolete bodies first —
+     * RAM, ShadowStandby disk, and allowlist — so SoftReplace cannot paint
+     * MAP/TS/fMP4 behind the new playhead via [serveCachedSegment] rehydrate.
      */
     private fun warmLeadSegments(
         text: String,
@@ -349,11 +356,30 @@ class CastRelay(context: Context) {
         val leads = resolvePlayheadLeadUrls(text, baseUrl, maxHeight, playheadMs, spanMs)
         if (leads.isEmpty()) return 0
         if (castSegmentWarmShouldEvictTrailingOnSpan(spanMs)) {
-            synchronized(segmentWarmLock) {
-                segmentWarmSlots = castSegmentWarmSlotsEvictTrailing(segmentWarmSlots, leads)
-            }
+            fenceTrailingSegmentWarm(leads)
         }
         return warmLeadSegmentBodies(leads)
+    }
+
+    /**
+     * Drop trailing warm bodies from RAM, arm the disk-rehydrate keep fence,
+     * strip them from the live/prior allowlist, and remove ShadowStandby disk
+     * resources so SoftReplace cannot paint obsolete sequence slots.
+     */
+    private fun fenceTrailingSegmentWarm(leads: List<String>) {
+        val dropped = synchronized(segmentWarmLock) {
+            val trailing = castSegmentWarmSlotsDroppedTrailing(segmentWarmSlots, leads)
+            segmentWarmSlots = castSegmentWarmSlotsEvictTrailing(segmentWarmSlots, leads)
+            segmentWarmKeepFence = leads
+            trailing
+        }
+        if (dropped.isEmpty()) return
+        val dropUrls = dropped.map { it.sourceUrl }
+        synchronized(allowLock) {
+            liveAllowed = castAllowlistDropTrailing(liveAllowed, dropUrls)
+            priorAllowed = castAllowlistDropTrailing(priorAllowed, dropUrls)
+        }
+        shadowStandbyRemoveCached(appContext, dropUrls)
     }
 
     /** Preferred-variant media playlist → MAP + playhead-aligned segment URLs. */
@@ -417,6 +443,10 @@ class CastRelay(context: Context) {
                 warm.body
             }
             else -> {
+                // Muted-window roll fences disk rehydrate to the hot lead so
+                // SoftReplace cannot resurrect trailing MAP/TS into warm slots.
+                val fence = synchronized(segmentWarmLock) { segmentWarmKeepFence }
+                if (!castSegmentWarmMayRehydrateFromDisk(url, fence)) return false
                 val shadow = shadowStandbyCachedBytes(appContext, url) ?: return false
                 val media = castRelayUnwrapSegment(shadow)
                 if (media.isEmpty() || media.size > CAST_SEGMENT_WARM_MAX_BYTES) return false
@@ -634,7 +664,10 @@ class CastRelay(context: Context) {
         acceptThread = null
         cachedPlaylist = null
         synchronized(warmLock) { warmSlots = emptyList() }
-        synchronized(segmentWarmLock) { segmentWarmSlots = emptyList() }
+        synchronized(segmentWarmLock) {
+            segmentWarmSlots = emptyList()
+            segmentWarmKeepFence = emptyList()
+        }
         synchronized(allowLock) {
             liveAllowed = emptySet()
             priorAllowed = emptySet()
