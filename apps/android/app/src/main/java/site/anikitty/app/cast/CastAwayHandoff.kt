@@ -209,3 +209,54 @@ internal fun castAwayMaySoftReplace(
     loadInFlight: Boolean,
     hasScreen: Boolean,
 ): Boolean = !hasScreen && (helperCasting || loadInFlight)
+
+/**
+ * SoftReplace must reach [CAST_PLAYER_STATE_PLAYING] (not merely BUFFERING
+ * settle) within this window — otherwise the CDN is hanging and standby
+ * SoftReplace must fire before the TV freezes caption-dark.
+ */
+internal const val CAST_SOFT_REPLACE_TTFB_MS = 8_000L
+
+/**
+ * Mid-cast browse-away BUFFERING with a frozen playhead before SoftReplace.
+ * Matches cold Cast stall budget so theater and Cast-away agree.
+ */
+internal const val CAST_AWAY_BUFFER_STALL_MS = 6_000L
+
+/** Mirror [com.google.android.gms.cast.MediaStatus] ints for pure unit tests. */
+internal const val CAST_PLAYER_STATE_IDLE = 1
+internal const val CAST_PLAYER_STATE_PLAYING = 2
+internal const val CAST_PLAYER_STATE_PAUSED = 3
+internal const val CAST_PLAYER_STATE_BUFFERING = 4
+internal const val CAST_IDLE_REASON_ERROR = 4
+
+/** Idle + ERROR MediaStatus — settled CDN death on the receiver. */
+internal fun castAwayMediaStatusIsError(playerState: Int, idleReason: Int): Boolean =
+    playerState == CAST_PLAYER_STATE_IDLE && idleReason == CAST_IDLE_REASON_ERROR
+
+/**
+ * SoftReplace TTFB: media committed but PLAYING never arrived before [budgetMs].
+ * BUFFERING-only settle is not enough — first picture frame must land.
+ */
+internal fun castSoftReplaceTtfbTimedOut(
+    sawPlaying: Boolean,
+    elapsedMs: Long,
+    budgetMs: Long = CAST_SOFT_REPLACE_TTFB_MS,
+): Boolean = !sawPlaying && elapsedMs >= budgetMs
+
+/**
+ * Browse-away mid-cast stall: receiver stuck buffering with a frozen playhead
+ * past the cold stall budget — SoftReplace standby under CastAwayHandoff.
+ */
+internal fun castAwayBufferStallTimedOut(
+    buffering: Boolean,
+    positionFrozen: Boolean,
+    stallAgeMs: Long,
+    loadInFlight: Boolean,
+    failoverBusy: Boolean,
+    budgetMs: Long = CAST_AWAY_BUFFER_STALL_MS,
+): Boolean {
+    if (loadInFlight || failoverBusy) return false
+    if (!buffering || !positionFrozen) return false
+    return stallAgeMs >= budgetMs
+}

@@ -113,4 +113,50 @@ class CastAwayHandoffTest {
         assertFalse(castAwayMaySoftReplace(helperCasting = true, loadInFlight = false, hasScreen = true))
         assertFalse(castAwayMaySoftReplace(helperCasting = false, loadInFlight = false, hasScreen = false))
     }
+
+    @Test
+    fun mediaStatusErrorIsIdlePlusErrorReason() {
+        assertTrue(castAwayMediaStatusIsError(CAST_PLAYER_STATE_IDLE, CAST_IDLE_REASON_ERROR))
+        assertFalse(castAwayMediaStatusIsError(CAST_PLAYER_STATE_IDLE, 1))
+        assertFalse(castAwayMediaStatusIsError(CAST_PLAYER_STATE_PLAYING, CAST_IDLE_REASON_ERROR))
+        assertFalse(castAwayMediaStatusIsError(CAST_PLAYER_STATE_BUFFERING, CAST_IDLE_REASON_ERROR))
+    }
+
+    @Test
+    fun softReplaceTtfbRequiresPlayingBeforeBudget() {
+        assertFalse(castSoftReplaceTtfbTimedOut(sawPlaying = true, elapsedMs = 60_000L))
+        assertFalse(castSoftReplaceTtfbTimedOut(sawPlaying = false, elapsedMs = CAST_SOFT_REPLACE_TTFB_MS - 1))
+        assertTrue(castSoftReplaceTtfbTimedOut(sawPlaying = false, elapsedMs = CAST_SOFT_REPLACE_TTFB_MS))
+    }
+
+    @Test
+    fun bufferStallIgnoresInFlightAndRequiresFrozenBuffering() {
+        assertFalse(
+            castAwayBufferStallTimedOut(
+                buffering = true,
+                positionFrozen = true,
+                stallAgeMs = CAST_AWAY_BUFFER_STALL_MS,
+                loadInFlight = true,
+                failoverBusy = false,
+            ),
+        )
+        assertFalse(
+            castAwayBufferStallTimedOut(
+                buffering = true,
+                positionFrozen = false,
+                stallAgeMs = CAST_AWAY_BUFFER_STALL_MS,
+                loadInFlight = false,
+                failoverBusy = false,
+            ),
+        )
+        assertTrue(
+            castAwayBufferStallTimedOut(
+                buffering = true,
+                positionFrozen = true,
+                stallAgeMs = CAST_AWAY_BUFFER_STALL_MS,
+                loadInFlight = false,
+                failoverBusy = false,
+            ),
+        )
+    }
 }

@@ -15,8 +15,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.Player
 import kotlinx.coroutines.runBlocking
 import site.anikitty.app.AnikittyApp
 import site.anikitty.app.MainActivity
@@ -35,6 +37,9 @@ class CastPlaybackService : Service() {
     private var shownEpisode: Int = 0
     private val progress = Executors.newSingleThreadExecutor()
     private val ticker = Handler(Looper.getMainLooper())
+    /** Browse-away BUFFERING stall samples — SoftReplace when playhead freezes. */
+    private var bufferStallSinceMs: Long = -1L
+    private var bufferStallPositionMs: Long = -1L
     private val watch = object : CastServiceWatch {
         override fun onSessionEnded() {
             CastLifetime.current()?.stopCasting()
@@ -72,8 +77,69 @@ class CastPlaybackService : Service() {
         override fun run() {
             if (!running) return
             flushProgress()
+            checkBrowseAwayBufferStall()
             ticker.postDelayed(this, PROGRESS_INTERVAL_MS)
         }
+    }
+
+    /**
+     * Theater owns trickle-stall SoftReplace. Browse-away has no PlayerScreen
+     * clock — sample BUFFERING + frozen playhead here and SoftReplace via
+     * [CastAwayBinge.onMediaFailed] under CastAwayHandoff prefs.
+     */
+    private fun checkBrowseAwayBufferStall() {
+        val helper = CastLifetime.current() ?: run {
+            bufferStallSinceMs = -1L
+            return
+        }
+        if (helper.hasScreen() || helper.isLoadInFlight() || CastAwayHandoff.failoverBusy) {
+            bufferStallSinceMs = -1L
+            return
+        }
+        if (!helper.casting) {
+            bufferStallSinceMs = -1L
+            return
+        }
+        val buffering = runCatching {
+            helper.castPlayer.playbackState == Player.STATE_BUFFERING
+        }.getOrDefault(false)
+        val position = helper.receiverPositionMs()
+        val now = SystemClock.elapsedRealtime()
+        if (!buffering) {
+            bufferStallSinceMs = -1L
+            bufferStallPositionMs = position
+            return
+        }
+        if (bufferStallSinceMs < 0L) {
+            bufferStallSinceMs = now
+            bufferStallPositionMs = position
+            return
+        }
+        val frozen = position == bufferStallPositionMs
+        if (!frozen) {
+            bufferStallSinceMs = now
+            bufferStallPositionMs = position
+            return
+        }
+        val age = now - bufferStallSinceMs
+        if (!castAwayBufferStallTimedOut(
+                buffering = true,
+                positionFrozen = true,
+                stallAgeMs = age,
+                loadInFlight = false,
+                failoverBusy = false,
+            )
+        ) {
+            return
+        }
+        bufferStallSinceMs = -1L
+        val go = CastAwayBinge.onMediaFailed
+        if (go != null) {
+            go.invoke("Chromecast stream stalled")
+            return
+        }
+        helper.stopCasting()
+        leaveForeground()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

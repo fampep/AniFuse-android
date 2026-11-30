@@ -529,12 +529,22 @@ fun LocalFirstApp(
         if (!castAwayMaySoftReplace(helper.casting, helper.isLoadInFlight(), helper.hasScreen())) {
             return
         }
+        // SoftReplace walk owns in-flight loads via onError; never double-enter.
         if (CastAwayHandoff.failoverBusy || helper.isLoadInFlight()) return
         val sources = CastAwayHandoff.playlist.ifEmpty { route.sources }
-        if (sources.isEmpty()) return
+        if (sources.isEmpty()) {
+            android.util.Log.w("AniKittyCast", "Cast-away failover has no playlist: $message")
+            return
+        }
         val playingIndex = CastAwayHandoff.sourceIndex
         val failedHost = sources.getOrNull(playingIndex)?.url?.let { playableHost(it) }
+            ?: helper.playingItem?.url?.let { playableHost(it) }
+            ?: helper.loadedItem?.url?.let { playableHost(it) }
         CastAwayHandoff.markDead(failedHost)
+        android.util.Log.w(
+            "AniKittyCast",
+            "Cast-away failover SoftReplace host=$failedHost — $message",
+        )
         val standby = PlayableWarmCache.peek(
             anilistId = route.anilistId,
             episode = route.episode,
@@ -732,6 +742,7 @@ fun LocalFirstApp(
             CastAwayBinge.onWarmNext = null
             CastAwayBinge.onArmCredits = null
             CastAwayBinge.onMediaFailed = null
+            CastLifetime.current()?.setPlaybackFailedListener(null)
             return@LaunchedEffect
         }
         val released = route.anime.releasedEpisodeCount()
@@ -742,12 +753,17 @@ fun LocalFirstApp(
             skip = CastAwayBinge.skipTimes,
             hasNextEpisode = hasNext,
         )
-        CastLifetime.current()?.let { castAwaySyncHandoff(it, audioPref) }
+        val helper = CastLifetime.current()
+        helper?.let { castAwaySyncHandoff(it, audioPref) }
         if (CastAwayHandoff.playlist.isEmpty() && route.sources.isNotEmpty()) {
             CastAwayHandoff.bindPlaylist(route.sources, 0)
         }
+        val failHook: (String) -> Unit = { msg -> castAwayFailoverLive(msg) }
         CastAwayBinge.onRequestNext = { castAwayQueueNext() }
-        CastAwayBinge.onMediaFailed = { msg -> castAwayFailoverLive(msg) }
+        // Direct helper + service parachute — MediaStatus / SoftReplace TTFB /
+        // buffer stall all land on castAwayFailoverLive under Handoff prefs.
+        CastAwayBinge.onMediaFailed = failHook
+        helper?.setPlaybackFailedListener(failHook)
         CastAwayBinge.onWarmNext = warm@{
             if (demo || DemoLibrary.find(route.anilistId) != null) return@warm
             scope.launch {

@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.cast.CastPlayer
@@ -143,6 +144,10 @@ class CastSessionHelper private constructor(
     private val loadHooks = CastListenerSlot<CastLoadHooks>()
     private var sessionWatchInstalled = false
     private val failNotified = AtomicBoolean(false)
+    /** True once MediaStatus reaches PLAYING for the active SoftReplace ticket. */
+    private val softReplaceSawPlaying = AtomicBoolean(false)
+    /** Cancels SoftReplace TTFB watchdog when PLAYING lands or the ticket dies. */
+    private var softReplaceTtfbRunnable: Runnable? = null
 
     /** Item the receiver was given, including a load that has not settled yet. */
     @Volatile internal var loadedItem: CastItemKey? = null
@@ -902,6 +907,7 @@ class CastSessionHelper private constructor(
     /** Drop the in-flight RemoteMediaClient callback so a keep cannot settleReady later. */
     private fun disarmWatchLoad() {
         loadSettled.set(true)
+        cancelSoftReplaceTtfb()
         val client = castContext.sessionManager.currentCastSession?.remoteMediaClient
         statusCallback?.let { previous ->
             runCatching { client?.unregisterCallback(previous) }
@@ -909,15 +915,52 @@ class CastSessionHelper private constructor(
         statusCallback = null
     }
 
+    private fun cancelSoftReplaceTtfb() {
+        softReplaceTtfbRunnable?.let { main.removeCallbacks(it) }
+        softReplaceTtfbRunnable = null
+    }
+
+    /**
+     * SoftReplace TTFB parachute — BUFFERING settle is not first-byte proof.
+     * If PLAYING never lands before [CAST_SOFT_REPLACE_TTFB_MS], fail the ticket
+     * so browse-away SoftReplace walks the standby mirror.
+     */
+    private fun armSoftReplaceTtfb(ticket: Int) {
+        cancelSoftReplaceTtfb()
+        val startedAt = SystemClock.elapsedRealtime()
+        val run = Runnable {
+            softReplaceTtfbRunnable = null
+            if (closed.get() || ticket != generation.get()) return@Runnable
+            if (softReplaceSawPlaying.get()) return@Runnable
+            val elapsed = SystemClock.elapsedRealtime() - startedAt
+            if (!castSoftReplaceTtfbTimedOut(sawPlaying = false, elapsedMs = elapsed)) {
+                return@Runnable
+            }
+            val msg = "Chromecast SoftReplace timed out waiting for media"
+            Log.w(TAG, msg)
+            if (!loadSettled.get()) {
+                settleError(msg, ticket)
+            } else {
+                notifyPlaybackFailed(msg, ticket)
+            }
+        }
+        softReplaceTtfbRunnable = run
+        main.postDelayed(run, CAST_SOFT_REPLACE_TTFB_MS)
+    }
+
     /**
      * After a keep, the follow-up watchLoad is gone. Listen again for the
-     * settled ticket finishing so autoplay / cast-service end still fire.
+     * settled ticket finishing / mid-cast CDN death so autoplay and browse-away
+     * SoftReplace still fire.
      */
     private fun rearmSettledWatch(ticket: Int) {
         if (ticket == 0 || closed.get()) return
         val client = castContext.sessionManager.currentCastSession?.remoteMediaClient ?: return
         loadSettled.set(true)
         endedNotified.set(false)
+        failNotified.set(false)
+        cancelSoftReplaceTtfb()
+        softReplaceSawPlaying.set(true)
         statusCallback?.let { previous -> runCatching { client.unregisterCallback(previous) } }
         val callback = object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
@@ -927,7 +970,20 @@ class CastSessionHelper private constructor(
                 val status = client.mediaStatus ?: return
                 if (castPlaybackFinished(status.playerState, status.idleReason)) {
                     notifySettledPlaybackEnded(ticket)
+                } else if (castAwayMediaStatusIsError(status.playerState, status.idleReason)) {
+                    notifyPlaybackFailed("Chromecast lost this stream", ticket)
                 }
+            }
+
+            override fun onMediaError(error: MediaError) {
+                if (closed.get() || settledTicket.get() != ticket) return
+                if (activeLoadTicket.get() != 0) return
+                val codeText = "${error.detailedErrorCode}"
+                val base = listOfNotNull(error.type, error.reason).joinToString(" ").ifBlank {
+                    "Chromecast lost this stream"
+                }
+                val shown = if (codeText != "null" && codeText != "0") "$base · code $codeText" else base
+                notifyPlaybackFailed(shown, ticket)
             }
         }
         statusCallback = callback
@@ -1209,6 +1265,8 @@ class CastSessionHelper private constructor(
         loadSettled.set(false)
         endedNotified.set(false)
         failNotified.set(false)
+        softReplaceSawPlaying.set(false)
+        armSoftReplaceTtfb(ticket)
         statusCallback?.let { previous -> runCatching { client.unregisterCallback(previous) } }
         var baselineIdle = true
         var sawPlayback = false
@@ -1217,6 +1275,10 @@ class CastSessionHelper private constructor(
                 transportGate.onRemoteStatusTick()
                 if (closed.get() || ticket != generation.get()) return
                 val status = client.mediaStatus ?: return
+                if (status.playerState == MediaStatus.PLAYER_STATE_PLAYING) {
+                    softReplaceSawPlaying.set(true)
+                    cancelSoftReplaceTtfb()
+                }
                 val started = status.playerState == MediaStatus.PLAYER_STATE_PLAYING ||
                     status.playerState == MediaStatus.PLAYER_STATE_BUFFERING ||
                     status.playerState == MediaStatus.PLAYER_STATE_PAUSED
@@ -1228,9 +1290,9 @@ class CastSessionHelper private constructor(
                         notifyPlaybackEnded(ticket)
                     } else if (
                         sawPlayback &&
-                        status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
-                        status.idleReason == MediaStatus.IDLE_REASON_ERROR
+                        castAwayMediaStatusIsError(status.playerState, status.idleReason)
                     ) {
+                        cancelSoftReplaceTtfb()
                         notifyPlaybackFailed("Chromecast lost this stream", ticket)
                     }
                     return
@@ -1246,7 +1308,8 @@ class CastSessionHelper private constructor(
                     MediaStatus.PLAYER_STATE_PAUSED,
                     -> settleReady(ticket)
                     MediaStatus.PLAYER_STATE_IDLE -> {
-                        if (status.idleReason == MediaStatus.IDLE_REASON_ERROR) {
+                        if (castAwayMediaStatusIsError(status.playerState, status.idleReason)) {
+                            cancelSoftReplaceTtfb()
                             settleError("Chromecast could not play this stream", ticket)
                         }
                     }
@@ -1255,6 +1318,7 @@ class CastSessionHelper private constructor(
 
             override fun onMediaError(error: MediaError) {
                 if (closed.get() || ticket != generation.get()) return
+                cancelSoftReplaceTtfb()
                 val codeText = "${error.detailedErrorCode}"
                 val base = listOfNotNull(error.type, error.reason).joinToString(" ").ifBlank {
                     "Chromecast could not play this stream"
@@ -1373,6 +1437,7 @@ class CastSessionHelper private constructor(
         transportGate.reset()
         setAvailabilityListener(null)
         setPlaybackEndedListener(null)
+        setPlaybackFailedListener(null)
         disarmWatchLoad()
         runCatching { castPlayer.release() }
         synchronized(relayLock) { relay.stop() }
