@@ -84,6 +84,8 @@ internal fun LiveClockText(
     slashTotal: Boolean = false,
     /** Video.js Default `.vjs-remaining-time` — `−M:SS` / `−H:MM:SS`. */
     remainingOnly: Boolean = false,
+    /** Video.js v10 current-time — `M:SS` / `H:MM:SS` (tabular feel). */
+    currentOnly: Boolean = false,
 ) {
     var liveMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(player, scrubbing) {
@@ -102,6 +104,17 @@ internal fun LiveClockText(
         contentDescription = playbackClockDescription(shown, durationMs)
     }
     when {
+        currentOnly -> {
+            Text(
+                formatClock(shown),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = modifier.then(semantics),
+            )
+        }
         remainingOnly -> {
             Text(
                 "−${formatClock(remain)}",

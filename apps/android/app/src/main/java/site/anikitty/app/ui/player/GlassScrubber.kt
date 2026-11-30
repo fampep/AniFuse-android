@@ -104,9 +104,9 @@ fun GlassScrubber(
     )
     val trackHeightDp by animateFloatAsState(
         targetValue = when {
-            // video.js: 0.3em; hover/scrub → ~1.67× via font-size bump on holder
-            vjs && scrubbing -> 5f
-            vjs -> 3f
+            // Video.js v10 Default seek track — thin, grows slightly while scrubbing
+            vjs && scrubbing -> 4f
+            vjs -> 2.5f
             thin && scrubbing -> 3.2f
             thin -> 2.4f
             scrubbing -> 6f
@@ -123,9 +123,9 @@ fun GlassScrubber(
     val latestOnFinished by rememberUpdatedState(onScrubFinished)
     val density = LocalDensity.current
     val view = LocalView.current
-    // video.js .vjs-slider / .vjs-load-progress: rgba(115, 133, 159, …)
-    val vjsRail = Color(0x8073859F)
-    val vjsLoad = Color(0xBF73859F)
+    // Video.js v10 Default seek — translucent white rails (not classic v8 blue-gray).
+    val vjsRail = Color.White.copy(alpha = 0.28f)
+    val vjsLoad = Color.White.copy(alpha = 0.42f)
     val trackIdle = remember(thin, vjs) {
         when {
             vjs -> vjsRail

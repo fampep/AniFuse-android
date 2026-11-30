@@ -25,12 +25,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
@@ -44,32 +44,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome — **1:1 Video.js Default skin** (Media3 under the hood).
+ * Phone theater chrome — **Video.js v10 Default** skin (https://videojs.org/).
  *
- * Mirrored from https://github.com/videojs/video.js `video-js.css` + ControlBar children:
- * ```
- * playToggle · volumePanel · remainingTime · progressControl(flex) ·
- * playbackRate · subsCaps · [settings/cast AniFuse] · pictureInPicture · fullscreen
- * ```
+ * Not the classic v8 solid bar. Matches the frosted Default skin on the homepage:
+ * - Centered **circular white** big-play (black triangle)
+ * - Floating frosted **pill** control bar inset from the edges
+ * - Play · Mute · current · progress · remaining · Settings
+ * - Cast / PiP / Fullscreen move to the **top-right** (v10 narrow-width layout)
  *
- * - `.vjs-big-play-button` centered when paused
- * - `.vjs-control-bar` single flex row, `rgba(43,51,63,0.7)`, height `3em`
- * - Progress **inline** (not stacked) — `.vjs-progress-control { flex: auto }`
- * - Skip ±10 omitted unless Video.js `skipButtons` would be enabled (stock = off)
+ * Engine remains Media3. Quality / speed / captions live in Settings (v10 menu).
  */
 @Composable
 internal fun AniFusePlayerChrome(
@@ -77,7 +76,7 @@ internal fun AniFusePlayerChrome(
     episodeLine: String,
     @Suppress("UNUSED_PARAMETER") statusPill: String,
     playing: Boolean,
-    speedLabel: String,
+    @Suppress("UNUSED_PARAMETER") speedLabel: String,
     @Suppress("UNUSED_PARAMETER") qualityLabel: String,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
@@ -101,8 +100,8 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSources: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
-    onSubtitles: () -> Unit,
-    onSpeed: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
@@ -117,94 +116,127 @@ internal fun AniFusePlayerChrome(
 ) {
     val reduced = prefersReducedMotion()
     val barAlpha by animateFloatAsState(
-        targetValue = if (scrubbing) 0.85f else 1f,
+        targetValue = if (scrubbing) 0.92f else 1f,
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
         label = "barAlpha",
     )
-    // video.js tokens (font-size base 10px → 3em bar = 30px; phone uses 14px → 42dp)
-    val vjsBar = Color(0xB32B333F) // rgba(43, 51, 63, 0.7)
-    val vjsBigPlayIdle = Color(0xB32B333F)
-    val vjsBigPlayBorder = Color.White
-    val barHeight = 42.dp
-    val controlW = 40.dp // 4em @ ~10px base, touch-friendly
+    val barShape = RoundedCornerShape(22.dp)
+    val controlW = 36.dp
 
     Box(modifier.fillMaxSize()) {
-        // Android-only exit — Video.js has no back; keep glyph-only, no title chrome.
-        Box(
+        // Top row: back (left) · title · Cast/PiP/FS (right — v10 narrow layout)
+        Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            VjsControl(
+            Vjs10IconDisc(
                 icon = Icons.AutoMirrored.Outlined.ArrowBack,
                 description = "Back",
                 onClick = onBack,
-                width = controlW,
+                tint = Color.White,
             )
-        }
-        // Optional title tap → episodes (not in stock VJS; AniFuse library need).
-        if (title.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = if (episodeLine.isNotBlank()) "$title · $episodeLine" else title,
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                    .padding(top = 14.dp, start = 56.dp, end = 16.dp)
+                    .weight(1f)
                     .then(
                         if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
                     ),
             )
+            Spacer(Modifier.width(6.dp))
+            CastRouteButton(
+                unavailable = castUnavailable,
+                onUnavailable = onCastUnavailable,
+                modifier = Modifier.size(40.dp),
+            )
+            if (onPip != null) {
+                Vjs10IconDisc(
+                    icon = Icons.Outlined.PictureInPicture,
+                    description = "Picture in picture",
+                    onClick = onPip,
+                    tint = Color.White,
+                )
+            }
+            if (onFullscreen != null) {
+                Vjs10IconDisc(
+                    icon = Icons.Rounded.Fullscreen,
+                    description = "Fullscreen",
+                    onClick = onFullscreen,
+                    tint = Color.White,
+                )
+            }
+            if (onDownload != null) {
+                Vjs10IconDisc(
+                    icon = Icons.Outlined.Download,
+                    description = "Download",
+                    onClick = onDownload,
+                    tint = Color.White,
+                )
+            }
         }
 
-        // .vjs-big-play-button — width 3em, height 1.63332em, radius 0.3em, border 0.06666em
-        // At 30px em-base: 90 × 49, radius 9, border ~2.
+        // v10 Default big-play — large white circle, black triangle
         if (!playing && !scrubbing) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(width = 90.dp, height = 49.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(vjsBigPlayIdle)
-                    .border(2.dp, vjsBigPlayBorder, RoundedCornerShape(9.dp))
+                    .size(72.dp)
+                    .shadow(
+                        elevation = 18.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.28f),
+                    )
+                    .clip(CircleShape)
+                    .background(Color.White)
                     .spacePress(onClick = onPlayPause),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Outlined.PlayArrow,
                     contentDescription = "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp),
+                    tint = Color.Black,
+                    // Optical nudge — play triangles read left-heavy when purely centered
+                    modifier = Modifier
+                        .size(36.dp)
+                        .graphicsLayer { translationX = 2.dp.toPx() },
                 )
             }
         }
 
-        // .vjs-control-bar — single flex row, progress inline
+        // v10 Default control bar — floating frosted pill, inset from edges
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .graphicsLayer { alpha = barAlpha }
-                .background(vjsBar)
-                .height(barHeight)
-                .padding(horizontal = 2.dp),
+                .kittyFloatingChrome(shape = barShape, elevation = 16.dp)
+                .height(52.dp)
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // playToggle
-            VjsControl(
+            Vjs10BarIcon(
                 icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                 description = if (playing) "Pause" else "Play",
                 onClick = onPlayPause,
                 width = controlW,
+                opticalPlayNudge = !playing,
             )
-            // volumePanel (mute-toggle-only — stock mobile / no hover volume)
             if (onMute != null) {
-                VjsControl(
+                Vjs10BarIcon(
                     icon = if (muted) {
                         Icons.AutoMirrored.Outlined.VolumeOff
                     } else {
@@ -215,16 +247,14 @@ internal fun AniFusePlayerChrome(
                     width = controlW,
                 )
             }
-            // remainingTimeDisplay (current/duration hidden by default CSS)
             LiveClockText(
                 player = player,
                 scrubbing = scrubbing,
                 scrubValue = scrubValue,
                 durationMs = durationMs,
-                remainingOnly = true,
-                modifier = Modifier.padding(horizontal = 6.dp),
+                currentOnly = true,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
-            // progressControl { flex: auto }
             LiveTimeline(
                 player = player,
                 scrubbing = scrubbing,
@@ -241,73 +271,22 @@ internal fun AniFusePlayerChrome(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 6.dp),
             )
-            // playbackRateMenuButton
-            Box(
-                modifier = Modifier
-                    .width(controlW)
-                    .fillMaxHeight()
-                    .spacePress(onClick = onSpeed),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    // .vjs-playback-rate-value — e.g. "1x" / "1.5x"
-                    text = speedLabel.ifBlank { "1x" },
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-            // subsCapsButton
-            VjsControl(
-                icon = Icons.Outlined.ClosedCaption,
-                description = "Captions",
-                onClick = onSubtitles,
-                width = controlW,
+            LiveClockText(
+                player = player,
+                scrubbing = scrubbing,
+                scrubValue = scrubValue,
+                durationMs = durationMs,
+                remainingOnly = true,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
-            // AniFuse: settings stands in for chapters/quality menus
-            VjsControl(
+            Vjs10BarIcon(
                 icon = Icons.Outlined.Settings,
                 description = "Settings",
                 onClick = onSettings,
                 width = controlW,
             )
-            CastRouteButton(
-                unavailable = castUnavailable,
-                onUnavailable = onCastUnavailable,
-                modifier = Modifier
-                    .width(controlW)
-                    .fillMaxHeight(),
-            )
-            if (onDownload != null) {
-                VjsControl(
-                    icon = Icons.Outlined.Download,
-                    description = "Download",
-                    onClick = onDownload,
-                    width = controlW,
-                )
-            }
-            // pictureInPictureToggle
-            if (onPip != null) {
-                VjsControl(
-                    icon = Icons.Outlined.PictureInPicture,
-                    description = "Picture in picture",
-                    onClick = onPip,
-                    width = controlW,
-                )
-            }
-            // fullscreenToggle
-            if (onFullscreen != null) {
-                VjsControl(
-                    icon = Icons.Rounded.Fullscreen,
-                    description = "Fullscreen",
-                    onClick = onFullscreen,
-                    width = controlW,
-                )
-            }
         }
     }
 }
@@ -319,14 +298,14 @@ internal fun chromeShowsPreviousEpisode(showEpisodes: Boolean, episode: Int): Bo
 internal fun chromeShowsNextEpisode(showNext: Boolean): Boolean = showNext
 
 @Composable
-private fun VjsControl(
+private fun Vjs10BarIcon(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
-    width: Dp = 40.dp,
+    width: Dp = 36.dp,
     iconSize: Dp = 22.dp,
+    opticalPlayNudge: Boolean = false,
 ) {
-    // .vjs-control — width 4em, height 100%, centered white glyph
     Box(
         modifier = Modifier
             .width(width)
@@ -338,7 +317,39 @@ private fun VjsControl(
             icon,
             contentDescription = description,
             tint = Color.White,
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier
+                .size(iconSize)
+                .then(
+                    if (opticalPlayNudge) {
+                        Modifier.graphicsLayer { translationX = 1.5.dp.toPx() }
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+    }
+}
+
+@Composable
+private fun Vjs10IconDisc(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color,
+    size: Dp = 40.dp,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .kittyFloatingChrome(shape = CircleShape, elevation = 8.dp)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
