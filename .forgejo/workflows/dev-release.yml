@@ -352,7 +352,7 @@ jobs:
           [ -f docs/brand/anikitty-icon-512.png ] && assets+=(docs/brand/anikitty-icon-512.png)
           create_release "$version" "$version" notes.md "$prerelease" "${assets[@]}"
 
-      - name: Mirror releases to anikitty.moe
+      - name: Mirror releases + site to anikitty.moe
         if: steps.commit.outputs.pushed == 'true'
         env:
           FORGEJO_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
@@ -361,4 +361,5 @@ jobs:
           PUBLIC_BASE: https://anikitty.moe
         run: |
           set -euo pipefail
+          # APKs + releases.json, then copy site/index.html|styles.css|app.js onto the VPS root.
           node scripts/sync-site-releases.mjs

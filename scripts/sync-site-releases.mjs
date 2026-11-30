@@ -16,8 +16,9 @@
  */
 
 import { createWriteStream } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { copyFile, mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 
@@ -29,6 +30,8 @@ const FORGEJO_API = (
 const REPO = process.env.FORGEJO_REPO || "anifuse/anifuse-android";
 const TOKEN = process.env.FORGEJO_TOKEN || "";
 const LIMIT = Number(process.env.RELEASE_LIMIT || 40);
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SITE_SRC = process.env.SITE_SRC || join(REPO_ROOT, "site");
 
 const buildsDir = join(SITE_ROOT, "builds");
 const apiDir = join(SITE_ROOT, "api");
@@ -113,6 +116,38 @@ async function main() {
   const out = join(apiDir, "releases.json");
   await writeFile(out, `${JSON.stringify(mirrored, null, 2)}\n`, "utf8");
   process.stdout.write(`wrote ${out} (${mirrored.length} releases)\n`);
+
+  // Publish the marketing/download homepage from repo `site/` (HTML/CSS/JS).
+  // Leaves existing SITE_ROOT/assets screens + icon alone unless present in site/.
+  await mirrorSitePages(SITE_SRC, SITE_ROOT);
+}
+
+async function mirrorSitePages(srcDir, destRoot) {
+  let entries;
+  try {
+    entries = await readdir(srcDir, { withFileTypes: true });
+  } catch (err) {
+    process.stdout.write(`skip site pages: ${srcDir} (${err.message})\n`);
+    return;
+  }
+  for (const entry of entries) {
+    const from = join(srcDir, entry.name);
+    const to = join(destRoot, entry.name);
+    if (entry.isDirectory()) {
+      await mkdir(to, { recursive: true });
+      await mirrorSitePages(from, to);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    await copyFile(from, to);
+    process.stdout.write(`site ${entry.name}\n`);
+  }
+  try {
+    const st = await stat(join(destRoot, "index.html"));
+    process.stdout.write(`mirrored site pages → ${destRoot} (index ${st.size}b)\n`);
+  } catch (_) {
+    process.stdout.write(`mirrored site pages → ${destRoot}\n`);
+  }
 }
 
 main().catch((err) => {

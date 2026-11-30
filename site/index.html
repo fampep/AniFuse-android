@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AniFuse — Your AniList. On device.</title>
+  <meta name="description" content="AniFuse 1.2.15 — monochrome glass Android client for AniList with Video.js theater chrome, Space floating UI, Cast SoftReplace, and Forgejo-mirrored APKs.">
+  <meta property="og:title" content="AniFuse">
+  <meta property="og:description" content="Your AniList. On device. Video.js theater. Forgejo builds.">
+  <meta property="og:image" content="https://anikitty.moe/assets/screens/home.png">
+  <meta property="og:url" content="https://anikitty.moe/">
+  <meta name="theme-color" content="#050505">
+  <link rel="icon" href="/assets/icon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=fuse15">
+</head>
+<body>
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-glow"></div>
+    <div class="atmosphere-grain"></div>
+  </div>
+
+  <header class="top" id="topbar">
+    <a class="logo" href="#top">
+      <img src="/assets/icon.png" width="28" height="28" alt="">
+      <span>AniFuse</span>
+    </a>
+    <nav aria-label="Primary">
+      <a href="#player">Player</a>
+      <a href="#look">Look</a>
+      <a href="#builds">Builds</a>
+      <a href="https://git.anikitty.moe/anifuse/anifuse-android" rel="noopener">Source</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- First viewport: brand + one line + CTAs + full-bleed product plane -->
+    <section class="hero" aria-label="Download">
+      <div class="hero-plane" aria-hidden="true">
+        <img
+          src="/assets/screens/home.png"
+          alt=""
+          width="1440"
+          height="2960"
+          fetchpriority="high"
+        >
+        <div class="hero-wash"></div>
+      </div>
+
+      <div class="hero-copy">
+        <p class="brand-mark">AniFuse</p>
+        <h1>Your AniList.<br>On device.</h1>
+        <p class="lede">Monochrome glass. Video.js theater. Streams from live sites — AniFuse never hosts video.</p>
+        <div class="cta" id="download">
+          <a class="btn solid" id="btn-stable" href="#builds">
+            <span class="btn-label">Download stable</span>
+            <span class="btn-meta" id="stable-meta">APK</span>
+          </a>
+          <a class="btn ghost" id="btn-dev" href="#builds">
+            <span class="btn-label">Rolling dev</span>
+            <span class="btn-meta" id="dev-meta">can break</span>
+          </a>
+        </div>
+        <p class="fine">Android 8+ · Install only from this site · Forgejo-signed</p>
+      </div>
+    </section>
+
+    <section class="feature" id="player">
+      <div class="feature-copy">
+        <p class="eyebrow">Player · 1.2.15</p>
+        <h2>Video.js Default. Media3 underneath.</h2>
+        <p>
+          Frosted pill bar, circular white big-play, inline scrub with timestamp stills.
+          Cast SoftReplace fences keep the TV on the hot lead — phone and TV share one path ceiling.
+        </p>
+      </div>
+      <figure class="feature-shot">
+        <img src="/assets/screens/player.png" alt="AniFuse player theater" width="720" height="1480" loading="lazy">
+      </figure>
+    </section>
+
+    <section class="feature feature-flip" id="space">
+      <div class="feature-copy">
+        <p class="eyebrow">Space glass</p>
+        <h2>Floating chrome. Art carries the colour.</h2>
+        <p>
+          Home, Discover, Title, and My Space sit on Space floating glass.
+          Tablets get a capped feed, larger posters, and a wider Miruro stage — not a stretched phone layout.
+        </p>
+      </div>
+      <figure class="feature-shot">
+        <img src="/assets/screens/title.png" alt="AniFuse title stage" width="720" height="1480" loading="lazy">
+      </figure>
+    </section>
+
+    <section class="look" id="look">
+      <header class="block-head">
+        <h2>The whole surface.</h2>
+        <p>Home · Title · Player · Library · Profile — Pixel 8 captures of the monochrome system.</p>
+      </header>
+      <div class="film" role="list">
+        <figure role="listitem">
+          <img src="/assets/screens/home.png" alt="Home" loading="lazy">
+          <figcaption>Home</figcaption>
+        </figure>
+        <figure role="listitem">
+          <img src="/assets/screens/title.png" alt="Title" loading="lazy">
+          <figcaption>Title</figcaption>
+        </figure>
+        <figure role="listitem">
+          <img src="/assets/screens/player.png" alt="Player" loading="lazy">
+          <figcaption>Player</figcaption>
+        </figure>
+        <figure role="listitem">
+          <img src="/assets/screens/library.png" alt="Library" loading="lazy">
+          <figcaption>Library</figcaption>
+        </figure>
+        <figure role="listitem">
+          <img src="/assets/screens/profile.png" alt="Profile" loading="lazy">
+          <figcaption>Profile</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="builds" id="builds">
+      <header class="block-head">
+        <h2>Builds</h2>
+        <p>Mirrored from Forgejo. The app reads <code>/api/releases.json</code> — never GitHub.</p>
+      </header>
+
+      <div class="build-bar">
+        <div class="tabs" role="tablist" aria-label="Build channel">
+          <button type="button" class="tab is-on" data-channel="stable" role="tab" aria-selected="true">Stable</button>
+          <button type="button" class="tab" data-channel="dev" role="tab" aria-selected="false">Dev</button>
+        </div>
+        <p class="build-status" id="build-status">Loading…</p>
+      </div>
+
+      <div class="build-list" id="build-list" aria-live="polite"></div>
+    </section>
+
+    <section class="close">
+      <h2>Local-first. AniList-native.</h2>
+      <p>Progress stays on device. Extensions race with health-aware failover. AniFuse never hosts video.</p>
+      <a class="btn solid" href="#download">Get the APK</a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-mark">
+      <img src="/assets/icon.png" width="24" height="24" alt="">
+      <span>AniFuse</span>
+    </div>
+    <p>
+      Unofficial. Not affiliated with AniList, any studio, or any streaming site.
+      Apache 2.0 ·
+      <a href="https://git.anikitty.moe/anifuse/anifuse-android">Source</a> ·
+      <a href="https://t.me/Anikittymoe">Telegram</a> ·
+      <a href="https://ko-fi.com/E6C820K9H8">Ko-fi</a>
+    </p>
+  </footer>
+
+  <script src="/app.js?v=fuse15"></script>
+</body>
+</html>
