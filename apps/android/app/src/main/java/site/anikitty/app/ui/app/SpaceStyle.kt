@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -282,6 +283,37 @@ fun SpaceChromeAction(
                 },
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+/**
+ * Circular icon twin of [SpaceChromeAction] — nested inside [SpaceHeaderChrome]
+ * or floated alone on hero / continue art (kittyGlassRail, white when selected).
+ */
+@Composable
+fun SpaceChromeIcon(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    size: Dp = 40.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                } else {
+                    Modifier.kittyGlassRail(shape = CircleShape, elevation = 0.dp)
+                },
+            )
+            .spacePress(onClick),
+        contentAlignment = Alignment.Center,
+        content = content,
     )
 }
 

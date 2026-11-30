@@ -83,7 +83,6 @@ import site.anikitty.app.data.episodeCountLabel
 import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.watchedAgo
 import site.anikitty.app.ui.components.HeroBanner
-import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.components.stageGlassPlate
@@ -97,7 +96,6 @@ import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 
 private val Hairline = Color.White.copy(alpha = 0.14f)
@@ -140,14 +138,9 @@ internal fun HomeBar(
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
-        // Brand + one floating glass cluster. Artwork bleeds through the frost.
-        Row(
-            modifier = Modifier
-                .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HomeBarIcon(onClick = onOpenSearch) {
+        // Brand + SpaceHeaderChrome cluster — same floating grammar as Search / Title / Settings.
+        SpaceHeaderChrome {
+            SpaceChromeIcon(onClick = onOpenSearch, size = 40.dp) {
                 Icon(
                     FluentuiSystemIconsSearchSparkleOutline,
                     contentDescription = "Search",
@@ -155,7 +148,7 @@ internal fun HomeBar(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            HomeBarIcon(onClick = onOpenNotifications) {
+            SpaceChromeIcon(onClick = onOpenNotifications, size = 40.dp) {
                 Icon(
                     FluentuiSystemIconsAlertOutline,
                     contentDescription = "Notifications",
@@ -163,7 +156,7 @@ internal fun HomeBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            HomeBarIcon(onClick = onRefresh) {
+            SpaceChromeIcon(onClick = onRefresh, size = 40.dp) {
                 if (refreshBusy) {
                     site.anikitty.app.ui.components.KittyFace(
                         modifier = Modifier.size(16.dp),
@@ -185,16 +178,6 @@ internal fun HomeBar(
                 modifier = Modifier.padding(start = 2.dp, end = 2.dp).spacePress(onOpenAccount),
             )
         }
-    }
-}
-
-@Composable
-private fun HomeBarIcon(
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    StageGlassDisc(onClick = onClick, size = 44.dp) {
-        content()
     }
 }
 
@@ -259,31 +242,37 @@ internal fun HomeFeatured(
                         ),
                     ),
             )
-            StageGlassDisc(
-                onClick = { onWatch(anime) },
-                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
-                size = 48.dp,
-                selected = true,
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp),
             ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = "Watch Now",
-                    tint = Color(0xFF080808),
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-            StageGlassDisc(
-                onClick = { onAdd(anime) },
-                modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
-                size = 44.dp,
-                selected = saved,
-            ) {
-                Icon(
-                    if (saved) Icons.Rounded.Check else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (saved) "On Watchlist" else "Add to Watchlist",
-                    tint = if (saved) Color(0xFF080808) else Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
+                SpaceHeaderChrome {
+                    SpaceChromeIcon(
+                        onClick = { onAdd(anime) },
+                        selected = saved,
+                        size = 40.dp,
+                    ) {
+                        Icon(
+                            if (saved) Icons.Rounded.Check else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (saved) "On Watchlist" else "Add to Watchlist",
+                            tint = if (saved) Color(0xFF080808) else Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    SpaceChromeIcon(
+                        onClick = { onWatch(anime) },
+                        selected = true,
+                        size = 44.dp,
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = "Watch Now",
+                            tint = Color(0xFF080808),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
             }
             Column(
                 modifier = Modifier
@@ -1039,12 +1028,12 @@ private fun ContinueArt(card: HomeContinueCard) {
                     ),
                 ),
         )
-        // Parent row owns the press; this disc is chrome only.
-        StageGlassDisc(
+        // Parent row owns the press; this mark is chrome only.
+        SpaceChromeIcon(
             onClick = {},
             modifier = Modifier.align(Alignment.Center),
-            size = 52.dp,
             selected = true,
+            size = 52.dp,
         ) {
             Icon(
                 Icons.Rounded.PlayArrow,
