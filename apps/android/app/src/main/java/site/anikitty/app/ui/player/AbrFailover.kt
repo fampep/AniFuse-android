@@ -36,12 +36,16 @@ internal fun abrFailoverCapBitrate(seedBitrate: Int): Int =
     seedBitrate.coerceIn(500_000, 2_400_000).coerceAtMost(1_200_000)
 
 /**
- * Clamp a Cap/Soft/Climb rung under the live network class ceiling so a
- * metered/LTE CDN death cannot thrash-climb above what Idle rebind allows.
- * Wi‑Fi stays uncapped ([abrNetworkLiveMaxVideoBitrate] → MAX).
+ * Clamp a Cap/Soft/Climb rung under the live path ceiling (network ∩ host RTT)
+ * so a metered/LTE or weak-mirror CDN death cannot thrash-climb above what Idle
+ * rebind allows. Healthy Wi‑Fi + hot RTT stays uncapped.
  */
-internal fun abrFailoverCappedBitrate(rung: Int, network: AbrNetworkClass): Int {
-    val ceiling = abrNetworkLiveMaxVideoBitrate(network)
+internal fun abrFailoverCappedBitrate(
+    rung: Int,
+    network: AbrNetworkClass,
+    hostRttMs: Long? = null,
+): Int {
+    val ceiling = abrPathMaxVideoBitrate(network, hostRttMs)
     if (ceiling == Int.MAX_VALUE) return rung.coerceAtLeast(0)
     return rung.coerceIn(0, ceiling)
 }

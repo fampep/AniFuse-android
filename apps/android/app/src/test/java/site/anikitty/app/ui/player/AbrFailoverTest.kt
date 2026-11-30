@@ -106,6 +106,32 @@ class AbrFailoverTest {
             abrFailoverCappedBitrate(Int.MAX_VALUE, AbrNetworkClass.Metered),
         )
         assertEquals(Int.MAX_VALUE, abrNetworkLiveMaxVideoBitrate(AbrNetworkClass.Wifi))
+        // Weak remembered CDN RTT clamps Soft/Climb even on Wi‑Fi so Cap→Climb
+        // cannot thrash a 4K rung over a dying mirror after SoftReplace.
+        assertEquals(
+            1_200_000,
+            abrFailoverCappedBitrate(
+                abrFailoverClimbBitrate(seed),
+                AbrNetworkClass.Wifi,
+                hostRttMs = 600L,
+            ),
+        )
+        assertEquals(
+            2_400_000,
+            abrFailoverCappedBitrate(
+                abrFailoverReleaseBitrate(seed),
+                AbrNetworkClass.Wifi,
+                hostRttMs = 400L,
+            ),
+        )
+        assertEquals(
+            abrFailoverClimbBitrate(seed),
+            abrFailoverCappedBitrate(
+                abrFailoverClimbBitrate(seed),
+                AbrNetworkClass.Wifi,
+                hostRttMs = 80L,
+            ),
+        )
     }
 
     @Test

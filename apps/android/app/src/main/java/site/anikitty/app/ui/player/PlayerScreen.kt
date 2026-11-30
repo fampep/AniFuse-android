@@ -312,6 +312,7 @@ import site.anikitty.app.data.servers.PlayableWarmCache
 import site.anikitty.app.data.servers.HostHealthProbe
 import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.servers.playableHost
+import site.anikitty.app.data.servers.rankPlayableByHostHealth
 import site.anikitty.app.data.servers.sourcesExcludingHosts
 import site.anikitty.app.data.servers.SegmentShadow
 import site.anikitty.app.data.servers.SegmentStripDataSource
@@ -418,7 +419,11 @@ fun PlayerScreen(
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(0f) }
     var playAttempt by remember { mutableIntStateOf(0) }
-    var playlist by remember(sources) { mutableStateOf(sources) }
+    // Race-dock health first so SoftReplace / peer walks open on a hot CDN,
+    // not resolve-order luck after a dead rung.
+    var playlist by remember(sources) {
+        mutableStateOf(rankPlayableByHostHealth(sources))
+    }
     var sourceIndex by remember(playlist, playAttempt) { mutableIntStateOf(0) }
     /** Hosts that already failed this episode. The next failover skips them. */
     var deadHosts by remember(anilistId, episode) { mutableStateOf(emptySet<String>()) }
@@ -854,7 +859,10 @@ fun PlayerScreen(
         val metrics = context.resources.displayMetrics
         val prefsSeed = context.getSharedPreferences("anikitty_player", 0)
             .getInt("last_video_bitrate", 1_500_000)
-        val seedBitrate = abrSeedBitrate(prefsSeed, network)
+        val pathCeiling = abrPathMaxVideoBitrate(network, openRtt)
+        val seedBitrate = abrSeedBitrate(prefsSeed, network).let { seed ->
+            if (pathCeiling == Int.MAX_VALUE) seed else seed.coerceAtMost(pathCeiling)
+        }
         val innerBandwidth = DefaultBandwidthMeter.Builder(context)
             .setInitialBitrateEstimate(seedBitrate.toLong())
             .build()
@@ -870,11 +878,13 @@ fun PlayerScreen(
             // Device locale is the default preference. A Danish phone then keeps
             // the Japanese DEFAULT rendition on a shared sub/dub master.
             // The viewport keeps a phone from requesting a 4K rung it cannot show.
+            // Path ceiling (network ∩ host RTT) blocks a weak CDN from opening 4K.
             parameters = buildUponParameters()
                 .setViewportSize(metrics.widthPixels, metrics.heightPixels, true)
                 .setPreferredAudioLanguage(requestedAudioLanguage(audio))
                 .setPreferredTextLanguage("en")
                 .setSelectUndeterminedTextLanguage(true)
+                .setMaxVideoBitrate(pathCeiling)
                 .build()
         }
         val exo = ExoPlayer.Builder(context)
@@ -1765,6 +1775,7 @@ fun PlayerScreen(
             refreshingSources = false
             settleAfterResolve = true
         }
+        // Keep armed standby lead — do not re-rank over the glass hostHint.
         playlist = next
         return true
     }
@@ -1950,7 +1961,7 @@ fun PlayerScreen(
                     // Hold latch until phone setMediaItem swaps off the dead
                     // source — a late stall / onPlayerError must not re-enter.
                     settleAfterResolve = true
-                    playlist = fresh
+                    playlist = rankPlayableByHostHealth(fresh)
                 } else {
                     settleAfterResolve = false
                     freshResolve.set(false)
@@ -5672,7 +5683,12 @@ fun PlayerScreen(
                                     "$res · $mode",
                                     abrFailoverStatusPill(abrPhase),
                                     subtitleAttachStatusPill(ccPhase),
-                                    abrNetworkStatusPill(abrNetwork),
+                                    abrPathStatusPill(
+                                        abrNetwork,
+                                        source?.url?.let { playableHost(it) }
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let { PlaybackHostHealth.latencyMs(it) },
+                                    ),
                                 ),
                                 shadowReady = shadowReadyNow(),
                                 standbyLatencyMs = PlaybackHostHealth.latencyMs(shadowHost.orEmpty()),

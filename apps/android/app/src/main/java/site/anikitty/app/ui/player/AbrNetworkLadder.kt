@@ -205,6 +205,67 @@ internal fun abrNetworkLiveMaxVideoBitrate(network: AbrNetworkClass): Int =
     }
 
 /**
+ * CDN RTT that already proves a weak edge — hard-cap even on Wi‑Fi so ABR
+ * cannot thrash a 4K rung over a remembered slow mirror.
+ */
+internal const val ABR_WEAK_RTT_MS = 450L
+
+/**
+ * Host-RTT path ceiling from [site.anikitty.app.data.servers.PlaybackHostHealth].
+ * Hot paths stay uncapped; warm / weak / cold-slow edges clamp maxVideoBitrate
+ * before AdaptiveTrackSelection climbs. Unknown RTT → no host clamp.
+ */
+internal fun abrHostPathCeilingBps(hostRttMs: Long?): Int {
+    val rtt = hostRttMs ?: return Int.MAX_VALUE
+    if (rtt <= 0L) return Int.MAX_VALUE
+    return when {
+        rtt <= ABR_HOT_RTT_MS -> Int.MAX_VALUE
+        rtt <= ABR_WARM_RTT_MS -> 4_800_000
+        rtt <= ABR_WEAK_RTT_MS -> 2_400_000
+        else -> 1_200_000
+    }
+}
+
+/**
+ * Combined live ceiling: network class ∩ remembered CDN path RTT.
+ * Weak Wi‑Fi mirrors still hard-cap; metered stays at the tighter of the two.
+ */
+internal fun abrPathMaxVideoBitrate(
+    network: AbrNetworkClass,
+    hostRttMs: Long? = null,
+): Int {
+    val net = abrNetworkLiveMaxVideoBitrate(network)
+    val host = abrHostPathCeilingBps(hostRttMs)
+    return minOf(net, host)
+}
+
+/** True when the host RTT clamp is tighter than (or equal while network uncapped). */
+internal fun abrPathLiveShouldCap(
+    network: AbrNetworkClass,
+    hostRttMs: Long? = null,
+): Boolean = abrPathMaxVideoBitrate(network, hostRttMs) != Int.MAX_VALUE
+
+/**
+ * Glass tip when a remembered weak CDN owns the ceiling. Falls back to the
+ * network pill when only the class clamps.
+ */
+internal fun abrPathStatusPill(
+    network: AbrNetworkClass,
+    hostRttMs: Long? = null,
+): String? {
+    val host = abrHostPathCeilingBps(hostRttMs)
+    val net = abrNetworkLiveMaxVideoBitrate(network)
+    if (host < net || (net == Int.MAX_VALUE && host != Int.MAX_VALUE)) {
+        return when {
+            host <= 1_200_000 -> "ABR · PATH · WEAK"
+            host <= 2_400_000 -> "ABR · PATH · HOLD"
+            else -> "ABR · PATH · SOFT"
+        }
+    }
+    return abrNetworkStatusPill(network)
+}
+
+/**
  * Chromecast has no Media3 TrackSelector — [castRelayCapHeight] is the only
  * ladder ceiling. Mirror live bitrate caps as HLS max-height so Auto on
  * metered/LTE cannot burn the phone uplink at 1080p/4K.

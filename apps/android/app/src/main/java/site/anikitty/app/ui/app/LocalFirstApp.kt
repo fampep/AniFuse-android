@@ -1760,15 +1760,18 @@ fun LocalFirstApp(
                             ctx.playingHost,
                             ctx.deadHosts,
                         )
-                        val filtered = site.anikitty.app.data.servers.sourcesExcludingHosts(
-                            resolved,
-                            blocked,
+                        val filtered = site.anikitty.app.data.servers.rankPlayableByHostHealth(
+                            site.anikitty.app.data.servers.sourcesExcludingHosts(
+                                resolved,
+                                blocked,
+                            ),
                         )
                         if (filtered.isEmpty()) {
                             emptyList()
                         } else {
                             // Promote the recovered playlist into LIVE so leave/reopen
                             // does not revive the previous dead CDN via takeProbedLive.
+                            // Rank by Race-dock health so SoftReplace opens on the hottest peer.
                             site.anikitty.app.data.servers.PlayableWarmCache.put(
                                 anilistId = current.anime.id,
                                 episode = current.episode,

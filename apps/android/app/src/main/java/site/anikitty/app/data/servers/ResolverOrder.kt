@@ -41,6 +41,26 @@ internal fun <T> preferHealthyHosts(
 }
 
 /**
+ * Rank every playable mirror by [PlaybackHostHealth] score so remembered
+ * healthy CDN hosts open first and mid-episode SoftReplace walks peers in
+ * Race-dock order. Equal scores keep resolve order.
+ */
+internal fun rankPlayableByHostHealth(
+    sources: List<PlayableSource>,
+    scoreOf: (String) -> Int = { PlaybackHostHealth.score(it) },
+): List<PlayableSource> {
+    if (sources.size < 2) return sources
+    return sources
+        .withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<PlayableSource>> {
+                scoreOf(playableHost(it.value.url))
+            }.thenBy { it.index },
+        )
+        .map { it.value }
+}
+
+/**
  * Head start before the next resolvers join the race.
  * A preferred host we already know is down must not hold the episode for 900ms.
  * A warm next-episode lead skips the delay entirely and opens the full window.

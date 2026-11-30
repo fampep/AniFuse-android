@@ -109,6 +109,29 @@ class AbrNetworkLadderTest {
     }
 
     @Test
+    fun hostPathCeilingClampsWeakMirrorsEvenOnWifi() {
+        assertEquals(Int.MAX_VALUE, abrHostPathCeilingBps(null))
+        assertEquals(Int.MAX_VALUE, abrHostPathCeilingBps(0L))
+        assertEquals(Int.MAX_VALUE, abrHostPathCeilingBps(80L))
+        assertEquals(4_800_000, abrHostPathCeilingBps(200L))
+        assertEquals(2_400_000, abrHostPathCeilingBps(400L))
+        assertEquals(1_200_000, abrHostPathCeilingBps(600L))
+        // Path ∩ network — weak Wi‑Fi mirror hard-caps; metered stays tighter.
+        assertEquals(1_200_000, abrPathMaxVideoBitrate(AbrNetworkClass.Wifi, 600L))
+        assertEquals(2_400_000, abrPathMaxVideoBitrate(AbrNetworkClass.Wifi, 400L))
+        assertEquals(Int.MAX_VALUE, abrPathMaxVideoBitrate(AbrNetworkClass.Wifi, 90L))
+        assertEquals(1_200_000, abrPathMaxVideoBitrate(AbrNetworkClass.Metered, 90L))
+        assertEquals(800_000, abrPathMaxVideoBitrate(AbrNetworkClass.Offline, 600L))
+        assertTrue(abrPathLiveShouldCap(AbrNetworkClass.Wifi, 600L))
+        assertFalse(abrPathLiveShouldCap(AbrNetworkClass.Wifi, 90L))
+        assertEquals("ABR · PATH · WEAK", abrPathStatusPill(AbrNetworkClass.Wifi, 600L))
+        assertEquals("ABR · PATH · HOLD", abrPathStatusPill(AbrNetworkClass.Wifi, 400L))
+        assertEquals("ABR · PATH · SOFT", abrPathStatusPill(AbrNetworkClass.Wifi, 200L))
+        assertNull(abrPathStatusPill(AbrNetworkClass.Wifi, 90L))
+        assertEquals("ABR · NET · METERED", abrPathStatusPill(AbrNetworkClass.Metered, 90L))
+    }
+
+    @Test
     fun everyAdaptiveProfileSatisfiesMedia3RetainInvariant() {
         for (network in AbrNetworkClass.entries) {
             for (rtt in listOf(null, 80L, 200L, 500L)) {
