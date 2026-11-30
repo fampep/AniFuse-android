@@ -1147,6 +1147,57 @@ class CastLifetimeTest {
                 rememberedPlayheadMs = 18_000L,
             ),
         )
+        // Rolling forward: never trail the live Cast playhead after exact-hit
+        // stamped a muted span at T0 — max(shadow, remembered, receiver).
+        assertEquals(
+            60_000L,
+            castRollingForwardWarmPlayheadMs(
+                liveShadowPositionMs = 22_000L,
+                receiverPlayheadMs = 60_000L,
+                rememberedPlayheadMs = 18_000L,
+            ),
+        )
+        assertEquals(
+            22_000L,
+            castRollingForwardWarmPlayheadMs(
+                liveShadowPositionMs = 22_000L,
+                receiverPlayheadMs = 10_000L,
+                rememberedPlayheadMs = 18_000L,
+            ),
+        )
+        // SoftReplace settle / standby: re-warm when TV walks off the trailing span.
+        assertTrue(
+            castRollingForwardWarmNeeded(
+                rememberedPlayheadMs = 10_000L,
+                rememberedSpanMs = 5_000L,
+                livePlayheadMs = 14_000L,
+                marginMs = 3_200L,
+            ),
+        )
+        assertFalse(
+            castRollingForwardWarmNeeded(
+                rememberedPlayheadMs = 10_000L,
+                rememberedSpanMs = 8_000L,
+                livePlayheadMs = 12_000L,
+                marginMs = 3_200L,
+            ),
+        )
+        assertFalse(
+            castRollingForwardWarmNeeded(
+                rememberedPlayheadMs = 10_000L,
+                rememberedSpanMs = 0L,
+                livePlayheadMs = 60_000L,
+            ),
+        )
+        assertTrue(
+            castRollingForwardWarmNeeded(
+                rememberedPlayheadMs = 0L,
+                rememberedSpanMs = 5_000L,
+                livePlayheadMs = 30_000L,
+            ),
+        )
+        assertEquals(3_200L, CAST_ROLLING_FORWARD_WARM_MARGIN_MS)
+        assertEquals(2_000L, CAST_ROLLING_FORWARD_SETTLE_INTERVAL_MS)
     }
 
     @Test

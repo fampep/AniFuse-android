@@ -351,13 +351,14 @@ internal object CastAwayStandbyKeeper {
             // SoftReplace lead: playlist may already be warm (prefetch null) —
             // still pull MAP + playhead-aligned segments (or absorb ShadowStandby).
             val segmentLead = plan.shadowPrefetch ?: plan.prefetch
+            val rollingHead = helper.resolvedRollingForwardPlayheadMs(playheadMs)
             segmentLead?.let { source ->
                 if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
                     runCatching {
                         helper.warmLeadSegments(
                             source = source,
                             maxVideoHeight = softReplaceCeiling(source.url),
-                            playheadMs = playheadMs,
+                            playheadMs = rollingHead,
                         )
                     }
                 }
@@ -367,22 +368,34 @@ internal object CastAwayStandbyKeeper {
                 anilistId = anilistId,
                 episode = episode,
                 lead = plan.shadowPrefetch,
-                playheadMs = playheadMs,
+                playheadMs = rollingHead,
             )
             // Second pass — stream ShadowStandbyPrefetch spans into CastRelay by
             // media-sequence so mid-show SoftReplace paints without seek-cold TTFB.
-            // Also stamps helper remembered span for path-drop SoftReplace retarget.
+            // Rolling forward: advance under the live Cast playhead (never a stale
+            // trailing shadow/remembered head) without cold-repreparing.
             segmentLead?.let { source ->
                 if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
-                    val spanMs = shadowBufferedSpanMs()
-                    val shadowHead = shadowPositionMs().takeIf { it > 0L } ?: playheadMs
-                    runCatching {
-                        helper.warmLeadSegments(
+                    val ceiling = softReplaceCeiling(source.url)
+                    val rolled = runCatching {
+                        helper.rollForwardWarmLead(
                             source = source,
-                            maxVideoHeight = softReplaceCeiling(source.url),
-                            playheadMs = shadowHead,
-                            spanMs = spanMs,
+                            maxVideoHeight = ceiling,
+                            playheadMs = rollingHead,
                         )
+                    }.getOrDefault(0)
+                    if (rolled <= 0) {
+                        val spanMs = shadowBufferedSpanMs()
+                        if (spanMs > 0L) {
+                            runCatching {
+                                helper.warmLeadSegments(
+                                    source = source,
+                                    maxVideoHeight = ceiling,
+                                    playheadMs = rollingHead,
+                                    spanMs = spanMs,
+                                )
+                            }
+                        }
                     }
                 }
             }

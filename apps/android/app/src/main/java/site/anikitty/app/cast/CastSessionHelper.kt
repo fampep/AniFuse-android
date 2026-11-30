@@ -189,6 +189,8 @@ class CastSessionHelper private constructor(
      */
     @Volatile private var rememberedShadowSpanMs: Long = 0L
     @Volatile private var rememberedShadowPlayheadMs: Long = 0L
+    /** Rate-limit SoftReplace settle [maybeRollForwardSettledWarm] status ticks. */
+    @Volatile private var lastRollForwardElapsedMs: Long = -1L
 
     /** True after any successful upstream playlist cache for this cast session. */
     @Volatile var upstreamWarmed: Boolean = false
@@ -863,6 +865,75 @@ class CastSessionHelper private constructor(
     }
 
     /**
+     * SoftReplace settle / browse-away standby: advance the muted CastRelay
+     * media-sequence window under the live Cast playhead without cold
+     * reprepare. No-ops when the span is still covering the head or the URL
+     * is not already warm.
+     */
+    fun rollForwardWarmLead(
+        source: PlayableSource,
+        maxVideoHeight: Int? = null,
+        playheadMs: Long = -1L,
+    ): Int {
+        if (closed.get() || source.url.isBlank()) return 0
+        val span = resolvedShadowSpanMs()
+        if (span <= 0L) return 0
+        val receiver = if (playheadMs >= 0L) {
+            playheadMs
+        } else {
+            receiverPositionMs()
+        }
+        val head = castRollingForwardWarmPlayheadMs(
+            liveShadowPositionMs = CastAwayStandbyKeeper.shadowPositionMs(),
+            receiverPlayheadMs = receiver,
+            rememberedPlayheadMs = rememberedShadowPlayheadMs,
+        )
+        if (
+            !castRollingForwardWarmNeeded(
+                rememberedPlayheadMs = rememberedShadowPlayheadMs,
+                rememberedSpanMs = rememberedShadowSpanMs.takeIf { it > 0L } ?: span,
+                livePlayheadMs = head,
+            )
+        ) {
+            return 0
+        }
+        // Already-warm only — never cold-reprepare a master on settle ticks.
+        if (!isWarmHit(source.url, maxVideoHeight)) return 0
+        return warmLeadSegments(
+            source = source,
+            maxVideoHeight = maxVideoHeight,
+            playheadMs = head,
+            spanMs = span,
+        )
+    }
+
+    /**
+     * Rate-limited roll of the settled SoftReplace item during settle /
+     * post-settle status ticks so the muted span tracks the TV clock.
+     */
+    private fun maybeRollForwardSettledWarm() {
+        if (closed.get()) return
+        val source = settledSource ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (
+            lastRollForwardElapsedMs >= 0L &&
+            now - lastRollForwardElapsedMs < CAST_ROLLING_FORWARD_SETTLE_INTERVAL_MS
+        ) {
+            return
+        }
+        if (rememberedShadowSpanMs <= 0L && CastAwayStandbyKeeper.shadowBufferedSpanMs() <= 0L) {
+            return
+        }
+        lastRollForwardElapsedMs = now
+        val ceiling = playingItem?.height?.takeIf { it > 0 }
+            ?: loadedItem?.height?.takeIf { it > 0 }
+        // Off main — segment CDN / ShadowStandby I/O must not block status ticks.
+        thread(name = "cast-roll-forward-warm", isDaemon = true) {
+            runCatching { rollForwardWarmLead(source, ceiling) }
+        }
+    }
+
+    /**
      * Theater / browse-away ShadowStandby stamps the muted buffer window so
      * SoftReplace path-drop / exact-hit refresh can re-warm by media-sequence
      * even after the prefetcher is released.
@@ -888,6 +959,16 @@ class CastSessionHelper private constructor(
         receiverPlayheadMs = receiverPositionMs(),
         rememberedPlayheadMs = rememberedShadowPlayheadMs,
     )
+
+    /** Rolling settle/standby playhead — never trails the live Cast clock. */
+    internal fun resolvedRollingForwardPlayheadMs(playheadMs: Long = -1L): Long {
+        val receiver = if (playheadMs >= 0L) playheadMs else receiverPositionMs()
+        return castRollingForwardWarmPlayheadMs(
+            liveShadowPositionMs = CastAwayStandbyKeeper.shadowPositionMs(),
+            receiverPlayheadMs = receiver,
+            rememberedPlayheadMs = rememberedShadowPlayheadMs,
+        )
+    }
 
     /** How many lead segment bodies CastRelay currently holds. */
     fun segmentWarmCount(): Int =
@@ -1140,6 +1221,15 @@ class CastSessionHelper private constructor(
                 if (closed.get() || settledTicket.get() != ticket) return
                 if (activeLoadTicket.get() != 0) return
                 val status = client.mediaStatus ?: return
+                // Browse-away / post-SoftReplace: roll muted CastRelay span with
+                // the live playhead so mid-episode never walks off a trailing window.
+                if (
+                    status.playerState == MediaStatus.PLAYER_STATE_PLAYING ||
+                    status.playerState == MediaStatus.PLAYER_STATE_BUFFERING ||
+                    status.playerState == MediaStatus.PLAYER_STATE_PAUSED
+                ) {
+                    maybeRollForwardSettledWarm()
+                }
                 if (castPlaybackFinished(status.playerState, status.idleReason)) {
                     notifySettledPlaybackEnded(ticket)
                 } else if (castAwayMediaStatusIsError(status.playerState, status.idleReason)) {
@@ -1466,6 +1556,11 @@ class CastSessionHelper private constructor(
                     status.playerState == MediaStatus.PLAYER_STATE_PAUSED
                 if (started) sawPlayback = true
                 if (loadSettled.get()) {
+                    // SoftReplace settle ticks — advance muted span with the TV
+                    // playhead while BUFFERING→PLAYING lands (no cold reprepare).
+                    if (sawPlayback) {
+                        maybeRollForwardSettledWarm()
+                    }
                     // A leftover IDLE_REASON_FINISHED from the previous item is
                     // still the current status until this load leaves idle.
                     if (sawPlayback && castPlaybackFinished(status.playerState, status.idleReason)) {
@@ -1557,6 +1652,9 @@ class CastSessionHelper private constructor(
         loadedItem = playingItem
         commitProgress()
         Log.i(TAG, "Cast playback started")
+        // SoftReplace settle — kick a rolling muted-span warm under the live
+        // playhead so the exact-hit stamp cannot trail while BUFFERING lands.
+        maybeRollForwardSettledWarm()
         // Receiver may ignore queue-item activeTrackIds on the first load.
         // A newer load may have replaced the hooks before this runs.
         main.post {
@@ -1599,6 +1697,7 @@ class CastSessionHelper private constructor(
         }
         rememberedShadowSpanMs = 0L
         rememberedShadowPlayheadMs = 0L
+        lastRollForwardElapsedMs = -1L
         clearProgress()
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
         CastPlaybackService.demoteIfIdle()
@@ -1637,6 +1736,7 @@ class CastSessionHelper private constructor(
         ticketSource.set(null)
         rememberedShadowSpanMs = 0L
         rememberedShadowPlayheadMs = 0L
+        lastRollForwardElapsedMs = -1L
         PlaybackHostHealth.clearPlaying(CastDownloadYieldOwner)
         clearProgress()
         CastPlaybackService.demoteIfIdle()

@@ -101,6 +101,57 @@ internal fun castPathDropRetargetPlayheadMs(
 }
 
 /**
+ * SoftReplace settle / browse-away standby ticks: never trail the live Cast
+ * playhead. After exact-hit stamped a muted span at T0, roll the warm window
+ * with max(shadow, remembered, receiver) so mid-episode SoftReplace seeks hit
+ * hot media-sequence slots instead of a stale trailing span.
+ */
+internal fun castRollingForwardWarmPlayheadMs(
+    liveShadowPositionMs: Long,
+    receiverPlayheadMs: Long,
+    rememberedPlayheadMs: Long = 0L,
+): Long = maxOf(
+    liveShadowPositionMs.coerceAtLeast(0L),
+    receiverPlayheadMs.coerceAtLeast(0L),
+    rememberedPlayheadMs.coerceAtLeast(0L),
+)
+
+/**
+ * Margin before the remembered muted span's trailing edge — mirrors
+ * ShadowStandbyPrefetch reseek so CastRelay re-warms before SoftReplace seeks
+ * off the hot window.
+ */
+internal const val CAST_ROLLING_FORWARD_WARM_MARGIN_MS = 3_200L
+
+/**
+ * SoftReplace settle status-tick cadence for rolling muted span re-warm.
+ * Browse-away standby keeps [CAST_AWAY_STANDBY_WARM_INTERVAL_MS]; settle uses
+ * this tighter interval while BUFFERING→PLAYING lands.
+ */
+internal const val CAST_ROLLING_FORWARD_SETTLE_INTERVAL_MS = 2_000L
+
+/**
+ * True when the live Cast playhead is about to walk off the remembered muted
+ * media-sequence window (or no span has been stamped yet with a live head).
+ * [spanMs] ≤ 0 means cold thin-lead only — never roll.
+ */
+internal fun castRollingForwardWarmNeeded(
+    rememberedPlayheadMs: Long,
+    rememberedSpanMs: Long,
+    livePlayheadMs: Long,
+    marginMs: Long = CAST_ROLLING_FORWARD_WARM_MARGIN_MS,
+): Boolean {
+    val span = rememberedSpanMs.coerceAtLeast(0L)
+    if (span <= 0L) return false
+    val live = livePlayheadMs.coerceAtLeast(0L)
+    if (live <= 0L) return false
+    val head = rememberedPlayheadMs.coerceAtLeast(0L)
+    if (head <= 0L) return true
+    val coveredUntil = head + span
+    return live + marginMs.coerceAtLeast(0L) >= coveredUntil
+}
+
+/**
  * Masters with STREAM-INF pick a different media playlist under a tighter
  * ceiling — segment URLs change. Media-only playlists share the same span
  * across height keys, so path-drop only needs a warm touch.

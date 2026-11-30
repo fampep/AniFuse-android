@@ -201,4 +201,33 @@ class CastAwayStandbyWarmTest {
             ),
         )
     }
+
+    @Test
+    fun rollingForwardWarmTracksLiveCastPlayhead() {
+        // Stale exact-hit stamp at 18s must not win over a 45s Cast clock.
+        assertEquals(
+            45_000L,
+            castRollingForwardWarmPlayheadMs(
+                liveShadowPositionMs = 0L,
+                receiverPlayheadMs = 45_000L,
+                rememberedPlayheadMs = 18_000L,
+            ),
+        )
+        // Lagging muted shadow still loses to the live receiver.
+        assertEquals(
+            45_000L,
+            castRollingForwardWarmPlayheadMs(
+                liveShadowPositionMs = 20_000L,
+                receiverPlayheadMs = 45_000L,
+                rememberedPlayheadMs = 18_000L,
+            ),
+        )
+        assertTrue(
+            castRollingForwardWarmNeeded(
+                rememberedPlayheadMs = 18_000L,
+                rememberedSpanMs = 4_000L,
+                livePlayheadMs = 45_000L,
+            ),
+        )
+    }
 }
