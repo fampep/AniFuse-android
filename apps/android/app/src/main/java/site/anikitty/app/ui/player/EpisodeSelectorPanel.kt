@@ -52,7 +52,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -60,12 +59,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import site.anikitty.app.ui.app.SpaceChromeIcon
 import site.anikitty.app.ui.components.EpisodeCarousel
 import site.anikitty.app.ui.components.EpisodeSlide
-import site.anikitty.app.ui.components.StageGlassDisc
-import site.anikitty.app.ui.components.stageGlassPlate
-import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.PlayerChrome
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 private const val EpisodePageSize = 50
@@ -92,7 +90,6 @@ internal fun EpisodeSelectorPanel(
 ) {
     val total = totalEpisodes.coerceAtLeast(1)
     val reduced = prefersReducedMotion()
-    val view = LocalView.current
     val rangeCount = ((total + EpisodePageSize - 1) / EpisodePageSize).coerceAtLeast(1)
     var browseRange by remember(total) {
         mutableIntStateOf(((episode - 1) / EpisodePageSize).coerceIn(0, rangeCount - 1))
@@ -146,21 +143,20 @@ internal fun EpisodeSelectorPanel(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Now-playing strip — change episode without hunting the grid.
+        // Now-playing strip — Space floating glass + SpaceChromeIcon skip peers.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .stageGlassPlate(shape = RoundedCornerShape(18.dp), elevated = true)
+                .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 14.dp)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StageGlassDisc(
+            SpaceChromeIcon(
                 onClick = {
-                    if (!canPrev) return@StageGlassDisc
-                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                    if (!canPrev) return@SpaceChromeIcon
                     onPick(episode - 1)
                 },
-                size = 44.dp,
+                size = 40.dp,
                 selected = canPrev,
             ) {
                 Icon(
@@ -221,13 +217,12 @@ internal fun EpisodeSelectorPanel(
                     }
                 }
             }
-            StageGlassDisc(
+            SpaceChromeIcon(
                 onClick = {
-                    if (!canNext) return@StageGlassDisc
-                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                    if (!canNext) return@SpaceChromeIcon
                     onPick(episode + 1)
                 },
-                size = 44.dp,
+                size = 40.dp,
                 selected = canNext,
             ) {
                 Icon(
@@ -390,7 +385,7 @@ internal fun EpisodeSelectorPanel(
     }
 }
 
-/** Selected StageGlassDisc is white — enabled glyphs must invert to black. */
+/** Selected SpaceChromeIcon is white — enabled glyphs must invert to black. */
 internal fun episodeSkipDiscIconTint(enabled: Boolean): Color =
     if (enabled) Color.Black else Color.White.copy(alpha = 0.28f)
 

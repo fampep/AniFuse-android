@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,27 +50,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import site.anikitty.app.data.skip.SkipTimes
+import site.anikitty.app.ui.app.SpaceChromeIcon
+import site.anikitty.app.ui.app.SpaceChromePill
+import site.anikitty.app.ui.app.SpaceHeaderChrome
 import site.anikitty.app.ui.app.spacePress
-import site.anikitty.app.ui.components.StageGlassDisc
-import site.anikitty.app.ui.components.stageGlassPlate
-import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome — Plex-inspired transport geometry, AniFuse glass skin.
+ * Phone theater chrome — Plex-inspired transport geometry, Space floating glass skin.
  *
  * Center row: Previous · −10 · Play/Pause · +10 · Next
  * Bottom: scrubber + Plex elapsed/−remaining clock, then glass dock
@@ -168,7 +166,7 @@ internal fun AniFusePlayerChrome(
                 ),
         )
 
-        // Top chrome — title / episode stay readable like Plex metadata strip.
+        // Top chrome — SpaceHeaderChrome clusters match Home / Discover / Search.
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -181,7 +179,9 @@ internal fun AniFusePlayerChrome(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChromeIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
+            SpaceHeaderChrome {
+                TheaterChromeIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -223,31 +223,20 @@ internal fun AniFusePlayerChrome(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .padding(top = 8.dp)
-                            .shadow(
-                                elevation = 8.dp,
-                                shape = RoundedCornerShape(999.dp),
-                                ambientColor = Color.Black.copy(alpha = 0.45f),
-                                spotColor = Color.Black.copy(alpha = 0.28f),
-                            )
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC101012))
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
-                                ),
-                            )
-                            .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 8.dp)
                             .padding(horizontal = 11.dp, vertical = 5.dp),
                     )
                 }
             }
-            ChromeIcon(Icons.Outlined.Lock, "Lock controls", onLock)
-            CastRouteButton(
-                unavailable = castUnavailable,
-                onUnavailable = onCastUnavailable,
-                modifier = Modifier.size(44.dp),
-            )
-            ChromeIcon(Icons.Outlined.Settings, "Settings", onSettings)
+            SpaceHeaderChrome {
+                TheaterChromeIcon(Icons.Outlined.Lock, "Lock controls", onLock)
+                CastRouteButton(
+                    unavailable = castUnavailable,
+                    onUnavailable = onCastUnavailable,
+                    modifier = Modifier.size(40.dp),
+                )
+                TheaterChromeIcon(Icons.Outlined.Settings, "Settings", onSettings)
+            }
         }
 
         // Plex-style center transport — dims while scrubbing so the plate owns focus.
@@ -310,52 +299,42 @@ internal fun AniFusePlayerChrome(
                 onScrubFinished = onScrubFinished,
             )
             Spacer(Modifier.height(12.dp))
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 22.dp,
-                        shape = RoundedCornerShape(28.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.58f),
-                        spotColor = Color.Black.copy(alpha = 0.42f),
-                    )
-                    .stageGlassPlate(shape = RoundedCornerShape(28.dp), elevated = true)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .kittyFloatingChrome(shape = RoundedCornerShape(28.dp), elevation = 22.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showEpisodes) {
-                        ActionPill(
-                            Icons.Outlined.VideoLibrary,
-                            "Episodes",
-                            onEpisodes,
-                            emphasized = true,
-                        )
-                    }
-                    ActionPill(Icons.Outlined.Layers, "Sources", onSources)
-                    ActionPill(Icons.Outlined.Equalizer, qualityLabel, onQuality)
-                    ActionPill(
-                        Icons.Outlined.ClosedCaption,
-                        "Subs",
-                        onSubtitles,
-                        ageHint = subsAgeHint,
+                if (showEpisodes) {
+                    TheaterActionPill(
+                        Icons.Outlined.VideoLibrary,
+                        "Episodes",
+                        onEpisodes,
+                        selected = true,
                     )
-                    if (castMode && onMute != null) {
-                        ActionPill(
-                            if (muted) Icons.AutoMirrored.Outlined.VolumeOff
-                            else Icons.AutoMirrored.Outlined.VolumeUp,
-                            if (muted) "Unmute" else "Mute",
-                            onMute,
-                            emphasized = muted,
-                        )
-                    }
-                    ActionPill(Icons.Outlined.Speed, speedLabel, onSpeed)
                 }
+                TheaterActionPill(Icons.Outlined.Layers, "Sources", onSources)
+                TheaterActionPill(Icons.Outlined.Equalizer, qualityLabel, onQuality)
+                TheaterActionPill(
+                    Icons.Outlined.ClosedCaption,
+                    "Subs",
+                    onSubtitles,
+                    ageHint = subsAgeHint,
+                )
+                if (castMode && onMute != null) {
+                    TheaterActionPill(
+                        if (muted) Icons.AutoMirrored.Outlined.VolumeOff
+                        else Icons.AutoMirrored.Outlined.VolumeUp,
+                        if (muted) "Unmute" else "Mute",
+                        onMute,
+                        selected = muted,
+                    )
+                }
+                TheaterActionPill(Icons.Outlined.Speed, speedLabel, onSpeed)
             }
         }
     }
@@ -368,15 +347,8 @@ internal fun chromeShowsPreviousEpisode(showEpisodes: Boolean, episode: Int): Bo
 internal fun chromeShowsNextEpisode(showNext: Boolean): Boolean = showNext
 
 @Composable
-private fun ChromeIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
-    val view = LocalView.current
-    StageGlassDisc(
-        onClick = {
-            KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-            onClick()
-        },
-        size = 44.dp,
-    ) {
+private fun TheaterChromeIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    SpaceChromeIcon(onClick = onClick, size = 40.dp) {
         Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp))
     }
 }
@@ -389,7 +361,6 @@ private fun RoundTransport(
     onClick: () -> Unit,
     primary: Boolean = false,
 ) {
-    val view = LocalView.current
     val reduced = prefersReducedMotion()
     val pulse by animateFloatAsState(
         targetValue = if (primary) 1.04f else 1f,
@@ -400,14 +371,8 @@ private fun RoundTransport(
         },
         label = "transportPulse",
     )
-    StageGlassDisc(
-        onClick = {
-            KittyHaptics.perform(
-                view,
-                if (primary) KittyHaptics.Kind.Confirm else KittyHaptics.Kind.Tick,
-            )
-            onClick()
-        },
+    SpaceChromeIcon(
+        onClick = onClick,
         size = size,
         selected = primary,
         modifier = Modifier.graphicsLayer {
@@ -425,19 +390,17 @@ private fun RoundTransport(
 }
 
 @Composable
-private fun ActionPill(
+private fun TheaterActionPill(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    emphasized: Boolean = false,
+    selected: Boolean = false,
     ageHint: String? = null,
 ) {
-    val view = LocalView.current
     val reduced = prefersReducedMotion()
-    val shape = RoundedCornerShape(999.dp)
     val hint = ageHint?.trim()?.takeIf { it.isNotEmpty() }
     val scale by animateFloatAsState(
-        targetValue = if (emphasized) 1.04f else 1f,
+        targetValue = if (selected) 1.04f else 1f,
         animationSpec = if (reduced) {
             snap()
         } else {
@@ -445,58 +408,32 @@ private fun ActionPill(
         },
         label = "pillScale",
     )
-    Row(
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+    SpaceChromePill(
+        label = label,
+        onClick = onClick,
+        selected = selected,
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+        leading = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) Color.Black else Color.White,
+                modifier = Modifier.size(17.dp),
+            )
+        },
+        trailing = if (hint != null) {
+            {
+                CaptionDockAgeMicro(
+                    label = hint,
+                    live = subtitleAgeChipLive(hint),
+                    onSelectedChip = selected,
+                )
             }
-            .shadow(
-                elevation = if (emphasized) 10.dp else 4.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.40f),
-                spotColor = Color.Black.copy(alpha = 0.28f),
-            )
-            .clip(shape)
-            .background(
-                if (emphasized) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
-            )
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (emphasized) 0.20f else 0.12f),
-                        Color.Transparent,
-                    ),
-                ),
-            )
-            .border(
-                0.5.dp,
-                Color.White.copy(alpha = if (emphasized) 0.42f else 0.18f),
-                shape,
-            )
-            .spacePress {
-                KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-                onClick()
-            }
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
-        Text(
-            label,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
-            letterSpacing = 0.1.sp,
-            maxLines = 1,
-        )
-        if (hint != null) {
-            CaptionDockAgeMicro(
-                label = hint,
-                live = subtitleAgeChipLive(hint),
-                onSelectedChip = false,
-            )
-        }
-    }
+        } else {
+            null
+        },
+    )
 }

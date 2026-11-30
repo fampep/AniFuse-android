@@ -49,42 +49,24 @@ import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
 import site.anikitty.app.ui.tv.isTelevision
 
+/** TV title strip + legacy peers — SpaceChromeIcon floating glass (matches phone theater). */
 @Composable
 internal fun ChromeDisc(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 40.dp,
-    large: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") large: Boolean = false,
     accent: Boolean = false,
     focusRequester: FocusRequester? = null,
     content: @Composable () -> Unit,
 ) {
-    val view = androidx.compose.ui.platform.LocalView.current
-    var focused by remember { mutableStateOf(false) }
-    site.anikitty.app.ui.components.StageGlassDisc(
-        onClick = {
-            site.anikitty.app.ui.theme.KittyHaptics.perform(
-                view,
-                if (accent || large) {
-                    site.anikitty.app.ui.theme.KittyHaptics.Kind.Confirm
-                } else {
-                    site.anikitty.app.ui.theme.KittyHaptics.Kind.Tick
-                },
-            )
-            onClick()
-        },
-        modifier = modifier
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .then(
-                if (focused) {
-                    Modifier.border(2.dp, Color.White, CircleShape)
-                } else {
-                    Modifier
-                },
-            ),
+    site.anikitty.app.ui.app.SpaceChromeIcon(
+        onClick = onClick,
+        modifier = modifier.then(
+            if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
+        ),
         size = size,
-        selected = accent || focused,
+        selected = accent,
         content = { content() },
     )
 }

@@ -288,7 +288,7 @@ fun SpaceChromeAction(
 
 /**
  * Circular icon twin of [SpaceChromeAction] — nested inside [SpaceHeaderChrome]
- * or floated alone on hero / continue art (kittyGlassRail, white when selected).
+ * or floated alone on hero / continue art / theater chrome (kittyGlassRail, white when selected).
  */
 @Composable
 fun SpaceChromeIcon(
@@ -315,6 +315,65 @@ fun SpaceChromeIcon(
         contentAlignment = Alignment.Center,
         content = content,
     )
+}
+
+/**
+ * Icon + label pill twin of [SpaceChromeAction] — theater dock / floating tools.
+ * Optional [trailing] hosts micro chips (e.g. Subs ageHint) without leaving glass grammar.
+ * Selected fills white for flagship invert; unselected stays dark glass readable over video.
+ */
+@Composable
+fun SpaceChromePill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 40.dp)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
+                },
+            )
+            .then(
+                if (enabled) {
+                    Modifier.spacePress(onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        leading?.invoke()
+        Text(
+            label,
+            color = when {
+                selected -> Color.Black
+                enabled -> Color.White
+                else -> palette.faint
+            },
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 13.sp,
+            letterSpacing = 0.1.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        trailing?.invoke()
+    }
 }
 
 @Composable
