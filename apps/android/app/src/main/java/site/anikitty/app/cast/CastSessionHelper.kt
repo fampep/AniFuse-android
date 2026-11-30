@@ -689,7 +689,11 @@ class CastSessionHelper private constructor(
         if (closed.get()) return false
         val heightKey = castWarmHeightKey(maxVideoHeight)
         // Keys + relay body — keys alone can outlive an aged-out warm slot.
-        if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
+        if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) {
+            // Outside prepareGate — segment CDN / ShadowStandby I/O.
+            warmLeadSegments(source, maxVideoHeight)
+            return true
+        }
         if (!castWarmMayBind(
                 casting = casting,
                 settledUrl = settledSource?.url,
@@ -699,8 +703,8 @@ class CastSessionHelper private constructor(
         ) {
             return false
         }
-        synchronized(prepareGate) {
-            if (closed.get()) return false
+        val ok = synchronized(prepareGate) {
+            if (closed.get()) return@synchronized false
             if (!castWarmMayBind(
                     casting = casting,
                     settledUrl = settledSource?.url,
@@ -708,13 +712,18 @@ class CastSessionHelper private constructor(
                     loadInFlight = activeLoadTicket.get() != 0,
                 )
             ) {
-                return false
+                return@synchronized false
             }
-            if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
-            val ok = runCatching { relay.warmUpstream(source, maxVideoHeight) }.getOrDefault(false)
-            if (ok) rememberWarm(source.url, heightKey)
-            return ok
+            if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) {
+                return@synchronized true
+            }
+            val warmed = runCatching { relay.warmUpstream(source, maxVideoHeight) }.getOrDefault(false)
+            if (warmed) rememberWarm(source.url, heightKey)
+            warmed
         }
+        // Segment warm stays outside prepareGate (CDN / ShadowStandby I/O).
+        if (ok) warmLeadSegments(source, maxVideoHeight)
+        return ok
     }
 
     /**
@@ -729,7 +738,10 @@ class CastSessionHelper private constructor(
     fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
         val heightKey = castWarmHeightKey(maxVideoHeight)
-        if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
+        if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) {
+            warmLeadSegments(source, maxVideoHeight)
+            return true
+        }
         val settled = settledSource
         if (!castWarmMayPrefetch(
                 settledUrl = settled?.url,
@@ -740,9 +752,11 @@ class CastSessionHelper private constructor(
             // Connecting only — fall through to bind-safe warmForCast.
             return warmForCast(source, maxVideoHeight)
         }
-        synchronized(prepareGate) {
-            if (closed.get()) return false
-            if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) return true
+        val ok = synchronized(prepareGate) {
+            if (closed.get()) return@synchronized false
+            if (confirmWarmHit(source.url, heightKey, maxVideoHeight)) {
+                return@synchronized true
+            }
             val live = settledSource
             if (!castWarmMayPrefetch(
                     settledUrl = live?.url,
@@ -750,17 +764,36 @@ class CastSessionHelper private constructor(
                     loadInFlight = activeLoadTicket.get() != 0,
                 )
             ) {
-                return warmForCast(source, maxVideoHeight)
+                return@synchronized null
             }
             // Settled same-URL Quality ceiling or different-URL Sources —
             // ephemeral retag/fetch; never bindTransport mid-cast.
-            val ok = runCatching {
+            val warmed = runCatching {
                 relay.prefetchUpstream(source, maxVideoHeight)
             }.getOrDefault(false)
-            if (ok) rememberWarm(source.url, heightKey)
-            return ok
+            if (warmed) rememberWarm(source.url, heightKey)
+            warmed
         }
+        if (ok == null) return warmForCast(source, maxVideoHeight)
+        if (ok) warmLeadSegments(source, maxVideoHeight)
+        return ok
     }
+
+    /**
+     * SoftReplace first-segment warm — MAP + opening TS/fMP4 into CastRelay
+     * (ShadowStandbyPrefetch disk preferred). Safe off the SoftReplace critical
+     * path via [CastAwayStandbyKeeper]; prepare-hit still benefits when already hot.
+     */
+    fun warmLeadSegments(source: PlayableSource, maxVideoHeight: Int? = null): Int {
+        if (closed.get() || source.url.isBlank()) return 0
+        return runCatching {
+            relay.warmLeadSegmentsFor(source.url, maxVideoHeight)
+        }.getOrDefault(0)
+    }
+
+    /** How many lead segment bodies CastRelay currently holds. */
+    fun segmentWarmCount(): Int =
+        runCatching { relay.segmentWarmCount() }.getOrDefault(0)
 
     /**
      * Helper keys must agree with [CastRelay.touchWarm]. A keys-only hit

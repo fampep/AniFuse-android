@@ -112,6 +112,12 @@ class CastRelay(context: Context) {
      */
     private val warmLock = Any()
     private var warmSlots: List<WarmPlaylistCache> = emptyList()
+    /**
+     * Unwrapped lead segment / MAP bodies for SoftReplace — TV paints from
+     * RAM (or ShadowStandbyPrefetch disk) instead of cold CDN segment TTFB.
+     */
+    private val segmentWarmLock = Any()
+    private var segmentWarmSlots: List<WarmSegmentBody> = emptyList()
     /** "ts" or "fmp4" only when the playlist proves it. Null lets the receiver sniff. */
     @Volatile var segmentPack: String? = null
         private set
@@ -225,6 +231,25 @@ class CastRelay(context: Context) {
         return true
     }
 
+    /**
+     * Prefetch MAP + opening media segments for a warm playlist URL so SoftReplace
+     * prepare-hit can paint without CDN segment TTFB. Prefers ShadowStandbyPrefetch
+     * disk bytes when present, else CDN via the cast unwrap stack.
+     */
+    fun warmLeadSegmentsFor(url: String, maxHeight: Int? = null): Int {
+        val warm = findWarm(url) ?: return 0
+        return warmLeadSegments(warm.text, warm.baseUrl, maxHeight)
+    }
+
+    /** True when [url] already has unwrapped lead bytes in a segment warm slot. */
+    fun touchSegmentWarm(url: String): Boolean {
+        val hit = findSegmentWarm(url) ?: return false
+        putSegmentWarm(hit)
+        return true
+    }
+
+    fun segmentWarmCount(): Int = synchronized(segmentWarmLock) { segmentWarmSlots.size }
+
     private fun findWarm(url: String): WarmPlaylistCache? =
         synchronized(warmLock) {
             castWarmSlotFind(
@@ -243,6 +268,89 @@ class CastRelay(context: Context) {
                 urlOf = { it.sourceUrl },
             )
         }
+    }
+
+    private fun findSegmentWarm(url: String): WarmSegmentBody? =
+        synchronized(segmentWarmLock) {
+            segmentWarmSlots.firstOrNull {
+                castSegmentWarmMatches(it.sourceUrl, url) && it.body.isNotEmpty()
+            }
+        }
+
+    private fun putSegmentWarm(entry: WarmSegmentBody) {
+        if (entry.sourceUrl.isBlank() || entry.body.isEmpty()) return
+        synchronized(segmentWarmLock) {
+            val without = segmentWarmSlots.filterNot {
+                castSegmentWarmMatches(it.sourceUrl, entry.sourceUrl)
+            }
+            segmentWarmSlots = (listOf(entry) + without).take(CAST_SEGMENT_WARM_CAP.coerceAtLeast(1))
+        }
+    }
+
+    /**
+     * Resolve media playlist (follow Quality-capped variant when needed), then
+     * cache MAP + first media segment bodies into [segmentWarmSlots].
+     */
+    private fun warmLeadSegments(text: String, baseUrl: String, maxHeight: Int?): Int {
+        var mediaText = text
+        var mediaBase = baseUrl
+        if (text.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
+            val variant = castRelayPreferredVariantUri(text, baseUrl, maxHeight) ?: return 0
+            val nested = fetchText(variant) ?: return 0
+            allow(variant)
+            mediaText = nested
+            mediaBase = variant
+        }
+        val leads = castRelayLeadSegmentUrls(mediaText, mediaBase)
+        if (leads.isEmpty()) return 0
+        var warmed = 0
+        for (segUrl in leads) {
+            if (findSegmentWarm(segUrl) != null) {
+                touchSegmentWarm(segUrl)
+                allow(segUrl)
+                warmed++
+                continue
+            }
+            val fromShadow = shadowStandbyCachedBytes(appContext, segUrl)
+            val raw = fromShadow ?: readBytes(segUrl) ?: continue
+            val media = castRelayUnwrapSegment(raw)
+            if (media.isEmpty() || media.size > CAST_SEGMENT_WARM_MAX_BYTES) continue
+            putSegmentWarm(WarmSegmentBody(sourceUrl = segUrl, body = media))
+            allow(segUrl)
+            warmed++
+        }
+        return warmed
+    }
+
+    /** Serve a warm / ShadowStandby hit; null means fall through to CDN. */
+    private fun serveCachedSegment(
+        client: Socket,
+        url: String,
+        position: Long,
+        headOnly: Boolean,
+    ): Boolean {
+        val warm = findSegmentWarm(url)
+        val body = when {
+            warm != null -> {
+                putSegmentWarm(warm)
+                warm.body
+            }
+            else -> {
+                val shadow = shadowStandbyCachedBytes(appContext, url) ?: return false
+                val media = castRelayUnwrapSegment(shadow)
+                if (media.isEmpty() || media.size > CAST_SEGMENT_WARM_MAX_BYTES) return false
+                putSegmentWarm(WarmSegmentBody(sourceUrl = url, body = media))
+                media
+            }
+        }
+        writeSlice(
+            client,
+            body,
+            castRelayUnwrappedType(body, url, segmentPack),
+            position.coerceAtLeast(0L),
+            headOnly,
+        )
+        return true
     }
 
     private fun cacheUpstreamPlaylist(next: PlayableSource, maxHeight: Int?): Boolean {
@@ -444,6 +552,7 @@ class CastRelay(context: Context) {
         acceptThread = null
         cachedPlaylist = null
         synchronized(warmLock) { warmSlots = emptyList() }
+        synchronized(segmentWarmLock) { segmentWarmSlots = emptyList() }
         synchronized(allowLock) {
             liveAllowed = emptySet()
             priorAllowed = emptySet()
@@ -583,6 +692,10 @@ class CastRelay(context: Context) {
 
     private fun serveUpstream(client: Socket, url: String, range: Long?, headOnly: Boolean = false) {
         val position = range?.coerceAtLeast(0L) ?: 0L
+        // SoftReplace first-segment warm / ShadowStandby handoff — paint before CDN.
+        if (!castRelayPlaylistUrl(url) && serveCachedSegment(client, url, position, headOnly)) {
+            return
+        }
         // Extensionless, image, and text-named URLs from scraped CDNs are often
         // a playlist or a decoy-wrapped segment. Read them whole, then rewrite
         // or peel. A Range on the wrapped file is not a range of the media.
@@ -654,6 +767,10 @@ class CastRelay(context: Context) {
      * so a PNG/JPEG prefix can be removed before the receiver's Range is applied.
      */
     private fun serveBuffered(client: Socket, url: String, position: Long, headOnly: Boolean) {
+        // Disguised segment warm hit (ani.pm .png / decoy) — skip CDN whole-read.
+        if (!castRelayPlaylistUrl(url) && serveCachedSegment(client, url, position, headOnly)) {
+            return
+        }
         val upstream = factory.createDataSource()
         try {
             upstream.open(DataSpec(Uri.parse(url)))
@@ -677,6 +794,10 @@ class CastRelay(context: Context) {
             // that Range into clear TS and every segment loses PAT/PMT/AAC init
             // (video can resync; audio stays silent on Chromecast / DMR).
             val serveAt = castRelayServePositionAfterUnwrap(body, media, position)
+            // Keep lead slots hot for the next SoftReplace on this CDN path.
+            if (media.isNotEmpty() && media.size <= CAST_SEGMENT_WARM_MAX_BYTES) {
+                putSegmentWarm(WarmSegmentBody(sourceUrl = finalUrl, body = media))
+            }
             writeSlice(client, media, castRelayUnwrappedType(media, finalUrl, segmentPack), serveAt, headOnly)
         } catch (_: Exception) {
             runCatching { writeStatus(client, 502, "text/plain", "No".toByteArray()) }

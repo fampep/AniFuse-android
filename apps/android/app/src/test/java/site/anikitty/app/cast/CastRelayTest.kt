@@ -319,4 +319,73 @@ class CastRelayTest {
         assertNull(castRelayWarmPack("nope", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n"))
         assertNull(castRelayWarmPack(null, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n"))
     }
+
+    @Test
+    fun leadSegmentUrlsPreferMapThenOpeningMedia() {
+        val media = """
+            #EXTM3U
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            seg-1.m4s
+            #EXTINF:4.0,
+            seg-2.m4s
+            #EXTINF:4.0,
+            seg-3.m4s
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "https://cdn.example/v/init.mp4",
+                "https://cdn.example/v/seg-1.m4s",
+                "https://cdn.example/v/seg-2.m4s",
+            ),
+            castRelayLeadSegmentUrls(media, "https://cdn.example/v/index.m3u8", limit = 3),
+        )
+        assertTrue(castRelayLeadSegmentUrls(media, "https://cdn.example/v/index.m3u8").size <= CAST_SEGMENT_WARM_CAP)
+        // Masters must resolve a variant first — no invented segment URLs.
+        assertTrue(
+            castRelayLeadSegmentUrls(
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n720.m3u8\n",
+                "https://cdn.example/master.m3u8",
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun preferredVariantPicksTallestUnderCeiling() {
+        val master = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=1280x720
+            720.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080
+            1080.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360
+            360.m3u8
+        """.trimIndent()
+        assertEquals(
+            "https://cdn.example/720.m3u8",
+            castRelayPreferredVariantUri(master, "https://cdn.example/master.m3u8", maxHeight = 720),
+        )
+        assertEquals(
+            "https://cdn.example/1080.m3u8",
+            castRelayPreferredVariantUri(master, "https://cdn.example/master.m3u8", maxHeight = null),
+        )
+        assertNull(castRelayPreferredVariantUri("#EXTM3U\n#EXTINF:1,\nseg.ts\n", "https://cdn.example/a.m3u8", 720))
+    }
+
+    @Test
+    fun segmentWarmMatchesHostAgnosticPaths() {
+        assertTrue(
+            castSegmentWarmMatches(
+                "https://cdn-a.example/show/seg-1.ts?sig=1",
+                "https://cdn-b.example/show/seg-1.ts?sig=9",
+            ),
+        )
+        assertFalse(
+            castSegmentWarmMatches(
+                "https://cdn.example/show/seg-1.ts",
+                "https://cdn.example/show/seg-2.ts",
+            ),
+        )
+        assertFalse(castSegmentWarmMatches(null, "https://cdn.example/seg.ts"))
+    }
 }

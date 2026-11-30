@@ -325,6 +325,14 @@ internal object CastAwayStandbyKeeper {
                 if (helper.hasScreen()) break
                 runCatching { helper.prefetchForCastSwitch(sibling, ceiling) }
             }
+            // SoftReplace lead: playlist may already be warm (prefetch null) —
+            // still pull MAP + opening segments (or absorb ShadowStandby disk).
+            val segmentLead = plan.shadowPrefetch ?: plan.prefetch
+            segmentLead?.let { source ->
+                if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
+                    runCatching { helper.warmLeadSegments(source, ceiling) }
+                }
+            }
             armShadowPrefetch(
                 app = app,
                 anilistId = anilistId,
@@ -332,6 +340,13 @@ internal object CastAwayStandbyKeeper {
                 lead = plan.shadowPrefetch,
                 playheadMs = playheadMs,
             )
+            // Second pass after muted Exo had a tick — copy ShadowStandby spans
+            // into CastRelay so SoftReplace paints without waiting on /m/ miss.
+            segmentLead?.let { source ->
+                if (!helper.isLoadInFlight() && !CastAwayHandoff.failoverBusy && !helper.hasScreen()) {
+                    runCatching { helper.warmLeadSegments(source, ceiling) }
+                }
+            }
         }
     }
 
