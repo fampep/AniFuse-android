@@ -218,7 +218,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -4946,20 +4945,7 @@ fun PlayerScreen(
             val boostShape = RoundedCornerShape(999.dp)
             Row(
                 modifier = Modifier
-                    .shadow(
-                        elevation = 18.dp,
-                        shape = boostShape,
-                        ambientColor = Color.Black.copy(alpha = 0.55f),
-                        spotColor = Color.Black.copy(alpha = 0.4f),
-                    )
-                    .clip(boostShape)
-                    .background(Color(0xE6101012))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
-                        ),
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.34f), boostShape)
+                    .kittyFloatingChrome(shape = boostShape, elevation = 18.dp)
                     .clearAndSetSemantics {
                         contentDescription = "Playing at double speed"
                         liveRegion = LiveRegionMode.Polite
@@ -5142,20 +5128,7 @@ fun PlayerScreen(
             if (shown.kind == GestureHudKind.Seek) {
                 Row(
                     modifier = Modifier
-                        .shadow(
-                            elevation = 14.dp,
-                            shape = hudShape,
-                            ambientColor = Color.Black.copy(alpha = 0.45f),
-                            spotColor = Color.Black.copy(alpha = 0.3f),
-                        )
-                        .clip(hudShape)
-                        .background(Color(0xE6101012))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                            ),
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.32f), hudShape)
+                        .kittyFloatingChrome(shape = hudShape, elevation = 14.dp)
                         .clearAndSetSemantics {
                             contentDescription = hudDescription
                             liveRegion = LiveRegionMode.Polite
@@ -5197,20 +5170,7 @@ fun PlayerScreen(
             } else {
                 Column(
                     modifier = Modifier
-                        .shadow(
-                            elevation = 14.dp,
-                            shape = hudShape,
-                            ambientColor = Color.Black.copy(alpha = 0.45f),
-                            spotColor = Color.Black.copy(alpha = 0.3f),
-                        )
-                        .clip(hudShape)
-                        .background(Color(0xE6101012))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                            ),
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.32f), hudShape)
+                        .kittyFloatingChrome(shape = hudShape, elevation = 14.dp)
                         .clearAndSetSemantics {
                             contentDescription = hudDescription
                             liveRegion = LiveRegionMode.Polite
@@ -5408,9 +5368,7 @@ fun PlayerScreen(
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(top = 72.dp, start = 20.dp, end = 20.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PlayerChrome.Sheet)
-                    .border(1.dp, PlayerChrome.SheetStroke, RoundedCornerShape(12.dp))
+                    .kittyFloatingChrome(shape = RoundedCornerShape(12.dp), elevation = 12.dp)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
@@ -5432,20 +5390,7 @@ fun PlayerScreen(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.3.sp,
                 modifier = Modifier
-                    .shadow(
-                        elevation = 14.dp,
-                        shape = hintShape,
-                        ambientColor = Color.Black.copy(alpha = 0.5f),
-                        spotColor = Color.Black.copy(alpha = 0.35f),
-                    )
-                    .clip(hintShape)
-                    .background(Color(0xE6101012))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
-                        ),
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.28f), hintShape)
+                    .kittyFloatingChrome(shape = hintShape, elevation = 14.dp)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }

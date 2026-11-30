@@ -16,8 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -27,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.ui.CaptionStyleCompat
 import android.graphics.Color as AndroidColor
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 
 internal enum class GestureHudKind { Brightness, Volume, Seek }
 
@@ -36,29 +35,14 @@ internal data class GestureHud(
     val caption: String? = null,
 )
 
-/** Shared monochrome glass plate for gesture HUD / theater toasts. */
+/**
+ * Shared monochrome glass for gesture HUD / theater toasts —
+ * Space floating chrome (Home → dock → Title → theater).
+ */
 internal fun Modifier.theaterGestureGlass(
     shape: Shape = RoundedCornerShape(20.dp),
     elevation: Dp = 16.dp,
-): Modifier = this
-    .shadow(
-        elevation = elevation,
-        shape = shape,
-        ambientColor = Color.Black.copy(alpha = 0.55f),
-        spotColor = Color.Black.copy(alpha = 0.38f),
-    )
-    .clip(shape)
-    .background(Color(0xF0101012))
-    .background(
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.20f),
-                Color.Transparent,
-                Color.White.copy(alpha = 0.05f),
-            ),
-        ),
-    )
-    .border(0.5.dp, Color.White.copy(alpha = 0.36f), shape)
+): Modifier = this.kittyFloatingChrome(shape = shape, elevation = elevation)
 
 /**
  * One-time hint for the player's touch gestures. Shown once per install and

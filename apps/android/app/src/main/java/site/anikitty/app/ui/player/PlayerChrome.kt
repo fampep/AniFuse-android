@@ -6,7 +6,6 @@
 package site.anikitty.app.ui.player
 
 import androidx.annotation.OptIn
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.tv.isTelevision
 
 /** TV title strip + legacy peers — SpaceChromeIcon floating glass (matches phone theater). */
@@ -139,8 +139,7 @@ internal fun PlayerCapsule(content: @Composable androidx.compose.foundation.layo
     Row(
         modifier = Modifier
             .height(if (television) 42.dp else 48.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.Black.copy(alpha = 0.58f))
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
             // A scrollable row eats D-pad left/right, so the remote never reaches the other controls.
             .horizontalScroll(rememberScrollState(), enabled = !television)
             .padding(horizontal = 4.dp),

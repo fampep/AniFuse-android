@@ -42,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -55,6 +54,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.theme.PlayerChrome
@@ -320,21 +320,7 @@ internal fun NextEpisodePrompt(
     Column(
         modifier = modifier
             .widthIn(max = 360.dp)
-            .then(
-                Modifier
-                    .shadow(22.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.60f))
-                    .clip(shape)
-                    .background(site.anikitty.app.ui.components.StageGlassFill)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(
-                                site.anikitty.app.ui.components.StageGlassSheen,
-                                Color.Transparent,
-                            ),
-                        ),
-                    )
-                    .border(0.5.dp, Color.White.copy(alpha = 0.28f), shape),
-            )
+            .kittyFloatingChrome(shape = shape, elevation = 22.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
