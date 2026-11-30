@@ -7,6 +7,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,14 +26,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -44,7 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,11 +60,16 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome — Gotaku-inspired layout.
+ * Phone theater chrome — Video.js Default skin (control bar + big-play).
  *
- * Top: Home › Title › Episode (thin breadcrumb)
- * Bottom: soft gradient · thin scrubber · transport left / utilities right
- * Episodes / Sources / Quality / Subs / Speed live in the Settings sheet.
+ * Layout mirrors https://github.com/videojs/video.js default CSS:
+ * - Centered big-play when paused
+ * - Solid `#2B333F` control bar
+ * - Progress holder above the button row
+ * - Play · ±10 · Mute · `current / duration` | Settings · Cast · Download? · PiP · Fullscreen
+ *
+ * Episodes / Sources / Quality / Subs / Speed stay in the Settings sheet.
+ * Engine remains Media3 — Video.js is the chrome grammar, not a JS runtime.
  */
 @Composable
 internal fun AniFusePlayerChrome(
@@ -119,55 +125,34 @@ internal fun AniFusePlayerChrome(
         },
         label = "scrubLift",
     )
-    val controlsAlpha by animateFloatAsState(
-        targetValue = if (scrubbing) 0.55f else 1f,
+    val barAlpha by animateFloatAsState(
+        targetValue = if (scrubbing) 0.72f else 1f,
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
-        label = "controlsAlpha",
+        label = "barAlpha",
     )
+    // video.js default control-bar fill: rgba(43, 51, 63, 0.7)
+    val vjsBar = Color(0xB32B333F)
+    val vjsBigPlayBorder = Color.White.copy(alpha = 0.85f)
+    val vjsBigPlayFill = Color(0x8073859F)
 
     Box(modifier.fillMaxSize()) {
-        // Soft bottom veil only — no heavy glass dock ink.
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(148.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.42f),
-                            Color.Black.copy(alpha = 0.78f),
-                        ),
-                    ),
-                ),
-        )
-
-        // Gotaku breadcrumb — Home › Title › Episode
+        // Minimal exit + title strip (Android needs back; Video.js has no chrome title).
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
                 .graphicsLayer {
-                    alpha = 0.92f + 0.08f * (1f - scrubLift)
-                    translationY = (-3).dp.toPx() * scrubLift
+                    alpha = 0.9f + 0.1f * (1f - scrubLift)
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GotakuIcon(Icons.Outlined.Home, "Home", onBack, size = 20.dp)
-            GotakuChevron()
-            Text(
-                title,
-                color = Color.White.copy(alpha = 0.92f),
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                letterSpacing = 0.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            VjsIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack, size = 22.dp)
+            Spacer(Modifier.width(8.dp))
+            Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .then(
                         if (showEpisodes) {
                             Modifier.spacePress(onClick = onEpisodes)
@@ -175,40 +160,63 @@ internal fun AniFusePlayerChrome(
                             Modifier
                         },
                     ),
-            )
-            if (episodeLine.isNotBlank()) {
-                GotakuChevron()
+            ) {
                 Text(
-                    episodeLine,
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontWeight = FontWeight.Normal,
+                    title,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .then(
-                            if (showEpisodes) {
-                                Modifier.spacePress(onClick = onEpisodes)
-                            } else {
-                                Modifier
-                            },
-                        ),
+                )
+                if (episodeLine.isNotBlank()) {
+                    Text(
+                        episodeLine,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // video.js .vjs-big-play-button — centered when paused / not scrubbing.
+        if (!playing && !scrubbing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(width = 92.dp, height = 58.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(vjsBigPlayFill)
+                    .border(2.dp, vjsBigPlayBorder, RoundedCornerShape(10.dp))
+                    .spacePress(onClick = onPlayPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.PlayArrow,
+                    contentDescription = "Play",
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp),
                 )
             }
         }
 
+        // video.js .vjs-control-bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .graphicsLayer {
-                    alpha = controlsAlpha
-                    translationY = (-4).dp.toPx() * scrubLift
-                },
+                    alpha = barAlpha
+                    translationY = (-2).dp.toPx() * scrubLift
+                }
+                .background(vjsBar)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
+            // .vjs-progress-control sits above the button row in Default layout.
             LiveTimeline(
                 player = player,
                 scrubbing = scrubbing,
@@ -222,65 +230,52 @@ internal fun AniFusePlayerChrome(
                 showClock = false,
                 thinScrubber = true,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Transport — Play · −10 · +10 · Volume · elapsed / duration
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    GotakuIcon(
-                        if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        if (playing) "Pause" else "Play",
-                        onPlayPause,
-                    )
-                    GotakuIcon(Icons.Outlined.Replay10, "Back 10 seconds", onSeekBack)
-                    GotakuIcon(Icons.Outlined.Forward10, "Forward 10 seconds", onSeekForward)
-                    if (onMute != null) {
-                        GotakuIcon(
-                            if (muted) Icons.AutoMirrored.Outlined.VolumeOff
-                            else Icons.AutoMirrored.Outlined.VolumeUp,
-                            if (muted) "Unmute" else "Volume",
-                            onMute,
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    LiveClockText(
-                        player = player,
-                        scrubbing = scrubbing,
-                        scrubValue = scrubValue,
-                        durationMs = durationMs,
-                        slashTotal = true,
+                VjsIcon(
+                    if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    if (playing) "Pause" else "Play",
+                    onPlayPause,
+                )
+                VjsIcon(Icons.Outlined.Replay10, "Back 10 seconds", onSeekBack)
+                VjsIcon(Icons.Outlined.Forward10, "Forward 10 seconds", onSeekForward)
+                if (onMute != null) {
+                    VjsIcon(
+                        if (muted) Icons.AutoMirrored.Outlined.VolumeOff
+                        else Icons.AutoMirrored.Outlined.VolumeUp,
+                        if (muted) "Unmute" else "Mute",
+                        onMute,
                     )
                 }
+                Spacer(Modifier.width(4.dp))
+                LiveClockText(
+                    player = player,
+                    scrubbing = scrubbing,
+                    scrubValue = scrubValue,
+                    durationMs = durationMs,
+                    slashTotal = true,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
                 Spacer(Modifier.weight(1f))
-                // Utilities — Settings · Cast · Download? · PiP · Fullscreen
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    GotakuIcon(Icons.Outlined.Settings, "Settings", onSettings)
-                    CastRouteButton(
-                        unavailable = castUnavailable,
-                        onUnavailable = onCastUnavailable,
-                        modifier = Modifier.size(36.dp),
-                    )
-                    if (onDownload != null) {
-                        GotakuIcon(Icons.Outlined.Download, "Download", onDownload)
-                    }
-                    if (onPip != null) {
-                        GotakuIcon(
-                            Icons.Outlined.PictureInPicture,
-                            "Picture in picture",
-                            onPip,
-                        )
-                    }
-                    if (onFullscreen != null) {
-                        GotakuIcon(Icons.Rounded.Fullscreen, "Exit fullscreen", onFullscreen)
-                    }
+                VjsIcon(Icons.Outlined.Settings, "Settings", onSettings)
+                CastRouteButton(
+                    unavailable = castUnavailable,
+                    onUnavailable = onCastUnavailable,
+                    modifier = Modifier.size(40.dp),
+                )
+                if (onDownload != null) {
+                    VjsIcon(Icons.Outlined.Download, "Download", onDownload)
+                }
+                if (onPip != null) {
+                    VjsIcon(Icons.Outlined.PictureInPicture, "Picture in picture", onPip)
+                }
+                if (onFullscreen != null) {
+                    VjsIcon(Icons.Rounded.Fullscreen, "Fullscreen", onFullscreen)
                 }
             }
         }
@@ -294,34 +289,23 @@ internal fun chromeShowsPreviousEpisode(showEpisodes: Boolean, episode: Int): Bo
 internal fun chromeShowsNextEpisode(showNext: Boolean): Boolean = showNext
 
 @Composable
-private fun GotakuChevron() {
-    Icon(
-        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-        contentDescription = null,
-        tint = Color.White.copy(alpha = 0.42f),
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .size(16.dp),
-    )
-}
-
-@Composable
-private fun GotakuIcon(
+private fun VjsIcon(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
     size: Dp = 22.dp,
 ) {
+    // video.js .vjs-button — ~3em hit target, white glyph.
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(40.dp)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = description,
-            tint = Color.White.copy(alpha = 0.94f),
+            tint = Color.White,
             modifier = Modifier.size(size),
         )
     }
