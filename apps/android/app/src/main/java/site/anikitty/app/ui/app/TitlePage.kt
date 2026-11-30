@@ -60,7 +60,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
 import site.anikitty.app.ui.theme.kittyFloatingChrome
-import site.anikitty.app.ui.theme.kittyGlassSoft
+import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -414,36 +414,48 @@ internal fun TitleStage(
                             .graphicsLayer { alpha = heroMetaAlpha },
                         horizontalAlignment = Alignment.Start,
                     ) {
-                        if (!television && !detail.coverImageUrl.isNullOrBlank()) {
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.padding(bottom = 10.dp),
-                            ) {
-                                AsyncImage(
-                                    model = detail.coverImageUrl,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .width(96.dp)
-                                        .height(138.dp)
-                                        .shadow(
-                                            elevation = 16.dp,
-                                            shape = RoundedCornerShape(18.dp),
-                                            ambientColor = Color.Black.copy(alpha = 0.55f),
-                                            spotColor = Color.Black.copy(alpha = 0.4f),
-                                        )
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
-                                )
-                                Text(
-                                    "DETAILS",
-                                    color = Color.White.copy(alpha = 0.62f),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 1.8.sp,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
+                        if (!television) {
+                            val heroEyebrow = formatName(detail.format)?.uppercase() ?: "DETAILS"
+                            if (!detail.coverImageUrl.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.padding(bottom = 10.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = detail.coverImageUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(96.dp)
+                                            .height(138.dp)
+                                            .shadow(
+                                                elevation = 16.dp,
+                                                shape = RoundedCornerShape(18.dp),
+                                                ambientColor = Color.Black.copy(alpha = 0.55f),
+                                                spotColor = Color.Black.copy(alpha = 0.4f),
+                                            )
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
+                                    )
+                                    Box(modifier = Modifier.padding(bottom = 8.dp)) {
+                                        SpaceHeaderChrome {
+                                            SpaceChromeAction(heroEyebrow)
+                                            listStatus?.let { status ->
+                                                SpaceChromeAction(listBadge(status))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                                    SpaceHeaderChrome {
+                                        SpaceChromeAction(heroEyebrow)
+                                        listStatus?.let { status ->
+                                            SpaceChromeAction(listBadge(status))
+                                        }
+                                    }
+                                }
                             }
                         }
                         val logo = transparentLogo(art?.logoUrl)
@@ -575,32 +587,57 @@ internal fun TitleStage(
                         vertical = KittySpace.md,
                     ),
                 ) {
-                    if (detail.genres.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                    // Glass density strip — genres + airing share Home/Settings chrome grammar.
+                    val airing = detail.nextAiring
+                    if (detail.genres.isNotEmpty() || airing != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kittyFloatingChrome(
+                                    shape = RoundedCornerShape(22.dp),
+                                    elevation = 14.dp,
+                                )
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            detail.genres.take(8).forEach { genre ->
-                                KittyChip(
-                                    label = genre,
-                                    selected = false,
-                                    onClick = { onOpenGenre(genre) },
+                            if (detail.genres.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "GENRES",
+                                        color = palette.muted,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 1.6.sp,
+                                        modifier = Modifier.padding(end = 2.dp),
+                                    )
+                                    detail.genres.take(8).forEach { genre ->
+                                        SpaceChip(
+                                            label = genre,
+                                            selected = false,
+                                            onClick = { onOpenGenre(genre) },
+                                        )
+                                    }
+                                }
+                            }
+                            airing?.let { next ->
+                                Text(
+                                    "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
+                                    color = palette.muted,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier
+                                        .kittyGlassRail(
+                                            shape = RoundedCornerShape(999.dp),
+                                            elevation = 0.dp,
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
                                 )
                             }
                         }
-                        Spacer(Modifier.height(KittySpace.sm))
-                    }
-                    detail.nextAiring?.let { next ->
-                        Text(
-                            "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
-                            color = palette.text,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .kittyGlassSoft(RoundedCornerShape(999.dp))
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
                         Spacer(Modifier.height(KittySpace.sm))
                     }
                     // Floating glass action dock — Play owns the row; watchlist is a frosted twin.
@@ -628,17 +665,10 @@ internal fun TitleStage(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.14f),
-                                            Color.Transparent,
-                                        ),
-                                    ),
+                                .kittyGlassRail(
+                                    shape = RoundedCornerShape(18.dp),
+                                    elevation = 0.dp,
                                 )
-                                .border(0.5.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
                                 .spacePress { if (canEditList) listSheet = true else onMyList() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -706,23 +736,21 @@ internal fun TitleStage(
                         )
                     }
                     if (status != null && !resolving) {
-                        Row(
+                        Text(
+                            status,
+                            color = palette.muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .padding(top = KittySpace.sm)
-                                .clip(RoundedCornerShape(999.dp))
-                                .kittyGlassSoft(RoundedCornerShape(999.dp))
+                                .kittyGlassRail(
+                                    shape = RoundedCornerShape(999.dp),
+                                    elevation = 4.dp,
+                                )
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                status,
-                                color = palette.muted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -1385,29 +1413,15 @@ private fun HeroGlassPill(label: String, emphasized: Boolean = false) {
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
-            .shadow(
-                elevation = if (emphasized) 10.dp else 6.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.4f),
-                spotColor = Color.Black.copy(alpha = 0.28f),
-            )
-            .clip(shape)
-            .background(if (emphasized) Color.White else Color(0xCC101012))
             .then(
-                if (!emphasized) {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
-                        ),
-                    )
-                } else {
+                if (emphasized) {
                     Modifier
+                        .clip(shape)
+                        .background(Color.White)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier.kittyGlassRail(shape = shape, elevation = 6.dp)
                 },
-            )
-            .border(
-                0.5.dp,
-                Color.White.copy(alpha = if (emphasized) 0.9f else 0.26f),
-                shape,
             )
             .padding(horizontal = 11.dp, vertical = 6.dp),
     )
@@ -1577,22 +1591,7 @@ private fun TitleAction(
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 58.dp)
-            .shadow(
-                elevation = 12.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.48f),
-                spotColor = Color.Black.copy(alpha = 0.32f),
-            )
-            .stageFrosted(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.10f),
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.03f),
-                    ),
-                ),
-            )
+            .kittyGlassRail(shape = shape, elevation = 10.dp)
             // spacePress already fires Confirm — skip a second Tick.
             .spacePress(onClick)
             .padding(vertical = 12.dp),
