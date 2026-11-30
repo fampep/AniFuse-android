@@ -609,6 +609,72 @@ class CastRelayTest {
                 emptyList(),
             ),
         )
+        // Keep-fence clip: trailing URIs leave the Cast m3u8 body entirely —
+        // TV never schedules them (MEDIA-SEQUENCE advances; ENDLIST/VOD stripped).
+        val clipMedia = """
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXT-X-PLAYLIST-TYPE:VOD
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            seg-10.m4s
+            #EXTINF:4.0,
+            seg-11.m4s
+            #EXTINF:4.0,
+            seg-12.m4s
+            #EXTINF:4.0,
+            seg-13.m4s
+            #EXTINF:4.0,
+            seg-14.m4s
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val clipped = castRelayClipMediaPlaylistToKeepFence(
+            playlistText = clipMedia,
+            baseUrl = "https://cdn.example/v/index.m3u8",
+            keepFence = hotLead,
+        )
+        assertTrue(clipped.contains("#EXT-X-MAP:URI=\"init.mp4\""))
+        assertTrue(clipped.contains("seg-12.m4s"))
+        assertTrue(clipped.contains("seg-13.m4s"))
+        assertTrue(clipped.contains("seg-14.m4s"))
+        assertFalse(clipped.contains("seg-10.m4s"))
+        assertFalse(clipped.contains("seg-11.m4s"))
+        assertTrue(clipped.contains("#EXT-X-MEDIA-SEQUENCE:102"))
+        assertFalse(clipped.contains("#EXT-X-MEDIA-SEQUENCE:100"))
+        assertFalse(clipped.contains("#EXT-X-ENDLIST"))
+        assertFalse(clipped.contains("#EXT-X-PLAYLIST-TYPE"))
+        // Empty fence / masters pass through unchanged.
+        assertEquals(
+            clipMedia,
+            castRelayClipMediaPlaylistToKeepFence(
+                playlistText = clipMedia,
+                baseUrl = "https://cdn.example/v/index.m3u8",
+                keepFence = emptyList(),
+            ),
+        )
+        val masterPass = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n720.m3u8\n"
+        assertEquals(
+            masterPass,
+            castRelayClipMediaPlaylistToKeepFence(
+                playlistText = masterPass,
+                baseUrl = "https://cdn.example/master.m3u8",
+                keepFence = hotLead,
+            ),
+        )
+        // Host-agnostic: CDN-B keep fence still clips CDN-A trailing peers.
+        val clippedPeer = castRelayClipMediaPlaylistToKeepFence(
+            playlistText = clipMedia,
+            baseUrl = "https://cdn.example/v/index.m3u8",
+            keepFence = listOf(
+                "https://cdn-b.example/v/init.mp4",
+                "https://cdn-b.example/v/seg-12.m4s",
+            ),
+        )
+        assertTrue(clippedPeer.contains("seg-12.m4s"))
+        assertFalse(clippedPeer.contains("seg-10.m4s"))
+        assertFalse(clippedPeer.contains("seg-14.m4s"))
         // Deny fence: presentPlaylist / allow() must not re-admit dropped trailing
         // URLs onto the TV/phone CDN path — even when rewrite still lists them.
         val denyTrailing = castAllowlistExtendDenyFence(

@@ -270,7 +270,8 @@ internal fun castAllowlistExtendDenyFence(
  * stopped) admits any URL; armed fence only admits hot-lead identities so
  * trailing URLs cannot re-enter [putSegmentWarm] / [serveBuffered] slots after
  * muted-window roll or path-height retarget — pair with [castAllowlistMayAdmit]
- * so playlist rewrite also cannot re-admit them onto the CDN path.
+ * and [castRelayClipMediaPlaylistToKeepFence] so playlist rewrite cannot
+ * re-admit them onto the CDN path or schedule them on Cast.
  */
 internal fun castSegmentWarmMayAbsorb(
     requestUrl: String,
@@ -280,6 +281,109 @@ internal fun castSegmentWarmMayAbsorb(
     if (keepFence.isEmpty()) return true
     return keepFence.any { castSegmentWarmMatches(it, requestUrl) }
 }
+
+/**
+ * When SoftReplace keep fence is armed, omit media URIs outside the hot-lead
+ * set from the playlist body so Cast never sees or schedules trailing/taller
+ * segments — not merely 403 on allowlist miss. Empty fence / master playlists
+ * pass through unchanged. Rewrites `#EXT-X-MEDIA-SEQUENCE` to the first kept
+ * media segment's sequence. Strips `#EXT-X-ENDLIST` / VOD playlist-type when
+ * any URI is omitted so the receiver keeps refreshing as the muted window rolls.
+ */
+internal fun castRelayClipMediaPlaylistToKeepFence(
+    playlistText: String,
+    baseUrl: String,
+    keepFence: Collection<String>,
+): String {
+    if (playlistText.isBlank() || keepFence.isEmpty()) return playlistText
+    if (playlistText.contains("#EXT-X-STREAM-INF", ignoreCase = true)) return playlistText
+    val base = runCatching { URI(baseUrl) }.getOrNull()
+    val parsed = castRelayParseMediaPlaylist(playlistText, baseUrl)
+    if (parsed.mapUrl == null && parsed.segments.isEmpty()) return playlistText
+    fun kept(url: String): Boolean =
+        keepFence.any { castSegmentWarmMatches(it, url) }
+    val keepMap = parsed.mapUrl?.let { kept(it) } == true
+    var firstKeptSeq: Long? = null
+    for (seg in parsed.segments) {
+        if (!kept(seg.url)) continue
+        if (firstKeptSeq == null) firstKeptSeq = seg.mediaSequence
+    }
+    val omitAny = (parsed.mapUrl != null && !keepMap) ||
+        parsed.segments.any { !kept(it.url) }
+    if (!omitAny) return playlistText
+    val out = ArrayList<String>(parsed.segments.size * 2 + 16)
+    val pending = ArrayList<String>(4)
+    var wroteMediaSequence = false
+    fun flushPending(keep: Boolean) {
+        if (keep) out.addAll(pending)
+        pending.clear()
+    }
+    fun emitMediaSequenceIfNeeded() {
+        if (wroteMediaSequence) return
+        val seq = firstKeptSeq ?: return
+        out += "#EXT-X-MEDIA-SEQUENCE:$seq"
+        wroteMediaSequence = true
+    }
+    for (raw in playlistText.lineSequence()) {
+        val line = raw.removeSuffix("\r")
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) {
+            if (pending.isEmpty()) out += line
+            continue
+        }
+        if (trimmed.startsWith("#")) {
+            val upper = trimmed.uppercase()
+            when {
+                upper.startsWith("#EXT-X-MEDIA-SEQUENCE") -> {
+                    // Emit with the first kept segment's sequence before MAP / URI.
+                }
+                upper.startsWith("#EXT-X-MAP") -> {
+                    val ref = castRelayMapUri(trimmed)
+                    val abs = if (ref.isNullOrEmpty()) "" else castRelayResolveLead(base, ref)
+                    if (abs.isNotEmpty() && kept(abs)) {
+                        emitMediaSequenceIfNeeded()
+                        out += line
+                    }
+                }
+                // Clipped window must refresh — VOD ENDLIST would end after hot lead.
+                upper.startsWith("#EXT-X-ENDLIST") -> Unit
+                upper.startsWith("#EXT-X-PLAYLIST-TYPE") -> Unit
+                castRelayIsSegmentPreludeTag(upper) -> pending += line
+                else -> {
+                    flushPending(keep = false)
+                    out += line
+                }
+            }
+            continue
+        }
+        val abs = castRelayResolveLead(base, trimmed)
+        if (abs.isEmpty() || abs.startsWith("data:") || abs.startsWith("skd:")) {
+            flushPending(keep = false)
+            continue
+        }
+        if (kept(abs)) {
+            emitMediaSequenceIfNeeded()
+            flushPending(keep = true)
+            out += line
+        } else {
+            flushPending(keep = false)
+        }
+    }
+    flushPending(keep = false)
+    if (!wroteMediaSequence) emitMediaSequenceIfNeeded()
+    val joined = out.joinToString("\n")
+    return if (joined.endsWith("\n")) joined else "$joined\n"
+}
+
+/** Tags that bind to the next media URI line in an HLS media playlist. */
+private fun castRelayIsSegmentPreludeTag(upper: String): Boolean =
+    upper.startsWith("#EXTINF") ||
+        upper.startsWith("#EXT-X-BYTERANGE") ||
+        upper.startsWith("#EXT-X-BITRATE") ||
+        upper.startsWith("#EXT-X-GAP") ||
+        upper.startsWith("#EXT-X-PROGRAM-DATE-TIME") ||
+        (upper.startsWith("#EXT-X-DISCONTINUITY") &&
+            !upper.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE"))
 
 /**
  * Disk→RAM rehydrate fence for [serveCachedSegment] — same hot-lead predicate as

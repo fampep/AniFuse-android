@@ -1273,6 +1273,31 @@ class CastLifetimeTest {
         assertFalse(castAllowlistMayAdmit("https://cdn.example/ts/seg-1.ts", deny))
         assertTrue(castAllowlistMayAdmit("https://cdn.example/ts/seg-3.ts", deny))
         assertTrue(castAllowlistMayAdmit("https://cdn.example/ts/seg-5.ts", deny))
+        // Keep-fence clip: trailing leave the Cast m3u8; only hot-lead URIs remain.
+        val tsPlaylist = """
+            #EXTM3U
+            #EXT-X-MEDIA-SEQUENCE:1
+            #EXTINF:4.0,
+            seg-1.ts
+            #EXTINF:4.0,
+            seg-2.ts
+            #EXTINF:4.0,
+            seg-3.ts
+            #EXTINF:4.0,
+            seg-4.ts
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val tsClipped = castRelayClipMediaPlaylistToKeepFence(
+            playlistText = tsPlaylist,
+            baseUrl = "https://cdn.example/ts/index.m3u8",
+            keepFence = hotLead,
+        )
+        assertTrue(tsClipped.contains("seg-3.ts"))
+        assertTrue(tsClipped.contains("seg-4.ts"))
+        assertFalse(tsClipped.contains("seg-1.ts"))
+        assertFalse(tsClipped.contains("seg-2.ts"))
+        assertTrue(tsClipped.contains("#EXT-X-MEDIA-SEQUENCE:3"))
+        assertFalse(tsClipped.contains("#EXT-X-ENDLIST"))
     }
 
     @Test
