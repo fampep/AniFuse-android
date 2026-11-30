@@ -422,6 +422,10 @@ fun LocalFirstApp(
                 "AniKittyCast",
                 "Cast-away SoftReplace prepare-hit host=${playableHost(prepared.url)} — zero-reprepare",
             )
+            // Exact-hit zero-reprepare skips prefetch — still refresh the muted
+            // ShadowStandby media-sequence window so mid-show seek stays hot
+            // even when height keys do not path-drop.
+            runCatching { helper.refreshExactHitWarmLead(prepared, ceiling) }
         } else if (!warmHit) {
             // Cold SoftReplace lead — prime CastRelay under the path-aware ceiling.
             runCatching { helper.prefetchForCastSwitch(prepared, ceiling) }

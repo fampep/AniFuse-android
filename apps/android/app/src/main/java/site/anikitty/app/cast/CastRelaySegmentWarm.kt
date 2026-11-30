@@ -71,9 +71,10 @@ internal fun castSegmentWarmShouldRetargetOnPathHeightDrop(
 ): Boolean = castWarmKeysShouldRetagOnPathCeilingDrop(fromHeightKey, toHeightKey)
 
 /**
- * Path-drop SoftReplace retarget window: prefer the live muted ShadowStandby
- * buffered duration; fall back to the last span streamed into CastRelay so
- * prepare-hit still covers media-sequence after the keeper/prefetcher clears.
+ * SoftReplace path-drop retarget **and** exact-hit warmLeadSegments refresh:
+ * prefer the live muted ShadowStandby buffered duration; fall back to the last
+ * span streamed into CastRelay so prepare-hit still covers media-sequence after
+ * the keeper/prefetcher clears.
  */
 internal fun castPathDropRetargetSpanMs(
     liveShadowBufferedMs: Long,
@@ -85,8 +86,9 @@ internal fun castPathDropRetargetSpanMs(
 }
 
 /**
- * Playhead for path-drop segment retarget: muted shadow position first, then
- * the last span head, then the live Cast receiver clock.
+ * Playhead for SoftReplace path-drop retarget / exact-hit warm refresh: muted
+ * shadow position first, then the last span head, then the live Cast receiver
+ * clock.
  */
 internal fun castPathDropRetargetPlayheadMs(
     liveShadowPositionMs: Long,

@@ -1129,6 +1129,24 @@ class CastLifetimeTest {
             3_200L,
             castPathDropRetargetSpanMs(liveShadowBufferedMs = 0L, rememberedSpanMs = 3_200L),
         )
+        // SoftReplace exact-hit warmLeadSegments refresh reuses the same helpers
+        // (live shadow → remembered) so zero-reprepare keeps the full muted window.
+        assertEquals(
+            7_500L,
+            castPathDropRetargetSpanMs(liveShadowBufferedMs = 7_500L, rememberedSpanMs = 1_000L),
+        )
+        assertEquals(
+            4_800L,
+            castPathDropRetargetSpanMs(liveShadowBufferedMs = 0L, rememberedSpanMs = 4_800L),
+        )
+        assertEquals(
+            22_000L,
+            castPathDropRetargetPlayheadMs(
+                liveShadowPositionMs = 22_000L,
+                receiverPlayheadMs = 10_000L,
+                rememberedPlayheadMs = 18_000L,
+            ),
+        )
     }
 
     @Test
