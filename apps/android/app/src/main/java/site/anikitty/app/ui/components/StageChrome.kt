@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -30,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 val StageGlassFill = Color(0xD8101010)
@@ -62,20 +62,17 @@ fun StageGlassDisc(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(
-                elevation = if (selected) 10.dp else 6.dp,
+            .kittyFloatingChrome(
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.55f),
-                spotColor = Color.Black.copy(alpha = 0.40f),
+                elevation = if (selected) 12.dp else 8.dp,
             )
             .then(
                 if (selected) {
                     Modifier
-                        .clip(CircleShape)
                         .background(Color.White)
                         .border(1.dp, Color.White, CircleShape)
                 } else {
-                    Modifier.stageFrosted(CircleShape)
+                    Modifier
                 },
             )
             .spacePress(onClick),
@@ -85,29 +82,14 @@ fun StageGlassDisc(
 }
 
 /** Soft glass plate with a top sheen — doors, empty states, continue art.
- *  Translucent so poster color from the haze source can bleed through. */
+ *  Shared Space gravity with Home posters and the floating dock. */
 fun Modifier.stageGlassPlate(
     shape: Shape = RoundedCornerShape(22.dp),
     elevated: Boolean = false,
-): Modifier = this
-    .shadow(
-        elevation = if (elevated) 18.dp else 10.dp,
-        shape = shape,
-        ambientColor = Color.Black.copy(alpha = 0.55f),
-        spotColor = Color.Black.copy(alpha = 0.38f),
-    )
-    .clip(shape)
-    .background(if (elevated) Color(0xE8101012) else Color(0xD8101010))
-    .background(
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (elevated) 0.16f else 0.12f),
-                Color.Transparent,
-                Color.White.copy(alpha = if (elevated) 0.05f else 0.03f),
-            ),
-        ),
-    )
-    .border(0.5.dp, Color.White.copy(alpha = if (elevated) 0.28f else 0.22f), shape)
+): Modifier = this.kittyFloatingChrome(
+    shape = shape,
+    elevation = if (elevated) 18.dp else 10.dp,
+)
 
 /** Progress fill that reads as a white light bar on charcoal. */
 @Composable

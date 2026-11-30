@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,10 +57,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import site.anikitty.app.ui.app.spacePress
-import site.anikitty.app.ui.components.StageGlassFill
-import site.anikitty.app.ui.components.StageGlassStroke
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 data class KittyNavTab(
@@ -72,8 +70,6 @@ data class KittyNavTab(
 )
 
 private data class DockColors(
-    val fill: Color,
-    val stroke: Color,
     val selected: Color,
     val idle: Color,
     val ink: Color,
@@ -81,29 +77,18 @@ private data class DockColors(
 
 @Composable
 private fun dockColors(): DockColors {
-    val palette = LocalKittyPalette.current
-    return if (palette.dark) {
-        DockColors(
-            fill = StageGlassFill,
-            stroke = StageGlassStroke,
-            // Translucent selected fill — not a solid white paint chip.
-            selected = Color.White.copy(alpha = 0.18f),
-            idle = Color(0xFF8A8A8A),
-            ink = Color.White,
-        )
-    } else {
-        DockColors(
-            fill = Color.White.copy(alpha = 0.96f),
-            stroke = palette.hairline,
-            selected = palette.accent.copy(alpha = 0.22f),
-            idle = palette.muted,
-            ink = palette.text,
-        )
-    }
+    // Floating capsule always sits on Space kittyFloatingChrome (dark glass) —
+    // ink stays light so Home → dock → Title share one gravity system.
+    return DockColors(
+        // Translucent selected fill — not a solid white paint chip.
+        selected = Color.White.copy(alpha = 0.18f),
+        idle = Color(0xFF8A8A8A),
+        ink = Color.White,
+    )
 }
 
 /**
- * Floating glass capsule. Translucent fill so artwork shows through,
+ * Floating glass capsule. Shared Space gravity with Home/Title chrome,
  * with a spring-driven white pill under the selected tab.
  */
 @Composable
@@ -132,22 +117,9 @@ fun KittyBottomNav(
             modifier = Modifier
                 .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
                 .height(60.dp)
-                .shadow(
-                    elevation = if (nightDock) 28.dp else 14.dp,
+                .kittyFloatingChrome(
                     shape = shape,
-                    ambientColor = Color.Black.copy(alpha = if (nightDock) 0.72f else 0.16f),
-                    spotColor = Color.Black.copy(alpha = if (nightDock) 0.55f else 0.12f),
-                )
-                .stageFrosted(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (nightDock) 0.14f else 0.08f),
-                            Color.Transparent,
-                            Color.White.copy(alpha = if (nightDock) 0.04f else 0.02f),
-                        ),
-                    ),
-                    shape,
+                    elevation = if (nightDock) 26.dp else 16.dp,
                 )
                 .padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
@@ -176,9 +148,9 @@ fun KittyBottomNav(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = if (nightDock) 0.28f else 0.18f),
+                                    Color.White.copy(alpha = 0.28f),
                                     Color.Transparent,
-                                    Color.White.copy(alpha = if (nightDock) 0.08f else 0.05f),
+                                    Color.White.copy(alpha = 0.08f),
                                 ),
                             ),
                         )
@@ -277,13 +249,12 @@ fun KittySideNav(
     val dock = dockColors()
     val palette = LocalKittyPalette.current
     val view = LocalView.current
+    val sideShape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
             .width(196.dp)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(22.dp))
-            .background(dock.fill)
-            .border(0.5.dp, dock.stroke, RoundedCornerShape(22.dp))
+            .kittyFloatingChrome(shape = sideShape, elevation = 18.dp)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
