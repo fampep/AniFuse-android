@@ -71,6 +71,7 @@ import site.anikitty.app.data.local.continueQueue
 import site.anikitty.app.data.tmdb.EpisodeFrame
 import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.tmdb.transparentLogo
+import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyMenu
 import site.anikitty.app.ui.components.KittyMenuEntry
@@ -82,6 +83,8 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.ui.platform.LocalView
 
 private val ContinueCardWidth = 268.dp
@@ -169,42 +172,57 @@ fun ContinueAllPage(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
-        SpacePageHeader(
-            title = "Continue watching",
-            subtitle = if (queue.isEmpty()) "Nothing in progress" else "Most recent first",
-            onBack = onBack,
-        )
-        if (queue.isEmpty()) {
-            Text(
-                "Finished series stay off this list.",
-                color = palette.muted,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(horizontal = KittySpace.lg, vertical = KittySpace.md),
+            SpacePageHeader(
+                title = "Continue",
+                subtitle = if (queue.isEmpty()) "Nothing in progress" else "Most recent first",
+                onBack = onBack,
+                eyebrow = "QUEUE",
+                trailing = {
+                    if (queue.isNotEmpty()) {
+                        Text(
+                            "${queue.size}",
+                            color = palette.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                },
             )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(
-                    start = KittySpace.md,
-                    end = KittySpace.md,
-                    bottom = 120.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-                verticalArrangement = Arrangement.spacedBy(KittySpace.md),
-            ) {
-                items(queue, key = { it.anilistId }) { entry ->
-                    ContinueWatchCard(
-                        entry = entry,
-                        fillWidth = true,
-                        releasedEpisodes = releasedEpisodes[entry.anilistId],
-                        onOpen = { episode -> onOpen(entry, episode) },
-                        onOpenTitle = { onOpenTitle(entry) },
-                        onRemove = { onRemove(entry) },
-                        onMarkWatched = { episode -> onMarkWatched(entry, episode) },
-                    )
+            if (queue.isEmpty()) {
+                KittyEmptyState(
+                    title = "Nothing in progress",
+                    body = "Start an episode and it lands here. Finished series stay off this list.",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(
+                        start = KittySpace.md,
+                        end = KittySpace.md,
+                        bottom = 120.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                    verticalArrangement = Arrangement.spacedBy(KittySpace.md),
+                ) {
+                    items(queue, key = { it.anilistId }) { entry ->
+                        ContinueWatchCard(
+                            entry = entry,
+                            fillWidth = true,
+                            releasedEpisodes = releasedEpisodes[entry.anilistId],
+                            onOpen = { episode -> onOpen(entry, episode) },
+                            onOpenTitle = { onOpenTitle(entry) },
+                            onRemove = { onRemove(entry) },
+                            onMarkWatched = { episode -> onMarkWatched(entry, episode) },
+                        )
+                    }
                 }
             }
-        }
         }
     }
 }

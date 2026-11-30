@@ -97,9 +97,12 @@ import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.KittyGlassShape
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.LookState
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
+import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
@@ -350,44 +353,48 @@ fun ExtensionStoreFeed(
         }
     }
 
+    LookState.ensure(context)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(kittyPageBrush(LookState.look != "amoled"))
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(bottom = 100.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    SpacePageHeader(
-                        title = "Extension store",
-                        subtitle = buildString {
-                            append(activeServer?.let { "Playing via ${it.name}" } ?: "Stream links only")
-                            append(" · AniList stays the catalog")
-                            append(" · v${BuildConfig.VERSION_NAME}")
-                        },
-                        onBack = onBack,
-                    )
-                }
-                StageGlassDisc(
-                    onClick = { if (!busy) refreshStore() },
-                    modifier = Modifier.padding(top = 36.dp),
-                    size = 40.dp,
-                    selected = busy,
-                ) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        contentDescription = "Refresh store",
-                        tint = if (busy) Color.Black else palette.text,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            SpacePageHeader(
+                title = "Extensions",
+                subtitle = buildString {
+                    append(activeServer?.let { "Playing via ${it.name}" } ?: "Stream links only")
+                    append(" · AniList stays the catalog")
+                    append(" · v${BuildConfig.VERSION_NAME}")
+                },
+                onBack = onBack,
+                eyebrow = "SOURCES",
+                trailing = {
+                    Row(
+                        modifier = Modifier
+                            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StageGlassDisc(
+                            onClick = { if (!busy) refreshStore() },
+                            size = 40.dp,
+                            selected = busy,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Refresh store",
+                                tint = if (busy) Color.Black else palette.text,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                },
+            )
             if (status != null) {
                 Text(
                     status!!,
@@ -395,9 +402,9 @@ fun ExtensionStoreFeed(
                     color = palette.muted,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .padding(top = 8.dp)
-                        .stageGlassPlate(shape = RoundedCornerShape(999.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(top = 4.dp)
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }
@@ -409,14 +416,17 @@ fun ExtensionStoreFeed(
                         "Race dock",
                         color = palette.text,
                         fontWeight = FontWeight.Black,
-                        fontSize = 22.sp,
-                        letterSpacing = (-0.6).sp,
+                        fontSize = 20.sp,
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier
+                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                     Text(
                         "${liveDock.size} live on this phone · tap to lead",
                         color = palette.muted,
                         fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                     )
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -608,12 +618,17 @@ fun ExtensionStoreFeed(
                 KittyEmptyState(
                     title = if (mergedListings.isEmpty()) "Store empty or offline" else "No matches",
                     body = if (mergedListings.isEmpty()) {
-                        "Pull refresh, or expand Add from GitHub below."
+                        "Refresh the index, or expand Add from GitHub below."
                     } else {
                         "Clear search or try another keyword."
                     },
-                    actionLabel = if (mergedListings.isEmpty()) "Refresh" else null,
-                    onAction = if (mergedListings.isEmpty()) ({ refreshStore() }) else null,
+                    actionLabel = if (mergedListings.isEmpty()) "Refresh" else "Clear search",
+                    onAction = if (mergedListings.isEmpty()) {
+                        { refreshStore() }
+                    } else {
+                        { query = "" }
+                    },
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
         }

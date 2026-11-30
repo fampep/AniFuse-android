@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,18 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +56,10 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyShimmerBox
 import site.anikitty.app.ui.components.stageGlassPlate
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.LookState
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
+import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -111,43 +108,49 @@ fun ScheduleFeed(
         loading = false
     }
 
+    LookState.ensure(androidx.compose.ui.platform.LocalContext.current)
     val palette = LocalKittyPalette.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.page)
+            .background(kittyPageBrush(LookState.look != "amoled"))
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SpacePageHeader(
             title = "Schedule",
             subtitle = "The next five days",
             onBack = if (showBack) onBack else null,
+            eyebrow = "AIRING",
+            trailing = {
+                if (followedEpisodes.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (onlyMine) "My list" else "All airing",
+                            color = palette.text,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                                .spacePress { onlyMine = !onlyMine }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            },
         )
-        if (followedEpisodes.isNotEmpty()) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            ) {
-                val shape = RoundedCornerShape(999.dp)
-                Text(
-                    if (onlyMine) "My list" else "All airing",
-                    color = if (onlyMine) palette.page else palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(shape)
-                        .background(if (onlyMine) palette.text else palette.surface)
-                        .border(1.dp, if (onlyMine) palette.text else palette.hairline, shape)
-                        .clickable { onlyMine = !onlyMine }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .kittyGlassRail(shape = RoundedCornerShape(22.dp), elevation = 8.dp)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             days.forEachIndexed { index, day ->
                 val on = index == selected
@@ -156,12 +159,19 @@ fun ScheduleFeed(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .spacePress { selected = index }
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (on) Color(0xFF101010) else Color.Transparent)
-                        .border(
-                            1.dp,
-                            if (on) Color(0xFF292929) else Color.Transparent,
-                            RoundedCornerShape(16.dp),
+                        .then(
+                            if (on) {
+                                Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(
+                                        0.5.dp,
+                                        Color.White.copy(alpha = 0.28f),
+                                        RoundedCornerShape(16.dp),
+                                    )
+                            } else {
+                                Modifier
+                            },
                         )
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -210,25 +220,19 @@ fun ScheduleFeed(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(72.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                     )
                 }
             }
-            error != null && slots.isEmpty() -> Column(Modifier.weight(1f).padding(16.dp)) {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "Retry",
-                    color = palette.page,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.text)
-                        .clickable { reloadTick++ }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                )
-            }
+            error != null && slots.isEmpty() -> KittyEmptyState(
+                title = "Couldn't load schedule",
+                body = error ?: "Check your connection and try again.",
+                actionLabel = "Try again",
+                onAction = { reloadTick++ },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+            )
             else -> AnimatedContent(
                 modifier = Modifier
                     .weight(1f)

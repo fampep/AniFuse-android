@@ -153,45 +153,69 @@ fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = com
     )
 }
 
+/**
+ * Floating glass page header — matches Home / Discover / Inbox grammar:
+ * optional back disc, uppercase eyebrow, black title, muted subtitle, trailing chrome.
+ */
 @Composable
 fun SpacePageHeader(
     title: String,
     subtitle: String,
     onBack: (() -> Unit)? = null,
+    eyebrow: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
             site.anikitty.app.ui.components.StageGlassDisc(
                 onClick = onBack,
-                modifier = Modifier.padding(bottom = 12.dp),
-                size = 44.dp,
+                size = 48.dp,
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
                     tint = palette.text,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
-        Text(
-            text = title,
-            color = palette.text,
-            fontWeight = FontWeight.Black,
-            fontSize = 34.sp,
-            letterSpacing = (-1.1).sp,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.muted,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (onBack != null) 10.dp else 8.dp, end = 8.dp),
+        ) {
+            if (!eyebrow.isNullOrBlank()) {
+                Text(
+                    eyebrow,
+                    color = palette.muted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.8.sp,
+                )
+            }
+            Text(
+                text = title,
+                color = palette.text,
+                fontWeight = FontWeight.Black,
+                fontSize = 28.sp,
+                letterSpacing = (-0.6).sp,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        trailing?.invoke()
     }
 }
 
