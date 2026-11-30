@@ -68,7 +68,7 @@ internal fun PlayerSubtitlePage(
         PlayerSubtitleControlRow(
             label = "Auto",
             meta = "Prefer English · Cast-aware",
-            ageLabel = if (loading) "warm" else "live",
+            ageLabel = glassSubtitleAutoAgeLabel(loading, entries.map { it.ageLabel }),
             sourceLabel = null,
             selected = subsEnabled && (selectedId.isBlank() || selectedId == "auto"),
             onClick = { onSelect(true, "auto") },
@@ -89,7 +89,7 @@ internal fun PlayerSubtitlePage(
                 label = entry.track.label.ifBlank { entry.language.uppercase() },
                 meta = entry.sourceLabel,
                 ageLabel = entry.ageLabel,
-                sourceLabel = entry.sourceId,
+                sourceLabel = entry.sourceId.takeIf { it.isNotBlank() },
                 selected = selected,
                 onClick = { onSelect(true, entry.id) },
             )
@@ -181,11 +181,14 @@ private fun PlayerSubtitleControlRow(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!sourceLabel.isNullOrBlank() && sourceLabel != meta.lowercase()) {
+            if (!sourceLabel.isNullOrBlank() &&
+                !sourceLabel.equals(meta, ignoreCase = true) &&
+                !sourceLabel.equals(label, ignoreCase = true)
+            ) {
                 SubtitleAgeChip(sourceLabel.take(14), live = false)
             }
             if (!ageLabel.isNullOrBlank()) {
-                SubtitleAgeChip(ageLabel, live = ageLabel == "live" || ageLabel == "just now" || ageLabel == "warm")
+                SubtitleAgeChip(ageLabel, live = subtitleAgeChipLive(ageLabel))
             }
             if (selected) {
                 Icon(

@@ -42,6 +42,9 @@ class PlayerGlassSubsTest {
         assertEquals("cc-warm", chips.first().first)
         assertEquals("CC · WARM", chips.first().second)
         assertTrue(chips.size >= 3)
+        assertEquals("warm", glassSubtitleAutoAgeLabel(loading = true, entryAgeLabels = emptyList()))
+        assertEquals("live", glassSubtitleAutoAgeLabel(loading = false, entryAgeLabels = listOf("live")))
+        assertEquals("cached", glassSubtitleAutoAgeLabel(loading = false, entryAgeLabels = listOf("2m ago")))
     }
 
     @Test

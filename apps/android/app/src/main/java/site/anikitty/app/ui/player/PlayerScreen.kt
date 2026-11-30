@@ -4493,17 +4493,25 @@ fun PlayerScreen(
                     val fromOptions = textOptions
                         .filter { it.id != "off" && it.id != "auto" }
                         .map { opt ->
+                            val matched = librarySubtitles.firstOrNull {
+                                stableTextId(it.language, it.label) == opt.id
+                            }
                             SubtitleCatalogCandidate(
                                 track = SubtitleTrack(
-                                    url = librarySubtitles.firstOrNull {
-                                        stableTextId(it.language, it.label) == opt.id
-                                    }?.url.orEmpty(),
+                                    url = matched?.url.orEmpty(),
                                     label = opt.label,
-                                    language = languageFromTextOptionId(opt.id),
+                                    language = languageFromTextOptionId(opt.id) ?: matched?.language,
+                                    sourceId = matched?.sourceId,
+                                    source = matched?.source,
+                                    ageLabel = matched?.ageLabel,
+                                    resolvedAtMs = matched?.resolvedAtMs ?: 0L,
+                                    contentHash = matched?.contentHash,
+                                    mimeType = matched?.mimeType,
                                 ),
-                                sourceId = "player",
-                                sourceLabel = "Player",
-                                resolvedAtMs = 0L,
+                                sourceId = matched?.sourceId?.takeIf { it.isNotBlank() } ?: "player",
+                                sourceLabel = matched?.source?.takeIf { it.isNotBlank() } ?: "Player",
+                                resolvedAtMs = matched?.resolvedAtMs ?: 0L,
+                                contentHash = matched?.contentHash,
                             )
                         }
                         .filter { it.track.url.isNotEmpty() || it.track.label.isNotBlank() }

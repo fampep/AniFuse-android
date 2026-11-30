@@ -28,6 +28,19 @@ data class SubtitleTrack(
     val label: String,
     val language: String? = null,
     val mimeType: String? = null,
+    /** Catalog source id from `/v1/subs` (e.g. `anikoto`). */
+    val sourceId: String? = null,
+    /** Human source label from `/v1/subs` (e.g. `Anikoto`). */
+    val source: String? = null,
+    /**
+     * Server-stamped age chip (`live`, `2m ago`, …). The player may recompute
+     * from [resolvedAtMs] so a warm disk reopen still feels current.
+     */
+    val ageLabel: String? = null,
+    /** Epoch ms when the catalog sealed this row. Zero when unknown. */
+    val resolvedAtMs: Long = 0L,
+    /** Stable content hash from `/v1/subs` when present — prefer over URL for dedupe. */
+    val contentHash: String? = null,
 ) {
     /** Absolute http, file, or content URI the player can open. Relative paths stay unset. */
     fun playableUri(): android.net.Uri? {

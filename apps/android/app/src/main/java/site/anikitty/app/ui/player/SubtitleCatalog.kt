@@ -106,6 +106,24 @@ internal fun subtitleAgeLabel(resolvedAtMs: Long, nowMs: Long): String {
     }
 }
 
+/** Prefer sealed [resolvedAtMs], then a server-stamped [ageLabel], else live. */
+internal fun subtitleCatalogAgeLabel(
+    resolvedAtMs: Long,
+    stampedAgeLabel: String?,
+    nowMs: Long,
+): String {
+    if (resolvedAtMs > 0L) return subtitleAgeLabel(resolvedAtMs, nowMs)
+    val stamped = stampedAgeLabel?.trim().orEmpty()
+    if (stamped.isNotEmpty()) return stamped
+    return "live"
+}
+
+/** Fresh / warm / cache-hit chips stay filled white; aged chips stay hollow. */
+internal fun subtitleAgeChipLive(ageLabel: String): Boolean {
+    val a = ageLabel.trim().lowercase(Locale.US)
+    return a == "live" || a == "just now" || a == "warm" || a == "cached"
+}
+
 /**
  * Dedup: collapse identical content keys, then keep at most one row per
  * sourceId+language (highest quality, then freshest).
@@ -156,7 +174,7 @@ internal fun dedupeSubtitleCatalog(
             sourceLabel = c.sourceLabel.ifBlank { c.sourceId },
             language = lang,
             resolvedAtMs = c.resolvedAtMs,
-            ageLabel = subtitleAgeLabel(c.resolvedAtMs, nowMs),
+            ageLabel = subtitleCatalogAgeLabel(c.resolvedAtMs, c.track.ageLabel, nowMs),
             qualityRank = ranked.rank,
         )
     }
@@ -185,12 +203,17 @@ internal fun aggregateSubtitleCandidates(
         }
     }
     for (track in library) {
+        val sid = track.sourceId?.trim()?.takeIf { it.isNotEmpty() } ?: librarySourceId
+        val slabel = track.source?.trim()?.takeIf { it.isNotEmpty() }
+            ?: librarySourceLabel
+        val resolved = if (track.resolvedAtMs > 0L) track.resolvedAtMs else libraryResolvedAtMs
         out += SubtitleCatalogCandidate(
             track = track,
-            sourceId = librarySourceId,
-            sourceLabel = librarySourceLabel,
-            resolvedAtMs = libraryResolvedAtMs,
+            sourceId = sid,
+            sourceLabel = slabel,
+            resolvedAtMs = resolved,
             qualityRank = subtitleQualityRank(track),
+            contentHash = track.contentHash,
         )
     }
     out += catalogRows

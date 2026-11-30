@@ -81,5 +81,37 @@ class SubtitleCatalogTest {
         assertEquals("live", subtitleAgeLabel(0L, now))
         assertEquals("live", subtitleAgeLabel(now - 5_000L, now))
         assertEquals("2m ago", subtitleAgeLabel(now - 120_000L, now))
+        assertEquals("2m ago", subtitleCatalogAgeLabel(now - 120_000L, "live", now))
+        assertEquals("stamped", subtitleCatalogAgeLabel(0L, "stamped", now))
+        assertEquals("live", subtitleCatalogAgeLabel(0L, null, now))
+        assertTrue(subtitleAgeChipLive("cached"))
+        assertTrue(subtitleAgeChipLive("warm"))
+        assertFalse(subtitleAgeChipLive("2m ago"))
+    }
+
+    @Test
+    fun libraryTracksKeepPerSourceAgeFromV1Fields() {
+        val now = 1_000_000L
+        val out = dedupeSubtitleCatalog(
+            aggregateSubtitleCandidates(
+                providerBySource = emptyList(),
+                library = listOf(
+                    SubtitleTrack(
+                        url = "https://sub.anikitty.moe/v1/file?id=${"d".repeat(64)}",
+                        label = "English",
+                        language = "en",
+                        sourceId = "anikoto",
+                        source = "Anikoto",
+                        ageLabel = "2m ago",
+                        resolvedAtMs = now - 120_000L,
+                    ),
+                ),
+            ),
+            nowMs = now,
+        )
+        assertEquals(1, out.size)
+        assertEquals("anikoto", out[0].sourceId)
+        assertEquals("Anikoto", out[0].sourceLabel)
+        assertEquals("2m ago", out[0].ageLabel)
     }
 }

@@ -384,16 +384,25 @@ internal fun subtitleTracksFromV1(
         val row = rows.optJSONObject(index) ?: continue
         val url = resolveCatalogFileUrl(row.optString("url").trim(), origin) ?: continue
         val language = row.optString("language").trim().ifBlank { "und" }
+        val source = row.optString("source").trim().ifBlank { null }
+        val sourceId = row.optString("sourceId").trim().ifBlank { null }
         val label = row.optString("label").trim().ifBlank {
-            val source = row.optString("source").trim()
-            if (source.isNotEmpty()) "$language · $source" else language
+            if (!source.isNullOrEmpty()) "$language · $source" else language
         }
         val mime = row.optString("mimeType").trim().ifBlank { "application/x-subrip" }
+        val ageLabel = row.optString("ageLabel").trim().ifBlank { null }
+        val resolvedAtMs = row.optLong("resolvedAtMs", 0L).coerceAtLeast(0L)
+        val contentHash = row.optString("contentHash").trim().ifBlank { null }
         out += SubtitleTrack(
             url = url,
             label = label,
             language = ISO_LANGUAGE[language.lowercase()] ?: language.lowercase().take(3).ifBlank { "und" },
             mimeType = mime,
+            sourceId = sourceId,
+            source = source,
+            ageLabel = ageLabel,
+            resolvedAtMs = resolvedAtMs,
+            contentHash = contentHash,
         )
     }
     return out
@@ -448,6 +457,8 @@ internal fun subtitleTracksFromLibrary(
             label = label,
             language = ISO_LANGUAGE[language.lowercase()] ?: "und",
             mimeType = "application/x-subrip",
+            sourceId = site.lowercase().ifBlank { null },
+            source = site.ifBlank { null },
         ) to site
     }
     val counts = parsed.groupingBy { it.first.label }.eachCount()

@@ -51,4 +51,26 @@ class SubtitleLibraryTest {
         }
         assertNull(valueOrEmptyUnlessCancelled<List<SubtitleTrack>>(Result.failure(IOException("down"))))
     }
+
+    @Test
+    fun v1TracksKeepAgeLabelSourceAndResolvedAt() {
+        val key = "e".repeat(64)
+        val parsed = subtitleTracksFromCatalogBody(
+            """
+            {"anilistId":21,"episode":1,"cached":true,"resolvedAtMs":1000,"tracks":[
+              {"id":"anikoto|en|$key","sourceId":"anikoto","source":"Anikoto","language":"en",
+               "label":"English","url":"https://sub.anikitty.moe/v1/file?id=$key",
+               "mimeType":"application/x-subrip","ageMs":120000,"ageLabel":"2m ago",
+               "resolvedAtMs":1000,"contentHash":"abc"}
+            ]}
+            """.trimIndent(),
+        )
+        assertEquals(1, parsed.size)
+        assertEquals("anikoto", parsed[0].sourceId)
+        assertEquals("Anikoto", parsed[0].source)
+        assertEquals("2m ago", parsed[0].ageLabel)
+        assertEquals(1000L, parsed[0].resolvedAtMs)
+        assertEquals("abc", parsed[0].contentHash)
+        assertEquals("en", parsed[0].language)
+    }
 }

@@ -80,3 +80,19 @@ internal fun glassCaptionsLoadingChipOptions(): List<Pair<String, String>> = lis
 )
 
 internal fun glassCaptionsLoadingLabel(): String = "Warming captions"
+
+/**
+ * Auto-row age chip: warm while the listing is in flight, cached when any
+ * sealed row is already aged (304 / disk / server `ageLabel`), else live.
+ */
+internal fun glassSubtitleAutoAgeLabel(
+    loading: Boolean,
+    entryAgeLabels: List<String>,
+): String = when {
+    loading -> "warm"
+    entryAgeLabels.any { label ->
+        val a = label.trim().lowercase()
+        a.isNotEmpty() && a != "live" && a != "just now" && a != "warm"
+    } -> "cached"
+    else -> "live"
+}
