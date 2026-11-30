@@ -4322,5 +4322,5 @@ private fun formatAiring(epochSec: Long): String {
 
 @Composable
 internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    site.anikitty.app.ui.components.KittyChip(label = label, selected = selected, onClick = onClick)
+    SpaceChip(label = label, selected = selected, onClick = onClick)
 }

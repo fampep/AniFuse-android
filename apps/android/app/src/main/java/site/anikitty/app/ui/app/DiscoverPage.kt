@@ -65,7 +65,6 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyBottomSheet
-import site.anikitty.app.ui.components.KittyChip
 import site.anikitty.app.ui.components.StageGlassDisc
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.components.stageGlassPlate
@@ -541,11 +540,11 @@ private fun FilterChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (allowClear) {
-            KittyChip(label = "Any", selected = selected == null, onClick = { onPick(null) })
+            SpaceChip(label = "Any", selected = selected == null, onClick = { onPick(null) })
         }
         values.forEach { value ->
             val label = value.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() }
-            KittyChip(label = label, selected = selected == value, onClick = { onPick(value) })
+            SpaceChip(label = label, selected = selected == value, onClick = { onPick(value) })
         }
     }
 }
