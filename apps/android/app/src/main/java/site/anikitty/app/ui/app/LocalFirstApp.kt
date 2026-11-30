@@ -157,9 +157,11 @@ import site.anikitty.app.ui.components.KittyDock
 import site.anikitty.app.ui.components.rememberDockScroll
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyNavTab
+import site.anikitty.app.cast.CAST_AWAY_STANDBY_WARM_INTERVAL_MS
 import site.anikitty.app.cast.CastAwayBinge
 import site.anikitty.app.cast.CastAwayHandoff
 import site.anikitty.app.cast.CastAwayHandoffPrefs
+import site.anikitty.app.cast.CastAwayStandbyKeeper
 import site.anikitty.app.cast.castAwayCapturePrefs
 import site.anikitty.app.cast.castAwayFailoverIndices
 import site.anikitty.app.cast.castAwayMaySoftReplace
@@ -815,6 +817,41 @@ fun LocalFirstApp(
                     }
                 }
             }
+        }
+        // Immediate browse-away standby keep-alive — service ticker also owns
+        // this, but seed CastRelay + STANDBY as soon as theater detaches.
+        helper?.let { live ->
+            CastAwayStandbyKeeper.tick(
+                context = context.applicationContext,
+                helper = live,
+                anilistId = route.anilistId,
+                episode = route.episode,
+                audio = audioPref,
+                playheadMs = live.receiverPositionMs().coerceAtLeast(0L),
+            )
+        }
+    }
+
+    // Periodic browse-away SoftReplace warm while Home remote is up — backs the
+    // service ticker if Compose stays alive without CastPlaybackService ticks.
+    LaunchedEffect(CastNowPlaying.resume?.anilistId, CastNowPlaying.snapshot?.episode) {
+        while (true) {
+            val route = CastNowPlaying.resume ?: return@LaunchedEffect
+            val helper = CastLifetime.current()
+            if (helper == null || !helper.casting || helper.hasScreen()) {
+                delay(CAST_AWAY_STANDBY_WARM_INTERVAL_MS)
+                continue
+            }
+            val audioPref = CastAwayHandoff.prefs?.audio ?: route.audio
+            CastAwayStandbyKeeper.tick(
+                context = context.applicationContext,
+                helper = helper,
+                anilistId = route.anilistId,
+                episode = route.episode,
+                audio = audioPref,
+                playheadMs = helper.receiverPositionMs().coerceAtLeast(0L),
+            )
+            delay(CAST_AWAY_STANDBY_WARM_INTERVAL_MS)
         }
     }
 

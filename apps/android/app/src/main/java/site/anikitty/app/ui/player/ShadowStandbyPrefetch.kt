@@ -54,9 +54,10 @@ internal data class ShadowPrefetchTarget(
 )
 
 /**
- * Pure policy — Cast owns its own playlist warm; phone shadow must not
- * double-pull while the TV is playing. Metered skips next-ep (data) but
- * still arms standby CDN so failover stays instant.
+ * Pure policy — Cast theater owns playlist warm; phone shadow must not
+ * double-pull while the TV screen is attached. Browse-away SoftReplace keeps
+ * a muted standby arm ([browseAwayCasting]) so failover disk is hot after
+ * leave. Metered skips next-ep (data) but still arms standby CDN.
  */
 internal fun shadowPrefetchLane(
     casting: Boolean,
@@ -65,8 +66,10 @@ internal fun shadowPrefetchLane(
     standbyUrl: String?,
     nextUrl: String?,
     nearCredits: Boolean,
+    browseAwayCasting: Boolean = false,
 ): ShadowPrefetchLane {
-    if (casting) return ShadowPrefetchLane.Hold
+    // Theater attached — CastRelay + PlayerScreen own warm; hold phone shadow.
+    if (casting && !browseAwayCasting) return ShadowPrefetchLane.Hold
     if (standbyReady && !standbyUrl.isNullOrBlank()) return ShadowPrefetchLane.StandbyCdn
     if (network == AbrNetworkClass.Metered || network == AbrNetworkClass.Offline) {
         return ShadowPrefetchLane.Hold

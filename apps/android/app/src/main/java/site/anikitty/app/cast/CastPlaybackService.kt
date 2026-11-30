@@ -78,8 +78,27 @@ class CastPlaybackService : Service() {
             if (!running) return
             flushProgress()
             checkBrowseAwayBufferStall()
+            keepBrowseAwayStandbyWarm()
             ticker.postDelayed(this, PROGRESS_INTERVAL_MS)
         }
+    }
+
+    /**
+     * Theater LEs die on leave — keep LANE_STANDBY/SHADOW + CastRelay + muted
+     * ShadowStandbyPrefetch hot so SoftReplace is a prepare-hit, not an 8s CDN trip.
+     */
+    private fun keepBrowseAwayStandbyWarm() {
+        val helper = CastLifetime.current() ?: return
+        val route = CastNowPlaying.resume ?: return
+        val audio = CastAwayHandoff.prefs?.audio ?: route.audio
+        CastAwayStandbyKeeper.tick(
+            context = applicationContext,
+            helper = helper,
+            anilistId = route.anilistId,
+            episode = route.episode,
+            audio = audio,
+            playheadMs = helper.receiverPositionMs().coerceAtLeast(0L),
+        )
     }
 
     /**

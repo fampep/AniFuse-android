@@ -82,6 +82,7 @@ internal object CastAwayHandoff {
         sourceIndex = 0
         deadHosts = emptySet()
         failoverBusy = false
+        CastAwayStandbyKeeper.clear()
     }
 }
 

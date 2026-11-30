@@ -40,6 +40,22 @@ class ShadowStandbyPrefetchTest {
     }
 
     @Test
+    fun browseAwayCastingArmsStandbyCdn() {
+        assertEquals(
+            ShadowPrefetchLane.StandbyCdn,
+            shadowPrefetchLane(
+                casting = true,
+                network = AbrNetworkClass.Wifi,
+                standbyReady = true,
+                standbyUrl = "https://cdn-b/master.m3u8",
+                nextUrl = "https://cdn-next/master.m3u8",
+                nearCredits = true,
+                browseAwayCasting = true,
+            ),
+        )
+    }
+
+    @Test
     fun meteredSkipsNextEpisodeButKeepsStandby() {
         assertEquals(
             ShadowPrefetchLane.StandbyCdn,

@@ -115,6 +115,7 @@ internal object CastNowPlaying {
         resume = null
         CastAwayBinge.clear()
         CastAwayHandoff.clear()
+        CastAwayStandbyKeeper.clear()
     }
 
     fun clearIfStopped(helper: CastSessionHelper?) {
