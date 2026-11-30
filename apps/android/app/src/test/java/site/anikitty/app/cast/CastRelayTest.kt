@@ -311,4 +311,12 @@ class CastRelayTest {
         assertEquals("ts", certainHlsPack("#EXTM3U\n#EXTINF:6,\nseg-1.ts\n"))
         assertNull(certainHlsPack("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvideo.m3u8\n"))
     }
+
+    @Test
+    fun warmPackNeverInventedWithoutPlaylistProof() {
+        assertEquals("ts", castRelayWarmPack("ts", "#EXTM3U\n#EXTINF:1,\nseg.png\n"))
+        assertEquals("fmp4", castRelayWarmPack(null, "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg.m4s\n"))
+        assertNull(castRelayWarmPack("nope", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n"))
+        assertNull(castRelayWarmPack(null, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n"))
+    }
 }

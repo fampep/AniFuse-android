@@ -212,6 +212,56 @@ internal fun castAwayMaySoftReplace(
 ): Boolean = !hasScreen && (helperCasting || loadInFlight)
 
 /**
+ * SoftReplace lead sits in LANE_STANDBY or LANE_SHADOW — first half of the
+ * zero-reprepare gate (CastRelay warm body is the other half).
+ */
+internal fun castAwayLaneHoldsUrl(
+    url: String,
+    peekedStandby: List<PlayableSource>?,
+    peekedShadow: List<PlayableSource>?,
+): Boolean {
+    val want = url.trim()
+    if (want.isEmpty()) return false
+    if (peekedStandby?.any { castWarmMatches(it.url, want) } == true) return true
+    if (peekedShadow?.any { castWarmMatches(it.url, want) } == true) return true
+    return false
+}
+
+/**
+ * SoftReplace zero-reprepare — LANE_STANDBY/SHADOW holds the URL AND CastRelay
+ * warm body is confirmed. Prepare must reuse that body with no CDN master trip.
+ */
+internal fun castAwaySoftReplacePrepareHit(
+    laneHolds: Boolean,
+    warmBodyConfirmed: Boolean,
+): Boolean = laneHolds && warmBodyConfirmed
+
+/**
+ * SoftReplace critical path may skip [CastSessionHelper.prefetchForCastSwitch]
+ * when prepare will already hit the warm CastRelay body.
+ */
+internal fun castAwaySoftReplaceSkipPrefetch(prepareHit: Boolean): Boolean = prepareHit
+
+/**
+ * Prefer a CastRelay-confirmed-hot standby/shadow lead host for SoftReplace
+ * walk order. Falls back to null so callers can use a lane-only host.
+ */
+internal fun castAwaySoftReplaceHotHost(
+    peekedStandby: List<PlayableSource>?,
+    peekedShadow: List<PlayableSource>?,
+    warmUrls: Set<String>,
+): String? {
+    fun hot(sources: List<PlayableSource>?): String? {
+        val lead = sources?.firstOrNull() ?: return null
+        val url = lead.url.trim()
+        if (url.isEmpty()) return null
+        if (warmUrls.none { castWarmMatches(it, url) }) return null
+        return playableHost(url).ifBlank { playbackHost(url) }.takeIf { it.isNotEmpty() }
+    }
+    return hot(peekedStandby) ?: hot(peekedShadow)
+}
+
+/**
  * SoftReplace must reach [CAST_PLAYER_STATE_PLAYING] (not merely BUFFERING
  * settle) within this window — otherwise the CDN is hanging and standby
  * SoftReplace must fire before the TV freezes caption-dark.

@@ -394,6 +394,16 @@ class CastSessionHelper private constructor(
     /** URLs currently keyed in the warm map (relay body may still be absent). */
     fun warmUrls(): Set<String> = synchronized(warmKeysLock) { warmKeys.keys.toSet() }
 
+    /**
+     * SoftReplace / mid-cast prepare-hit probe — helper keys AND CastRelay warm
+     * body still present (MRU-touch). False when keys outlived the relay slot.
+     */
+    fun isWarmHit(url: String, maxVideoHeight: Int? = null): Boolean {
+        if (closed.get() || url.isBlank()) return false
+        val heightKey = castWarmHeightKey(maxVideoHeight)
+        return confirmWarmHit(url, heightKey, maxVideoHeight)
+    }
+
     /** True after [start] handed a MediaItem to CastPlayer for the active ticket. */
     fun hasMediaCommitted(): Boolean = mediaCommittedTicket.get() != 0
 
@@ -712,6 +722,9 @@ class CastSessionHelper private constructor(
      * next HLS master on an ephemeral OkHttp stack. Live unwrap factories,
      * Quality ceiling, segmentPack, and late-attached captions stay on the
      * settled episode until [load] → prepare binds the next item.
+     *
+     * SoftReplace zero-reprepare callers should [isWarmHit] first and skip this
+     * when LANE_STANDBY/SHADOW + warm body are already confirmed.
      */
     fun prefetchForCastSwitch(source: PlayableSource, maxVideoHeight: Int? = null): Boolean {
         if (closed.get()) return false
@@ -1005,6 +1018,9 @@ class CastSessionHelper private constructor(
      * Run [CastRelay.prepare] under [prepareGate] only. Returns null when the claim
      * was cancelled; may call [CastRelay.stop] if prepare revived the socket after
      * a concurrent stop. Never holds [relayLock] across network I/O.
+     *
+     * SoftReplace zero-reprepare: when [isWarmHit] is already true, prepare reuses
+     * the CastRelay warm body (no CDN master re-fetch / classifyPack peek).
      */
     private fun prepareClaimed(
         claim: Int,
@@ -1015,11 +1031,18 @@ class CastSessionHelper private constructor(
             if (!castRelayPrepareStillOwns(claim, prepareEpoch.get(), closed.get())) {
                 return null
             }
+            // Re-confirm under the gate — SoftReplace may race a sibling warm fill.
+            val heightKey = castWarmHeightKey(maxHeight)
+            if (confirmWarmHit(source.url, heightKey, maxHeight)) {
+                Log.i(TAG, "Cast prepare-hit (zero-reprepare) url=${playableHost(source.url)}")
+            }
             val playback = relay.prepare(source, maxHeight = maxHeight)
             if (!castRelayPrepareStillOwns(claim, prepareEpoch.get(), closed.get())) {
                 synchronized(relayLock) { relay.stop() }
                 return null
             }
+            // Successful prepare always owns a warm slot for this URL now.
+            rememberWarm(source.url, heightKey)
             return playback
         }
     }

@@ -211,8 +211,8 @@ internal fun castAwayStandbyWarmPlan(
 
 /**
  * Process-wide browse-away keeper — CastPlaybackService ticks this after leave
- * so SoftReplace hits a CastRelay prepare cache + hot STANDBY/SHADOW lanes
- * instead of an 8s cold CDN master trip.
+ * so SoftReplace can zero-reprepare: LANE_STANDBY/SHADOW + CastRelay warm body
+ * → prepare-hit (no CDN master re-fetch) instead of an 8s cold trip.
  */
 @OptIn(UnstableApi::class)
 internal object CastAwayStandbyKeeper {

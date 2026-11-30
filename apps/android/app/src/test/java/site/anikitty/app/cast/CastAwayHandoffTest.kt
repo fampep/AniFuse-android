@@ -115,6 +115,61 @@ class CastAwayHandoffTest {
     }
 
     @Test
+    fun softReplacePrepareHitRequiresLaneAndWarmBody() {
+        val standby = PlayableSource(url = "https://standby.example/c.m3u8")
+        val shadow = PlayableSource(url = "https://shadow.example/d.m3u8")
+        assertTrue(
+            castAwayLaneHoldsUrl(
+                url = standby.url,
+                peekedStandby = listOf(standby),
+                peekedShadow = null,
+            ),
+        )
+        assertTrue(
+            castAwayLaneHoldsUrl(
+                url = shadow.url,
+                peekedStandby = null,
+                peekedShadow = listOf(shadow),
+            ),
+        )
+        assertFalse(
+            castAwayLaneHoldsUrl(
+                url = "https://cold.example/x.m3u8",
+                peekedStandby = listOf(standby),
+                peekedShadow = listOf(shadow),
+            ),
+        )
+        assertTrue(castAwaySoftReplacePrepareHit(laneHolds = true, warmBodyConfirmed = true))
+        assertFalse(castAwaySoftReplacePrepareHit(laneHolds = true, warmBodyConfirmed = false))
+        assertFalse(castAwaySoftReplacePrepareHit(laneHolds = false, warmBodyConfirmed = true))
+        assertTrue(castAwaySoftReplaceSkipPrefetch(prepareHit = true))
+        assertFalse(castAwaySoftReplaceSkipPrefetch(prepareHit = false))
+        assertEquals(
+            "standby.example",
+            castAwaySoftReplaceHotHost(
+                peekedStandby = listOf(standby),
+                peekedShadow = listOf(shadow),
+                warmUrls = setOf(standby.url),
+            ),
+        )
+        assertEquals(
+            "shadow.example",
+            castAwaySoftReplaceHotHost(
+                peekedStandby = listOf(standby),
+                peekedShadow = listOf(shadow),
+                warmUrls = setOf(shadow.url),
+            ),
+        )
+        assertNull(
+            castAwaySoftReplaceHotHost(
+                peekedStandby = listOf(standby),
+                peekedShadow = listOf(shadow),
+                warmUrls = emptySet(),
+            ),
+        )
+    }
+
+    @Test
     fun mediaStatusErrorIsIdlePlusErrorReason() {
         assertTrue(castAwayMediaStatusIsError(CAST_PLAYER_STATE_IDLE, CAST_IDLE_REASON_ERROR))
         assertFalse(castAwayMediaStatusIsError(CAST_PLAYER_STATE_IDLE, 1))

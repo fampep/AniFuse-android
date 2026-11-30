@@ -705,11 +705,13 @@ class CastRelay(context: Context) {
     private fun readPlaylist(url: String): ByteArray? {
         val warm = findWarm(url)
         // Reuse Connecting / switch / STANDBY warm by URL — presentPlaylist caps.
+        // SoftReplace zero-reprepare: never classifyPack (CDN segment peek) on a
+        // warm hit — pack is name-based only so prepare stays a cache hit.
         if (warm != null) {
             // Touch MRU so a concurrent STANDBY prefetch does not age this out
             // before the receiver's next playlist GET.
             putWarm(warm)
-            segmentPack = warm.pack ?: classifyPack(warm.text, warm.baseUrl)
+            segmentPack = castRelayWarmPack(warm.pack, warm.text)
             return presentPlaylist(warm.text, warm.baseUrl).toByteArray(Charsets.UTF_8)
         }
         val fetched = fetchPlaylistRaw(url) ?: return null
@@ -1702,6 +1704,13 @@ internal fun castRelayUnwrappedType(media: ByteArray, url: String, pack: String?
         else -> castRelaySegmentType(url, "", pack)
     }
 }
+
+/**
+ * Pack hint for a CastRelay warm-body prepare-hit. Never peeks CDN segments —
+ * SoftReplace zero-reprepare must stay a pure cache reuse.
+ */
+internal fun castRelayWarmPack(warmPack: String?, playlistText: String): String? =
+    warmPack?.takeIf { it == "ts" || it == "fmp4" } ?: certainHlsPack(playlistText)
 
 /** "fmp4" or "ts" when this playlist names its segments. Null when it does not. */
 internal fun certainHlsPack(text: String): String? {

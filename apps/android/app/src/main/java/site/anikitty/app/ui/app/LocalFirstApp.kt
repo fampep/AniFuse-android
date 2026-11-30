@@ -164,7 +164,11 @@ import site.anikitty.app.cast.CastAwayHandoffPrefs
 import site.anikitty.app.cast.CastAwayStandbyKeeper
 import site.anikitty.app.cast.castAwayCapturePrefs
 import site.anikitty.app.cast.castAwayFailoverIndices
+import site.anikitty.app.cast.castAwayLaneHoldsUrl
 import site.anikitty.app.cast.castAwayMaySoftReplace
+import site.anikitty.app.cast.castAwaySoftReplaceHotHost
+import site.anikitty.app.cast.castAwaySoftReplacePrepareHit
+import site.anikitty.app.cast.castAwaySoftReplaceSkipPrefetch
 import site.anikitty.app.cast.castAwayPrepareSource
 import site.anikitty.app.cast.castAwayQueueLoadOrder
 import site.anikitty.app.cast.CastLifetime
@@ -389,8 +393,29 @@ fun LocalFirstApp(
             language = prefs.captionLanguage,
             label = prefs.captionLabel,
         )
-        // Prefetch under the held Quality ceiling before the gated SoftReplace.
-        runCatching { helper.prefetchForCastSwitch(prepared, prefs.maxVideoHeight) }
+        // Zero-reprepare: LANE_STANDBY/SHADOW + CastRelay warm body → skip CDN
+        // prefetch and let load → prepare reuse the already-warm playlist.
+        val audioKey = prefs.audio.trim().lowercase().ifBlank { "sub" }
+        val laneHolds = castAwayLaneHoldsUrl(
+            url = prepared.url,
+            peekedStandby = PlayableWarmCache.peek(
+                route.anilistId, episode, audioKey, PlayableWarmCache.LANE_STANDBY,
+            ),
+            peekedShadow = PlayableWarmCache.peek(
+                route.anilistId, episode, audioKey, PlayableWarmCache.LANE_SHADOW,
+            ),
+        )
+        val warmHit = helper.isWarmHit(prepared.url, prefs.maxVideoHeight)
+        val prepareHit = castAwaySoftReplacePrepareHit(laneHolds, warmHit)
+        if (castAwaySoftReplaceSkipPrefetch(prepareHit)) {
+            android.util.Log.i(
+                "AniKittyCast",
+                "Cast-away SoftReplace prepare-hit host=${playableHost(prepared.url)} — zero-reprepare",
+            )
+        } else if (!warmHit) {
+            // Cold SoftReplace lead — prime CastRelay under the Quality ceiling.
+            runCatching { helper.prefetchForCastSwitch(prepared, prefs.maxVideoHeight) }
+        }
         helper.load(
             source = prepared,
             title = route.anime.title,
@@ -547,18 +572,27 @@ fun LocalFirstApp(
             "AniKittyCast",
             "Cast-away failover SoftReplace host=$failedHost — $message",
         )
-        val standby = PlayableWarmCache.peek(
+        val audioKey = (CastAwayHandoff.prefs?.audio ?: route.audio)
+            .trim().lowercase().ifBlank { "sub" }
+        val peekedStandby = PlayableWarmCache.peek(
             anilistId = route.anilistId,
             episode = route.episode,
-            audio = CastAwayHandoff.prefs?.audio ?: route.audio,
+            audio = audioKey,
             lane = PlayableWarmCache.LANE_STANDBY,
-        )?.firstOrNull()?.url?.let { playableHost(it) }
-            ?: PlayableWarmCache.peek(
-                anilistId = route.anilistId,
-                episode = route.episode,
-                audio = CastAwayHandoff.prefs?.audio ?: route.audio,
-                lane = PlayableWarmCache.LANE_SHADOW,
-            )?.firstOrNull()?.url?.let { playableHost(it) }
+        )
+        val peekedShadow = PlayableWarmCache.peek(
+            anilistId = route.anilistId,
+            episode = route.episode,
+            audio = audioKey,
+            lane = PlayableWarmCache.LANE_SHADOW,
+        )
+        // Prefer CastRelay-confirmed-hot LANE lead so SoftReplace is prepare-hit.
+        val standby = castAwaySoftReplaceHotHost(
+            peekedStandby = peekedStandby,
+            peekedShadow = peekedShadow,
+            warmUrls = helper.warmUrls(),
+        ) ?: peekedStandby?.firstOrNull()?.url?.let { playableHost(it) }
+            ?: peekedShadow?.firstOrNull()?.url?.let { playableHost(it) }
         val order = castAwayFailoverIndices(
             sources = sources,
             playingIndex = playingIndex,
