@@ -20,6 +20,9 @@ data class AccountUser(
     val id: Long,
     val email: String,
     val username: String,
+    val avatarUrl: String = "",
+    val bannerUrl: String = "",
+    val bio: String = "",
 )
 
 data class AccountStats(
@@ -34,6 +37,8 @@ data class ChatMessageDto(
     val username: String,
     val body: String,
     val createdAt: String,
+    val avatarUrl: String = "",
+    val gifUrl: String = "",
 )
 
 data class CommentDto(
@@ -47,6 +52,8 @@ data class CommentDto(
     val liked: Boolean,
     val spoiler: Boolean,
     val createdAt: String,
+    val avatarUrl: String = "",
+    val gifUrl: String = "",
 )
 
 class AccountApi(
@@ -142,6 +149,8 @@ class AccountApi(
                         username = m.optString("username"),
                         body = m.optString("body"),
                         createdAt = m.optString("created_at"),
+                        avatarUrl = m.optString("avatar_url"),
+                        gifUrl = m.optString("gif_url"),
                     ),
                 )
             }
@@ -211,6 +220,8 @@ class AccountApi(
         liked = obj.optBoolean("liked"),
         spoiler = obj.optBoolean("spoiler"),
         createdAt = obj.optString("created_at"),
+        avatarUrl = obj.optString("avatar_url"),
+        gifUrl = obj.optString("gif_url"),
     )
 
     private fun parseAuth(json: JSONObject): Pair<String, AccountUser> {
@@ -222,6 +233,9 @@ class AccountApi(
         id = obj.getLong("id"),
         email = obj.getString("email"),
         username = obj.getString("username"),
+        avatarUrl = obj.optString("avatar_url"),
+        bannerUrl = obj.optString("banner_url"),
+        bio = obj.optString("bio"),
     )
 
     private fun getJson(path: String, token: String?): JSONObject {

@@ -11,22 +11,25 @@ import org.junit.Test
 
 class PlayerStageTest {
     @Test
-    fun phoneAndTelevisionAlwaysOpenAniFuseChrome() {
+    fun televisionAlwaysOpensTheater() {
         assertTrue(playerOpensInTheater(television = true, savedTheater = false))
         assertTrue(playerOpensInTheater(television = true, savedTheater = true))
-        // Old page shell is gone — ignore the saved start_theater preference.
-        assertTrue(playerOpensInTheater(television = false, savedTheater = false))
+    }
+
+    @Test
+    fun phoneFollowsSavedTheaterPreference() {
+        assertFalse(playerOpensInTheater(television = false, savedTheater = false))
         assertTrue(playerOpensInTheater(television = false, savedTheater = true))
     }
 
     @Test
-    fun chromeStaysLandscape() {
+    fun orientationMatchesStage() {
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             playerRequestedOrientation(television = true, theater = true),
         )
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
             playerRequestedOrientation(television = false, theater = false),
         )
         assertEquals(
@@ -36,9 +39,9 @@ class PlayerStageTest {
     }
 
     @Test
-    fun leavingChromeAlwaysClosesThePlayer() {
+    fun leavingTheaterClosesOnlyOnTelevision() {
         assertTrue(leavingTheaterClosesPlayer(television = true))
-        assertTrue(leavingTheaterClosesPlayer(television = false))
+        assertFalse(leavingTheaterClosesPlayer(television = false))
     }
 
     @Test

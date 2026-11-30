@@ -304,18 +304,27 @@
     }
   }
 
-  function appendChat(msg) {
-    if (!chatLog || !msg) return;
-    const el = document.createElement("article");
-    el.className = "chat-msg";
-    const stamp = msg.created_at ? when(msg.created_at) : "";
-    el.innerHTML =
-      `<strong>@${escapeHtml(msg.username || "user")}</strong>` +
-      (stamp ? ` <span>${escapeHtml(stamp)}</span>` : "") +
-      `<p>${escapeHtml(msg.body || "")}</p>`;
-    chatLog.appendChild(el);
-    chatLog.scrollTop = chatLog.scrollHeight;
-  }
+  const profileShell = document.getElementById("profile-shell");
+  const profileBanner = document.getElementById("profile-banner");
+  const profileAvatar = document.getElementById("profile-avatar");
+  const profileName = document.getElementById("profile-name");
+  const profileBio = document.getElementById("profile-bio");
+  const profileBioInput = document.getElementById("profile-bio-input");
+  const profileStatus = document.getElementById("profile-status");
+  const chatGifBtn = document.getElementById("chat-gif-btn");
+  const chatPendingGif = document.getElementById("chat-pending-gif");
+  const commentPendingGif = document.getElementById("comment-pending-gif");
+  const commentsLog = document.getElementById("comments-log");
+  const commentBody = document.getElementById("comment-body");
+  const commentStatus = document.getElementById("comment-status");
+  const gifDialog = document.getElementById("gif-dialog");
+  const gifGrid = document.getElementById("gif-grid");
+  const gifQuery = document.getElementById("gif-query");
+  const DEMO_ANILIST_ID = 1;
+
+  let pendingChatGif = "";
+  let pendingCommentGif = "";
+  let gifTarget = "chat"; // chat | comment | avatar | banner
 
   function escapeHtml(s) {
     return String(s)
@@ -323,6 +332,59 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/'/g, "&#39;");
+  }
+
+  function avatarMarkup(url, username) {
+    const letter = String(username || "?").slice(0, 1).toUpperCase();
+    if (url) {
+      return `<img class="chat-msg-avatar" src="${escapeAttr(url)}" alt="" loading="lazy">`;
+    }
+    return `<div class="chat-msg-avatar is-empty" aria-hidden="true">${escapeHtml(letter)}</div>`;
+  }
+
+  function appendChat(msg) {
+    if (!chatLog || !msg) return;
+    const el = document.createElement("article");
+    el.className = "chat-msg";
+    const stamp = msg.created_at ? when(msg.created_at) : "";
+    const gif = msg.gif_url
+      ? `<img class="chat-msg-gif" src="${escapeAttr(msg.gif_url)}" alt="GIF" loading="lazy">`
+      : "";
+    const body = msg.body ? `<p>${escapeHtml(msg.body)}</p>` : "";
+    el.innerHTML =
+      avatarMarkup(msg.avatar_url, msg.username) +
+      `<div class="chat-msg-main">` +
+      `<strong>@${escapeHtml(msg.username || "user")}</strong>` +
+      (stamp ? ` <span>${escapeHtml(stamp)}</span>` : "") +
+      body +
+      gif +
+      `</div>`;
+    chatLog.appendChild(el);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function appendComment(c) {
+    if (!commentsLog || !c) return;
+    const el = document.createElement("article");
+    el.className = "chat-msg";
+    const stamp = c.created_at ? when(c.created_at) : "";
+    const gif = c.gif_url
+      ? `<img class="chat-msg-gif" src="${escapeAttr(c.gif_url)}" alt="GIF" loading="lazy">`
+      : "";
+    const body = c.body ? `<p>${escapeHtml(c.body)}</p>` : "";
+    el.innerHTML =
+      avatarMarkup(c.avatar_url, c.username) +
+      `<div class="chat-msg-main">` +
+      `<strong>@${escapeHtml(c.username || "user")}</strong>` +
+      (stamp ? ` <span>${escapeHtml(stamp)}</span>` : "") +
+      body +
+      gif +
+      `</div>`;
+    commentsLog.appendChild(el);
   }
 
   function session() {
@@ -339,7 +401,27 @@
     localStorage.setItem(TOKEN_KEY, token || "");
     localStorage.setItem(USER_KEY, JSON.stringify(user || null));
     paintChatAuth();
+    paintProfile();
     connectChat();
+  }
+
+  function paintProfile() {
+    const { token, user } = session();
+    const signed = !!token && user && user.username;
+    if (profileShell) profileShell.classList.toggle("is-hidden", !signed);
+    if (!signed || !user) return;
+    if (profileName) profileName.textContent = `@${user.username}`;
+    if (profileBio) profileBio.textContent = user.bio || "No bio yet.";
+    if (profileBioInput) profileBioInput.value = user.bio || "";
+    if (profileAvatar) {
+      profileAvatar.src = user.avatar_url || "";
+      profileAvatar.style.visibility = user.avatar_url ? "visible" : "hidden";
+    }
+    if (profileBanner) {
+      profileBanner.style.backgroundImage = user.banner_url
+        ? `url("${user.banner_url.replace(/"/g, "")}")`
+        : "";
+    }
   }
 
   function paintChatAuth() {
@@ -349,9 +431,24 @@
     if (chatSend) chatSend.classList.toggle("is-hidden", !signed);
     if (chatBody) chatBody.disabled = !signed;
     if (chatSubmit) chatSubmit.disabled = !signed;
+    if (chatGifBtn) chatGifBtn.disabled = !signed;
     if (chatWho) {
       chatWho.textContent = signed ? `Signed in as @${user.username}` : "";
     }
+  }
+
+  function paintPending(el, url, clearFn) {
+    if (!el) return;
+    if (!url) {
+      el.classList.add("is-hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("is-hidden");
+    el.innerHTML =
+      `<img src="${escapeAttr(url)}" alt="Selected GIF">` +
+      `<button type="button" class="btn ghost sm" data-clear>×</button>`;
+    el.querySelector("[data-clear]")?.addEventListener("click", clearFn);
   }
 
   async function authRequest(path, body) {
@@ -366,6 +463,24 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
+  }
+
+  async function patchProfile(fields) {
+    const { token } = session();
+    if (!token) throw new Error("Sign in first");
+    const res = await fetch(`${ACCOUNT_API}/v1/me`, {
+      method: "PATCH",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(fields),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    setSession(token, data.user);
+    return data.user;
   }
 
   async function loadChatHistory() {
@@ -384,6 +499,27 @@
     }
   }
 
+  async function loadComments() {
+    if (!commentsLog) return;
+    commentsLog.innerHTML = "";
+    try {
+      const res = await fetch(
+        `${ACCOUNT_API}/v1/comments?anilist_id=${DEMO_ANILIST_ID}`,
+        { headers: { Accept: "application/json" } }
+      );
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      (data.comments || []).forEach(appendComment);
+      if (!(data.comments || []).length) {
+        commentsLog.innerHTML =
+          '<p class="build-empty">No comments yet — be first.</p>';
+      }
+    } catch (_) {
+      commentsLog.innerHTML =
+        '<p class="build-empty">Comments unreachable right now.</p>';
+    }
+  }
+
   function connectChat() {
     const { token } = session();
     if (!token || typeof WebSocket === "undefined") return;
@@ -393,7 +529,9 @@
       } catch (_) {}
       chatSocket = null;
     }
-    const wsUrl = ACCOUNT_API.replace(/^http/, "ws") + `/v1/chat/ws?token=${encodeURIComponent(token)}`;
+    const wsUrl =
+      ACCOUNT_API.replace(/^http/, "ws") +
+      `/v1/chat/ws?token=${encodeURIComponent(token)}`;
     try {
       chatSocket = new WebSocket(wsUrl);
       chatSocket.addEventListener("message", (ev) => {
@@ -403,6 +541,179 @@
       });
     } catch (_) {}
   }
+
+  let klipyKey = "";
+
+  async function ensureKlipy() {
+    if (klipyKey) return klipyKey;
+    const res = await fetch(`${ACCOUNT_API}/v1/gifs/config`, {
+      headers: { Accept: "application/json" },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.app_key) {
+      throw new Error(data.error || "KLIPY not configured");
+    }
+    klipyKey = String(data.app_key);
+    return klipyKey;
+  }
+
+  function parseKlipyClient(raw) {
+    const rows = raw?.data?.data || raw?.data || [];
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .map((row) => {
+        const file = row.file || {};
+        const pick = (size, formats) => {
+          const block = file[size] || {};
+          for (const f of formats) {
+            const u = block?.[f]?.url;
+            if (u) return u;
+          }
+          return "";
+        };
+        const url = pick("hd", ["gif", "webp"]) || pick("md", ["gif", "webp"]);
+        const preview =
+          pick("sm", ["webp", "gif"]) ||
+          pick("xs", ["webp", "gif"]) ||
+          pick("md", ["webp", "gif"]) ||
+          url;
+        if (!url) return null;
+        return {
+          slug: row.slug || "",
+          title: row.title || "",
+          preview,
+          url,
+        };
+      })
+      .filter(Boolean);
+  }
+
+  async function searchGifs(q) {
+    const key = await ensureKlipy();
+    const params = new URLSearchParams({
+      page: "1",
+      per_page: "24",
+      customer_id: session().user?.id ? `u${session().user.id}` : "web",
+      locale: "us",
+      content_filter: "medium",
+      format_filter: "gif,webp",
+    });
+    const path = q ? "gifs/search" : "gifs/trending";
+    if (q) params.set("q", q);
+    const res = await fetch(
+      `https://api.klipy.com/api/v1/${encodeURIComponent(key)}/${path}?${params}`,
+      { headers: { Accept: "application/json" } }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg =
+        data?.errors?.message?.[0] || data.error || `KLIPY HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return parseKlipyClient(data);
+  }
+
+  async function openGifPicker(target) {
+    gifTarget = target;
+    const title = document.getElementById("gif-dialog-title");
+    if (title) {
+      title.textContent =
+        target === "avatar"
+          ? "GIF profile avatar"
+          : target === "banner"
+            ? "GIF profile banner"
+            : "Pick a GIF";
+    }
+    if (gifQuery) gifQuery.value = "";
+    if (gifGrid) gifGrid.innerHTML = "<p class=\"build-empty\">Loading…</p>";
+    gifDialog?.showModal();
+    try {
+      const gifs = await searchGifs("");
+      renderGifGrid(gifs);
+    } catch (err) {
+      if (gifGrid) {
+        gifGrid.innerHTML = `<p class="build-empty">${escapeHtml(
+          err.message || "Could not load GIFs"
+        )}</p>`;
+      }
+    }
+  }
+
+  function renderGifGrid(gifs) {
+    if (!gifGrid) return;
+    if (!gifs.length) {
+      gifGrid.innerHTML = '<p class="build-empty">No GIFs found.</p>';
+      return;
+    }
+    gifGrid.innerHTML = gifs
+      .map(
+        (g) =>
+          `<button type="button" data-url="${escapeAttr(g.url)}" title="${escapeAttr(
+            g.title || g.slug || "GIF"
+          )}"><img src="${escapeAttr(g.preview || g.url)}" alt="" loading="lazy"></button>`
+      )
+      .join("");
+    gifGrid.querySelectorAll("button[data-url]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const url = btn.getAttribute("data-url") || "";
+        gifDialog?.close();
+        if (!url) return;
+        if (gifTarget === "chat") {
+          pendingChatGif = url;
+          paintPending(chatPendingGif, url, () => {
+            pendingChatGif = "";
+            paintPending(chatPendingGif, "");
+          });
+        } else if (gifTarget === "comment") {
+          pendingCommentGif = url;
+          paintPending(commentPendingGif, url, () => {
+            pendingCommentGif = "";
+            paintPending(commentPendingGif, "");
+          });
+        } else if (gifTarget === "avatar") {
+          if (profileStatus) profileStatus.textContent = "Saving GIF avatar…";
+          try {
+            await patchProfile({ avatar_url: url });
+            if (profileStatus) profileStatus.textContent = "GIF avatar saved.";
+          } catch (err) {
+            if (profileStatus) {
+              profileStatus.textContent = err.message || "Avatar save failed";
+            }
+          }
+        } else if (gifTarget === "banner") {
+          if (profileStatus) profileStatus.textContent = "Saving GIF banner…";
+          try {
+            await patchProfile({ banner_url: url });
+            if (profileStatus) profileStatus.textContent = "GIF banner saved.";
+          } catch (err) {
+            if (profileStatus) {
+              profileStatus.textContent = err.message || "Banner save failed";
+            }
+          }
+        }
+      });
+    });
+  }
+
+  document.getElementById("gif-search-btn")?.addEventListener("click", async () => {
+    if (gifGrid) gifGrid.innerHTML = "<p class=\"build-empty\">Searching…</p>";
+    try {
+      renderGifGrid(await searchGifs((gifQuery?.value || "").trim()));
+    } catch (err) {
+      if (gifGrid) {
+        gifGrid.innerHTML = `<p class="build-empty">${escapeHtml(
+          err.message || "Search failed"
+        )}</p>`;
+      }
+    }
+  });
+
+  gifQuery?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      document.getElementById("gif-search-btn")?.click();
+    }
+  });
 
   document.getElementById("chat-login")?.addEventListener("click", async () => {
     const email = document.getElementById("chat-email")?.value || "";
@@ -423,7 +734,11 @@
     const username = document.getElementById("chat-username")?.value || "";
     if (chatStatus) chatStatus.textContent = "Creating…";
     try {
-      const data = await authRequest("/v1/register", { email, username, password });
+      const data = await authRequest("/v1/register", {
+        email,
+        username,
+        password,
+      });
       setSession(data.token, data.user);
       if (chatStatus) chatStatus.textContent = "";
     } catch (err) {
@@ -434,9 +749,78 @@
   chatForm?.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const body = (chatBody?.value || "").trim();
-    if (!body || !chatSocket || chatSocket.readyState !== WebSocket.OPEN) return;
-    chatSocket.send(JSON.stringify({ body }));
+    if ((!body && !pendingChatGif) || !chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    chatSocket.send(JSON.stringify({ body, gif_url: pendingChatGif || undefined }));
     if (chatBody) chatBody.value = "";
+    pendingChatGif = "";
+    paintPending(chatPendingGif, "");
+  });
+
+  document.getElementById("comments-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const { token } = session();
+    if (!token) {
+      if (commentStatus) commentStatus.textContent = "Sign in to comment.";
+      return;
+    }
+    const body = (commentBody?.value || "").trim();
+    if (!body && !pendingCommentGif) return;
+    if (commentStatus) commentStatus.textContent = "Posting…";
+    try {
+      const res = await fetch(`${ACCOUNT_API}/v1/comments`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          anilist_id: DEMO_ANILIST_ID,
+          body,
+          gif_url: pendingCommentGif || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (commentBody) commentBody.value = "";
+      pendingCommentGif = "";
+      paintPending(commentPendingGif, "");
+      if (commentStatus) commentStatus.textContent = "";
+      await loadComments();
+    } catch (err) {
+      if (commentStatus) commentStatus.textContent = err.message || "Post failed";
+    }
+  });
+
+  chatGifBtn?.addEventListener("click", () => openGifPicker("chat"));
+  document.getElementById("comment-gif-btn")?.addEventListener("click", () => openGifPicker("comment"));
+  document.getElementById("profile-avatar-gif")?.addEventListener("click", () => openGifPicker("avatar"));
+  document.getElementById("profile-banner-gif")?.addEventListener("click", () => openGifPicker("banner"));
+  document.getElementById("profile-clear-avatar")?.addEventListener("click", async () => {
+    try {
+      await patchProfile({ avatar_url: "" });
+      if (profileStatus) profileStatus.textContent = "Avatar cleared.";
+    } catch (err) {
+      if (profileStatus) profileStatus.textContent = err.message || "Failed";
+    }
+  });
+  document.getElementById("profile-clear-banner")?.addEventListener("click", async () => {
+    try {
+      await patchProfile({ banner_url: "" });
+      if (profileStatus) profileStatus.textContent = "Banner cleared.";
+    } catch (err) {
+      if (profileStatus) profileStatus.textContent = err.message || "Failed";
+    }
+  });
+  document.getElementById("profile-save")?.addEventListener("click", async () => {
+    try {
+      await patchProfile({ bio: profileBioInput?.value || "" });
+      if (profileStatus) profileStatus.textContent = "Profile saved.";
+    } catch (err) {
+      if (profileStatus) profileStatus.textContent = err.message || "Save failed";
+    }
   });
 
   function pingDownload(btn) {
@@ -450,6 +834,8 @@
   loadFeed();
   loadStats();
   loadChatHistory();
+  loadComments();
   paintChatAuth();
+  paintProfile();
   connectChat();
 })();

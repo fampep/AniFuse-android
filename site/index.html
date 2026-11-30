@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=fuse19">
+  <link rel="stylesheet" href="/styles.css?v=fuse20">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true">
@@ -209,7 +209,7 @@
       <header class="block-head">
         <p class="eyebrow">Live pulse</p>
         <h2>Accounts. Comments. Chat.</h2>
-        <p>Encrypted vault sync across devices. Title threads in-app. Chat lives here too.</p>
+        <p>Encrypted vault sync, GIF profiles &amp; banners (KLIPY), title comments, and live chat.</p>
       </header>
       <div class="metrics" id="metrics" aria-live="polite">
         <div class="metric">
@@ -225,6 +225,35 @@
           <span class="metric-label">Downloads</span>
         </div>
       </div>
+
+      <div class="profile-shell is-hidden" id="profile-shell">
+        <article class="profile-card" id="profile-card">
+          <div class="profile-banner" id="profile-banner"></div>
+          <div class="profile-body">
+            <img class="profile-avatar" id="profile-avatar" alt="" width="72" height="72">
+            <div class="profile-meta">
+              <p class="profile-name" id="profile-name">@you</p>
+              <p class="profile-bio" id="profile-bio"></p>
+            </div>
+          </div>
+          <div class="profile-actions">
+            <button type="button" class="btn ghost sm" id="profile-avatar-gif">GIF avatar</button>
+            <button type="button" class="btn ghost sm" id="profile-banner-gif">GIF banner</button>
+            <button type="button" class="btn ghost sm" id="profile-clear-avatar">Clear avatar</button>
+            <button type="button" class="btn ghost sm" id="profile-clear-banner">Clear banner</button>
+          </div>
+          <label class="profile-bio-edit">
+            <span>Bio</span>
+            <textarea id="profile-bio-input" maxlength="280" rows="2" placeholder="Say something about your watchlist…"></textarea>
+          </label>
+          <div class="profile-actions">
+            <button type="button" class="btn solid sm" id="profile-save">Save profile</button>
+            <p class="chat-status" id="profile-status"></p>
+          </div>
+          <p class="gif-attr">GIF profiles powered by <a href="https://klipy.com" rel="noopener">KLIPY</a></p>
+        </article>
+      </div>
+
       <div class="chat-shell">
         <div class="chat-log" id="chat-log" aria-live="polite"></div>
         <form class="chat-compose" id="chat-form" autocomplete="off">
@@ -240,14 +269,50 @@
           </div>
           <div class="chat-send is-hidden" id="chat-send">
             <p class="chat-who" id="chat-who"></p>
+            <div class="chat-pending-gif is-hidden" id="chat-pending-gif"></div>
             <div class="chat-row">
+              <button type="button" class="btn ghost sm" id="chat-gif-btn" disabled>GIF</button>
               <input type="text" id="chat-body" maxlength="500" placeholder="Say something…" disabled>
               <button type="submit" class="btn solid" id="chat-submit" disabled>Send</button>
             </div>
           </div>
         </form>
       </div>
+
+      <div class="comments-shell" id="comments-shell">
+        <header class="comments-head">
+          <p class="eyebrow">Title comments</p>
+          <h3>Episode talk · GIF replies</h3>
+          <p>Same KLIPY picker as chat. Sign in above, then leave a take (demo thread uses AniList id 1).</p>
+        </header>
+        <div class="comments-log" id="comments-log" aria-live="polite"></div>
+        <form class="comments-compose" id="comments-form">
+          <div class="chat-pending-gif is-hidden" id="comment-pending-gif"></div>
+          <div class="chat-row">
+            <button type="button" class="btn ghost sm" id="comment-gif-btn">GIF</button>
+            <input type="text" id="comment-body" maxlength="2000" placeholder="Comment on this title…">
+            <button type="submit" class="btn solid" id="comment-submit">Post</button>
+          </div>
+          <p class="chat-status" id="comment-status"></p>
+        </form>
+        <p class="gif-attr">Comments GIFs powered by <a href="https://klipy.com" rel="noopener">KLIPY</a></p>
+      </div>
     </section>
+
+    <dialog class="gif-dialog" id="gif-dialog">
+      <form method="dialog" class="gif-panel">
+        <header class="gif-panel-head">
+          <strong id="gif-dialog-title">Pick a GIF</strong>
+          <button type="submit" class="btn ghost sm" value="cancel">Close</button>
+        </header>
+        <div class="gif-search-row">
+          <input type="search" id="gif-query" placeholder="Search KLIPY" autocomplete="off">
+          <button type="button" class="btn solid sm" id="gif-search-btn">Search</button>
+        </div>
+        <div class="gif-grid" id="gif-grid"></div>
+        <p class="gif-attr">Powered by <a href="https://klipy.com" rel="noopener">KLIPY</a></p>
+      </form>
+    </dialog>
 
     <section class="builds" id="builds">
       <header class="block-head">
@@ -289,6 +354,6 @@
     <p class="copy">© 2026 AniFuse · Apache 2.0 · Free &amp; open source</p>
   </footer>
 
-  <script src="/app.js?v=fuse19"></script>
+  <script src="/app.js?v=fuse20"></script>
 </body>
 </html>
