@@ -111,11 +111,12 @@ internal fun HomeBar(
 ) {
     val palette = LocalKittyPalette.current
     val ink = palette.text
+    val homeAdaptive = LocalHomeAdaptive.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = homeAdaptive.gutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Brand is the hero; "Tonight" is the supporting beat.
@@ -195,9 +196,11 @@ internal fun HomeFeatured(
     val pages = items.take(8)
     if (pages.isEmpty()) return
     val context = LocalContext.current
+    val homeAdaptive = LocalHomeAdaptive.current
     val heroAutoplay = context.getSharedPreferences("anikitty_home", android.content.Context.MODE_PRIVATE)
         .getBoolean(HomeLayoutStore.KEY_HERO_AUTOPLAY, true)
     val stageShape = RoundedCornerShape(if (inset) 28.dp else 0.dp)
+    val heroHeight = if (inset) homeAdaptive.heroHeight + 22.dp else homeAdaptive.heroHeight
     StageSlider(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
@@ -206,11 +209,11 @@ internal fun HomeFeatured(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = if (inset) 16.dp else 0.dp,
+                start = if (inset) homeAdaptive.gutter else 0.dp,
                 top = if (inset) 8.dp else 0.dp,
-                end = if (inset) 16.dp else 0.dp,
+                end = if (inset) homeAdaptive.gutter else 0.dp,
             )
-            .height(if (inset) 460.dp else 438.dp)
+            .height(heroHeight)
             .clip(stageShape),
     ) { page ->
         val anime = pages[page]
@@ -541,9 +544,10 @@ internal fun HomePosterRow(
     releasedById: Map<Int, Int> = emptyMap(),
 ) {
     val open by rememberUpdatedState(onOpen)
+    val homeAdaptive = LocalHomeAdaptive.current
     val showCounts = subById.isNotEmpty() || dubById.isNotEmpty() || releasedById.isNotEmpty()
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.id }, contentType = { "poster" }) { anime ->
@@ -567,7 +571,7 @@ internal fun HomePosterRow(
                     anime = anime,
                     onOpen = openAnime,
                     caption = captions[anime.id],
-                    modifier = Modifier.width(124.dp),
+                    modifier = Modifier.width(homeAdaptive.posterWidth),
                 )
             }
         }
@@ -787,9 +791,10 @@ private fun HomeSeasonalPoster(
 ) {
     val palette = LocalKittyPalette.current
     val view = LocalView.current
+    val homeAdaptive = LocalHomeAdaptive.current
     Column(
         modifier = Modifier
-            .width(124.dp)
+            .width(homeAdaptive.posterWidth)
             .spacePress {
                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                 onOpen(anime)
@@ -1151,15 +1156,16 @@ internal fun HomeRankRow(
     val shown = items.take(10)
     if (shown.isEmpty()) return
     val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(shown.size, key = { shown[it].id }, contentType = { "rank" }) { index ->
             val anime = shown[index]
             Column(
                 modifier = Modifier
-                    .width(112.dp)
+                    .width(homeAdaptive.railPosterWidth)
                     .spacePress { onOpen(anime) },
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -1481,9 +1487,10 @@ internal fun HomeRail(
 private fun HomeRailPoster(entry: HomeRailEntry) {
     val palette = LocalKittyPalette.current
     val view = LocalView.current
+    val homeAdaptive = LocalHomeAdaptive.current
     Column(
         modifier = Modifier
-            .width(112.dp)
+            .width(homeAdaptive.railPosterWidth)
             .spacePress {
                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                 entry.onClick()
@@ -1557,10 +1564,11 @@ internal fun HomeMiruroStage(
     val showLeft = (showHero && hero.isNotEmpty()) || (showLatest && hasLatest)
     val showRight = (showAiring && airing.isNotEmpty()) || (showUpcoming && upcoming.isNotEmpty())
     if (!showLeft && !showRight) return
+    val homeAdaptive = LocalHomeAdaptive.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = homeAdaptive.gutter)
             .padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -1589,7 +1597,11 @@ internal fun HomeMiruroStage(
         }
         if (showRight) {
             Column(
-                modifier = if (showLeft) Modifier.width(300.dp) else Modifier.weight(1f),
+                modifier = if (showLeft) {
+                    Modifier.width(homeAdaptive.miruroSideWidth)
+                } else {
+                    Modifier.weight(1f)
+                },
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (showAiring) {
@@ -1635,9 +1647,15 @@ internal fun HomeShelfChips(
     onSelect: (HomeShelf) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
     // Keep clear air under the pill bar and above the hero so chips never sit on the art.
     LazyRow(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(
+            start = homeAdaptive.gutter,
+            end = homeAdaptive.gutter,
+            top = 4.dp,
+            bottom = 16.dp,
+        ),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {

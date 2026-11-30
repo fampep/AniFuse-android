@@ -22,13 +22,13 @@ class ScrubPreviewBucketTest {
 
     @Test
     fun seekPreviewCardIsCompactOnPhone() {
-        assertEquals(118f, seekPreviewCardWidthDp(360f))
-        assertEquals(118f, seekPreviewCardWidthDp(479f))
-        assertEquals(156f, seekPreviewCardWidthDp(480f))
-        assertEquals(156f, seekPreviewCardWidthDp(900f))
+        assertEquals(168f, seekPreviewCardWidthDp(360f))
+        assertEquals(168f, seekPreviewCardWidthDp(479f))
+        assertEquals(200f, seekPreviewCardWidthDp(480f))
+        assertEquals(200f, seekPreviewCardWidthDp(900f))
         // 16:9 plane stays reserved — cold scrub must not collapse to footer-only.
-        assertEquals(66.375f, seekPreviewMediaHeightDp(118f), 0.001f)
-        assertEquals(87.75f, seekPreviewMediaHeightDp(156f), 0.001f)
+        assertEquals(94.5f, seekPreviewMediaHeightDp(168f), 0.001f)
+        assertEquals(112.5f, seekPreviewMediaHeightDp(200f), 0.001f)
         assertTrue(seekPreviewShowsMediaPlane(scrubbing = true))
         assertFalse(seekPreviewShowsMediaPlane(scrubbing = false))
     }

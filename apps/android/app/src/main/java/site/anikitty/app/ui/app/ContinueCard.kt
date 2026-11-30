@@ -86,7 +86,7 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.ui.platform.LocalView
 
-private val ContinueCardWidth = 268.dp
+private val ContinueCardWidthPhone = 268.dp
 
 @Composable
 fun ContinueWatchRow(
@@ -98,13 +98,15 @@ fun ContinueWatchRow(
     releasedEpisodes: Map<Int, Int> = emptyMap(),
 ) {
     if (entries.isEmpty()) return
+    val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
-        contentPadding = PaddingValues(horizontal = KittySpace.md),
+        contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
         items(entries, key = { it.anilistId }, contentType = { "continue" }) { entry ->
             ContinueWatchCard(
                 entry = entry,
+                cardWidth = homeAdaptive.continueWidth,
                 releasedEpisodes = releasedEpisodes[entry.anilistId],
                 onOpen = { episode -> onOpen(entry, episode) },
                 onOpenTitle = { onOpenTitle(entry) },
@@ -123,7 +125,7 @@ fun ContinueSkeletonRow() {
         userScrollEnabled = false,
     ) {
         items(3) {
-            Column(modifier = Modifier.width(ContinueCardWidth)) {
+            Column(modifier = Modifier.width(ContinueCardWidthPhone)) {
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -199,26 +201,29 @@ fun ContinueAllPage(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
                 )
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(
-                        start = KittySpace.md,
-                        end = KittySpace.md,
-                        bottom = 120.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-                    verticalArrangement = Arrangement.spacedBy(KittySpace.md),
-                ) {
-                    items(queue, key = { it.anilistId }) { entry ->
-                        ContinueWatchCard(
-                            entry = entry,
-                            fillWidth = true,
-                            releasedEpisodes = releasedEpisodes[entry.anilistId],
-                            onOpen = { episode -> onOpen(entry, episode) },
-                            onOpenTitle = { onOpenTitle(entry) },
-                            onRemove = { onRemove(entry) },
-                            onMarkWatched = { episode -> onMarkWatched(entry, episode) },
-                        )
+                val homeAdaptive = rememberHomeAdaptive()
+                ProvideHomeAdaptive(homeAdaptive.maxWidth) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(homeAdaptive.continueColumns),
+                        contentPadding = PaddingValues(
+                            start = homeAdaptive.gutter,
+                            end = homeAdaptive.gutter,
+                            bottom = 120.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                        verticalArrangement = Arrangement.spacedBy(KittySpace.md),
+                    ) {
+                        items(queue, key = { it.anilistId }) { entry ->
+                            ContinueWatchCard(
+                                entry = entry,
+                                fillWidth = true,
+                                releasedEpisodes = releasedEpisodes[entry.anilistId],
+                                onOpen = { episode -> onOpen(entry, episode) },
+                                onOpenTitle = { onOpenTitle(entry) },
+                                onRemove = { onRemove(entry) },
+                                onMarkWatched = { episode -> onMarkWatched(entry, episode) },
+                            )
+                        }
                     }
                 }
             }
@@ -233,6 +238,7 @@ fun ContinueWatchCard(
     fillWidth: Boolean = false,
     showWithoutCue: Boolean = false,
     releasedEpisodes: Int? = null,
+    cardWidth: androidx.compose.ui.unit.Dp = ContinueCardWidthPhone,
     onOpen: (Int) -> Unit,
     onOpenTitle: () -> Unit = { onOpen(entry.episode.coerceAtLeast(1)) },
     onRemove: (() -> Unit)? = null,
@@ -286,7 +292,7 @@ fun ContinueWatchCard(
         add(KittyMenuEntry("Go to title") { onOpenTitle() })
     }
     Column(
-        modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(ContinueCardWidth))
+        modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(cardWidth))
             .combinedClickable(
                 onClick = {
                     KittyHaptics.perform(view, KittyHaptics.Kind.Tick)

@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -2769,11 +2770,13 @@ private fun HomeFeed(
                 } else {
                     topTen.ifEmpty { trending }
                 }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val homeAdaptive = homeAdaptiveFor(maxWidth)
                 val topAiringItems = (seasonal + trending)
                     .filter { it.status.equals("RELEASING", ignoreCase = true) && it.onShelf(shelf) }
                     .distinctBy { it.id }
-                    .take(8)
-                val upcomingItems = upcoming.filter { it.onShelf(shelf) }.take(8)
+                    .take(homeAdaptive.shelfTake)
+                val upcomingItems = upcoming.filter { it.onShelf(shelf) }.take(homeAdaptive.shelfTake)
                 val listedIds = history.mapNotNull { entry ->
                     entry.anilistId.takeIf { !entry.listStatus.isNullOrBlank() }
                 }.toSet()
@@ -2833,12 +2836,16 @@ private fun HomeFeed(
                             onClick = { openAt(anime, null) },
                         )
                     }
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val wideHome = maxWidth >= 600.dp
+                ProvideHomeAdaptive(maxWidth) {
+                val wideHome = homeAdaptive.wide
                 LazyColumn(
                     state = homeListState,
-                    modifier = Modifier.nestedScroll(rememberDockScroll()),
-                    contentPadding = PaddingValues(bottom = 124.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = homeAdaptive.contentMaxWidth)
+                        .align(Alignment.TopCenter)
+                        .nestedScroll(rememberDockScroll()),
+                    contentPadding = PaddingValues(bottom = homeAdaptive.bottomPad),
                 ) {
                     item(key = "bar", contentType = "bar") {
                         HomeBar(
@@ -3245,6 +3252,7 @@ private fun HomeFeed(
                             }
                         }
                     }
+                }
                 }
                 }
             }
