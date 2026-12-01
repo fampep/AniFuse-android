@@ -632,6 +632,24 @@ internal fun SettingsFeed(
         scope.launch { accountSync?.unlinkAniListNow() }
     }
 
+    fun linkAniListToken(raw: String) {
+        val token = raw.trim()
+        if (token.isEmpty()) return
+        scope.launch {
+            onLinkStatus("Linking AniList token…")
+            onLinkStatus(
+                runCatching {
+                    val viewer = aniList.viewer(token)
+                        ?: error("AniList did not accept that token")
+                    aniListAuth.saveViewer(token, viewer)
+                    accountSync?.linkAniListNow()
+                    onLinkTick()
+                    "AniList linked as @${viewer.name}"
+                }.getOrElse { friendlyFailure(it.message) },
+            )
+        }
+    }
+
     // linkTick bumps after save/clear so Compose re-reads prefs-backed isLinked.
     val isLinked = linkTick.let { aniListAuth.isLinked }
     var page by rememberSaveable { mutableStateOf("hub") }
@@ -888,6 +906,7 @@ internal fun SettingsFeed(
                                 onLink = { AniListOAuth.openAuthorize(context) },
                                 onUnlink = { unlinkAniList() },
                                 onSync = { syncAniList() },
+                                onTokenLink = { linkAniListToken(it) },
                             )
                         }
                         if (!linkStatus.isNullOrBlank()) {

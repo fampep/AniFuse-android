@@ -17,10 +17,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -55,8 +62,11 @@ internal fun AniListLinkCard(
     onLink: () -> Unit,
     onUnlink: () -> Unit,
     onSync: () -> Unit,
+    onTokenLink: (String) -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
+    var tokenMode by remember { mutableStateOf(false) }
+    var tokenDraft by remember { mutableStateOf("") }
     SpaceCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -193,6 +203,63 @@ internal fun AniListLinkCard(
                 ) {
                     Text("Link AniList", fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+        if (!linked) {
+            TextButton(
+                onClick = { tokenMode = !tokenMode },
+                modifier = Modifier.padding(top = 2.dp),
+            ) {
+                Text(
+                    if (tokenMode) "Hide token field" else "Use an access token instead",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+        if (!linked && tokenMode) {
+            OutlinedTextField(
+                value = tokenDraft,
+                onValueChange = { tokenDraft = it.trim() },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                singleLine = true,
+                label = { Text("AniList access token") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.text,
+                    unfocusedTextColor = palette.text,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.hairline,
+                    focusedLabelColor = palette.muted,
+                    unfocusedLabelColor = palette.muted,
+                ),
+            )
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = {
+                        onTokenLink(tokenDraft)
+                        tokenDraft = ""
+                        tokenMode = false
+                    },
+                    enabled = tokenDraft.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
+                    ),
+                ) {
+                    Text("Link token", fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Advanced fallback. Paste the access_token from an AniList OAuth redirect.",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
