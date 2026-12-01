@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.components.sharedPoster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -896,6 +897,7 @@ private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Uni
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
+                    .sharedPoster(anime.id)
                     .kittyFloatingChrome(shape = artShape, elevation = 12.dp),
             )
             val score = anime.averageScore?.takeIf { it > 0 }

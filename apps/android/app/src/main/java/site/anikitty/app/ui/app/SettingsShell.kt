@@ -737,6 +737,18 @@ internal fun SettingsFeed(
                             )
                         }
                         item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SpaceChip("AniList", selected = false) { page = "account" }
+                                SpaceChip("Devices", selected = false) { page = "devices" }
+                                SpaceChip("Data report", selected = false) { page = "data" }
+                            }
+                        }
+                        item {
                             AccountPulseCard(
                                 accountApi = accountApi,
                                 accountSync = accountSync,

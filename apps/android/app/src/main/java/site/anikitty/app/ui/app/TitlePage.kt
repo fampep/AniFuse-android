@@ -1042,6 +1042,18 @@ internal fun TitleStage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeaderIcon(onBack, "Back", onDark = true)
+                if (!detail.coverImageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = detail.coverImageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White.copy(alpha = 0.08f)),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
                     if (!movie && episode > 0) "${detail.title} · E$episode" else detail.title,
                     color = Color.White,
