@@ -36,6 +36,10 @@ object BuiltInSourceMeta {
     fun anirex(streamInf: String, audioMode: String, audioMedia: String? = null): SourceFields =
         fromHls(streamInf, audioMode, audioMedia)
 
+    /** miruro.cx serves plain HLS; height comes from the variant label when present. */
+    fun miruro(streamInf: String, audioMode: String, audioMedia: String? = null): SourceFields =
+        fromHls(streamInf, audioMode, audioMedia)
+
     /** mkissa states a video height on the episode, not a grade word. */
     fun mkissa(videoHeight: Int?, audioMode: String): SourceFields = SourceFields(
         quality = videoHeight?.let { heightLabel(it) },

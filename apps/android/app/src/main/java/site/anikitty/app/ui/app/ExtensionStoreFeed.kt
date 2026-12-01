@@ -1249,5 +1249,6 @@ private fun providerSource(id: String): String = when (id) {
     "twodhive" -> "https://github.com/fampep/AniFuse-android/tree/main/extensions/providers/2dhive"
     "hinatatv" -> "https://github.com/fampep/AniFuse-android/tree/main/extensions/providers/hinatatv"
     "mmani" -> "https://github.com/fampep/AniFuse-android/tree/main/extensions/providers/mmani"
+    "miruro" -> "https://github.com/fampep/AniFuse-android/tree/main/extensions/providers/miruro"
     else -> "https://github.com/fampep/anikitty-extensions"
 }

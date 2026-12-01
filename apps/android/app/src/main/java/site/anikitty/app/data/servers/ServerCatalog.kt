@@ -90,6 +90,7 @@ class ServerCatalog(
         OnekoServer(cache = resolveCache),
         AniRexServer(cache = resolveCache),
         AnimeHeavenServer(cache = resolveCache),
+        MiruroServer(),
         TwoDHiveServer(cache = resolveCache),
         HinataTvServer(cache = resolveCache),
         MmaniServer(cache = resolveCache),

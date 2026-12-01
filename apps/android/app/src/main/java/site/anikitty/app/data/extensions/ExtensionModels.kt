@@ -63,7 +63,8 @@ data class StoreListing(
 )
 
 /**
- * Settlar and Yozora are retired aliases. Miruro is removed from the app.
+ * Settlar and Yozora are retired aliases. Miruro ships again as an on-device
+ * resolver (`MiruroServer`) that calls miruro.cx from the phone.
  * The only live ani.pm card is the bundled [anipm] resolver — every other
  * ani.pm / anipm.pk / ani.nz listing (community mirrors, old settlar packs,
  * the former standalone ani.nz card) is retired so the Store and Race dock
