@@ -54,6 +54,10 @@ jobs:
           fi
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Unit tests
+        working-directory: apps/android
+        run: chmod +x ./gradlew && ./gradlew :app:testDebugUnitTest --build-cache --stacktrace
+
       - name: Build debug APK
         working-directory: apps/android
         run: chmod +x ./gradlew && ./gradlew :app:assembleDebug --build-cache --stacktrace
