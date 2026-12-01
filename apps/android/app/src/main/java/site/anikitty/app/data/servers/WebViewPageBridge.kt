@@ -64,7 +64,24 @@ class WebViewPageBridge(
                     if (cont.isActive) cont.resume(html?.takeIf { it.length > 64 })
                 }
 
-                handler.postDelayed({ finish(null) }, timeoutMs.coerceAtLeast(1_500L))
+                var best = ""
+                // Client-rendered results arrive after onPageFinished. Poll a few
+                // times and keep the longest body instead of trusting one snapshot.
+                fun probe(web: WebView, remaining: Int) {
+                    if (done) return
+                    web.evaluateJavascript(HTML_PROBE) { raw ->
+                        if (done) return@evaluateJavascript
+                        val html = jsonString(raw).orEmpty()
+                        if (html.length > best.length) best = html
+                        if (remaining <= 0 || settleSatisfied(best)) {
+                            finish(best.ifBlank { null })
+                        } else {
+                            handler.postDelayed({ probe(web, remaining - 1) }, POLL_MS)
+                        }
+                    }
+                }
+
+                handler.postDelayed({ finish(best.ifBlank { null }) }, timeoutMs.coerceAtLeast(1_500L))
 
                 val web = WebView(app)
                 view = web
@@ -81,11 +98,7 @@ class WebViewPageBridge(
                 web.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(wv: WebView?, pageUrl: String?) {
                         wv ?: return
-                        handler.postDelayed({
-                            wv.evaluateJavascript(HTML_PROBE) { raw ->
-                                finish(jsonString(raw))
-                            }
-                        }, SETTLE_MS)
+                        handler.postDelayed({ probe(wv, PROBE_ROUNDS) }, SETTLE_MS)
                     }
                 }
                 runCatching { web.loadUrl(url) }.onFailure { finish(null) }
@@ -98,8 +111,13 @@ class WebViewPageBridge(
         return runCatching { JSONArray("[$text]").optString(0) }.getOrNull()
     }
 
+    /** Big pages have already streamed their results; stop polling early. */
+    private fun settleSatisfied(html: String): Boolean = html.length > 40_000
+
     private companion object {
-        const val SETTLE_MS = 1_400L
+        const val SETTLE_MS = 1_000L
+        const val POLL_MS = 800L
+        const val PROBE_ROUNDS = 5
         const val HTML_PROBE =
             "(function(){try{return document.documentElement.outerHTML||''}catch(e){return ''}})()"
     }

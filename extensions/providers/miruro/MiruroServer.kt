@@ -45,6 +45,9 @@ class MiruroServer(
         siteUrl = SITE,
     )
 
+    /** Renders cost seconds; remember the match for the session. */
+    private val showCache = java.util.concurrent.ConcurrentHashMap<String, Show>()
+
     override suspend fun resolve(
         anilistId: Int,
         episode: Int,
@@ -60,14 +63,25 @@ class MiruroServer(
         val show = search(hint, anilistId) ?: error(MISSING)
         coroutineContext.ensureActive()
 
-        val page = watchPage(show, episode, mode)
-        coroutineContext.ensureActive()
-
-        val masters = masterUrls(page)
+        // Many shows ship sub only (or dub only); try the other audio before
+        // declaring the episode missing.
+        val modes = if (mode == "dub") listOf("dub", "sub") else listOf("sub", "dub")
+        var page = ""
+        var masters = emptyList<String>()
+        var usedMode = mode
+        for (candidate in modes) {
+            page = watchPage(show, episode, candidate)
+            coroutineContext.ensureActive()
+            masters = masterUrls(page)
+            if (masters.isNotEmpty()) {
+                usedMode = candidate
+                break
+            }
+        }
         if (masters.isEmpty()) error(MISSING)
         val picked = pickMaster(masters)
         val subtitles = subtitleTracks(page)
-        val fields = BuiltInSourceMeta.miruro(pickStreamInf(page, picked), mode)
+        val fields = BuiltInSourceMeta.miruro(pickStreamInf(page, picked), usedMode)
 
         namedByServer(
             listOf(
@@ -82,7 +96,7 @@ class MiruroServer(
                     stripBytes = 0,
                     subtitles = subtitles,
                     quality = fields.quality,
-                    audio = fields.audio ?: if (mode == "dub") "DUB" else "SUB",
+                    audio = fields.audio ?: if (usedMode == "dub") "DUB" else "SUB",
                 ),
             ),
             server.name,
@@ -90,6 +104,8 @@ class MiruroServer(
     }
 
     private suspend fun search(title: String, anilistId: Int): Show? {
+        val cacheKey = "$anilistId|$title"
+        showCache[cacheKey]?.let { return it }
         val query = URLEncoder.encode(title, "UTF-8")
         val url = "$SITE/api/search/browse?q=$query&limit=8&type=ANIME"
         var reply = get(url, referer = "$SITE/search?q=$query", accept = "application/json")
@@ -102,9 +118,10 @@ class MiruroServer(
         if (reply.challenged || reply.code !in 200..299) {
             // The search API is behind Bot Management even with a clearance
             // cookie; the search *page* itself is not. Render it and read links.
-            return searchByRender(title)
+            return searchByRender(title)?.also { showCache[cacheKey] = it }
         }
-        val root = runCatching { JSONObject(reply.body) }.getOrNull() ?: return searchByRender(title)
+        val root = runCatching { JSONObject(reply.body) }.getOrNull()
+            ?: return searchByRender(title)?.also { showCache[cacheKey] = it }
         val rows = root.optJSONArray("data") ?: return null
         var fallback: Show? = null
         for (i in 0 until rows.length()) {
@@ -126,9 +143,13 @@ class MiruroServer(
                 title = name,
                 anilistId = row.optInt("anilist_id", 0),
             )
-            if (show.anilistId == anilistId) return show
+            if (show.anilistId == anilistId) {
+                showCache[cacheKey] = show
+                return show
+            }
             if (fallback == null) fallback = show
         }
+        fallback?.let { showCache[cacheKey] = it }
         return fallback
     }
 
@@ -142,9 +163,12 @@ class MiruroServer(
         val links = SHOW_LINK_RE.findAll(html).map { it.groupValues[1] to it.groupValues[2] }.toList()
         if (links.isEmpty()) return null
         val wanted = slugify(title).split('-').filter { it.length > 2 }.toSet()
-        val best = links.maxByOrNull { (_, slug) ->
-            slug.split('-').count { it in wanted }
-        } ?: return null
+        val scored = links.map { (id, slug) ->
+            Triple(id, slug, slug.split('-').count { it in wanted })
+        }
+        // Prefer a real word match; otherwise the first result is what the site
+        // ranked as the best answer to this query.
+        val best = scored.filter { it.third > 0 }.maxByOrNull { it.third } ?: scored.first()
         return Show(id = best.first, slug = best.second, title = title, anilistId = 0)
     }
 
