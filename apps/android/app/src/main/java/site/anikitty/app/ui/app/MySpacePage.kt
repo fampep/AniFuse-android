@@ -562,6 +562,7 @@ fun MySpaceFeed(
                     cloudLists = cloudLists,
                     history = history,
                     downloads = downloads,
+                    sort = librarySort,
                     onSelectTab = { selectedTab = it },
                     onSync = onSync,
                     onConnect = { AniListOAuth.openAuthorize(context) },
@@ -641,7 +642,14 @@ fun MySpaceFeed(
                 onWatched = { markSelected(watched = true) },
                 onNotWatched = { markSelected(watched = false) },
                 onAll = {
-                    val visible = postersForTab(selectedTab, favourites, cloudLists, history, downloads)
+                    val visible = postersForTab(
+                        selectedTab,
+                        favourites,
+                        cloudLists,
+                        history,
+                        downloads,
+                        sort = librarySort,
+                    )
                         .map { it.anime.id }
                     val extra = continueWatching.map { it.anilistId } + favourites.map { it.id }
                     selectedIds = (visible + extra).toSet()
@@ -681,6 +689,7 @@ private fun CloudSyncBlock(
     cloudLists: List<AniListMediaListEntry>,
     history: List<WatchHistoryEntity>,
     downloads: List<EpisodeDownloadEntity> = emptyList(),
+    sort: String = "newest",
     onSelectTab: (String) -> Unit,
     onSync: () -> Unit,
     onConnect: () -> Unit,
@@ -852,7 +861,14 @@ private fun CloudSyncBlock(
                     onOpenAnime = onOpen,
                 )
             } else {
-                val row = postersForTab(selectedTab, favourites, cloudLists, history, downloads)
+                val row = postersForTab(
+                    selectedTab,
+                    favourites,
+                    cloudLists,
+                    history,
+                    downloads,
+                    sort = sort,
+                )
                 if (row.isEmpty()) {
                     KittyEmptyState(
                         title = "Nothing in $selectedTab yet",
@@ -1524,9 +1540,15 @@ private fun postersForTab(
     cloudLists: List<AniListMediaListEntry>,
     history: List<WatchHistoryEntity>,
     downloads: List<EpisodeDownloadEntity> = emptyList(),
+    sort: String = "newest",
 ): List<SpaceCard> {
+    fun List<SpaceCard>.ordered(): List<SpaceCard> = when (sort) {
+        "alpha" -> sortedBy { it.title.lowercase() }
+        "watched" -> sortedByDescending { it.progress }
+        else -> this
+    }
     if (tab == "History") {
-        return history.map { entry -> historyCard(entry) }
+        return history.map { entry -> historyCard(entry) }.ordered()
     }
     if (tab == "Downloads") {
         val playing = PlaybackHostHealth.playingHost()
@@ -1559,7 +1581,7 @@ private fun postersForTab(
                     averageScore = null,
                 ),
             )
-        }
+        }.ordered()
     }
     if (tab == "Favorites" || tab == "Favourites") {
         return favourites.map { anime ->
@@ -1571,7 +1593,7 @@ private fun postersForTab(
                 progress = 0f,
                 anime = anime,
             )
-        }
+        }.ordered()
     }
     val status = statusForName(tab) ?: return emptyList()
     if (cloudLists.isNotEmpty()) {
@@ -1596,11 +1618,11 @@ private fun postersForTab(
                 progress = fraction,
                 anime = entry.media,
             )
-        }
+        }.ordered()
     }
     return history.filter { it.listStatus.equals(status, ignoreCase = true) }.map { entry ->
         historyCard(entry).copy(key = "local-$status-${entry.anilistId}")
-    }
+    }.ordered()
 }
 
 private fun historyCard(entry: WatchHistoryEntity) = SpaceCard(

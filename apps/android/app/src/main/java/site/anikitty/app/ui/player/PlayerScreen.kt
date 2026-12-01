@@ -5725,6 +5725,11 @@ fun PlayerScreen(
                         showNext = chromeShowsNextEpisode(
                             showNext = onNextEpisode != null && episode < totalEpisodes,
                         ),
+                        nextEpisodeNumber = if (onNextEpisode != null && episode < totalEpisodes) {
+                            episode + 1
+                        } else {
+                            null
+                        },
                         castUnavailable = castRouteReason,
                         onCastUnavailable = { castHint = it },
                         player = activePlayer,

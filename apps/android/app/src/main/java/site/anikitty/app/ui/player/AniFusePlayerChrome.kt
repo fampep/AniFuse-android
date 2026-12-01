@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -92,6 +93,7 @@ internal fun AniFusePlayerChrome(
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
     showNext: Boolean,
+    nextEpisodeNumber: Int? = null,
     castUnavailable: String?,
     onCastUnavailable: (String) -> Unit,
     player: Player?,
@@ -102,7 +104,7 @@ internal fun AniFusePlayerChrome(
     thumbnails: site.anikitty.app.data.servers.ThumbnailTrack?,
     mediaUrl: String?,
     onBack: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onLock: () -> Unit,
+    onLock: () -> Unit,
     onSettings: () -> Unit,
     onPlayPause: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSeekBack: () -> Unit,
@@ -253,6 +255,12 @@ internal fun AniFusePlayerChrome(
                     tint = Color.White,
                 )
             }
+            Vjs10IconDisc(
+                icon = Icons.Outlined.Lock,
+                description = "Lock controls",
+                onClick = onLock,
+                tint = Color.White,
+            )
             if (onDownload != null) {
                 Vjs10IconDisc(
                     icon = Icons.Outlined.Download,
@@ -316,7 +324,7 @@ internal fun AniFusePlayerChrome(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Next",
+                    nextEpisodeNumber?.let { "Next E$it" } ?: "Next",
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
