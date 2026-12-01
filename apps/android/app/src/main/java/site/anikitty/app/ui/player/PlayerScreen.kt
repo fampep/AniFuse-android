@@ -5765,6 +5765,7 @@ fun PlayerScreen(
                         skipTimes = skipTimes,
                         thumbnails = source?.thumbnails,
                         mediaUrl = source?.url,
+                        mediaHeaders = source?.headers.orEmpty(),
                         onBack = { leaveTheater() },
                         onLock = {
                             controlsLocked = true
@@ -5963,6 +5964,7 @@ fun PlayerScreen(
                         skipTimes = skipTimes,
                         thumbnails = source?.thumbnails,
                         mediaUrl = source?.url,
+                        mediaHeaders = source?.headers.orEmpty(),
                         onScrub = {
                             scrubbing = true
                             scrubValue = it

@@ -31,6 +31,7 @@ internal class ThumbnailLoader(
     context: Context,
     private val track: ThumbnailTrack?,
     private val mediaUrl: String?,
+    private val mediaHeaders: Map<String, String> = emptyMap(),
 ) {
     private val app = context.applicationContext
     private val gate = Mutex()
@@ -43,6 +44,11 @@ internal class ThumbnailLoader(
     private val sprites = object : android.util.LruCache<String, Sprite>(8) {}
     private val crops = object : android.util.LruCache<String, Bitmap>(24) {}
     private val localFrames = object : android.util.LruCache<Long, Bitmap>(6) {}
+    /** Last-resort frames for providers that ship no storyboard. */
+    private var remoteRetriever: MediaMetadataRetriever? = null
+    private var remoteDisabled = false
+    private val remoteFrames = object : android.util.LruCache<Long, Bitmap>(12) {}
+    private val remoteGates = java.util.concurrent.ConcurrentHashMap<Long, Any>()
     /** Per-URL locks so warmAround + frame never double-fetch the same sheet. */
     private val spriteGates = java.util.concurrent.ConcurrentHashMap<String, Any>()
     /**
@@ -70,7 +76,7 @@ internal class ThumbnailLoader(
             }
             return@withContext bitmap
         }
-        localFrame(positionMs)
+        localFrame(positionMs) ?: remoteFrame(positionMs)
     }
 
     /** Prefetch the VTT index and the first still so scrub starts warm. */
@@ -118,6 +124,67 @@ internal class ThumbnailLoader(
 
     fun release() {
         warmScope.cancel()
+        runCatching { remoteRetriever?.release() }
+        remoteRetriever = null
+    }
+
+    /**
+     * Frame straight from the media when the provider shipped no storyboard.
+     *
+     * Works for ordinary progressive and HLS sources (the retriever uses the
+     * platform demuxer). Obfuscated pipelines — PNG strip, XOR, Gotaku, Flix
+     * mask — cannot be opened by the platform, so the first failure disables
+     * the path for this source instead of retrying on every scrub tick.
+     */
+    private suspend fun remoteFrame(positionMs: Long): Bitmap? {
+        val url = mediaUrl ?: return null
+        if (remoteDisabled) return null
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+        val bucket = positionMs.coerceAtLeast(0L) / 10_000L
+        remoteFrames.get(bucket)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val gate = remoteGates.getOrPut(bucket) { Any() }
+            synchronized(gate) {
+                remoteFrames.get(bucket)?.let { return@synchronized it }
+                if (remoteDisabled) return@synchronized null
+                val retriever = remoteRetriever ?: buildRemoteRetriever(url)?.also {
+                    remoteRetriever = it
+                } ?: run {
+                    remoteDisabled = true
+                    return@synchronized null
+                }
+                val frame = runCatching {
+                    retriever.getFrameAtTime(
+                        positionMs.coerceAtLeast(0L) * 1_000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    )
+                }.getOrNull()
+                if (frame == null) {
+                    remoteDisabled = true
+                    return@synchronized null
+                }
+                val scaled = scaleFrame(frame)
+                remoteFrames.put(bucket, scaled)
+                scaled
+            }
+        }
+    }
+
+    private fun buildRemoteRetriever(url: String): MediaMetadataRetriever? = runCatching {
+        MediaMetadataRetriever().apply {
+            if (mediaHeaders.isEmpty()) {
+                setDataSource(url)
+            } else {
+                setDataSource(url, mediaHeaders)
+            }
+        }
+    }.getOrNull()
+
+    private fun scaleFrame(frame: Bitmap): Bitmap = if (frame.width > 320) {
+        val height = (320f / frame.width * frame.height).toInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(frame, 320, height, true)
+    } else {
+        frame
     }
 
     /** Soft-prefetch adjacent sprite sheets after the current frame is already returned. */
