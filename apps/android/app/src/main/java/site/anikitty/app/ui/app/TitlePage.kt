@@ -102,6 +102,7 @@ import site.anikitty.app.data.anilist.AnimePerson
 import site.anikitty.app.data.anilist.AnimeRelation
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.MediaRank
+import site.anikitty.app.data.filler.FillerCatalog
 import site.anikitty.app.data.tmdb.EpisodeDetail
 import site.anikitty.app.data.tmdb.PersonProfile
 import site.anikitty.app.data.tmdb.TitleArt
@@ -249,6 +250,20 @@ internal fun TitleStage(
             siteArt = siteArt,
             seriesCoverUrl = detail.coverImageUrl,
         )
+    }
+    // Built-in filler list + the user's own corrections, applied as a chip.
+    var fillerVersion by remember(detail.id) { mutableIntStateOf(0) }
+    val fillerEpisodes = remember(detail.id, fillerVersion) {
+        FillerCatalog.fillerSet(context, detail.id)
+    }
+    val displaySlides = remember(slides, fillerEpisodes) {
+        slides.map { slide ->
+            if (slide.number in fillerEpisodes && slide.marker.isNullOrBlank()) {
+                slide.copy(marker = "FILLER")
+            } else {
+                slide
+            }
+        }
     }
     val cast = remember(detail.characters, art) {
         detail.characters.map { person ->
@@ -579,7 +594,7 @@ internal fun TitleStage(
             }
             if (!television) {
             item(key = "play", contentType = "play") {
-                val picked = slides.firstOrNull { it.number == episode }
+                val picked = displaySlides.firstOrNull { it.number == episode }
                 val pickedTitle = picked?.title?.trim()?.takeIf { title ->
                     title.isNotEmpty() && !title.equals("Episode $episode", ignoreCase = true)
                 }
@@ -781,7 +796,7 @@ internal fun TitleStage(
                         maxEp = maxEp,
                         audio = audio,
                         onAudio = onAudio,
-                        slides = slides,
+                        slides = displaySlides,
                         watchedThrough = watchedThrough,
                         episodeFraction = episodeFraction,
                         rangeCount = rangeCount,
@@ -797,7 +812,7 @@ internal fun TitleStage(
                         onToggleWatched = onToggleWatched,
                         onOpenRelation = onOpenRelation,
                         activeServer = activeServer,
-                        episodeNote = slides.firstOrNull { it.number == episode }?.overview,
+                        episodeNote = displaySlides.firstOrNull { it.number == episode }?.overview,
                         onInspect = { episodeSheet = it },
                         fallbackArt = art?.backdrops?.firstOrNull()
                             ?: detail.bannerImageUrl
@@ -1276,6 +1291,22 @@ internal fun TitleStage(
             if (meta.isNotEmpty()) {
                 Text(meta.joinToString("  ·  "), color = palette.muted, fontSize = 13.sp)
             }
+            val fillerNow = slide.number in fillerEpisodes
+            Text(
+                if (fillerNow) "Filler episode" else "Canon episode",
+                color = if (fillerNow) palette.text else palette.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            SpaceChip(
+                label = if (fillerNow) "Mark as canon" else "Mark as filler",
+                selected = false,
+                onClick = {
+                    FillerCatalog.setFiller(context, detail.id, slide.number, !fillerNow)
+                    fillerVersion++
+                },
+            )
             val overview = shown?.overview ?: slide.overview
             if (!overview.isNullOrBlank()) {
                 Text(
@@ -1821,6 +1852,14 @@ private fun EpisodeBlock(
     fallbackArt: String? = null,
 ) {
     val palette = LocalKittyPalette.current
+    var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
+    val shownSlides = remember(slides, hideFiller, episode) {
+        if (hideFiller) {
+            slides.filter { it.number == episode || it.marker != "FILLER" }
+        } else {
+            slides
+        }
+    }
     val choices = remember(detail.id, seasonTabs) {
         seasonChoices(detail, seasonTabs)
     }
@@ -1942,6 +1981,13 @@ private fun EpisodeBlock(
                         onClick = { onPickEpisode(episode + 1) },
                     )
                 }
+                if (slides.any { it.marker == "FILLER" }) {
+                    SpaceChip(
+                        label = if (hideFiller) "Show filler" else "Hide filler",
+                        selected = hideFiller,
+                        onClick = { hideFiller = !hideFiller },
+                    )
+                }
             }
             activeServer?.let { server ->
                 Text(
@@ -1961,7 +2007,7 @@ private fun EpisodeBlock(
         Spacer(Modifier.height(KittySpace.sm))
         if (slides.isNotEmpty()) {
             EpisodeCardRow(
-                slides = slides,
+                slides = shownSlides,
                 current = episode,
                 watchedThrough = watchedThrough,
                 currentProgress = episodeFraction,

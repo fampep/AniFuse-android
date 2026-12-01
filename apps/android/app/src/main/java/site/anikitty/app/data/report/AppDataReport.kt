@@ -102,6 +102,47 @@ data class AppDataReport(
         appendLine()
         appendLine("Streams come from on-device extensions. AniFuse hosts no video.")
     }
+
+    /** Markdown version for bug reports and forum posts. */
+    fun toMarkdown(): String = buildString {
+        appendLine("## AniFuse data report")
+        appendLine()
+        appendLine("- **Generated:** $generatedAt")
+        appendLine("- **App:** $version (`${BuildConfig.APPLICATION_ID}`)")
+        appendLine()
+        appendLine("### Account")
+        appendLine("- AniFuse: ${accountLabel ?: "Not signed in"}")
+        if (!accountEmail.isNullOrBlank()) appendLine("- Email: $accountEmail")
+        appendLine("- AniList: ${aniListUser ?: "Not linked"}")
+        appendLine()
+        appendLine("### Sources")
+        appendLine("- Selected: $selectedSource")
+        appendLine("- Enabled: $sourcesEnabled of $sourcesTotal")
+        appendLine("- Disabled: ${if (disabledSources.isEmpty()) "none" else disabledSources.joinToString(", ")}")
+        appendLine("- Installed extensions: ${extensions.size}")
+        extensions.forEach { ext ->
+            appendLine(
+                "  - ${ext.name} ${ext.version} — ${if (ext.enabled) "enabled" else "disabled"}" +
+                    (ext.author.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+            )
+        }
+        appendLine()
+        appendLine("### Library")
+        appendLine("- Watch history: $historyCount")
+        appendLine("- Pending AniList pushes: $pendingPush")
+        appendLine("- Pending favourites: $pendingFavourite")
+        appendLine("- Saved episodes: $downloadCount")
+        appendLine("- Home rows on: $homeRows of $homeRowsTotal")
+        appendLine()
+        appendLine("### Playback")
+        appendLine("- Audio: $audio · speed: ${speed}x")
+        appendLine("- Auto next: ${if (autoNext) "on" else "off"} · auto skip: ${if (autoSkip) "on" else "off"}")
+        appendLine("- Surface: ${if (look == "amoled") "true black" else "soft black glass"}")
+        appendLine("- Week goal: $weekGoalMinutes min · abandoned reminders: ${if (abandonedReminders) "on" else "off"}")
+        appendLine("- Hosted API: $apiBaseUrl")
+        appendLine()
+        appendLine("_Streams come from on-device extensions. AniFuse hosts no video._")
+    }
 }
 
 private const val PLAYER_PREFS = "anikitty_player"

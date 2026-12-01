@@ -87,6 +87,7 @@ internal fun EpisodeSelectorPanel(
     onToggleWatched: ((Int) -> Unit)?,
     modifier: Modifier = Modifier,
     requestJumpFocus: Boolean = false,
+    fillerEpisodes: Set<Int> = emptySet(),
 ) {
     val total = totalEpisodes.coerceAtLeast(1)
     val reduced = prefersReducedMotion()
@@ -117,6 +118,15 @@ internal fun EpisodeSelectorPanel(
     }
     val rangeSlides = remember(resolvedSlides, rangeStart, rangeEnd) {
         resolvedSlides.filter { it.number in rangeStart..rangeEnd }
+    }
+    val markedRangeSlides = remember(rangeSlides, fillerEpisodes) {
+        rangeSlides.map { slide ->
+            if (slide.number in fillerEpisodes && slide.marker.isNullOrBlank()) {
+                slide.copy(marker = "FILLER")
+            } else {
+                slide
+            }
+        }
     }
     val currentSlide = resolvedSlides.firstOrNull { it.number == episode }
     val currentTitle = currentSlide?.title?.trim().orEmpty().let { title ->
@@ -188,7 +198,8 @@ internal fun EpisodeSelectorPanel(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    episodeSelectorMetaLine(total, watchedThrough, minutesLeft),
+                    episodeSelectorMetaLine(total, watchedThrough, minutesLeft) +
+                        (if (episode in fillerEpisodes) " · Filler" else ""),
                     color = PlayerChrome.Faint,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -242,7 +253,7 @@ internal fun EpisodeSelectorPanel(
                 fontSize = 13.sp,
             )
             EpisodeCarousel(
-                slides = rangeSlides,
+                slides = markedRangeSlides,
                 current = episode,
                 watchedThrough = watchedThrough,
                 currentProgress = positionFraction,
@@ -381,6 +392,7 @@ internal fun EpisodeSelectorPanel(
             watchedThrough = watchedThrough,
             positionFraction = positionFraction,
             onPick = onPick,
+            fillerEpisodes = fillerEpisodes,
         )
     }
 }
@@ -410,6 +422,7 @@ private fun EpisodeNumberGrid(
     watchedThrough: Int,
     positionFraction: Float,
     onPick: (Int) -> Unit,
+    fillerEpisodes: Set<Int>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         numbers.chunked(EpisodeGridColumns).forEach { row ->
@@ -423,6 +436,7 @@ private fun EpisodeNumberGrid(
                         selected = number == current,
                         watched = watchedThrough > 0 && number <= watchedThrough && number != current,
                         progress = if (number == current) positionFraction.coerceIn(0f, 1f) else 0f,
+                        filler = number in fillerEpisodes,
                         onClick = { onPick(number) },
                         modifier = Modifier.weight(1f),
                     )
@@ -441,6 +455,7 @@ private fun EpisodeNumberCell(
     selected: Boolean,
     watched: Boolean,
     progress: Float,
+    filler: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -495,6 +510,15 @@ private fun EpisodeNumberCell(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontSize = 14.sp,
             )
+            if (filler) {
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    "F",
+                    color = foreground.copy(alpha = 0.65f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                )
+            }
         }
         if (progress > 0f) {
             Box(

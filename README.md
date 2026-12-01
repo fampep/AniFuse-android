@@ -115,15 +115,18 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 - **Discover** — genre, year, season, format, status, score
 - **Search** — AniList search
 - **Library** — watching / plan / completed, downloads, week goal, title filter and sort
-- **Profile** — AniFuse account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), AniList link, data report, look, player, extensions, builds
+- **Episode lists** — filler episodes are marked from a built-in catalogue (Naruto, Shippuden, Bleach), with **Hide filler** and per-episode **Mark as filler/canon** for every other show
+- **Profile** — AniFuse account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), AniList link, one-tap setup presets, data report, look, player, extensions, builds
 
 ### Playback
 
 - Sub and dub, auto next, skip intro/outro when timings exist
+- Configurable seek step — double-tap and the seek buttons jump 5, 10, 15 or 30 seconds
 - Next-episode pill, lock shortcut and a CC button in the theater bar
 - Adaptive quality, instant source failover when a CDN dies
 - Picture-in-Picture and Chromecast when a route is available
 - Progress saved on the phone and synced to AniList when signed in
+- New episode alerts from the AniList schedule, checked every six hours
 
 ### Look
 

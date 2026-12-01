@@ -6,6 +6,7 @@ package site.anikitty.app.ui.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -167,6 +168,21 @@ internal fun DataReportSettings(
         note = "Report copied to the clipboard."
     }
 
+    fun shareReport() {
+        val current = report ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "AniFuse data report")
+            putExtra(Intent.EXTRA_TEXT, current.toMarkdown())
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(send, "Share report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        note = "Report ready to share."
+    }
+
     Column(
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -301,6 +317,15 @@ internal fun DataReportSettings(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
             ) {
                 Text("Copy report", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = { shareReport() },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, palette.hairline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+            ) {
+                Text("Share report as Markdown", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { exportPicker.launch("anifuse-settings.json") },

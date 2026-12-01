@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -62,13 +63,19 @@ internal fun CommentsSection(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var comments by remember(anilistId, episode) { mutableStateOf<List<CommentDto>>(emptyList()) }
     var draft by remember(anilistId, episode) { mutableStateOf("") }
     var spoiler by remember(anilistId, episode) { mutableStateOf(false) }
     var status by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var busy by remember(anilistId, episode) { mutableStateOf(false) }
-    var commentSort by remember(anilistId, episode) { mutableStateOf("new") }
+    val sortPrefs = remember {
+        context.getSharedPreferences("anikitty_comments", Context.MODE_PRIVATE)
+    }
+    var commentSort by remember(anilistId, episode) {
+        mutableStateOf(sortPrefs.getString("sort_$anilistId", "new") ?: "new")
+    }
     var revealed by remember(anilistId) { mutableStateOf<Set<Long>>(emptySet()) }
     var scopeAll by remember(anilistId, preferEpisodeScope, episode) {
         mutableStateOf(!(preferEpisodeScope && episode != null))
@@ -100,7 +107,8 @@ internal fun CommentsSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         KittySectionHeading(
-            title = if (filterEpisode != null) "Episode $filterEpisode comments" else "Comments",
+            title = (if (filterEpisode != null) "Episode $filterEpisode comments" else "Comments") +
+                (if (comments.isEmpty()) "" else " · ${comments.size}"),
             padded = false,
         )
         if (episode != null) {
@@ -240,12 +248,18 @@ internal fun CommentsSection(
                 ScopeChip(
                     label = "Newest",
                     selected = commentSort == "new",
-                    onClick = { commentSort = "new" },
+                    onClick = {
+                        commentSort = "new"
+                        sortPrefs.edit().putString("sort_$anilistId", "new").apply()
+                    },
                 )
                 ScopeChip(
                     label = "Top",
                     selected = commentSort == "top",
-                    onClick = { commentSort = "top" },
+                    onClick = {
+                        commentSort = "top"
+                        sortPrefs.edit().putString("sort_$anilistId", "top").apply()
+                    },
                 )
             }
         }

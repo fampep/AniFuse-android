@@ -81,6 +81,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Forward
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Lock
@@ -474,6 +476,10 @@ fun PlayerScreen(
     var audioOptions by remember { mutableStateOf<List<AudioOption>>(emptyList()) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     val playerPrefs = remember { context.getSharedPreferences("anikitty_player", 0) }
+    /** Double-tap and seek-button step; Settings → Playback writes the seconds. */
+    val seekStepMs = remember(playerPrefs) {
+        playerPrefs.getInt("seek_step_seconds", 10).coerceIn(5, 30) * 1000
+    }
     /** Skip intros, outros, and previews automatically once their marker is active. */
     var autoSkip by remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
     /** One-time hint explaining the seek/volume/brightness touch gestures. */
@@ -4705,6 +4711,9 @@ fun PlayerScreen(
                     },
                     onToggleWatched = onToggleWatched,
                     requestJumpFocus = episodeJumpFocus,
+                    fillerEpisodes = remember(anilistId) {
+                        site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
+                    },
                 )
             }
         }
@@ -4754,16 +4763,16 @@ fun PlayerScreen(
                         true
                     }
                     Key.MediaRewind, Key.MediaPrevious -> {
-                        seekBy(-10_000)
+                        seekBy(-seekStepMs.toLong())
                         true
                     }
                     Key.MediaFastForward, Key.MediaNext -> {
-                        seekBy(10_000)
+                        seekBy(seekStepMs.toLong())
                         true
                     }
                     Key.DirectionLeft -> {
                         if (!controlsVisible) {
-                            if (controlsLocked) controlsVisible = true else seekBy(-10_000)
+                            if (controlsLocked) controlsVisible = true else seekBy(-seekStepMs.toLong())
                             true
                         } else {
                             false
@@ -4771,7 +4780,7 @@ fun PlayerScreen(
                     }
                     Key.DirectionRight -> {
                         if (!controlsVisible) {
-                            if (controlsLocked) controlsVisible = true else seekBy(10_000)
+                            if (controlsLocked) controlsVisible = true else seekBy(seekStepMs.toLong())
                             true
                         } else {
                             false
@@ -4817,11 +4826,11 @@ fun PlayerScreen(
                     },
                     onDoubleTap = { offset ->
                         if (controlsLocked) return@detectTapGestures
-                        // Double-tap either side skips 10s — flash only, chrome stays down.
+                        // Double-tap either side skips the configured step — flash only, chrome stays down.
                         if (offset.x < size.width / 2f) {
-                            seekBy(-10_000, revealControls = false)
+                            seekBy(-seekStepMs.toLong(), revealControls = false)
                         } else {
-                            seekBy(10_000, revealControls = false)
+                            seekBy(seekStepMs.toLong(), revealControls = false)
                         }
                     },
                 )
@@ -5755,8 +5764,8 @@ fun PlayerScreen(
                             if (!swallowCenterClick) toggleOnScreen()
                             controlsVisible = true
                         },
-                        onSeekBack = { seekBy(-10_000) },
-                        onSeekForward = { seekBy(10_000) },
+                        onSeekBack = { seekBy(-seekStepMs.toLong()) },
+                        onSeekForward = { seekBy(seekStepMs.toLong()) },
                         onEpisodes = {
                             panel = PlayerMenuPage.Episodes
                             controlsVisible = true
@@ -6008,14 +6017,14 @@ fun PlayerScreen(
                             }
                             PlayerCapsule {
                                 PillIcon(
-                                    icon = Icons.Outlined.Replay10,
-                                    description = "Back 10 seconds",
-                                    onClick = { seekBy(-10_000) },
+                                    icon = Icons.Outlined.Replay,
+                                    description = "Back ${seekStepMs / 1000} seconds",
+                                    onClick = { seekBy(-seekStepMs.toLong()) },
                                 )
                                 PillIcon(
-                                    icon = Icons.Outlined.Forward10,
-                                    description = "Forward 10 seconds",
-                                    onClick = { seekBy(10_000) },
+                                    icon = Icons.Outlined.Forward,
+                                    description = "Forward ${seekStepMs / 1000} seconds",
+                                    onClick = { seekBy(seekStepMs.toLong()) },
                                 )
                                 PillLabel(
                                     label = "+85",

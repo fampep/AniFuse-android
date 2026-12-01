@@ -1012,7 +1012,17 @@ private fun OfflineDownloadsShelf(
         SpaceLabel("OFFLINE", padded = false)
         Spacer(modifier = Modifier.weight(1f))
         val failed = downloads.count { it.phase == "FAILED" }
+        val finished = history.associate { it.anilistId to it.episodesFinished() }
+        val watched = downloads.filter { row ->
+            row.episode <= (finished[row.anilistId] ?: 0)
+        }
         SpaceHeaderChrome {
+            if (watched.isNotEmpty()) {
+                SpaceChromeAction(
+                    "Clear ${watched.size} watched",
+                    onClick = { watched.forEach(onRemoveDownload) },
+                )
+            }
             if (failed > 0) {
                 SpaceChromeAction(
                     "Retry $failed",

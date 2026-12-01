@@ -1857,6 +1857,9 @@ private fun PlayerSettingsCard() {
     var speed by remember { mutableStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f)) }
     var boost by remember { mutableStateOf(playerPrefs.getInt("volume_boost", 0).coerceIn(0, 3)) }
     var quality by remember { mutableStateOf(playerPrefs.getInt("quality_ceiling", 0)) }
+    var seekStep by remember {
+        mutableStateOf(playerPrefs.getInt("seek_step_seconds", 10).coerceIn(5, 30))
+    }
     var audio by remember {
         mutableStateOf(watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub")
     }
@@ -1936,6 +1939,46 @@ private fun PlayerSettingsCard() {
                                 RoundedCornerShape(999.dp),
                             )
                             .clickable { persistSpeed(value) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+        SpaceCard {
+            Text(
+                "Seek step",
+                color = palette.text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+            Text(
+                "How far double-tap and the seek buttons jump.",
+                color = palette.muted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(5, 10, 15, 30).forEach { value ->
+                    val selected = seekStep == value
+                    Text(
+                        "${value}s",
+                        color = if (selected) palette.page else palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) palette.text else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (selected) palette.text else palette.hairline,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable {
+                                seekStep = value
+                                playerPrefs.edit().putInt("seek_step_seconds", value).apply()
+                            }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
