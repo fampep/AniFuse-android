@@ -189,6 +189,8 @@ internal fun HomeBar(
 internal fun HomeQuickLinks(
     onOpenUpcoming: () -> Unit,
     onOpenSchedule: () -> Unit,
+    upcomingCount: Int = 0,
+    airingCount: Int = 0,
 ) {
     Row(
         modifier = Modifier
@@ -198,13 +200,21 @@ internal fun HomeQuickLinks(
     ) {
         HomeQuickLink(
             label = "Upcoming",
-            detail = "Not aired yet",
+            detail = if (upcomingCount > 0) {
+                "$upcomingCount announced"
+            } else {
+                "Not aired yet"
+            },
             onClick = onOpenUpcoming,
             modifier = Modifier.weight(1f),
         )
         HomeQuickLink(
             label = "Schedule",
-            detail = "Airing this week",
+            detail = if (airingCount > 0) {
+                "$airingCount airing today"
+            } else {
+                "Airing this week"
+            },
             onClick = onOpenSchedule,
             modifier = Modifier.weight(1f),
         )

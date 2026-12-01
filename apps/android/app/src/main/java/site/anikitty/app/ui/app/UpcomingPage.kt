@@ -4,6 +4,7 @@
 package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,13 +54,17 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 fun UpcomingPage(
     load: suspend () -> List<Pair<AnimeSummary, String>>,
     onOpen: (AnimeSummary) -> Unit,
+    onPlan: (AnimeSummary) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     var items by remember { mutableStateOf<List<Pair<AnimeSummary, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    var planned by remember { mutableStateOf(setOf<Int>()) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadKey) {
+        items = null
         val result = runCatching { load() }
         failed = result.isFailure
         items = result.getOrDefault(emptyList())
@@ -91,11 +97,16 @@ fun UpcomingPage(
 
             groups.isEmpty() -> item(key = "upcoming-empty") {
                 UpcomingNote(
-                    if (failed) {
-                        "Could not reach the catalog. Try again in a moment."
+                    text = if (failed) {
+                        "Could not reach the catalog. Check your connection."
                     } else {
                         "Nothing announced yet. New seasons appear here first."
-                    }
+                    },
+                    action = if (failed) {
+                        { reloadKey++ }
+                    } else {
+                        null
+                    },
                 )
             }
 
@@ -104,7 +115,18 @@ fun UpcomingPage(
                     UpcomingMonthHeader(month, rows.size)
                 }
                 items(rows, key = { it.first.id }) { entry ->
-                    UpcomingRow(anime = entry.first, date = entry.second, onOpen = onOpen)
+                    UpcomingRow(
+                        anime = entry.first,
+                        date = entry.second,
+                        planned = entry.first.id in planned,
+                        onOpen = onOpen,
+                        onPlan = { anime ->
+                            if (anime.id !in planned) {
+                                planned = planned + anime.id
+                                onPlan(anime)
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -186,7 +208,9 @@ private fun UpcomingMonthHeader(month: String, count: Int) {
 private fun UpcomingRow(
     anime: AnimeSummary,
     date: String,
+    planned: Boolean,
     onOpen: (AnimeSummary) -> Unit,
+    onPlan: (AnimeSummary) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     Row(
@@ -227,22 +251,46 @@ private fun UpcomingRow(
             }
         }
         Spacer(modifier = Modifier.width(KittySpace.sm))
-        Text(
-            text = date,
-            color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-            style = KittyType.label,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = date,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                style = KittyType.label,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            UpcomingPlanChip(
+                planned = planned,
+                onClick = { onPlan(anime) },
+            )
+        }
     }
 }
 
 @Composable
-private fun UpcomingNote(text: String) {
+private fun UpcomingPlanChip(planned: Boolean, onClick: () -> Unit) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        text = if (planned) "Planned" else "+ Plan",
+        color = if (planned) palette.accent else palette.muted,
+        style = KittyType.label,
+        modifier = Modifier
+            .clip(shape)
+            .border(0.5.dp, if (planned) palette.accent else palette.hairline, shape)
+            .clickable(enabled = !planned, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun UpcomingNote(text: String, action: (() -> Unit)? = null) {
     val palette = LocalKittyPalette.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = text,
@@ -253,5 +301,18 @@ private fun UpcomingNote(text: String) {
                 .fillMaxWidth()
                 .padding(top = 32.dp, bottom = 12.dp),
         )
+        if (action != null) {
+            val shape = RoundedCornerShape(KittyRadius.button)
+            Text(
+                text = "Try again",
+                color = palette.text,
+                style = KittyType.label,
+                modifier = Modifier
+                    .clip(shape)
+                    .border(0.5.dp, palette.hairline, shape)
+                    .clickable(onClick = action)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
     }
 }

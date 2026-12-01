@@ -1192,6 +1192,35 @@ fun LocalFirstApp(
                             }
                         },
                         onOpen = { anime -> openDetail(anime, null) },
+                        onPlan = { anime ->
+                            scope.launch {
+                                val existing = historyDao.get(anime.id)
+                                if (existing?.listStatus.isNullOrBlank()) {
+                                    historyDao.upsert(
+                                        WatchHistoryEntity(
+                                            anilistId = anime.id,
+                                            title = anime.title,
+                                            coverImageUrl = anime.coverImageUrl
+                                                ?: existing?.coverImageUrl,
+                                            episode = existing?.episode ?: 1,
+                                            positionMs = existing?.positionMs ?: 0L,
+                                            durationMs = existing?.durationMs ?: 0L,
+                                            updatedAtEpochMs = System.currentTimeMillis(),
+                                            listStatus = "PLANNING",
+                                            malId = anime.malId ?: existing?.malId,
+                                        ),
+                                    )
+                                    if (aniListAuth.accessToken != null && !demo) {
+                                        aniListSync.pushListStatus(
+                                            anilistId = anime.id,
+                                            status = "PLANNING",
+                                            episode = existing?.episode ?: 1,
+                                            totalEpisodes = anime.episodes,
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         onBack = { screen = Screen.Tabs },
                     )
                 }
@@ -2989,6 +3018,8 @@ private fun HomeFeed(
                         HomeQuickLinks(
                             onOpenUpcoming = onOpenUpcoming,
                             onOpenSchedule = onOpenSchedule,
+                            upcomingCount = upcoming.size,
+                            airingCount = airingToday.size,
                         )
                     }
                     item(key = "shelf-gap", contentType = "gap") {
