@@ -39,13 +39,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
+import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.tv.isTelevision
 
@@ -109,7 +109,7 @@ internal fun LiveClockText(
                 formatClock(shown),
                 color = Color.White,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = KittySans,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = modifier.then(semantics),
@@ -120,7 +120,7 @@ internal fun LiveClockText(
                 "−${formatClock(remain)}",
                 color = Color.White,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = KittySans,
                 fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 modifier = modifier.then(semantics),
@@ -131,7 +131,7 @@ internal fun LiveClockText(
                 "${formatClock(shown)} / ${formatClock(durationMs.coerceAtLeast(0L))}",
                 color = Color.White.copy(alpha = 0.88f),
                 fontSize = 12.sp,
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = KittySans,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = modifier.then(semantics),
@@ -147,7 +147,7 @@ internal fun LiveClockText(
                     formatClockPadded(shown),
                     color = Color.White,
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.SansSerif,
+                    fontFamily = KittySans,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
@@ -155,7 +155,7 @@ internal fun LiveClockText(
                     "−${formatClockPadded(remain)}",
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.SansSerif,
+                    fontFamily = KittySans,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                 )
@@ -166,7 +166,7 @@ internal fun LiveClockText(
                 "${formatClockPadded(shown)}  −${formatClockPadded(remain)}",
                 color = Color.White,
                 fontSize = 13.sp,
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = KittySans,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = modifier.then(semantics),
@@ -266,7 +266,7 @@ internal fun PillLabel(
             label,
             color = Color.White,
             fontSize = 13.sp,
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = KittySans,
             fontWeight = FontWeight.Medium,
         )
     }

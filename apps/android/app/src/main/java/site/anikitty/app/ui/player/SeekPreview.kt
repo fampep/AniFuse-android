@@ -29,13 +29,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
@@ -185,7 +185,7 @@ internal fun SeekPreview(
                                             timeLabel,
                                             color = Color.White.copy(alpha = 0.72f),
                                             fontSize = 18.sp,
-                                            fontFamily = FontFamily.SansSerif,
+                                            fontFamily = KittySans,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                         )
@@ -211,7 +211,7 @@ internal fun SeekPreview(
                             footer,
                             color = Color.White,
                             fontSize = 13.sp,
-                            fontFamily = FontFamily.SansSerif,
+                            fontFamily = KittySans,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.2.sp,
                             maxLines = 1,

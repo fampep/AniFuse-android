@@ -67,7 +67,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -75,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.SpaceChromeIcon
 import site.anikitty.app.ui.app.SpaceChromePill
 import site.anikitty.app.ui.tv.awaitTvFocus
+import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
@@ -286,7 +286,7 @@ internal fun PlayerMenuFrame(
                             color = Color.White,
                             fontSize = if (compactHeight) 16.sp else 17.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.SansSerif,
+                            fontFamily = KittySans,
                             letterSpacing = (-0.2).sp,
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
@@ -406,7 +406,7 @@ internal fun PlayerMenuRow(
                     glyph,
                     color = Color.White,
                     fontSize = if (compact) 16.sp else 18.sp,
-                    fontFamily = FontFamily.SansSerif,
+                    fontFamily = KittySans,
                 )
             }
         }
@@ -415,7 +415,7 @@ internal fun PlayerMenuRow(
             color = Color.White,
             fontSize = if (compact) 14.sp else 15.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = KittySans,
             modifier = Modifier.weight(1f),
         )
         if (value.isNotEmpty()) {
@@ -424,7 +424,7 @@ internal fun PlayerMenuRow(
                 color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
                 fontSize = if (compact) 13.sp else 14.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = KittySans,
                 modifier = Modifier.padding(end = 4.dp),
             )
         }
