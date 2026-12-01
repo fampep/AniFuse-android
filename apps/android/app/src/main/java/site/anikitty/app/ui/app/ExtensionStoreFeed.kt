@@ -128,6 +128,7 @@ fun ExtensionStoreFeed(
     var busyId by remember { mutableStateOf<String?>(null) }
     var showGithub by remember { mutableStateOf(false) }
     var updates by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var storeFilter by remember { mutableStateOf("all") }
 
     fun refreshStore() {
         scope.launch {
@@ -155,6 +156,30 @@ fun ExtensionStoreFeed(
                 }
                 .onFailure { status = friendlyFailure(it.message) }
             busy = false
+        }
+    }
+
+    fun updateAll() {
+        if (updates.isEmpty() || busy) return
+        val pending = updates.keys.toList()
+        scope.launch {
+            busy = true
+            var done = 0
+            var failed = 0
+            for (id in pending) {
+                runCatching { catalog.updateExtension(id) }
+                    .onSuccess { manifest ->
+                        updates = updates - manifest.id
+                        done++
+                    }
+                    .onFailure { failed++ }
+            }
+            busy = false
+            status = when {
+                failed == 0 && done == 1 -> "Updated 1 extension"
+                failed == 0 -> "Updated $done extensions"
+                else -> "Updated $done, $failed failed"
+            }
         }
     }
 
@@ -281,12 +306,28 @@ fun ExtensionStoreFeed(
         byId.values.toList()
     }
 
-    val filtered = remember(mergedListings, query, selectedId, bundledIds) {
+    val installedCount = remember(mergedListings, installedExt, bundledIds) {
+        mergedListings.count { listing ->
+            listing.id in bundledIds || installedExt.any { it.id == listing.id }
+        }
+    }
+
+    val scoped = remember(mergedListings, storeFilter, installedExt, bundledIds, updates) {
+        when (storeFilter) {
+            "installed" -> mergedListings.filter { listing ->
+                listing.id in bundledIds || installedExt.any { it.id == listing.id }
+            }
+            "updates" -> mergedListings.filter { updates.containsKey(it.id) }
+            else -> mergedListings
+        }
+    }
+
+    val filtered = remember(scoped, query, selectedId, bundledIds) {
         val q = query.trim()
         val base = if (q.isEmpty()) {
-            mergedListings
+            scoped
         } else {
-            mergedListings.filter { storeListingMatches(it, q) }
+            scoped.filter { storeListingMatches(it, q) }
         }
         // Live site extensions are first-class again — never force-deprecate them.
         base.map { listing ->
@@ -605,6 +646,55 @@ fun ExtensionStoreFeed(
                 },
                 shape = RoundedCornerShape(18.dp),
             )
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    "all" to "All ${mergedListings.size}",
+                    "installed" to "Installed $installedCount",
+                    "updates" to "Updates ${updates.size}",
+                ).forEach { (id, label) ->
+                    SpaceChip(label, selected = storeFilter == id) {
+                        storeFilter = id
+                    }
+                }
+            }
+        }
+
+        if (updates.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "${updates.size} update${if (updates.size == 1) "" else "s"} available",
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                    )
+                    Button(
+                        onClick = { updateAll() },
+                        enabled = !busy,
+                        modifier = Modifier.height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            if (busy) "Updating…" else "Update all",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
         }
 
         if (filtered.isEmpty() && !busy) {
