@@ -32,6 +32,7 @@ internal class ThumbnailLoader(
     private val track: ThumbnailTrack?,
     private val mediaUrl: String?,
     private val mediaHeaders: Map<String, String> = emptyMap(),
+    private val previewEngine: PreviewFrameEngine? = null,
 ) {
     private val app = context.applicationContext
     private val gate = Mutex()
@@ -137,12 +138,14 @@ internal class ThumbnailLoader(
      * the path for this source instead of retrying on every scrub tick.
      */
     private suspend fun remoteFrame(positionMs: Long): Bitmap? {
-        val url = mediaUrl ?: return null
-        if (remoteDisabled) return null
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+        val url = mediaUrl ?: return engineFrame(positionMs)
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            return engineFrame(positionMs)
+        }
+        if (remoteDisabled) return engineFrame(positionMs)
         val bucket = positionMs.coerceAtLeast(0L) / 10_000L
         remoteFrames.get(bucket)?.let { return it }
-        return withContext(Dispatchers.IO) {
+        val direct = withContext(Dispatchers.IO) {
             val gate = remoteGates.getOrPut(bucket) { Any() }
             synchronized(gate) {
                 remoteFrames.get(bucket)?.let { return@synchronized it }
@@ -168,6 +171,22 @@ internal class ThumbnailLoader(
                 scaled
             }
         }
+        return direct ?: engineFrame(positionMs)
+    }
+
+    /**
+     * Providers that transform their bytes cannot be opened by the platform
+     * demuxer. [PreviewFrameEngine] renders through the app's own pipeline, so
+     * the scrub still gets a real frame instead of an empty bubble.
+     */
+    private suspend fun engineFrame(positionMs: Long): Bitmap? {
+        val engine = previewEngine ?: return null
+        val bucket = positionMs.coerceAtLeast(0L) / 10_000L
+        remoteFrames.get(bucket)?.let { return it }
+        val bitmap = runCatching { engine.frame(positionMs) }.getOrNull() ?: return null
+        val scaled = scaleFrame(bitmap)
+        remoteFrames.put(bucket, scaled)
+        return scaled
     }
 
     private fun buildRemoteRetriever(url: String): MediaMetadataRetriever? = runCatching {

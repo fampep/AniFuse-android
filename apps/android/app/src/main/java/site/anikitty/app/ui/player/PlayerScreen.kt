@@ -921,6 +921,22 @@ fun PlayerScreen(
     DisposableEffect(shadowPrefetcher) {
         onDispose { shadowPrefetcher.release() }
     }
+    // Providers that ship no storyboard still get scrub stills. The engine only
+    // exists when there is nothing cheaper, and never on low-RAM phones.
+    val lowRamDevice = remember {
+        context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    }
+    val previewEngine = remember(source?.url, lowRamDevice) {
+        val playing = source
+        if (lowRamDevice || playing == null || playing.thumbnails != null) {
+            null
+        } else {
+            PreviewFrameEngine(context).also { it.arm(playing) }
+        }
+    }
+    DisposableEffect(previewEngine) {
+        onDispose { previewEngine?.release() }
+    }
     val player = playerBundle?.player
     val trackSelector = playerBundle?.trackSelector
     val bandwidthMeter = playerBundle?.bandwidth
@@ -5766,6 +5782,7 @@ fun PlayerScreen(
                         thumbnails = source?.thumbnails,
                         mediaUrl = source?.url,
                         mediaHeaders = source?.headers.orEmpty(),
+                        previewEngine = previewEngine,
                         onBack = { leaveTheater() },
                         onLock = {
                             controlsLocked = true
@@ -5965,6 +5982,7 @@ fun PlayerScreen(
                         thumbnails = source?.thumbnails,
                         mediaUrl = source?.url,
                         mediaHeaders = source?.headers.orEmpty(),
+                        previewEngine = previewEngine,
                         onScrub = {
                             scrubbing = true
                             scrubValue = it

@@ -73,6 +73,7 @@ internal fun LiveTimeline(
     thumbnails: site.anikitty.app.data.servers.ThumbnailTrack?,
     mediaUrl: String?,
     mediaHeaders: Map<String, String> = emptyMap(),
+    previewEngine: PreviewFrameEngine? = null,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -109,8 +110,8 @@ internal fun LiveTimeline(
         0f
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val loader = remember(thumbnails?.url, mediaUrl, mediaHeaders) {
-        ThumbnailLoader(context, thumbnails, mediaUrl, mediaHeaders)
+    val loader = remember(thumbnails?.url, mediaUrl, mediaHeaders, previewEngine) {
+        ThumbnailLoader(context, thumbnails, mediaUrl, mediaHeaders, previewEngine)
     }
     DisposableEffect(loader) {
         onDispose { loader.release() }
