@@ -1,0 +1,149 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.app
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
+import site.anikitty.app.ui.theme.LocalKittyPalette
+
+/**
+ * AniList is a link, not the profile. The AniFuse account owns the avatar, bio
+ * and device list; this card only connects lists, scores and progress.
+ */
+@Composable
+internal fun AniListLinkCard(
+    linked: Boolean,
+    username: String?,
+    syncLabel: String?,
+    pendingPushCount: Int,
+    onLink: () -> Unit,
+    onUnlink: () -> Unit,
+    onSync: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    SpaceCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                FluentuiSystemIconsArrowSync,
+                contentDescription = null,
+                tint = palette.text,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "AniList",
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (linked) "LINKED" else "NOT LINKED",
+                color = if (linked) palette.accent else palette.muted,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+            )
+        }
+        Text(
+            if (linked) {
+                "Linked as @${username?.takeIf { it.isNotBlank() } ?: "AniList"}"
+            } else {
+                "Not linked"
+            },
+            color = palette.text,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        Text(
+            if (linked) {
+                "Lists, scores and progress sync both ways. This is only a link — your AniFuse " +
+                    "profile, GIF avatar, bio and devices stay separate."
+            } else {
+                "Link AniList to bring your lists, scores and progress. Your AniFuse profile, GIF " +
+                    "avatar, bio and devices stay separate."
+            },
+            color = palette.muted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (linked && !syncLabel.isNullOrBlank()) {
+            Text(
+                syncLabel,
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (pendingPushCount > 0) {
+            Text(
+                "$pendingPushCount change${if (pendingPushCount == 1) "" else "s"} queued for AniList",
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (linked) {
+                Button(
+                    onClick = onSync,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
+                    ),
+                ) {
+                    Text("Sync now", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onUnlink,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) {
+                    Text("Unlink", fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Button(
+                    onClick = onLink,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
+                    ),
+                ) {
+                    Text("Link AniList", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}

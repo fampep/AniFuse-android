@@ -36,6 +36,7 @@ object AniListOAuth {
         return Uri.parse(AUTHORIZE).buildUpon()
             .appendQueryParameter("client_id", clientId)
             .appendQueryParameter("response_type", "token")
+            .appendQueryParameter("redirect_uri", APP_REDIRECT)
             .appendQueryParameter("state", state)
             .build()
             .toString()
@@ -70,7 +71,16 @@ object AniListOAuth {
     fun openAuthorize(context: Context, clientId: String = clientId()) {
         val state = markLinkStarted(context)
         val url = authorizeUrl(clientId, state)
-        CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
+        val uri = Uri.parse(url)
+        runCatching {
+            CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        }.onFailure {
+            // Some sideloaded devices have no Custom Tabs provider; a normal
+            // browser still returns through the anikitty:// intent filter.
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
     /**

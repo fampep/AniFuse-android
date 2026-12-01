@@ -1000,6 +1000,16 @@ class AniListClient(
                             response.code in 500..599 -> Attempt(
                                 error = java.io.IOException(friendlyFailure("HTTP ${response.code}")),
                             )
+                            response.code == 401 -> Attempt(
+                                error = IllegalStateException(
+                                    "AniList link expired — unlink and link it again",
+                                ),
+                            )
+                            response.code == 403 -> Attempt(
+                                error = IllegalStateException(
+                                    "AniList refused the request (HTTP 403)",
+                                ),
+                            )
                             !response.isSuccessful -> Attempt(
                                 error = IllegalStateException(
                                     friendlyFailure("HTTP ${response.code}"),

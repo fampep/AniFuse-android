@@ -115,7 +115,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 - **Discover** — genre, year, season, format, status, score
 - **Search** — AniList search
 - **Library** — watching / plan / completed, downloads, week goal, title filter and sort
-- **Profile** — account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), stats, data report, look, player, extensions, builds
+- **Profile** — AniFuse account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), AniList link, data report, look, player, extensions, builds
 
 ### Playback
 
@@ -130,6 +130,17 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 - Black & white chrome · floating glass dock · Fluent icon set
 - Artwork and stills carry colour; AMOLED look available in settings
 
+
+### AniList is a link
+
+AniList is optional and link-only. Linking brings in your lists, scores and watch
+progress; the AniFuse account owns the profile (GIF avatar, banner, bio) and the
+device list. Unlinking removes the AniList token from the sealed vault and stops
+background sync without signing out of AniFuse.
+
+The OAuth client must register **`anikitty://anilist`** as its redirect URL (implicit
+grant). Override the public client id with `anilistClientId` in `local.properties`
+or `ANILIST_CLIENT_ID` in the environment when building.
 
 ### Account security
 

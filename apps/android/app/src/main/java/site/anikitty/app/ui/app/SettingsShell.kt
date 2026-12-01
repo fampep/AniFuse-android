@@ -590,6 +590,46 @@ internal fun SettingsFeed(
         }
     }
 
+    fun syncAniList() {
+        scope.launch {
+            onSyncLabel(cloudSyncPhaseLabel(AniListSyncPhase.Pushing))
+            withContext(NonCancellable) {
+                runCatching {
+                    val result = aniListSync.pull(
+                        forceRefresh = true,
+                        onPhase = { onSyncLabel(cloudSyncPhaseLabel(it)) },
+                    )
+                    if (result.frontierWarms.isNotEmpty()) {
+                        val audio = context.getSharedPreferences(
+                            "anikitty_watch",
+                            android.content.Context.MODE_PRIVATE,
+                        ).getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub"
+                        site.anikitty.app.data.servers.launchWarmFrontierContinues(
+                            catalog = catalog,
+                            targets = result.frontierWarms,
+                            audio = audio,
+                            appContext = context.applicationContext,
+                        )
+                    }
+                    onSyncLabel(aniListSyncResultLabel(result))
+                }.onFailure { e ->
+                    if (anilistShouldStampSyncFailure(e)) {
+                        onSyncLabel(friendlyFailure(e.message))
+                    }
+                }
+            }
+        }
+    }
+
+    fun unlinkAniList() {
+        aniListAuth.clear()
+        aniList.invalidateCache()
+        onSyncLabel(null)
+        onLinkStatus("AniList unlinked — your AniFuse profile and devices stay signed in.")
+        onLinkTick()
+        scope.launch { accountSync?.unlinkAniListNow() }
+    }
+
     // linkTick bumps after save/clear so Compose re-reads prefs-backed isLinked.
     val isLinked = linkTick.let { aniListAuth.isLinked }
     var page by rememberSaveable { mutableStateOf("hub") }
@@ -670,7 +710,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "Profile",
                             subtitle = if (demo) {
-                                "Sample library. Not your AniList account."
+                                "Sample library. Nothing is linked."
                             } else {
                                 "AniFuse — Discover. Stream. Enjoy."
                             },
@@ -709,35 +749,16 @@ internal fun SettingsFeed(
                             )
                         }
                     }
-                    if (isLinked && !demo) {
-                        item {
-                            AniListProfileCard(
-                                auth = aniListAuth,
-                                fallbackName = accountLabel.ifBlank { "AniList" },
-                                syncLabel = syncLabel,
-                                pendingPushCount = pendingPushCount,
-                                onOpenList = onOpenLibrary,
-                                onSignOut = onSignOut,
-                            )
-                        }
-                    }
                     item {
                         SettingsHubBody(
                             wide = television,
                             demo = demo,
-                            accountDetail = when {
+                            aniListDetail = when {
                                 demo -> "Demo library"
-                                isLinked -> aniListAuth.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
-                                    ?: accountLabel.ifBlank { "Signed in" }
-                                !accountProfile?.username.isNullOrBlank() ->
-                                    "@${accountProfile?.username} · AniFuse account"
-                                !accountStore?.username.isNullOrBlank() ->
-                                    "@${accountStore?.username} · AniFuse account"
-                                else -> "Not signed in"
+                                isLinked -> aniListAuth.username?.takeIf { it.isNotBlank() }
+                                    ?.let { "Linked as @$it" } ?: "Linked"
+                                else -> "Not linked"
                             },
-                            avatarUrl = accountProfile?.avatarUrl?.takeIf { it.isNotBlank() }
-                                ?: accountStore?.avatarUrl?.takeIf { it.isNotBlank() }
-                                ?: linkTick.let { aniListAuth.avatarUrl },
                             homeShown = homeShown,
                             sourceName = selectedName,
                             apiEndpoint = apiEndpoint,
@@ -758,9 +779,9 @@ internal fun SettingsFeed(
                                 SpaceHeaderChrome {
                                     when {
                                         demo -> SpaceChromeAction("Demo")
-                                        isLinked -> SpaceChromeAction("Signed in")
+                                        isLinked -> SpaceChromeAction("Linked")
                                         else -> SpaceChromeAction(
-                                            "Sign in",
+                                            "Link",
                                             onClick = { AniListOAuth.openAuthorize(context) },
                                         )
                                     }
@@ -779,7 +800,7 @@ internal fun SettingsFeed(
                                 else -> "Not signed in"
                             },
                             onSignIn = { AniListOAuth.openAuthorize(context) },
-                            onSignOut = onSignOut,
+                            onSignOut = { unlinkAniList() },
                         )
                     }
                     if (accountStore != null && accountApi != null && accountSync != null) {
@@ -796,14 +817,14 @@ internal fun SettingsFeed(
                 "account" -> {
                     item {
                         SpacePageHeader(
-                            title = "Account",
-                            subtitle = when {
-                                demo -> "Sample library. Not your AniList account."
-                                isLinked -> "Your AniList profile."
-                                else -> "Sign in to load your lists."
+                            title = "AniList link",
+                            subtitle = if (demo) {
+                                "Sample library. Nothing is linked."
+                            } else {
+                                "Lists and progress only — your AniFuse profile stays separate."
                             },
                             onBack = { page = "hub" },
-                            eyebrow = "ANILIST",
+                            eyebrow = "LINK",
                             trailing = {
                                 SpaceHeaderChrome {
                                     when {
@@ -813,40 +834,10 @@ internal fun SettingsFeed(
                                         )
                                         isLinked -> SpaceChromeAction(
                                             "Sync",
-                                            onClick = {
-                                                scope.launch {
-                                                    onSyncLabel(cloudSyncPhaseLabel(AniListSyncPhase.Pushing))
-                                                    withContext(NonCancellable) {
-                                                        runCatching {
-                                                            val result = aniListSync.pull(
-                                                                forceRefresh = true,
-                                                                onPhase = { onSyncLabel(cloudSyncPhaseLabel(it)) },
-                                                            )
-                                                            if (result.frontierWarms.isNotEmpty()) {
-                                                                val audio = context.getSharedPreferences(
-                                                                    "anikitty_watch",
-                                                                    android.content.Context.MODE_PRIVATE,
-                                                                ).getString("audio", "sub")
-                                                                    ?.takeIf { it == "dub" } ?: "sub"
-                                                                site.anikitty.app.data.servers.launchWarmFrontierContinues(
-                                                                    catalog = catalog,
-                                                                    targets = result.frontierWarms,
-                                                                    audio = audio,
-                                                                    appContext = context.applicationContext,
-                                                                )
-                                                            }
-                                                            onSyncLabel(aniListSyncResultLabel(result))
-                                                        }.onFailure { e ->
-                                                            if (anilistShouldStampSyncFailure(e)) {
-                                                                onSyncLabel(friendlyFailure(e.message))
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            },
+                                            onClick = { syncAniList() },
                                         )
                                         else -> SpaceChromeAction(
-                                            "Sign in",
+                                            "Link",
                                             onClick = { AniListOAuth.openAuthorize(context) },
                                         )
                                     }
@@ -863,50 +854,28 @@ internal fun SettingsFeed(
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 Text(
-                                    "Returns to sign-in. Your AniList account, if you have one, stays untouched.",
+                                    "Returns to sign-in. Nothing on your AniFuse account changes.",
                                     color = palette.text.copy(alpha = 0.5f),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                        }
-                    } else if (isLinked) {
-                        item {
-                            AniListProfileCard(
-                                auth = aniListAuth,
-                                fallbackName = accountLabel.ifBlank { "AniList" },
-                                syncLabel = syncLabel,
-                                pendingPushCount = pendingPushCount,
-                                onOpenList = onOpenLibrary,
-                                onSignOut = onSignOut,
-                            )
-                        }
-                        if (!linkStatus.isNullOrBlank() || !syncLabel.isNullOrBlank()) {
-                            item {
-                                SpaceStatusChip(
-                                    syncLabel?.takeIf { it.isNotBlank() } ?: linkStatus.orEmpty(),
                                 )
                             }
                         }
                     } else {
                         item {
-                            SpaceCard(onClick = { AniListOAuth.openAuthorize(context) }) {
-                                Text(
-                                    "Connect AniList",
-                                    color = palette.text,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                )
-                                Text(
-                                    "Your list and the next episode come back with you.",
-                                    color = palette.text.copy(alpha = 0.5f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
+                            AniListLinkCard(
+                                linked = isLinked,
+                                username = aniListAuth.username,
+                                syncLabel = syncLabel,
+                                pendingPushCount = pendingPushCount,
+                                onLink = { AniListOAuth.openAuthorize(context) },
+                                onUnlink = { unlinkAniList() },
+                                onSync = { syncAniList() },
+                            )
                         }
                         if (!linkStatus.isNullOrBlank()) {
                             item {
-                                SpaceStatusChip(linkStatus)
+                                SpaceStatusChip(linkStatus.orEmpty())
                             }
                         }
                     }
@@ -1277,8 +1246,7 @@ internal fun TmdbCredit() {
 private fun SettingsHubBody(
     wide: Boolean,
     demo: Boolean,
-    accountDetail: String,
-    avatarUrl: String?,
+    aniListDetail: String,
     homeShown: Int,
     sourceName: String,
     apiEndpoint: String,
@@ -1316,14 +1284,12 @@ private fun SettingsHubBody(
             )
         }
     }
-    val anilist = @Composable {
-        SettingsGroup(title = "AniList") {
+    val account = @Composable {
+        SettingsGroup(title = "Account") {
             SettingsHubRow(
-                icon = FluentuiSystemIconsPersonOutline,
-                title = "Account",
-                detail = accountDetail,
-                avatarUrl = avatarUrl,
-                useAvatar = true,
+                icon = FluentuiSystemIconsArrowSync,
+                title = "AniList link",
+                detail = aniListDetail,
                 plain = true,
                 onClick = { onOpen("account") },
             )
@@ -1409,7 +1375,7 @@ private fun SettingsHubBody(
             ) {
                 appearance()
                 playback()
-                anilist()
+                account()
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -1426,7 +1392,7 @@ private fun SettingsHubBody(
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             appearance()
             playback()
-            anilist()
+            account()
             extensions()
             downloads()
             notifications()

@@ -322,7 +322,6 @@ fun LocalFirstApp(
             ?: MutableStateFlow<site.anikitty.app.data.account.AccountUser?>(null)
     }.collectAsState()
     val profileAvatarUrl = accountProfile?.avatarUrl?.takeIf { it.isNotBlank() }
-        ?: aniListAuth.avatarUrl
 
     fun openDetail(
         anime: AnimeSummary,
@@ -934,7 +933,7 @@ fun LocalFirstApp(
                 screen = Screen.Tabs
                 tab = "profile"
                 openAccountTick++
-                aniLinkStatus = "Signing in…"
+                aniLinkStatus = "Linking AniList…"
                 aniLinkStatus = runCatching {
                     val viewer = aniList.viewer(pendingAniListToken)
                         ?: error("AniList did not accept that sign-in")
@@ -944,7 +943,7 @@ fun LocalFirstApp(
                     // The linked-account effect pulls once. A second pull here
                     // used to sit in front of Home on the same AniList lane.
                     aniLinkTick++
-                    "Signed in as @${viewer.name}"
+                    "AniList linked as @${viewer.name}"
                 }.getOrElse { e -> friendlyFailure(e.message) }
                 onConsumedAniListToken()
             }

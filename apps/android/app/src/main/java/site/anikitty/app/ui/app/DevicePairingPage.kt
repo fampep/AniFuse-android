@@ -44,7 +44,7 @@ import site.anikitty.app.ui.tv.isTelevision
 val LocalPairRequest = compositionLocalOf<(PairOffer) -> Unit> { {} }
 
 /**
- * Pair or unpair a TV, and sign this device in or out of AniList.
+ * Link or unlink AniList, and pair or unpair a TV.
  * The phone scans the TV. The TV shows the code.
  */
 @Composable
@@ -81,8 +81,8 @@ internal fun DevicePairingPage(
         Text(
             when {
                 demo -> "The demo library is not an AniList account."
-                linked -> "This device is signed in as $accountLabel."
-                else -> "This device is not signed in."
+                linked -> "AniList linked as $accountLabel."
+                else -> "AniList is not linked on this phone."
             },
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
@@ -101,9 +101,9 @@ internal fun DevicePairingPage(
             }
         } else if (linked) {
             SpaceCard(onClick = onSignOut, grabFocus = television, modifier = Modifier.fillMaxWidth()) {
-                Text("Sign out", color = palette.text, fontWeight = FontWeight.SemiBold)
+                Text("Unlink AniList", color = palette.text, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Signs this device out of AniList. Other devices stay signed in until you unpair them.",
+                    "Removes the AniList token from this phone. Your AniFuse account, profile and devices stay signed in.",
                     color = palette.muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp),
@@ -111,7 +111,7 @@ internal fun DevicePairingPage(
             }
         } else {
             SpaceCard(onClick = onSignIn, grabFocus = television, modifier = Modifier.fillMaxWidth()) {
-                Text("Sign in with AniList", color = palette.text, fontWeight = FontWeight.SemiBold)
+                Text("Link AniList", color = palette.text, fontWeight = FontWeight.SemiBold)
             }
         }
         if (television) {
@@ -180,7 +180,7 @@ internal fun DevicePairingPage(
                     SpaceCard(
                         onClick = {
                             if (!linked || demo) {
-                                note = "Sign in with AniList on this phone first."
+                                note = "Link AniList on this phone first."
                                 return@SpaceCard
                             }
                             if (!isPairCode(code)) {

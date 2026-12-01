@@ -124,6 +124,17 @@ class AccountSync(
         }
     }
 
+    /** Remove the AniList token from the sealed vault; the local link clears too. */
+    suspend fun unlinkAniListNow(): String {
+        val token = account.sessionToken ?: return "Sign in first"
+        return mutex.withLock {
+            runCatching {
+                api.unlinkAniList(token)
+                "AniList link removed"
+            }.getOrElse { it.message ?: "Unlink failed" }
+        }
+    }
+
     fun enqueueComment(anilistId: Long, body: String, episode: Int?, spoiler: Boolean) {
         offlineQueue.enqueueComment(anilistId, body, episode, spoiler)
         schedulePush(400L)
