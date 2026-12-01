@@ -49,6 +49,10 @@ class AniListSync(
     /** Bumped when force Sync supersedes a warm-only flight. */
     private val pullEpoch = AtomicLong(0L)
 
+    /** Wall-clock time of the last successful pull, for the AniList link card. */
+    @Volatile var lastSyncedAtMs: Long = 0L
+        private set
+
     data class Result(
         val imported: Int,
         val username: String?,
@@ -229,6 +233,7 @@ class AniListSync(
         }
         val frontierWarms = frontierWarmTargets(merged, advanced)
         anilistEnsurePullCurrent(epoch, pullEpoch.get())
+        lastSyncedAtMs = System.currentTimeMillis()
         return Result(
             imported = merged.size,
             username = identity.username,
