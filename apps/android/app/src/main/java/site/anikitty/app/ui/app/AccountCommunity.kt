@@ -112,6 +112,7 @@ internal fun LiveChatPanel(
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var socket by remember { mutableStateOf<WebSocket?>(null) }
+    var open by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val client = remember {
         OkHttpClient.Builder()
@@ -178,7 +179,9 @@ internal fun LiveChatPanel(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .spacePress { open = !open },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -189,9 +192,28 @@ internal fun LiveChatPanel(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
             )
-            Text(status.orEmpty(), color = palette.muted, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(status.orEmpty(), color = palette.muted, fontSize = 11.sp)
+                Text(
+                    if (open) "Close" else "Open",
+                    color = palette.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
-        LazyColumn(
+        if (!open) {
+            Text(
+                messages.lastOrNull()?.let { "@${it.username}: ${it.body}" }
+                    ?: "Tap to open the live room.",
+                color = palette.muted,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+        if (open) {
+            LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
@@ -251,6 +273,7 @@ internal fun LiveChatPanel(
                     }
                     .padding(vertical = 8.dp),
             )
+        }
         }
     }
 }
