@@ -4352,6 +4352,21 @@ fun PlayerScreen(
                 )
             }
         }
+        PlayerMenuSectionLabel("Help")
+        PlayerMenuRow(
+            label = "Report a problem",
+            showChevron = true,
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://anikitty.moe/forum.html"),
+                        ),
+                    )
+                }
+            },
+        )
     }
 
     @Composable
