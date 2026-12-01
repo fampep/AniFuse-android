@@ -1863,6 +1863,8 @@ private fun EpisodeBlock(
     val choices = remember(detail.id, seasonTabs) {
         seasonChoices(detail, seasonTabs)
     }
+    val fillerCount = slides.count { it.marker == "FILLER" }
+    val fillerSuffix = if (fillerCount > 0) " · $fillerCount filler" else ""
     val currentLabel = choices.firstOrNull { it.selected }?.label
         ?: choices.firstOrNull()?.label
         ?: detail.seasonLabel()
@@ -1870,8 +1872,8 @@ private fun EpisodeBlock(
         KittySectionHeading(
             title = "Episodes",
             subtitle = when {
-                !currentLabel.isNullOrBlank() -> "$currentLabel · $maxEp"
-                else -> "$maxEp"
+                !currentLabel.isNullOrBlank() -> "$currentLabel · $maxEp$fillerSuffix"
+                else -> "$maxEp$fillerSuffix"
             },
         )
         // Floating glass browse dock — seasons, ranges, Sub/Dub, and jump share hero grammar.

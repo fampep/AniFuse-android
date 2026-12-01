@@ -129,6 +129,14 @@ internal fun EpisodeSelectorPanel(
         }
     }
     val currentSlide = resolvedSlides.firstOrNull { it.number == episode }
+    var hideFiller by remember { mutableStateOf(false) }
+    val carouselSlides = remember(markedRangeSlides, hideFiller, episode) {
+        if (hideFiller) {
+            markedRangeSlides.filter { it.number == episode || it.marker != "FILLER" }
+        } else {
+            markedRangeSlides
+        }
+    }
     val currentTitle = currentSlide?.title?.trim().orEmpty().let { title ->
         when {
             title.isEmpty() -> "Episode $episode"
@@ -246,14 +254,33 @@ internal fun EpisodeSelectorPanel(
 
         // Stills first — Plex queue energy, AniFuse glass cards.
         if (rangeSlides.isNotEmpty()) {
-            Text(
-                "Episodes",
-                color = PlayerChrome.Paper,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Episodes",
+                    color = PlayerChrome.Paper,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (markedRangeSlides.any { it.marker == "FILLER" }) {
+                    Text(
+                        if (hideFiller) "Show filler" else "Hide filler",
+                        color = PlayerChrome.Faint,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable { hideFiller = !hideFiller }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
             EpisodeCarousel(
-                slides = markedRangeSlides,
+                slides = carouselSlides,
                 current = episode,
                 watchedThrough = watchedThrough,
                 currentProgress = positionFraction,
