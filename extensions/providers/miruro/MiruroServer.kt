@@ -28,6 +28,7 @@ import kotlin.coroutines.resume
  */
 class MiruroServer(
     private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
+    private val pages: WebPageBridge = WebPageBridge.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
@@ -98,10 +99,12 @@ class MiruroServer(
                 reply = get(url, referer = "$SITE/search?q=$query", accept = "application/json", cookie = cookie)
             }
         }
-        if (reply.challenged) error(BLOCKED)
-        if (reply.timedOut) error(TIMEOUT)
-        if (reply.code !in 200..299) error(blockedMessage(reply.code))
-        val root = runCatching { JSONObject(reply.body) }.getOrNull() ?: return null
+        if (reply.challenged || reply.code !in 200..299) {
+            // The search API is behind Bot Management even with a clearance
+            // cookie; the search *page* itself is not. Render it and read links.
+            return searchByRender(title)
+        }
+        val root = runCatching { JSONObject(reply.body) }.getOrNull() ?: return searchByRender(title)
         val rows = root.optJSONArray("data") ?: return null
         var fallback: Show? = null
         for (i in 0 until rows.length()) {
@@ -127,6 +130,22 @@ class MiruroServer(
             if (fallback == null) fallback = show
         }
         return fallback
+    }
+
+    /**
+     * Cloudflare answers 403 on `/api/search/browse` even with a clearance
+     * cookie, but `/search?q=` renders. Read the show links out of the DOM and
+     * pick the one whose slug best matches the title.
+     */
+    private suspend fun searchByRender(title: String): Show? {
+        val html = pages.render("$SITE/search?q=${URLEncoder.encode(title, "UTF-8")}") ?: return null
+        val links = SHOW_LINK_RE.findAll(html).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        if (links.isEmpty()) return null
+        val wanted = slugify(title).split('-').filter { it.length > 2 }.toSet()
+        val best = links.maxByOrNull { (_, slug) ->
+            slug.split('-').count { it in wanted }
+        } ?: return null
+        return Show(id = best.first, slug = best.second, title = title, anilistId = 0)
     }
 
     private suspend fun watchPage(show: Show, episode: Int, mode: String): String {
@@ -303,6 +322,9 @@ class MiruroServer(
 
         private val SUB_RE =
             Regex("""https?://[^"'\s\\]+/subtitles/track_\d+_([A-Za-z-]+)[^"'\s\\]*""")
+
+        private val SHOW_LINK_RE =
+            Regex("""/watch/([A-Za-z0-9_-]{16,})/([a-z0-9-]+)""")
     }
 }
 

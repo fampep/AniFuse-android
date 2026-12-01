@@ -23,11 +23,11 @@ import kotlin.coroutines.resume
  * page run its own JS first is the only way to see what the browser sees.
  */
 fun interface WebPageBridge {
-    suspend fun render(url: String, timeoutMs: Long = 8_000L): String?
+    suspend fun render(url: String): String?
 
     /** Tests and players without a WebView fall through to plain HTTP. */
     object Noop : WebPageBridge {
-        override suspend fun render(url: String, timeoutMs: Long): String? = null
+        override suspend fun render(url: String): String? = null
     }
 }
 
@@ -37,11 +37,12 @@ class WebViewPageBridge(
     private val userAgent: String =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/131.0.0.0 Mobile Safari/537.36",
+    private val timeoutMs: Long = 8_000L,
 ) : WebPageBridge {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
 
-    override suspend fun render(url: String, timeoutMs: Long): String? =
+    override suspend fun render(url: String): String? =
         suspendCancellableCoroutine { cont ->
             main.post {
                 var done = false
