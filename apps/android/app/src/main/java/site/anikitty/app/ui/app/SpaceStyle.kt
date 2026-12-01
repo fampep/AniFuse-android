@@ -197,18 +197,14 @@ fun SpacePageHeader(
             if (!eyebrow.isNullOrBlank()) {
                 Text(
                     eyebrow.uppercase(),
+                    style = site.anikitty.app.ui.theme.KittyType.label,
                     color = palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.8.sp,
                 )
             }
             Text(
                 text = title,
+                style = site.anikitty.app.ui.theme.KittyType.title,
                 color = palette.text,
-                fontWeight = FontWeight.Black,
-                fontSize = 28.sp,
-                letterSpacing = (-0.6).sp,
             )
             if (subtitle.isNotBlank()) {
                 Text(
@@ -380,10 +376,8 @@ fun SpaceLabel(text: String, padded: Boolean = true) {
     Text(
         text = text,
         modifier = if (padded) Modifier.padding(horizontal = 20.dp) else Modifier,
+        style = site.anikitty.app.ui.theme.KittyType.label,
         color = LocalKittyPalette.current.muted,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        letterSpacing = 1.8.sp,
     )
 }
 

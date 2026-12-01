@@ -49,24 +49,27 @@ data class HomeSectionState(
 )
 
 object HomeCatalog {
+    /**
+     * Home v2 order: what you are watching first, then discovery.
+     * "Upcoming" is no longer a home shelf — it has its own page.
+     */
     val sections = listOf(
-        HomeSection("featured", "Featured"),
         HomeSection("continue", "Continue watching"),
-        HomeSection("trending", "Trending Now"),
+        HomeSection("featured", "Featured"),
         HomeSection("fresh", "Recently Updated"),
+        HomeSection("trending", "Trending Now"),
         HomeSection("popular", "Popular Anime"),
         HomeSection("foryou", "Recommended For You"),
         HomeSection("rated", "Top Rated"),
-        HomeSection("upcoming", "Upcoming Anime"),
-        HomeSection("gems", "Hidden Gems"),
         HomeSection("recent", "Recently Added"),
         HomeSection("because", "Because You Watched"),
+        HomeSection("season", "This season"),
+        HomeSection("gems", "Hidden Gems"),
         HomeSection("airing", "Top airing"),
         HomeSection("top", "Top 10"),
         HomeSection("plan", "Plan to watch"),
         HomeSection("network", "Network"),
         HomeSection("collection", "Collection"),
-        HomeSection("season", "This season"),
         HomeSection("genres", "Genres"),
     )
 
@@ -95,14 +98,35 @@ class HomeLayoutStore(context: Context) {
     private var tick by mutableIntStateOf(0)
 
     init {
-        // First run after the focused-home change: hide the noise shelves unless
-        // the user has already arranged their home. Idempotent because HIDDEN is
-        // set here, so the guard is false from the second construction onward.
-        val neverCustomized = !prefs.contains(ORDER) && !prefs.contains(HIDDEN) &&
-            !prefs.contains("order_phone") && !prefs.contains("hidden_phone")
-        if (neverCustomized) {
-            prefs.edit().putString(HIDDEN, HomeCatalog.hiddenByDefault.joinToString(",")).apply()
+        migrateToV3()
+    }
+
+    /**
+     * Home v2 rewrite: Continue watching moves to the top and the Upcoming rail
+     * leaves the page (it has a dedicated screen now). A saved v2 order is kept
+     * for everything else so nobody loses their arrangement.
+     */
+    private fun migrateToV3() {
+        if (prefs.contains(ORDER)) return
+        val known = HomeCatalog.sections.map { it.id }
+        val savedOrder = prefs.getString(LEGACY_ORDER, null)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it in known }
+            .orEmpty()
+        val order = if (savedOrder.isEmpty()) {
+            known
+        } else {
+            (listOf("continue") + savedOrder.filter { it != "continue" })
+                .distinct()
+                .let { ids -> ids + known.filter { it !in ids } }
         }
+        val hidden = prefs.getString(LEGACY_HIDDEN, null)
+            ?: HomeCatalog.hiddenByDefault.joinToString(",")
+        prefs.edit()
+            .putString(ORDER, order.joinToString(","))
+            .putString(HIDDEN, hidden)
+            .apply()
     }
 
     fun sections(): List<HomeSectionState> {
@@ -145,6 +169,8 @@ class HomeLayoutStore(context: Context) {
         prefs.edit()
             .remove(ORDER)
             .remove(HIDDEN)
+            .remove(LEGACY_ORDER)
+            .remove(LEGACY_HIDDEN)
             .remove("order_phone")
             .remove("hidden_phone")
             .remove("order_tv")
@@ -183,8 +209,10 @@ class HomeLayoutStore(context: Context) {
     }
 
     companion object {
-        const val ORDER = "order_v2"
-        const val HIDDEN = "hidden_v2"
+        const val ORDER = "order_v3"
+        const val HIDDEN = "hidden_v3"
+        const val LEGACY_ORDER = "order_v2"
+        const val LEGACY_HIDDEN = "hidden_v2"
         const val KEY_HERO_AUTOPLAY = "hero_autoplay"
     }
 }

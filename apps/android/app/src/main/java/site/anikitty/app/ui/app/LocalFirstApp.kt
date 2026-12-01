@@ -246,6 +246,7 @@ private sealed class Screen {
     data object Continue : Screen()
     data object Providers : Screen()
     data object Inbox : Screen()
+    data object Upcoming : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1111,6 +1112,7 @@ fun LocalFirstApp(
         screen == Screen.Schedule ||
         screen == Screen.Providers ||
         screen == Screen.Inbox ||
+        screen == Screen.Upcoming ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1123,7 +1125,8 @@ fun LocalFirstApp(
         when {
             screen is Screen.Detail -> popDetailOrTabs()
             screen == Screen.Continue || screen == Screen.Schedule ||
-                screen == Screen.Providers || screen == Screen.Inbox -> screen = Screen.Tabs
+                screen == Screen.Providers || screen == Screen.Inbox ||
+                screen == Screen.Upcoming -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
@@ -1162,6 +1165,39 @@ fun LocalFirstApp(
                 DockOverlay(
                     tabs = tabs,
                     selectedId = "discover",
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.Upcoming -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                Box(Modifier.fillMaxSize().stageHazeSource()) {
+                    UpcomingPage(
+                        load = {
+                            val catalog = TmdbCatalog.shared(context)
+                            val dated = withContext(Dispatchers.IO) {
+                                catalog.upcomingTitles(limit = 30)
+                            }
+                            dated.mapNotNull { item ->
+                                runCatching { aniList.media(item.anilistId) }
+                                    .getOrNull()
+                                    ?.let { it to item.dateLabel }
+                            }
+                        },
+                        onOpen = { anime -> openDetail(anime, null) },
+                        onBack = { screen = Screen.Tabs },
+                    )
+                }
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = "home",
                     profileImageUrl = profileAvatarUrl,
                     onSelect = { id ->
                         screen = Screen.Tabs
@@ -1315,6 +1351,7 @@ fun LocalFirstApp(
                     onOpenAccount = { tab = "profile" },
                     onOpenNotifications = { screen = Screen.Inbox },
                     onSeeAllContinue = { screen = Screen.Continue },
+                    onOpenUpcoming = { screen = Screen.Upcoming },
                     homeLayout = homeLayout,
                     shelfName = homeShelfName,
                     onShelfName = { homeShelfName = it },
@@ -2441,6 +2478,7 @@ private fun HomeFeed(
     onOpenAccount: () -> Unit,
     onOpenNotifications: () -> Unit = {},
     onSeeAllContinue: () -> Unit,
+    onOpenUpcoming: () -> Unit = {},
     homeLayout: HomeLayoutStore,
     shelfName: String,
     onShelfName: (String) -> Unit,
@@ -2851,7 +2889,8 @@ private fun HomeFeed(
                     .filter { it.status.equals("RELEASING", ignoreCase = true) && it.onShelf(shelf) }
                     .distinctBy { it.id }
                     .take(homeAdaptive.shelfTake)
-                val upcomingItems = upcoming.filter { it.onShelf(shelf) }.take(homeAdaptive.shelfTake)
+                // Upcoming moved to its own screen; the home shelves stay playable.
+                val upcomingItems = emptyList<AnimeSummary>()
                 val listedIds = history.mapNotNull { entry ->
                     entry.anilistId.takeIf { !entry.listStatus.isNullOrBlank() }
                 }.toSet()
@@ -2945,6 +2984,12 @@ private fun HomeFeed(
                     }
                     item(key = "shelves", contentType = "chips") {
                         HomeShelfChips(selected = shelf, onSelect = { onShelfName(it.name) })
+                    }
+                    item(key = "quick-links", contentType = "links") {
+                        HomeQuickLinks(
+                            onOpenUpcoming = onOpenUpcoming,
+                            onOpenSchedule = onOpenSchedule,
+                        )
                     }
                     item(key = "shelf-gap", contentType = "gap") {
                         Spacer(modifier = Modifier.height(10.dp))

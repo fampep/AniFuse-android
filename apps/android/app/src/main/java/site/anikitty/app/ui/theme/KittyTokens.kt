@@ -9,10 +9,67 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** True while the sample library is on screen. Never means an AniList session. */
 val LocalDemoMode = staticCompositionLocalOf { false }
+
+/**
+ * One type scale for the whole app. Screens pick a role instead of passing
+ * raw `fontSize` values, so headings and labels stay the same everywhere.
+ */
+object KittyType {
+    /** Page hero: "Continue watching". */
+    val display = TextStyle(
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Black,
+        letterSpacing = (-0.8).sp,
+    )
+
+    /** Screen header title. */
+    val title = TextStyle(
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        fontWeight = FontWeight.Black,
+        letterSpacing = (-0.6).sp,
+    )
+
+    /** Card and sheet titles. */
+    val heading = TextStyle(
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp,
+    )
+
+    /** Row and body copy. */
+    val body = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+    )
+
+    /** Eyebrows, section labels, chips. */
+    val label = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.8.sp,
+    )
+
+    /** Times, counts, sizes — pair with tabular figures. */
+    val mono = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        fontFamily = FontFamily.Monospace,
+    )
+}
 
 /** Spacing steps used by cards, rows, and page gutters. */
 object KittySpace {

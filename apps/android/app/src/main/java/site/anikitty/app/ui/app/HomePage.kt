@@ -181,6 +181,68 @@ internal fun HomeBar(
     }
 }
 
+/**
+ * Two compact doors under the shelf chips: Upcoming has its own page now,
+ * and Schedule stays one tap from Home.
+ */
+@Composable
+internal fun HomeQuickLinks(
+    onOpenUpcoming: () -> Unit,
+    onOpenSchedule: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md),
+        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+    ) {
+        HomeQuickLink(
+            label = "Upcoming",
+            detail = "Not aired yet",
+            onClick = onOpenUpcoming,
+            modifier = Modifier.weight(1f),
+        )
+        HomeQuickLink(
+            label = "Schedule",
+            detail = "Airing this week",
+            onClick = onOpenSchedule,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun HomeQuickLink(
+    label: String,
+    detail: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(KittyRadius.button)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(palette.surface.copy(alpha = 0.55f))
+            .border(0.5.dp, palette.hairline, shape)
+            .spacePress(onClick)
+            .padding(horizontal = KittySpace.md, vertical = 12.dp),
+    ) {
+        Text(
+            text = label,
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+        )
+        Text(
+            text = detail,
+            color = palette.muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 1.dp),
+        )
+    }
+}
+
 @Composable
 internal fun HomeFeatured(
     items: List<AnimeSummary>,

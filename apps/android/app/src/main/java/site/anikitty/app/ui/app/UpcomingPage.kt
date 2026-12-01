@@ -1,0 +1,257 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.mediaFormatLabel
+import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.ui.theme.LocalKittyPalette
+
+/**
+ * Everything announced but not aired yet. Lives outside Home so the home
+ * shelves stay about what you can watch right now.
+ */
+@Composable
+fun UpcomingPage(
+    load: suspend () -> List<Pair<AnimeSummary, String>>,
+    onOpen: (AnimeSummary) -> Unit,
+    onBack: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    var items by remember { mutableStateOf<List<Pair<AnimeSummary, String>>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val result = runCatching { load() }
+        failed = result.isFailure
+        items = result.getOrDefault(emptyList())
+    }
+
+    val groups = remember(items) { groupUpcoming(items.orEmpty()) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.page),
+        contentPadding = PaddingValues(bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+    ) {
+        item(key = "upcoming-header") {
+            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                SpacePageHeader(
+                    title = "Upcoming",
+                    subtitle = "Announced and not aired yet",
+                    onBack = onBack,
+                    eyebrow = "NEXT",
+                )
+            }
+        }
+
+        when {
+            items == null -> item(key = "upcoming-loading") {
+                UpcomingNote("Finding what is next…")
+            }
+
+            groups.isEmpty() -> item(key = "upcoming-empty") {
+                UpcomingNote(
+                    if (failed) {
+                        "Could not reach the catalog. Try again in a moment."
+                    } else {
+                        "Nothing announced yet. New seasons appear here first."
+                    }
+                )
+            }
+
+            else -> groups.forEach { (month, rows) ->
+                item(key = "month-$month") {
+                    UpcomingMonthHeader(month, rows.size)
+                }
+                items(rows, key = { it.first.id }) { entry ->
+                    UpcomingRow(anime = entry.first, date = entry.second, onOpen = onOpen)
+                }
+            }
+        }
+    }
+}
+
+private val upcomingMonths = mapOf(
+    "Jan" to "January",
+    "Feb" to "February",
+    "Mar" to "March",
+    "Apr" to "April",
+    "May" to "May",
+    "Jun" to "June",
+    "Jul" to "July",
+    "Aug" to "August",
+    "Sep" to "September",
+    "Oct" to "October",
+    "Nov" to "November",
+    "Dec" to "December",
+)
+
+private fun monthLabel(raw: String): String {
+    val label = raw.trim()
+    if (label.isEmpty()) return "Date to be announced"
+    upcomingMonths[label.take(3)]?.let { return it }
+    return if (label.equals("Soon", ignoreCase = true)) "Date to be announced" else "Coming soon"
+}
+
+internal fun groupUpcoming(
+    items: List<Pair<AnimeSummary, String>>,
+): List<Pair<String, List<Pair<AnimeSummary, String>>>> {
+    if (items.isEmpty()) return emptyList()
+    val order = mutableListOf<String>()
+    val buckets = linkedMapOf<String, MutableList<Pair<AnimeSummary, String>>>()
+    items.forEach { entry ->
+        val month = monthLabel(entry.second)
+        val bucket = buckets.getOrPut(month) {
+            order += month
+            mutableListOf()
+        }
+        bucket += entry
+    }
+    return order.mapNotNull { month -> buckets[month]?.let { month to it } }
+}
+
+internal fun upcomingMetaLine(anime: AnimeSummary): String = listOfNotNull(
+    anime.format?.let { mediaFormatLabel(it) ?: it },
+    anime.episodes?.takeIf { it > 0 }?.let { "$it episodes" },
+    anime.season?.takeIf { it.isNotBlank() }?.let { season ->
+        anime.seasonYear?.let { year -> "$season $year" } ?: season
+    } ?: anime.seasonYear?.let { "$it" },
+    anime.averageScore?.takeIf { it > 0 }?.let { "$it%" },
+).joinToString(" · ")
+
+@Composable
+private fun UpcomingMonthHeader(month: String, count: Int) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = month.uppercase(),
+            color = palette.muted,
+            style = KittyType.label,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "$count",
+            color = palette.faint,
+            style = KittyType.label,
+        )
+    }
+}
+
+@Composable
+private fun UpcomingRow(
+    anime: AnimeSummary,
+    date: String,
+    onOpen: (AnimeSummary) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(anime) }
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KittyImage(
+            url = anime.coverImageUrl,
+            contentDescription = null,
+            widthPx = 240,
+            heightPx = 340,
+            modifier = Modifier
+                .size(width = 58.dp, height = 82.dp)
+                .clip(RoundedCornerShape(KittyRadius.sm)),
+        )
+        Spacer(modifier = Modifier.width(KittySpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = anime.title,
+                color = palette.text,
+                style = KittyType.heading,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = upcomingMetaLine(anime)
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    color = palette.muted,
+                    style = KittyType.body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(KittySpace.sm))
+        Text(
+            text = date,
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            style = KittyType.label,
+        )
+    }
+}
+
+@Composable
+private fun UpcomingNote(text: String) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+    ) {
+        Text(
+            text = text,
+            color = palette.muted,
+            style = KittyType.body,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 32.dp, bottom = 12.dp),
+        )
+    }
+}
