@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pause
@@ -113,7 +114,7 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSources: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
+    onSubtitles: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
     onNext: () -> Unit,
     onScrub: (Float) -> Unit,
@@ -371,6 +372,12 @@ internal fun AniFusePlayerChrome(
                     width = controlW,
                 )
             }
+            Vjs10BarIcon(
+                icon = Icons.Outlined.ClosedCaption,
+                description = "Subtitles",
+                onClick = onSubtitles,
+                width = controlW,
+            )
             LiveClockText(
                 player = player,
                 scrubbing = scrubbing,

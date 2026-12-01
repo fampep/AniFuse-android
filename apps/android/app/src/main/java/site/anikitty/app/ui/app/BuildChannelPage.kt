@@ -58,6 +58,7 @@ import site.anikitty.app.data.updates.AppReleaseClient
 import site.anikitty.app.data.updates.appReleaseListCache
 import site.anikitty.app.data.updates.BuildChannel
 import site.anikitty.app.data.updates.BuildChannelStore
+import site.anikitty.app.data.updates.ForgePulse
 import site.anikitty.app.data.updates.InstallDecision
 import site.anikitty.app.data.updates.PullRequestChange
 import site.anikitty.app.data.updates.canRequestInstall
@@ -189,6 +190,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
     var progress by remember { mutableIntStateOf(-1) }
     var notice by remember { mutableStateOf<String?>(null) }
     var replaceUrl by remember { mutableStateOf<String?>(null) }
+    var forge by remember { mutableStateOf<ForgePulse?>(null) }
 
     fun reload(force: Boolean = false) {
         loading = force || releases.isEmpty()
@@ -205,6 +207,9 @@ fun BuildChannelPage(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(Unit) {
+        forge = runCatching { client.loadForgePulse() }.getOrNull()
+    }
 
     val stable = channelBuild(BuildChannel.Stable, releases)
     val devs = devBuildsSinceStable(numberedReleases(releases))
@@ -276,6 +281,89 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
+        }
+        forge?.let { pulse ->
+            val active = pulse.building?.let { building ->
+                pulse.runs.firstOrNull { it.sha == building.sha } ?: building
+            } ?: pulse.runs.firstOrNull()
+            if (active != null) {
+                item {
+                    val buildingNow = pulse.building != null
+                    val dotColor = when {
+                        buildingNow -> palette.accent
+                        active.status == "success" -> Color(0xFF3DDC84)
+                        active.status == "failure" || active.status == "cancelled" -> Color(0xFFFF5C5C)
+                        else -> palette.muted
+                    }
+                    val activeTitle = active.title.ifBlank {
+                        pulse.commits.firstOrNull { it.short == active.sha }?.message.orEmpty()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("●", color = dotColor, fontSize = 11.sp)
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                if (buildingNow) {
+                                    "Building now"
+                                } else {
+                                    "Last build ${forgeStatusWord(active.status)}"
+                                },
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(active.sha, color = palette.muted, fontSize = 12.sp)
+                        }
+                        Text(
+                            activeTitle.ifBlank { "Fresh commits are on the bench." },
+                            color = palette.muted,
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "Updated ${forgeAge(active.updated.ifBlank { active.started })}",
+                            color = palette.muted,
+                            fontSize = 12.sp,
+                        )
+                        pulse.commits.take(3).forEach { commit ->
+                            Row(
+                                modifier = Modifier.padding(top = 2.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    commit.short,
+                                    color = palette.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    commit.message,
+                                    color = palette.text,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    forgeAge(commit.date),
+                                    color = palette.muted,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         when {
             loading -> item {
@@ -583,3 +671,25 @@ private fun formatReleaseDate(raw: String): String {
         DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()).format(zoned)
     }.getOrDefault(raw.take(10))
 }
+
+private fun forgeStatusWord(status: String): String = when (status.lowercase()) {
+    "running" -> "running"
+    "queued", "waiting" -> "queued"
+    "success" -> "succeeded"
+    "failure" -> "failed"
+    "cancelled" -> "cancelled"
+    else -> status.ifBlank { "updated" }
+}
+
+private fun forgeAge(raw: String): String {
+    if (raw.isBlank()) return "just now"
+    val parsed = runCatching { OffsetDateTime.parse(raw) }.getOrNull() ?: return ""
+    val minutes = java.time.Duration.between(parsed, OffsetDateTime.now()).toMinutes()
+    return when {
+        minutes <= 0 -> "just now"
+        minutes < 60 -> "${minutes}m ago"
+        minutes < 24 * 60 -> "${minutes / 60}h ago"
+        else -> "${minutes / (24 * 60)}d ago"
+    }
+}
+

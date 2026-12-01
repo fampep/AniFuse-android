@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -48,6 +49,30 @@ data class PublishedBuild(
     val channel: BuildChannel
         get() = if (prerelease) BuildChannel.Dev else BuildChannel.Stable
 }
+
+/** One commit in the public forge pulse. */
+data class ForgeCommit(
+    val short: String,
+    val message: String,
+    val author: String,
+    val date: String,
+)
+
+/** One Actions run in the public forge pulse. */
+data class ForgeRun(
+    val status: String,
+    val sha: String,
+    val title: String,
+    val started: String,
+    val updated: String,
+)
+
+/** `/api/git.json` — the public commits/build feed the website also renders. */
+data class ForgePulse(
+    val commits: List<ForgeCommit>,
+    val runs: List<ForgeRun>,
+    val building: ForgeRun?,
+)
 
 class BuildChannelStore(context: Context) {
     private val prefs = context.getSharedPreferences("anikitty_builds", Context.MODE_PRIVATE)
@@ -105,6 +130,19 @@ class AppReleaseClient(
         }
     }
 
+    /** Live commits + build status from the same public feed the website uses. */
+    suspend fun loadForgePulse(): ForgePulse = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("https://anikitty.moe/api/git.json")
+            .header("User-Agent", "AniFuse")
+            .header("Accept", "application/json")
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("Forge feed returned ${response.code}")
+            parseForgePulse(JSONObject(response.body?.string().orEmpty()))
+        }
+    }
+
     suspend fun download(url: String, dest: File, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
@@ -134,6 +172,51 @@ class AppReleaseClient(
         }
     }
 }
+
+fun parseForgePulse(root: JSONObject): ForgePulse {
+    val commits = root.optJSONArray("commits")?.let { array ->
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i)
+                if (item != null) {
+                    add(
+                        ForgeCommit(
+                            short = item.optString("short"),
+                            message = item.optString("message"),
+                            author = item.optString("author"),
+                            date = item.optString("date"),
+                        ),
+                    )
+                }
+            }
+        }
+    }.orEmpty()
+    val runs = root.optJSONArray("runs")?.let { array ->
+        buildList {
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let { add(parseForgeRun(it)) }
+            }
+        }
+    }.orEmpty()
+    val building = root.optJSONObject("building")?.let { item ->
+        ForgeRun(
+            status = item.optString("status").ifBlank { "running" },
+            sha = item.optString("sha"),
+            title = "",
+            started = item.optString("started"),
+            updated = "",
+        )
+    }
+    return ForgePulse(commits = commits, runs = runs, building = building)
+}
+
+private fun parseForgeRun(item: JSONObject) = ForgeRun(
+    status = item.optString("status"),
+    sha = item.optString("sha"),
+    title = item.optString("title"),
+    started = item.optString("started"),
+    updated = item.optString("updated"),
+)
 
 fun parseReleases(array: JSONArray): List<PublishedBuild> {
     val out = ArrayList<PublishedBuild>(array.length())
