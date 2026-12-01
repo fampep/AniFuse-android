@@ -173,10 +173,13 @@ class AccountApi(
             val arr = json.optJSONArray("gifs") ?: JSONArray()
             buildList {
                 for (i in 0 until arr.length()) {
-                    val row = arr.optJSONObject(i) ?: continue
-                    val url = row.optString("url").trim()
-                    if (!url.startsWith("https://")) continue
-                    add(GifDto(preview = row.optString("preview").ifBlank { url }, url = url))
+                    val row = arr.optJSONObject(i)
+                    if (row != null) {
+                        val url = row.optString("url").trim()
+                        if (url.startsWith("https://")) {
+                            add(GifDto(preview = row.optString("preview").ifBlank { url }, url = url))
+                        }
+                    }
                 }
             }
         }
