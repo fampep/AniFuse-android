@@ -55,13 +55,14 @@ fun UpcomingPage(
     load: suspend () -> List<Pair<AnimeSummary, String>>,
     onOpen: (AnimeSummary) -> Unit,
     onPlan: (AnimeSummary) -> Unit = {},
+    plannedIds: Set<Int> = emptySet(),
     onBack: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     var items by remember { mutableStateOf<List<Pair<AnimeSummary, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
-    var planned by remember { mutableStateOf(setOf<Int>()) }
+    var planned by remember(plannedIds) { mutableStateOf(plannedIds) }
 
     LaunchedEffect(reloadKey) {
         items = null

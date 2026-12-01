@@ -1221,6 +1221,10 @@ fun LocalFirstApp(
                                 }
                             }
                         },
+                        plannedIds = history
+                            .filter { it.listStatus.equals("PLANNING", ignoreCase = true) }
+                            .map { it.anilistId }
+                            .toSet(),
                         onBack = { screen = Screen.Tabs },
                     )
                 }
