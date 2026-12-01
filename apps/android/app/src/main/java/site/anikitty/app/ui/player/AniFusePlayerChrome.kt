@@ -91,6 +91,7 @@ internal fun AniFusePlayerChrome(
     playing: Boolean,
     speedLabel: String,
     @Suppress("UNUSED_PARAMETER") qualityLabel: String,
+    sleepLeft: String? = null,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
     showNext: Boolean,
@@ -218,7 +219,8 @@ internal fun AniFusePlayerChrome(
                 }
                 val speedPart = speedLabel.trim()
                     .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
-                val subline = listOf(episodeLine, statusPill, speedPart.orEmpty())
+                val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
+                val subline = listOf(episodeLine, statusPill, speedPart.orEmpty(), sleepPart.orEmpty())
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                     .joinToString("  ·  ")

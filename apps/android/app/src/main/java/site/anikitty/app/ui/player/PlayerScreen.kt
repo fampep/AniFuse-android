@@ -5716,6 +5716,7 @@ fun PlayerScreen(
                         },
                         playing = playing,
                         speedLabel = speedLabel(playbackSpeed),
+                        sleepLeft = if (sleepChoice != 0) "Sleep ${sleepLabel(sleepChoice)}" else null,
                         qualityLabel = shortQuality(qualityLabel),
                         showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
                         showPrevious = chromeShowsPreviousEpisode(

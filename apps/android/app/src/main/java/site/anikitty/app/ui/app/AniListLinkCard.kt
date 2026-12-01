@@ -29,6 +29,16 @@ import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.theme.LocalKittyPalette
 
+private fun syncAge(atMs: Long): String {
+    val minutes = ((System.currentTimeMillis() - atMs) / 60_000L).coerceAtLeast(0L)
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "${minutes}m ago"
+        minutes < 24 * 60 -> "${minutes / 60}h ago"
+        else -> "${minutes / (24 * 60)}d ago"
+    }
+}
+
 /**
  * AniList is a link, not the profile. The AniFuse account owns the avatar, bio
  * and device list; this card only connects lists, scores and progress.
@@ -39,6 +49,7 @@ internal fun AniListLinkCard(
     username: String?,
     syncLabel: String?,
     pendingPushCount: Int,
+    lastSyncAtMs: Long = 0L,
     autoSync: Boolean,
     onAutoSync: (Boolean) -> Unit,
     onLink: () -> Unit,
@@ -97,9 +108,13 @@ internal fun AniListLinkCard(
             lineHeight = 17.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
-        if (linked && !syncLabel.isNullOrBlank()) {
+        if (linked) {
+            val syncLine = listOfNotNull(
+                syncLabel?.takeIf { it.isNotBlank() },
+                if (lastSyncAtMs > 0L) "last sync ${syncAge(lastSyncAtMs)}" else "no sync yet",
+            ).joinToString("  ·  ")
             Text(
-                syncLabel,
+                syncLine,
                 color = palette.muted,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp),

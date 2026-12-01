@@ -870,6 +870,7 @@ internal fun SettingsFeed(
                                 username = aniListAuth.username,
                                 syncLabel = syncLabel,
                                 pendingPushCount = pendingPushCount,
+                                lastSyncAtMs = aniListSync.lastSyncedAtMs,
                                 autoSync = aniListAutoSync,
                                 onAutoSync = onAniListAutoSync,
                                 onLink = { AniListOAuth.openAuthorize(context) },
