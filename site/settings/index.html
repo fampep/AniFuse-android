@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings — AniFuse</title>
+  <meta name="description" content="AniFuse account settings — sign in, vault sync, and cloud profile.">
+  <meta name="theme-color" content="#05070b">
+  <link rel="icon" href="/assets/icon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=fuse21">
+</head>
+<body class="app-page" data-page="settings">
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-mark"></div>
+    <div class="atmosphere-glow"></div>
+    <div class="atmosphere-grain"></div>
+  </div>
+
+  <header class="top" id="topbar">
+    <a class="logo" href="/" aria-label="AniFuse home">
+      <img src="/assets/icon.png" width="32" height="32" alt="">
+      <span>AniFuse</span>
+    </a>
+    <nav aria-label="Primary">
+      <a href="/#inside">Inside</a>
+      <a href="/chat/">Chat</a>
+      <a href="/profile/">Profile</a>
+      <a href="/settings/" aria-current="page">Settings</a>
+      <a href="/#builds">Downloads</a>
+    </nav>
+  </header>
+
+  <main class="page-main">
+    <header class="page-head">
+      <p class="eyebrow">CONTROL</p>
+      <h1>Settings</h1>
+      <p>Account, vault, and community — mirrored from the Android Profile hub.</p>
+    </header>
+
+    <div class="settings-grid">
+      <section class="settings-card">
+        <h2>Account</h2>
+        <p class="settings-detail" data-signed-hide>Sign in to sync your encrypted vault and join chat.</p>
+        <p class="settings-detail" data-signed-show>Signed in as <strong data-user-name></strong></p>
+
+        <div class="chat-auth" data-signed-hide id="chat-auth">
+          <input type="email" id="chat-email" placeholder="Email" required>
+          <input type="password" id="chat-password" placeholder="Password" minlength="10" required>
+          <input type="text" id="chat-username" placeholder="Username (create)" minlength="3" maxlength="24">
+          <div class="chat-auth-actions">
+            <button type="button" class="btn ghost" id="chat-login">Sign in</button>
+            <button type="button" class="btn solid" id="chat-register">Create</button>
+          </div>
+          <p class="chat-status" id="chat-status"></p>
+        </div>
+
+        <div class="settings-actions" data-signed-show>
+          <a class="btn solid sm" href="/profile/">Edit profile</a>
+          <button type="button" class="btn ghost sm" id="account-logout">Sign out</button>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <h2>Community</h2>
+        <div class="settings-links">
+          <a class="settings-row" href="/chat/">
+            <strong>Live chat</strong>
+            <span>Same room as the app · GIF replies</span>
+          </a>
+          <a class="settings-row" href="/comments/">
+            <strong>Comments</strong>
+            <span>Title threads with KLIPY GIFs</span>
+          </a>
+          <a class="settings-row" href="/profile/">
+            <strong>Profile</strong>
+            <span>GIF avatar · banner · bio</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <h2>App</h2>
+        <div class="settings-links">
+          <a class="settings-row" href="/#builds">
+            <strong>Downloads</strong>
+            <span>Stable + rolling dev APKs</span>
+          </a>
+          <a class="settings-row" href="https://git.anikitty.moe/anifuse/anifuse-android" rel="noopener">
+            <strong>Source</strong>
+            <span>Forgejo · Apache 2.0</span>
+          </a>
+        </div>
+        <p class="settings-note">Player, Home layout, and extensions live in the Android Settings hub — this page is the web twin for account + community.</p>
+      </section>
+    </div>
+  </main>
+
+  <nav class="app-dock" aria-label="App pages">
+    <a href="/" data-dock="home"><span>Home</span></a>
+    <a href="/chat/" data-dock="chat"><span>Chat</span></a>
+    <a href="/comments/" data-dock="comments"><span>Comments</span></a>
+    <a href="/profile/" data-dock="profile"><span>Profile</span></a>
+    <a href="/settings/" data-dock="settings" class="is-on"><span>Settings</span></a>
+  </nav>
+
+  <script src="/account.js?v=fuse21"></script>
+  <script src="/settings/page.js?v=fuse21"></script>
+</body>
+</html>

@@ -236,6 +236,7 @@ fun AppRoot(
             accountApi = accountApi,
             accountSync = accountSync,
             onAccountSignOut = {
+                accountSync?.clearProfile()
                 accountStore.clear()
                 accountReady = false
             },

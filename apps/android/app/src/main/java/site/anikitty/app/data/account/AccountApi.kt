@@ -88,6 +88,21 @@ class AccountApi(
         parseUser(json.getJSONObject("user"))
     }
 
+    /** Update the KLIPY avatar/banner or bio. Null fields stay unchanged. */
+    suspend fun patchProfile(
+        token: String,
+        avatarUrl: String? = null,
+        bannerUrl: String? = null,
+        bio: String? = null,
+    ): AccountUser = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+        if (avatarUrl != null) body.put("avatar_url", avatarUrl)
+        if (bannerUrl != null) body.put("banner_url", bannerUrl)
+        if (bio != null) body.put("bio", bio)
+        val json = patchJson("/v1/me", body, token)
+        parseUser(json.getJSONObject("user"))
+    }
+
     suspend fun heartbeat(token: String) = withContext(Dispatchers.IO) {
         runCatching { postJson("/v1/heartbeat", JSONObject(), token) }
         Unit
@@ -255,6 +270,12 @@ class AccountApi(
         return readBody(conn)
     }
 
+    private fun patchJson(path: String, body: JSONObject, token: String?): JSONObject {
+        val conn = open(path, "PATCH", token)
+        writeBody(conn, body)
+        return readBody(conn)
+    }
+
     private fun deleteJson(path: String, token: String?): JSONObject {
         val conn = open(path, "DELETE", token)
         return readBody(conn)
@@ -271,7 +292,7 @@ class AccountApi(
                 setRequestProperty("Authorization", "Bearer $token")
             }
             doInput = true
-            if (method == "POST" || method == "PUT") doOutput = true
+            if (method == "POST" || method == "PUT" || method == "PATCH") doOutput = true
         }
         return conn
     }

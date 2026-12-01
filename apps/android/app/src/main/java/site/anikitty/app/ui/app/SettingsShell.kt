@@ -83,6 +83,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -549,6 +550,10 @@ internal fun SettingsFeed(
     val selectedId by catalog.selectedId.collectAsState()
     val resolvers by catalog.resolvers.collectAsState()
     val installedExt by catalog.extensions.installed.collectAsState()
+    val accountProfile by remember(accountSync) {
+        accountSync?.profile
+            ?: MutableStateFlow<site.anikitty.app.data.account.AccountUser?>(null)
+    }.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var extensionStatus by remember { mutableStateOf<String?>(null) }
@@ -724,9 +729,15 @@ internal fun SettingsFeed(
                                 demo -> "Demo library"
                                 isLinked -> aniListAuth.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
                                     ?: accountLabel.ifBlank { "Signed in" }
+                                !accountProfile?.username.isNullOrBlank() ->
+                                    "@${accountProfile?.username} · AniFuse account"
+                                !accountStore?.username.isNullOrBlank() ->
+                                    "@${accountStore?.username} · AniFuse account"
                                 else -> "Not signed in"
                             },
-                            avatarUrl = linkTick.let { aniListAuth.avatarUrl },
+                            avatarUrl = accountProfile?.avatarUrl?.takeIf { it.isNotBlank() }
+                                ?: accountStore?.avatarUrl?.takeIf { it.isNotBlank() }
+                                ?: linkTick.let { aniListAuth.avatarUrl },
                             homeShown = homeShown,
                             sourceName = selectedName,
                             apiEndpoint = apiEndpoint,

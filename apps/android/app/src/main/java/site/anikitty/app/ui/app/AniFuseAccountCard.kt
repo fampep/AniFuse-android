@@ -3,10 +3,13 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,6 +18,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,21 +27,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
-import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 
 /**
  * AniFuse cloud account — Argon2id register/login, sealed vault sync,
  * AniList linkable through [AccountSync].
+ *
+ * The banner and avatar are KLIPY GIFs, so they animate wherever Coil's
+ * GifDecoder is installed. Profile fields are refreshed from `/v1/me` on
+ * composition and after every sync, which is how edits made on
+ * anikitty.moe/profile/ reach the app.
  */
 @Composable
 internal fun AniFuseAccountCard(
@@ -49,167 +64,261 @@ internal fun AniFuseAccountCard(
 ) {
     val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     var email by remember { mutableStateOf(accountStore.email.orEmpty()) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val signedIn = accountStore.signedIn
+    var signedIn by remember { mutableStateOf(accountStore.signedIn) }
+    val profile by accountSync.profile.collectAsState()
+    val shape = RoundedCornerShape(18.dp)
+
+    // Pick up GIFs set on the website without restarting the app.
+    LaunchedEffect(signedIn) {
+        if (signedIn) accountSync.refreshProfile()
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 12.dp)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .kittyFloatingChrome(shape = shape, elevation = 12.dp),
     ) {
-        Text(
-            "ANIFUSE ACCOUNT",
-            color = palette.muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp,
-        )
         if (signedIn) {
-            Text(
-                accountStore.username ?: "Signed in",
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp,
-            )
-            Text(
-                accountStore.email.orEmpty(),
-                color = palette.muted,
-                fontSize = 13.sp,
-            )
-            Text(
-                if (aniListLinked) "AniList linked · vault encrypted at rest"
-                else "Sign into AniList to link it to this account",
-                color = palette.muted,
-                fontSize = 12.sp,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(138.dp),
             ) {
-                Text(
-                    if (busy) "Syncing…" else "Sync now",
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
+                val banner = profile?.bannerUrl.orEmpty()
+                if (banner.isNotBlank()) {
+                    AsyncImage(
+                        model = banner,
+                        contentDescription = "Profile banner",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .spacePress {
-                            if (busy) return@spacePress
-                            busy = true
-                            scope.launch {
-                                status = runCatching { accountSync.pushAndPull() }
-                                    .getOrElse { it.message ?: "Sync failed" }
-                                busy = false
-                            }
-                        }
-                        .padding(vertical = 12.dp),
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.30f),
+                                    Color.Black.copy(alpha = 0.10f),
+                                    Color.Black.copy(alpha = 0.86f),
+                                ),
+                            ),
+                        ),
                 )
                 Text(
-                    "Sign out",
-                    color = palette.muted,
+                    "ANIFUSE ACCOUNT",
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
                     modifier = Modifier
-                        .spacePress {
-                            if (busy) return@spacePress
-                            busy = true
-                            scope.launch {
-                                accountStore.sessionToken?.let { accountApi.logout(it) }
-                                accountStore.clear()
-                                busy = false
-                                onSignOut()
+                        .align(Alignment.TopStart)
+                        .padding(14.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ProfileMark(imageUrl = profile?.avatarUrl, size = 58.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            profile?.username?.takeIf { it.isNotBlank() }
+                                ?: accountStore.username.orEmpty().ifBlank { "Signed in" },
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 19.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            profile?.email ?: accountStore.email.orEmpty(),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                profile?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
+                    Text(bio, color = palette.text.copy(alpha = 0.85f), fontSize = 13.sp)
+                }
+                Text(
+                    if (aniListLinked) "AniList linked · vault encrypted at rest"
+                    else "Sign into AniList to link it to this account",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (busy) "Syncing…" else "Sync now",
+                        color = palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .spacePress {
+                                if (busy) return@spacePress
+                                busy = true
+                                scope.launch {
+                                    status = runCatching { accountSync.pushAndPull() }
+                                        .getOrElse { it.message ?: "Sync failed" }
+                                    busy = false
+                                }
                             }
-                        }
-                        .padding(vertical = 12.dp),
+                            .padding(vertical = 12.dp),
+                    )
+                    Text(
+                        "Sign out",
+                        color = palette.muted,
+                        modifier = Modifier
+                            .spacePress {
+                                if (busy) return@spacePress
+                                busy = true
+                                scope.launch {
+                                    accountStore.sessionToken?.let { accountApi.logout(it) }
+                                    accountSync.clearProfile()
+                                    accountStore.clear()
+                                    signedIn = false
+                                    busy = false
+                                    onSignOut()
+                                }
+                            }
+                            .padding(vertical = 12.dp),
+                    )
+                }
+                Text(
+                    "Edit GIF avatar, banner & bio on anikitty.moe",
+                    color = palette.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .spacePress { uriHandler.openUri("https://anikitty.moe/profile/") }
+                        .padding(vertical = 4.dp),
                 )
             }
         } else {
-            Text(
-                "Create a secure account to sync watch history across devices. Passwords use Argon2id; vault data is AES-GCM sealed on the server.",
-                color = palette.muted,
-                fontSize = 13.sp,
-            )
-            fieldColors().let { colors ->
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Email") },
-                    colors = colors,
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Username (create)") },
-                    colors = colors,
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Password (10+ chars)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    colors = colors,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
-                    if (busy) "…" else "Create",
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .spacePress {
-                            if (busy) return@spacePress
-                            busy = true
-                            scope.launch {
-                                status = runCatching {
-                                    val (token, user) = accountApi.register(email, username, password)
-                                    accountStore.saveSession(token, user)
-                                    accountSync.pushAndPull()
-                                }.getOrElse { it.message ?: "Create failed" }
-                                busy = false
-                            }
-                        }
-                        .padding(vertical = 12.dp),
-                )
-                Text(
-                    if (busy) "…" else "Sign in",
+                    "ANIFUSE ACCOUNT",
                     color = palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .spacePress {
-                            if (busy) return@spacePress
-                            busy = true
-                            scope.launch {
-                                status = runCatching {
-                                    val (token, user) = accountApi.login(email, password)
-                                    accountStore.saveSession(token, user)
-                                    accountSync.pushAndPull()
-                                }.getOrElse { it.message ?: "Sign-in failed" }
-                                busy = false
-                            }
-                        }
-                        .padding(vertical = 12.dp),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
                 )
+                Text(
+                    "Create a secure account to sync watch history across devices. Passwords use Argon2id; vault data is AES-GCM sealed on the server.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                )
+                fieldColors().let { colors ->
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Email") },
+                        colors = colors,
+                    )
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Username (create)") },
+                        colors = colors,
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Password (10+ chars)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = colors,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        if (busy) "…" else "Create",
+                        color = palette.text,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .spacePress {
+                                if (busy) return@spacePress
+                                busy = true
+                                scope.launch {
+                                    status = runCatching {
+                                        val (token, user) = accountApi.register(email, username, password)
+                                        accountStore.saveSession(token, user)
+                                        accountSync.adoptProfile(user)
+                                        accountSync.pushAndPull()
+                                        signedIn = true
+                                    }.getOrElse { it.message ?: "Create failed" }
+                                    busy = false
+                                }
+                            }
+                            .padding(vertical = 12.dp),
+                    )
+                    Text(
+                        if (busy) "…" else "Sign in",
+                        color = palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .spacePress {
+                                if (busy) return@spacePress
+                                busy = true
+                                scope.launch {
+                                    status = runCatching {
+                                        val (token, user) = accountApi.login(email, password)
+                                        accountStore.saveSession(token, user)
+                                        accountSync.adoptProfile(user)
+                                        accountSync.pushAndPull()
+                                        signedIn = true
+                                    }.getOrElse { it.message ?: "Sign-in failed" }
+                                    busy = false
+                                }
+                            }
+                            .padding(vertical = 12.dp),
+                    )
+                }
             }
         }
         if (!status.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
-            Text(status.orEmpty(), color = palette.muted, fontSize = 12.sp)
+            Text(
+                status.orEmpty(),
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
     }
 }
 
-@Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = LocalKittyPalette.current.text,
     unfocusedTextColor = LocalKittyPalette.current.text,

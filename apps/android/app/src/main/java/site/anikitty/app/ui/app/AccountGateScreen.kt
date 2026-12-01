@@ -149,6 +149,7 @@ internal fun AccountGateScreen(
                                         accountApi.login(email, password)
                                     }
                                     accountStore.saveSession(token, user)
+                                    accountSync.adoptProfile(user)
                                     // Pull vault before Home paints Continue Watching.
                                     runCatching { accountSync.pullFirst() }
                                     runCatching { accountSync.pushAndPull() }

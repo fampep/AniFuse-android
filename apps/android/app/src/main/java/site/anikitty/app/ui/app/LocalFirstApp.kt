@@ -103,6 +103,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -314,6 +315,14 @@ fun LocalFirstApp(
     var aniLinkStatus by remember { mutableStateOf<String?>(null) }
     var aniLinkTick by remember { mutableIntStateOf(0) }
     var openAccountTick by remember { mutableIntStateOf(0) }
+    // AniList has the richer profile, but a cloud account can exist without it.
+    // Fall back to the AniFuse GIF avatar so docks and home never show a blank mark.
+    val accountProfile by remember(accountSync) {
+        accountSync?.profile
+            ?: MutableStateFlow<site.anikitty.app.data.account.AccountUser?>(null)
+    }.collectAsState()
+    val profileAvatarUrl = accountProfile?.avatarUrl?.takeIf { it.isNotBlank() }
+        ?: aniListAuth.avatarUrl
 
     fun openDetail(
         anime: AnimeSummary,
@@ -1134,7 +1143,7 @@ fun LocalFirstApp(
                 DockOverlay(
                     tabs = tabs,
                     selectedId = "discover",
-                    profileImageUrl = aniListAuth.avatarUrl,
+                    profileImageUrl = profileAvatarUrl,
                     onSelect = { id ->
                         screen = Screen.Tabs
                         tab = id
@@ -1158,7 +1167,7 @@ fun LocalFirstApp(
                 DockOverlay(
                     tabs = tabs,
                     selectedId = if (tab == "store") "" else tab,
-                    profileImageUrl = aniListAuth.avatarUrl,
+                    profileImageUrl = profileAvatarUrl,
                     onSelect = { id ->
                         screen = Screen.Tabs
                         tab = id
@@ -1211,7 +1220,7 @@ fun LocalFirstApp(
                 if (!isTelevision()) DockOverlay(
                     tabs = tabs,
                     selectedId = if (tab == "store") "" else tab,
-                    profileImageUrl = aniListAuth.avatarUrl,
+                    profileImageUrl = profileAvatarUrl,
                     onSelect = { id ->
                         screen = Screen.Tabs
                         tab = id
@@ -1392,7 +1401,7 @@ fun LocalFirstApp(
                     onSeeAllContinue = { screen = Screen.Continue },
                     onBrowse = { tab = "search" },
                     onSignOut = onSignOut,
-                    avatarUrl = aniListAuth.avatarUrl,
+                    avatarUrl = profileAvatarUrl,
                     onFinishedEpisode = { anime, finished ->
                         if (aniListAuth.isLinked && !demo) {
                             pushFinishedEpisode(aniList, aniListSync, anime, finished)
@@ -2284,7 +2293,7 @@ fun LocalFirstApp(
                 // Keep the dock honest: Store is a profile subflow, so leave no
                 // tab selected instead of painting Profile as active.
                 selectedId = if (tab == "store") "" else tab,
-                profileImageUrl = aniListAuth.avatarUrl,
+                profileImageUrl = profileAvatarUrl,
                 onSelect = { id ->
                     if (screen is Screen.Detail) {
                         detailBackStack = emptyList()
@@ -2747,7 +2756,7 @@ private fun HomeFeed(
                         refreshBusy = catalogBusy,
                         onOpenSearch = onOpenSearch,
                         onOpenAccount = onOpenAccount,
-                        avatarUrl = aniListAuth.avatarUrl,
+                        avatarUrl = profileAvatarUrl,
                         onShuffle = shuffleCatalog,
                         onOpenNotifications = onOpenNotifications,
                     )
@@ -2782,7 +2791,7 @@ private fun HomeFeed(
                         refreshBusy = catalogBusy,
                         onOpenSearch = onOpenSearch,
                         onOpenAccount = onOpenAccount,
-                        avatarUrl = aniListAuth.avatarUrl,
+                        avatarUrl = profileAvatarUrl,
                         onShuffle = shuffleCatalog,
                         onOpenNotifications = onOpenNotifications,
                     )
@@ -2888,7 +2897,7 @@ private fun HomeFeed(
                             refreshBusy = catalogBusy,
                             onOpenSearch = onOpenSearch,
                             onOpenAccount = onOpenAccount,
-                            avatarUrl = aniListAuth.avatarUrl,
+                            avatarUrl = profileAvatarUrl,
                             onShuffle = shuffleCatalog,
                             onOpenNotifications = onOpenNotifications,
                         )

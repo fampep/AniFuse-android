@@ -833,9 +833,4 @@
 
   loadFeed();
   loadStats();
-  loadChatHistory();
-  loadComments();
-  paintChatAuth();
-  paintProfile();
-  connectChat();
 })();

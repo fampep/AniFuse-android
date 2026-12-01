@@ -8,6 +8,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,10 +34,25 @@ class AccountSync(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private var debounceJob: Job? = null
+    private val _profile = MutableStateFlow(account.snapshot())
+
+    /** Latest `/v1/me` profile, including KLIPY GIF avatar/banner and bio. */
+    val profile: StateFlow<AccountUser?> = _profile.asStateFlow()
+
     @Volatile var lastSyncLabel: String? = null
         private set
     @Volatile var lastSyncedAtMs: Long = 0L
         private set
+
+    fun clearProfile() {
+        _profile.value = null
+    }
+
+    /** Called right after login/register so the card paints before the first sync. */
+    fun adoptProfile(user: AccountUser) {
+        account.saveProfile(user)
+        _profile.value = user
+    }
 
     /** Cold start / gate exit: pull remote vault before Home paints Continue. */
     suspend fun pullFirst(): String = mutex.withLock {
@@ -44,6 +62,7 @@ class AccountSync(
             mergeRemote(token)
             flushOfflineLocked(token)
             linkAniListLocked(token)
+            refreshProfileLocked(token)
             stamp("Pulled vault")
         }.getOrElse { it.message ?: "Pull failed" }
     }
@@ -56,8 +75,15 @@ class AccountSync(
             mergeRemote(token)
             flushOfflineLocked(token)
             linkAniListLocked(token)
+            refreshProfileLocked(token)
             stamp("Synced")
         }.getOrElse { it.message ?: "Sync failed" }
+    }
+
+    /** Pull the public profile (GIF avatar/banner/bio) into the local session. */
+    suspend fun refreshProfile(): AccountUser? {
+        val token = account.sessionToken ?: return null
+        return mutex.withLock { refreshProfileLocked(token) }
     }
 
     /** Debounced push after progress / cast playhead writes (~1.2s). */
@@ -157,6 +183,14 @@ class AccountSync(
             .put("avatar", aniListAuth.avatarUrl)
         api.linkAniList(token, aniToken, meta)
     }
+
+    private suspend fun refreshProfileLocked(token: String): AccountUser? =
+        runCatching {
+            api.me(token).also {
+                account.saveProfile(it)
+                _profile.value = it
+            }
+        }.getOrNull()
 
     private suspend fun flushOfflineLocked(token: String) {
         val pending = offlineQueue.snapshot()

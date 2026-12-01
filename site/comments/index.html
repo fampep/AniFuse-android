@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comments — AniFuse</title>
+  <meta name="description" content="AniFuse title comments with KLIPY GIF replies.">
+  <meta name="theme-color" content="#05070b">
+  <link rel="icon" href="/assets/icon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=fuse21">
+</head>
+<body class="app-page" data-page="comments">
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-mark"></div>
+    <div class="atmosphere-glow"></div>
+    <div class="atmosphere-grain"></div>
+  </div>
+
+  <header class="top" id="topbar">
+    <a class="logo" href="/" aria-label="AniFuse home">
+      <img src="/assets/icon.png" width="32" height="32" alt="">
+      <span>AniFuse</span>
+    </a>
+    <nav aria-label="Primary">
+      <a href="/#inside">Inside</a>
+      <a href="/chat/">Chat</a>
+      <a href="/profile/">Profile</a>
+      <a href="/settings/">Settings</a>
+      <a href="/#builds">Downloads</a>
+    </nav>
+  </header>
+
+  <main class="page-main">
+    <header class="page-head">
+      <p class="eyebrow">TITLE THREADS</p>
+      <h1>Comments</h1>
+      <p>Episode talk with GIF replies — same API the Android title page uses.</p>
+    </header>
+
+    <div class="auth-card" data-signed-hide>
+      <p class="auth-lede">Sign in to post. You can still read the thread below.</p>
+      <div class="chat-auth" id="chat-auth">
+        <input type="email" id="chat-email" placeholder="Email" required>
+        <input type="password" id="chat-password" placeholder="Password" minlength="10" required>
+        <input type="text" id="chat-username" placeholder="Username (create)" minlength="3" maxlength="24">
+        <div class="chat-auth-actions">
+          <button type="button" class="btn ghost" id="chat-login">Sign in</button>
+          <button type="button" class="btn solid" id="chat-register">Create</button>
+        </div>
+        <p class="chat-status" id="chat-status"></p>
+      </div>
+    </div>
+
+    <div class="comments-shell comments-shell-page" id="comments-shell">
+      <header class="comments-head">
+        <p class="eyebrow">Demo thread</p>
+        <h3>AniList id 1 · GIF replies</h3>
+        <p>In the app, comments attach to the title you’re watching.</p>
+      </header>
+      <div class="comments-log" id="comments-log" aria-live="polite"></div>
+      <form class="comments-compose" id="comments-form" data-signed-show>
+        <div class="chat-pending-gif is-hidden" id="comment-pending-gif"></div>
+        <div class="chat-row">
+          <button type="button" class="btn ghost sm" id="comment-gif-btn">GIF</button>
+          <input type="text" id="comment-body" maxlength="2000" placeholder="Comment on this title…">
+          <button type="submit" class="btn solid" id="comment-submit">Post</button>
+        </div>
+        <p class="chat-status" id="comment-status"></p>
+      </form>
+      <p class="gif-attr">Comments GIFs powered by <a href="https://klipy.com" rel="noopener">KLIPY</a></p>
+    </div>
+  </main>
+
+  <nav class="app-dock" aria-label="App pages">
+    <a href="/" data-dock="home"><span>Home</span></a>
+    <a href="/chat/" data-dock="chat"><span>Chat</span></a>
+    <a href="/comments/" data-dock="comments" class="is-on"><span>Comments</span></a>
+    <a href="/profile/" data-dock="profile"><span>Profile</span></a>
+    <a href="/settings/" data-dock="settings"><span>Settings</span></a>
+  </nav>
+
+  <dialog class="gif-dialog" id="gif-dialog">
+    <form method="dialog" class="gif-panel">
+      <header class="gif-panel-head">
+        <strong id="gif-dialog-title">Pick a GIF</strong>
+        <button type="submit" class="btn ghost sm" value="cancel">Close</button>
+      </header>
+      <div class="gif-search-row">
+        <input type="search" id="gif-query" placeholder="Search KLIPY" autocomplete="off">
+        <button type="button" class="btn solid sm" id="gif-search-btn">Search</button>
+      </div>
+      <div class="gif-grid" id="gif-grid"></div>
+      <p class="gif-attr">Powered by <a href="https://klipy.com" rel="noopener">KLIPY</a></p>
+    </form>
+  </dialog>
+
+  <script src="/account.js?v=fuse21"></script>
+  <script src="/comments/page.js?v=fuse21"></script>
+</body>
+</html>

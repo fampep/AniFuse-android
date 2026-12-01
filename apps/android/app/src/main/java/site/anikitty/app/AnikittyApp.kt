@@ -6,6 +6,7 @@ package site.anikitty.app
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import site.anikitty.app.cast.CastStartup
@@ -71,6 +72,10 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             }
             .allowHardware(true)
             .crossfade(120)
+            .components {
+                // KLIPY GIF avatars and banners animate instead of freezing on frame one.
+                add(GifDecoder.Factory())
+            }
             .build()
 
     override fun onCreate() {
