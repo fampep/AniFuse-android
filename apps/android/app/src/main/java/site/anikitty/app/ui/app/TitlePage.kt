@@ -1897,6 +1897,11 @@ private fun EpisodeBlock(
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
     var asList by rememberSaveable(detail.id) { mutableStateOf(false) }
+    var listTouched by rememberSaveable(detail.id) { mutableStateOf(false) }
+    // Long shows read better as rows; short ones keep the still cards.
+    LaunchedEffect(maxEp) {
+        if (!listTouched && maxEp >= 13) asList = true
+    }
     val shownSlides = remember(slides, hideFiller, episode) {
         if (hideFiller) {
             slides.filter { it.number == episode || it.marker != "FILLER" }
@@ -2020,7 +2025,10 @@ private fun EpisodeBlock(
                 }
                 JumpField(epJump, onEpJump, onJumpCommit)
                 SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
-                SpaceChip(label = "List", selected = asList, onClick = { asList = !asList })
+                SpaceChip(label = "List", selected = asList, onClick = {
+                    listTouched = true
+                    asList = !asList
+                })
                 if (episode < maxEp) {
                     SpaceChip(
                         label = "Next",
