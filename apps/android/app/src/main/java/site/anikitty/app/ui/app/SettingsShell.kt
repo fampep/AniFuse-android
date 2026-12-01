@@ -61,6 +61,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
+import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
 import site.anikitty.app.ui.theme.KittyGlass
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
@@ -1305,6 +1306,55 @@ internal fun TmdbCredit() {
     }
 }
 
+private val hubGroupOrder = listOf(
+    "Appearance",
+    "Playback",
+    "Account",
+    "Extensions",
+    "Downloads",
+    "Notifications",
+    "Data",
+    "Community",
+    "About",
+)
+
+private data class HubEntry(
+    val group: String,
+    val icon: ImageVector,
+    val title: String,
+    val detail: String,
+    val action: () -> Unit,
+)
+
+@Composable
+private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
+    val palette = LocalKittyPalette.current
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        placeholder = {
+            Text(
+                text = "Search settings",
+                color = palette.muted,
+                fontSize = 14.sp,
+            )
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = palette.text,
+            unfocusedTextColor = palette.text,
+            focusedBorderColor = palette.accent,
+            unfocusedBorderColor = palette.hairline,
+            focusedLabelColor = palette.muted,
+            unfocusedLabelColor = palette.muted,
+        ),
+    )
+}
+
 @Composable
 private fun SettingsHubBody(
     wide: Boolean,
@@ -1317,150 +1367,163 @@ private fun SettingsHubBody(
     onOpenInbox: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
 ) {
-    val appearance = @Composable {
-        SettingsGroup(title = "Appearance") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsSettingsOutline,
-                title = "Black & white",
-                detail = "AniFuse theme · v${BuildConfig.VERSION_NAME}",
-                plain = true,
-                grabFocus = wide,
-                onClick = { onOpen("app") },
-            )
-            SettingsHubRow(
-                icon = FluentuiSystemIconsHomeOutline,
-                title = "Home layout",
-                detail = "$homeShown rows showing",
-                plain = true,
-                onClick = { onOpen("home") },
-            )
-        }
-    }
-    val playback = @Composable {
-        SettingsGroup(title = "Playback") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsPlayFilled,
-                title = "Player",
-                detail = "Autoplay, speed, audio",
-                plain = true,
-                onClick = { onOpen("player") },
-            )
-        }
-    }
-    val account = @Composable {
-        SettingsGroup(title = "Account") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsArrowSync,
-                title = "AniList link",
-                detail = aniListDetail,
-                plain = true,
-                onClick = { onOpen("account") },
-            )
-            SettingsHubRow(
-                icon = FluentuiSystemIconsMoviesAndTvOutline,
-                title = "Devices",
-                detail = if (demo) "Not available in the demo" else "Signed-in devices · IPs · TV pairing",
-                plain = true,
-                onClick = { onOpen("devices") },
-            )
-        }
-    }
-    val extensions = @Composable {
-        SettingsGroup(title = "Extensions") {
-            SettingsHubRow(
-                icon = Icons.Outlined.Extension,
-                title = "Sources & store",
-                detail = sourceName,
-                plain = true,
-                onClick = { onOpen("sources") },
-            )
-            SettingsHubRow(
-                icon = FluentuiSystemIconsArrowSync,
-                title = "Optional API",
-                detail = "Not used for playback · $apiEndpoint",
-                plain = true,
-                onClick = { onOpen("anifuse") },
-            )
-        }
-    }
-    val downloads = @Composable {
-        SettingsGroup(title = "Downloads") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsBookmarkOutline,
-                title = "Saved episodes",
-                detail = "Play copies stored on this phone",
-                plain = true,
-                onClick = onOpenDownloads,
-            )
-        }
-    }
-    val notifications = @Composable {
-        SettingsGroup(title = "Notifications") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsAlertOutline,
-                title = "Notification centre",
-                detail = "Airing, downloads, updates",
-                plain = true,
-                onClick = onOpenInbox,
-            )
-        }
-    }
-    val data = @Composable {
-        SettingsGroup(title = "Data") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsArrowSync,
-                title = "Data report",
-                detail = "Everything stored · export / restore",
-                plain = true,
-                onClick = { onOpen("data") },
-            )
-        }
-    }
-    val about = @Composable {
-        SettingsGroup(title = "About") {
-            SettingsHubRow(
-                icon = FluentuiSystemIconsSettingsOutline,
-                title = "About AniFuse",
-                detail = "Discover. Stream. Enjoy.",
-                plain = true,
-                onClick = { onOpen("app") },
-            )
-        }
-    }
-    if (wide) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                appearance()
-                playback()
-                account()
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                extensions()
-                downloads()
-                notifications()
-                data()
-                about()
-            }
-        }
+    val palette = LocalKittyPalette.current
+    val uriHandler = LocalUriHandler.current
+    var query by rememberSaveable { mutableStateOf("") }
+
+    val entries = listOf(
+        HubEntry(
+            group = "Appearance",
+            icon = FluentuiSystemIconsSettingsOutline,
+            title = "Black & white",
+            detail = "AniFuse theme · v${BuildConfig.VERSION_NAME}",
+            action = { onOpen("app") },
+        ),
+        HubEntry(
+            group = "Appearance",
+            icon = FluentuiSystemIconsHomeOutline,
+            title = "Home layout",
+            detail = "$homeShown rows showing",
+            action = { onOpen("home") },
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Player",
+            detail = "Autoplay, speed, audio",
+            action = { onOpen("player") },
+        ),
+        HubEntry(
+            group = "Account",
+            icon = FluentuiSystemIconsArrowSync,
+            title = "AniList link",
+            detail = aniListDetail,
+            action = { onOpen("account") },
+        ),
+        HubEntry(
+            group = "Account",
+            icon = FluentuiSystemIconsMoviesAndTvOutline,
+            title = "Devices",
+            detail = if (demo) "Not available in the demo" else "Signed-in devices · IPs · TV pairing",
+            action = { onOpen("devices") },
+        ),
+        HubEntry(
+            group = "Extensions",
+            icon = Icons.Outlined.Extension,
+            title = "Sources & store",
+            detail = sourceName,
+            action = { onOpen("sources") },
+        ),
+        HubEntry(
+            group = "Extensions",
+            icon = FluentuiSystemIconsArrowSync,
+            title = "Optional API",
+            detail = "Not used for playback · $apiEndpoint",
+            action = { onOpen("anifuse") },
+        ),
+        HubEntry(
+            group = "Downloads",
+            icon = FluentuiSystemIconsBookmarkOutline,
+            title = "Saved episodes",
+            detail = "Play copies stored on this phone",
+            action = onOpenDownloads,
+        ),
+        HubEntry(
+            group = "Notifications",
+            icon = FluentuiSystemIconsAlertOutline,
+            title = "Notification centre",
+            detail = "Airing, downloads, updates",
+            action = onOpenInbox,
+        ),
+        HubEntry(
+            group = "Data",
+            icon = FluentuiSystemIconsArrowSync,
+            title = "Data report",
+            detail = "Everything stored · export / restore",
+            action = { onOpen("data") },
+        ),
+        HubEntry(
+            group = "Community",
+            icon = FluentuiSystemIconsShareOutline,
+            title = "Forum & feedback",
+            detail = "Report bugs, problems and ideas",
+            action = { runCatching { uriHandler.openUri("https://anikitty.moe/forum.html") } },
+        ),
+        HubEntry(
+            group = "About",
+            icon = FluentuiSystemIconsSettingsOutline,
+            title = "About AniFuse",
+            detail = "Discover. Stream. Enjoy.",
+            action = { onOpen("app") },
+        ),
+    )
+
+    val trimmed = query.trim()
+    val filtered = if (trimmed.isEmpty()) {
+        entries
     } else {
+        entries.filter { entry ->
+            entry.title.contains(trimmed, ignoreCase = true) ||
+                entry.detail.contains(trimmed, ignoreCase = true) ||
+                entry.group.contains(trimmed, ignoreCase = true)
+        }
+    }
+    val visibleGroups = hubGroupOrder.mapNotNull { name ->
+        val rows = filtered.filter { it.group == name }
+        if (rows.isEmpty()) null else name to rows
+    }
+
+    val renderGroups: @Composable (List<Pair<String, List<HubEntry>>>) -> Unit = { groups ->
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            appearance()
-            playback()
-            account()
-            extensions()
-            downloads()
-            notifications()
-            data()
-            about()
+            groups.forEach { (name, rows) ->
+                SettingsGroup(title = name) {
+                    rows.forEachIndexed { index, entry ->
+                        SettingsHubRow(
+                            icon = entry.icon,
+                            title = entry.title,
+                            detail = entry.detail,
+                            plain = true,
+                            grabFocus = wide && name == "Appearance" && index == 0,
+                            onClick = entry.action,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsSearchField(query) { query = it }
+
+        when {
+            visibleGroups.isEmpty() -> {
+                Text(
+                    text = "No settings match “$trimmed”.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+
+            wide && visibleGroups.size > 4 -> {
+                val half = (visibleGroups.size + 1) / 2
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        renderGroups(visibleGroups.take(half))
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        renderGroups(visibleGroups.drop(half))
+                    }
+                }
+            }
+
+            else -> renderGroups(visibleGroups)
         }
     }
 }
