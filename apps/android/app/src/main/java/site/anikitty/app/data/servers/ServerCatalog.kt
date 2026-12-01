@@ -76,6 +76,7 @@ class ServerCatalog(
         MkissaServer(
             cache = resolveCache,
             sniffer = WebViewRequestSniffer(context.applicationContext),
+            responseSniffer = WebViewResponseSniffer(context.applicationContext),
         ),
         KaaServer(cache = resolveCache),
         AnimexServer(cache = resolveCache),

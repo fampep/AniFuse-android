@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 class MkissaServer(
     private val cache: ResolveCache? = null,
     private val sniffer: WebRequestSniffer = WebRequestSniffer.Noop,
+    private val responseSniffer: WebResponseSniffer = WebResponseSniffer.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -123,10 +124,19 @@ class MkissaServer(
         requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)?.let { return it }
         // The site rotates the boot secret per deploy. Borrow the token its own
         // page uses instead of guessing the new constants.
-        val headers = sniffer.headersFor("client-crypto/v1/bootstrap", ORIGIN) ?: return null
-        val liveToken = headers["x-aa-boot"]?.takeIf { it.isNotBlank() } ?: return null
-        val liveBuild = headers["x-build-id"]?.takeIf { it.isNotBlank() } ?: MkissaCrypto.BUILD_ID
-        return requestBootstrap(liveToken, liveBuild, epoch)
+        val headers = sniffer.headersFor("client-crypto/v1/bootstrap", ORIGIN)
+        if (headers != null) {
+            val liveToken = headers["x-aa-boot"]?.takeIf { it.isNotBlank() }
+            val liveBuild = headers["x-build-id"]?.takeIf { it.isNotBlank() } ?: MkissaCrypto.BUILD_ID
+            if (liveToken != null) {
+                requestBootstrap(liveToken, liveBuild, epoch)?.let { return it }
+            }
+        }
+        // Last resort: read the response the page itself received. This works even
+        // when the token is bound to the browser's session.
+        val captured = responseSniffer.capture("client-crypto/v1/bootstrap", ORIGIN) ?: return null
+        val json = runCatching { JSONObject(captured) }.getOrNull() ?: return null
+        return sessionFrom(json, epoch)
     }
 
     private fun requestBootstrap(token: String, buildId: String, epoch: Long): Session? {
@@ -147,15 +157,19 @@ class MkissaServer(
             if (httpResponse.code == 403 && text.contains("invalid_boot_token")) return null
             if (httpResponse.code !in 200..299) error(BLOCKED)
             val json = runCatching { JSONObject(text) }.getOrElse { error(BLOCKED) }
-            val partB = json.optString("partB")
-            if (partB.isBlank() || json.optString("k") != MkissaCrypto.LANE) error(BLOCKED)
-            val until = json.optLong("switchAt", now() + MkissaCrypto.EPOCH_MS)
-            return Session(
-                epoch = json.optLong("epoch", epoch),
-                key = MkissaCrypto.aesKey(partB),
-                untilMs = until,
-            )
+            return sessionFrom(json, epoch)
         }
+    }
+
+    private fun sessionFrom(json: JSONObject, epoch: Long): Session {
+        val partB = json.optString("partB")
+        if (partB.isBlank() || json.optString("k") != MkissaCrypto.LANE) error(BLOCKED)
+        val until = json.optLong("switchAt", now() + MkissaCrypto.EPOCH_MS)
+        return Session(
+            epoch = json.optLong("epoch", epoch),
+            key = MkissaCrypto.aesKey(partB),
+            untilMs = until,
+        )
     }
 
     private fun post(url: String, json: String): HttpText {
