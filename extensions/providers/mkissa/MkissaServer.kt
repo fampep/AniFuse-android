@@ -88,7 +88,7 @@ class MkissaServer(
         return opened ?: error(MISSING)
     }
 
-    private fun requestEpisode(show: ShowHit, mode: String, fresh: Boolean): JSONObject? {
+    private suspend fun requestEpisode(show: ShowHit, mode: String, fresh: Boolean): JSONObject? {
         val lane = session(fresh)
         val variables = JSONObject()
             .put("showId", show.id)

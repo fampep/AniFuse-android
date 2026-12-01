@@ -25,7 +25,7 @@ import kotlin.coroutines.resume
  * requests, so an API that works in a browser works here too.
  */
 fun interface WebFetchBridge {
-    suspend fun fetch(url: String, method: String = "GET", body: String? = null): String?
+    suspend fun fetch(url: String, method: String, body: String?): String?
 
     object Noop : WebFetchBridge {
         override suspend fun fetch(url: String, method: String, body: String?): String? = null

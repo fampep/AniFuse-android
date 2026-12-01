@@ -83,7 +83,7 @@ class AniNzServer(
         if (aninzBlocked(body.code, body.text) || body.code == 403) {
             // Plain OkHttp trips Cloudflare even with a clearance cookie. Let the
             // page itself fetch the JSON; that path is what works in a browser.
-            fetchBridge.fetch(url)?.takeIf { it.isNotBlank() }?.let { json ->
+            fetchBridge.fetch(url, "GET", null)?.takeIf { it.isNotBlank() }?.let { json ->
                 body = HttpText(200, json)
             }
         }
