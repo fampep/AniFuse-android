@@ -79,26 +79,39 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
         shelfTake = 14,
         continueColumns = 3,
     )
-    else -> HomeAdaptive(
-        maxWidth = maxWidth,
-        contentMaxWidth = maxWidth,
-        gutter = 16.dp,
-        posterWidth = 124.dp,
-        railPosterWidth = 112.dp,
-        continueWidth = 268.dp,
-        miruroSideWidth = 300.dp,
-        heroHeight = 438.dp,
-        bottomPad = 124.dp,
-        shelfTake = 8,
-        continueColumns = 2,
-    )
+    else -> {
+        // Phone hero follows the banner's own proportions instead of a fixed
+        // 438 dp box, which used to crop ~half of every 16:9 backdrop.
+        val gutter = 16.dp
+        val content = (maxWidth - gutter * 2).coerceAtLeast(240.dp)
+        HomeAdaptive(
+            maxWidth = maxWidth,
+            contentMaxWidth = maxWidth,
+            gutter = gutter,
+            posterWidth = 124.dp,
+            railPosterWidth = 112.dp,
+            continueWidth = 268.dp,
+            miruroSideWidth = 300.dp,
+            heroHeight = (content * 0.72f).coerceIn(260.dp, 400.dp),
+            bottomPad = 124.dp,
+            shelfTake = 8,
+            continueColumns = 2,
+        )
+    }
 }
 
 @Composable
 internal fun rememberHomeAdaptive(maxWidth: Dp? = null): HomeAdaptive {
     val configuration = LocalConfiguration.current
     val width = maxWidth ?: configuration.screenWidthDp.dp
-    return remember(width) { homeAdaptiveFor(width) }
+    val height = configuration.screenHeightDp.dp
+    return remember(width, height) {
+        val base = homeAdaptiveFor(width)
+        // Keep the hero banner inside the visible window: landscape phones and
+        // short tablets used to give it more height than the screen had.
+        val cap = (height * 0.5f).coerceIn(240.dp, 560.dp)
+        base.copy(heroHeight = minOf(base.heroHeight, cap))
+    }
 }
 
 @Composable

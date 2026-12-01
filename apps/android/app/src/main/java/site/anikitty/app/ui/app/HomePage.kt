@@ -270,6 +270,7 @@ internal fun HomeFeatured(
     if (pages.isEmpty()) return
     val context = LocalContext.current
     val homeAdaptive = LocalHomeAdaptive.current
+    val compact = homeAdaptive.maxWidth < 600.dp
     val heroAutoplay = context.getSharedPreferences("anikitty_home", android.content.Context.MODE_PRIVATE)
         .getBoolean(HomeLayoutStore.KEY_HERO_AUTOPLAY, true)
     val stageShape = RoundedCornerShape(if (inset) 28.dp else 0.dp)
@@ -278,7 +279,7 @@ internal fun HomeFeatured(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
         showIndex = pages.size > 1,
-        indexInset = 118.dp,
+        indexInset = if (compact) 104.dp else 118.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
@@ -321,7 +322,7 @@ internal fun HomeFeatured(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(16.dp),
+                    .padding(if (compact) 12.dp else 16.dp),
             ) {
                 SpaceHeaderChrome {
                     SpaceChromeIcon(
@@ -353,11 +354,18 @@ internal fun HomeFeatured(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (compact) 12.dp else 22.dp,
+                    )
                     .fillMaxWidth()
-                    .stageFrosted(RoundedCornerShape(22.dp))
+                    .stageFrosted(RoundedCornerShape(if (compact) 18.dp else 22.dp))
                     .spacePress { onOpen(anime) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(
+                        horizontal = if (compact) 12.dp else 16.dp,
+                        vertical = if (compact) 10.dp else 14.dp,
+                    ),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -385,8 +393,8 @@ internal fun HomeFeatured(
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .padding(top = 8.dp)
-                            .height(42.dp)
+                            .padding(top = if (compact) 6.dp else 8.dp)
+                            .height(if (compact) 34.dp else 42.dp)
                             .fillMaxWidth(0.72f),
                     )
                 } else {
@@ -394,7 +402,7 @@ internal fun HomeFeatured(
                         anime.title,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 26.sp,
+                        fontSize = if (compact) 21.sp else 26.sp,
                         letterSpacing = (-0.6).sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
