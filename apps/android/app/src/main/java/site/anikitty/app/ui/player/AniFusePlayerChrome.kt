@@ -39,11 +39,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -85,11 +87,11 @@ internal fun AniFusePlayerChrome(
     episodeLine: String,
     statusPill: String,
     playing: Boolean,
-    @Suppress("UNUSED_PARAMETER") speedLabel: String,
+    speedLabel: String,
     @Suppress("UNUSED_PARAMETER") qualityLabel: String,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
-    @Suppress("UNUSED_PARAMETER") showNext: Boolean,
+    showNext: Boolean,
     castUnavailable: String?,
     onCastUnavailable: (String) -> Unit,
     player: Player?,
@@ -111,7 +113,7 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onNext: () -> Unit,
+    onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -185,19 +187,35 @@ internal fun AniFusePlayerChrome(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.1).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.then(
-                        if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
-                    ),
-                )
-                val subline = listOf(episodeLine, statusPill)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.1).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showEpisodes) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Choose episode",
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                val speedPart = speedLabel.trim()
+                    .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
+                val subline = listOf(episodeLine, statusPill, speedPart.orEmpty())
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                     .joinToString("  ·  ")
@@ -283,6 +301,33 @@ internal fun AniFusePlayerChrome(
                             .graphicsLayer { translationX = 2.dp.toPx() },
                     )
                 }
+            }
+        }
+
+        // Next episode stays one thumb away without crowding the transport bar.
+        if (showNext) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp)
+                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 16.dp)
+                    .spacePress(onClick = onNext)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Next",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.Outlined.SkipNext,
+                    contentDescription = "Next episode",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 

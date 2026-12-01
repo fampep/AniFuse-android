@@ -109,6 +109,33 @@ private data class DiscoverFilter(
             status != null || minScore != null || sort != "POPULARITY_DESC"
 }
 
+private fun discoverFilterLabels(filter: DiscoverFilter): List<String> = buildList {
+    filter.genre?.let { add(it) }
+    filter.year?.let { add(it.toString()) }
+    filter.season?.let { add(it.lowercase().replaceFirstChar { c -> c.uppercase() }) }
+    filter.format?.let { add(it.lowercase().replaceFirstChar { c -> c.uppercase() }) }
+    filter.status?.let {
+        add(
+            when (it) {
+                "RELEASING" -> "Airing"
+                "FINISHED" -> "Finished"
+                "NOT_YET_RELEASED" -> "Upcoming"
+                else -> it
+            },
+        )
+    }
+    filter.minScore?.let { add("$it+ score") }
+    if (filter.sort != "POPULARITY_DESC") add(discoverSortLabel(filter.sort))
+}
+
+private fun discoverSortLabel(sort: String): String = when (sort) {
+    "TRENDING_DESC" -> "Trending"
+    "SCORE_DESC" -> "Top score"
+    "START_DATE_DESC" -> "Newest"
+    "ID_DESC" -> "Recently added"
+    else -> "Popular"
+}
+
 /**
  * Catalog destination. Category chips switch a real AniList grid.
  * Filters reuse the existing browse query — nothing is invented.
@@ -406,16 +433,51 @@ fun DiscoverFeed(
                     }
                 }
                 item {
-                    Text(
-                        if (applied.active()) "Filtered" else category,
-                        color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 20.sp,
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (applied.active()) {
+                                    "${grid.size} filtered"
+                                } else {
+                                    "$category · ${grid.size}"
+                                },
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 20.sp,
+                                modifier = Modifier
+                                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                            if (applied.active()) {
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "Clear",
+                                    color = palette.muted,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier
+                                        .spacePress { apply(DiscoverFilter()) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                        if (applied.active()) {
+                            val labels = discoverFilterLabels(applied)
+                            if (labels.isNotEmpty()) {
+                                Text(
+                                    labels.joinToString(" · "),
+                                    color = palette.muted,
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                        }
+                    }
                 }
                 if (filtering) {
                     item { ShimmerBox(modifier = Modifier.fillMaxWidth().padding(16.dp).height(180.dp)) }

@@ -2828,6 +2828,11 @@ private fun HomeFeed(
                 }.toSet()
                 var listedExtra by remember { mutableStateOf(setOf<Int>()) }
                 val savedIds = listedIds + listedExtra
+                val resumeById = remember(history) {
+                    history
+                        .filter { it.episodesFinished() > 0 || it.positionMs > 0L }
+                        .associate { it.anilistId to it.episode.coerceAtLeast(1) }
+                }
                 fun addToPlan(anime: AnimeSummary) {
                     if (anime.id in savedIds) return
                     listedExtra = listedExtra + anime.id
@@ -2937,6 +2942,7 @@ private fun HomeFeed(
                                         showUpcoming = "upcoming" in enabled,
                                         logos = heroLogos,
                                         savedIds = savedIds,
+                                        resumeById = resumeById,
                                         onOpen = { openAt(it, null) },
                                         onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
                                         onAdd = ::addToPlan,
@@ -2955,6 +2961,7 @@ private fun HomeFeed(
                                         onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
                                         onAdd = ::addToPlan,
                                         savedIds = savedIds,
+                                        resumeById = resumeById,
                                         logos = heroLogos,
                                         inset = false,
                                         onViewAll = onOpenDiscover,

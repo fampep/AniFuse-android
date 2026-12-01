@@ -707,16 +707,6 @@ internal fun TitleStage(
                     Spacer(Modifier.height(KittySpace.md))
                     Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
                         TitleAction(
-                            icon = if (listStatus != null || favourite) {
-                                FluentuiSystemIconsBookmarkFilled
-                            } else {
-                                FluentuiSystemIconsBookmarkOutline
-                            },
-                            label = if (listStatus != null) listBadge(listStatus) else "My List",
-                            onClick = { if (canEditList) listSheet = true else onMyList() },
-                            modifier = Modifier.weight(1f),
-                        )
-                        TitleAction(
                             icon = FluentuiSystemIconsShareOutline,
                             label = "Share",
                             onClick = onShare,
@@ -1053,7 +1043,7 @@ internal fun TitleStage(
             ) {
                 HeaderIcon(onBack, "Back", onDark = true)
                 Text(
-                    detail.title,
+                    if (!movie && episode > 0) "${detail.title} · E$episode" else detail.title,
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,

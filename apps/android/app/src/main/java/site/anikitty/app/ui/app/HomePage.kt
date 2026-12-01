@@ -188,6 +188,7 @@ internal fun HomeFeatured(
     onWatch: (AnimeSummary) -> Unit,
     onAdd: (AnimeSummary) -> Unit,
     savedIds: Set<Int> = emptySet(),
+    resumeById: Map<Int, Int> = emptyMap(),
     logos: Map<Int, String> = emptyMap(),
     inset: Boolean = true,
     onViewAll: (() -> Unit)? = null,
@@ -218,6 +219,7 @@ internal fun HomeFeatured(
     ) { page ->
         val anime = pages[page]
         val saved = anime.id in savedIds
+        val resumeEp = resumeById[anime.id]?.takeIf { it > 0 }
         val logo = logos[anime.id]
         Box(modifier = Modifier.fillMaxSize().spacePress { onWatch(anime) }) {
             HeroBanner(
@@ -269,7 +271,7 @@ internal fun HomeFeatured(
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
-                            contentDescription = "Watch Now",
+                            contentDescription = resumeEp?.let { "Continue episode $it" } ?: "Watch Now",
                             tint = Color(0xFF080808),
                             modifier = Modifier.size(26.dp),
                         )
@@ -327,6 +329,33 @@ internal fun HomeFeatured(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                if (resumeEp != null) {
+                    val pill = RoundedCornerShape(999.dp)
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(pill)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.30f), pill)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Continue E$resumeEp",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.2.sp,
+                        )
+                    }
+                }
                 Text(
                     heroCardMeta(anime),
                     color = Color(0xFFA1A1A1),
@@ -347,7 +376,8 @@ private fun heroCardMeta(anime: AnimeSummary): String {
         ?: anime.episodes?.takeIf { it > 0 }?.let { "$it eps" }
     val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
     val year = anime.seasonYear?.toString()
-    return listOfNotNull(format, ep, year).joinToString(" · ").ifBlank { heroMeta(anime) }
+    val score = anime.averageScore?.takeIf { it > 0 }?.let { "★ $it" }
+    return listOfNotNull(format, ep, year, score).joinToString(" · ").ifBlank { heroMeta(anime) }
 }
 
 /** Instagram-style circular reels strip — monochrome ring, colour in the art. */
@@ -1554,6 +1584,7 @@ internal fun HomeMiruroStage(
     showUpcoming: Boolean,
     logos: Map<Int, String>,
     savedIds: Set<Int>,
+    resumeById: Map<Int, Int> = emptyMap(),
     onOpen: (AnimeSummary) -> Unit,
     onWatch: (AnimeSummary) -> Unit,
     onAdd: (AnimeSummary) -> Unit,
@@ -1581,6 +1612,7 @@ internal fun HomeMiruroStage(
                         onWatch = onWatch,
                         onAdd = onAdd,
                         savedIds = savedIds,
+                        resumeById = resumeById,
                         logos = logos,
                         inset = false,
                     )

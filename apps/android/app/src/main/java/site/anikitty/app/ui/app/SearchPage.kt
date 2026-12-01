@@ -410,6 +410,42 @@ fun SearchFeed(
                 }
                 if (!showingResults && discover.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column {
+                            Text(
+                                "Browse by genre",
+                                color = palette.text,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 16.sp,
+                                letterSpacing = (-0.3).sp,
+                                modifier = Modifier
+                                    .padding(top = 8.dp, bottom = 8.dp)
+                                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SearchGenres.take(11).forEach { genre ->
+                                    SpaceChip(
+                                        label = genre,
+                                        selected = genre in pick.genres,
+                                        onClick = {
+                                            val next = if (genre in pick.genres) {
+                                                pick.copy(genres = pick.genres - genre)
+                                            } else {
+                                                pick.copy(genres = pick.genres + genre)
+                                            }
+                                            update(next)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!showingResults && discover.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             "Trending",
                             color = palette.text,

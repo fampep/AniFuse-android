@@ -264,15 +264,17 @@ fun ContinueWatchCard(
         name.isNotBlank() && !name.equals("Episode ${shown.episode}", ignoreCase = true)
     }
     val percent = if (shown.progress > 0f) (shown.progress * 100).toInt() else null
+    val epLabel = season?.takeIf { it > 0 }?.let { "S$it · Episode ${shown.episode}" }
+        ?: "Episode ${shown.episode}"
     val line = buildString {
-        append("Episode ${shown.episode}")
+        append(epLabel)
         if (percent != null) {
             append(" · ")
             append("$percent%")
         }
     }
     val episodeLine = buildAnnotatedString {
-        append("Episode ${shown.episode}")
+        append(epLabel)
         if (percent != null) {
             append(" · ")
             withStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent)) {
@@ -447,6 +449,18 @@ fun ContinueWatchCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clearAndSetSemantics { },
         )
+        episodeTitle?.let { label ->
+            Text(
+                label,
+                color = palette.muted,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
+            )
+        }
         Text(
             episodeLine,
             color = palette.muted,
