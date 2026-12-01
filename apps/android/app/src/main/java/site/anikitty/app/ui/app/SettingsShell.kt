@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -558,6 +559,7 @@ internal fun SettingsFeed(
     }.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     var extensionStatus by remember { mutableStateOf<String?>(null) }
     val importProgress by rememberUpdatedState(onImportProgress)
     var importNote by remember { mutableStateOf<String?>(null) }
@@ -1196,6 +1198,25 @@ internal fun SettingsFeed(
                         )
                     }
                     item { AppBuildsRow(onClick = onOpenBuilds) }
+                    item {
+                        SpaceCard(onClick = {
+                            uriHandler.openUri("https://anikitty.moe/forum.html")
+                        }) {
+                            Text(
+                                "Report a bug or suggest something",
+                                color = palette.text,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            )
+                            Text(
+                                "Opens the public AniFuse forum in your browser.",
+                                color = palette.text.copy(alpha = 0.5f),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
                     item {
                         LookSettings(
                             onExport = onExportProgress,
