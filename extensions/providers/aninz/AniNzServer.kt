@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 class AniNzServer(
     private val cache: ResolveCache? = null,
     private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
+    private val fetchBridge: WebFetchBridge = WebFetchBridge.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -79,6 +80,13 @@ class AniNzServer(
         if (title.isBlank()) error("ani.nz needs a title to find this show.")
         val url = "$ORIGIN/api/anime/search?q=${enc(title)}"
         var body = get(url, siteHeaders())
+        if (aninzBlocked(body.code, body.text) || body.code == 403) {
+            // Plain OkHttp trips Cloudflare even with a clearance cookie. Let the
+            // page itself fetch the JSON; that path is what works in a browser.
+            fetchBridge.fetch(url)?.takeIf { it.isNotBlank() }?.let { json ->
+                body = HttpText(200, json)
+            }
+        }
         if (aninzBlocked(body.code, body.text) || body.code == 403) {
             val cookie = ensureCookie()
             if (cookie.isNotBlank()) {
