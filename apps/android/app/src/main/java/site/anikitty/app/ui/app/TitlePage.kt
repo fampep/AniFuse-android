@@ -553,6 +553,28 @@ internal fun TitleStage(
                         }
                         Spacer(Modifier.height(KittySpace.sm))
                         MetaLine(detail, movie, total, art)
+                        if (!television && watchedThrough > 0 && total > 0) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 24.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                StageProgressBar(
+                                    fraction = seriesFraction,
+                                    barHeight = 3.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "$watchedThrough / $total",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
                         val marks = art?.networks?.filter { !it.logoUrl.isNullOrBlank() }.orEmpty().take(3)
                         if (marks.isNotEmpty()) {
                             Spacer(Modifier.height(KittySpace.sm))
@@ -731,20 +753,6 @@ internal fun TitleStage(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                    if (watchedThrough > 0 && total > 0) {
-                        Text(
-                            "$watchedThrough of $total watched",
-                            color = palette.muted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        StageProgressBar(
-                            fraction = seriesFraction,
-                            barHeight = 3.dp,
-                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     Spacer(Modifier.height(KittySpace.md))
