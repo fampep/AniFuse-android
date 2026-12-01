@@ -366,17 +366,37 @@ fun SearchFeed(
                 }
                 if (showingResults && items.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "${items.size}${if (!end) "+" else ""} results",
-                            color = palette.text,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            letterSpacing = (-0.2).sp,
-                            modifier = Modifier
-                                .padding(bottom = 4.dp)
-                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                        Column {
+                            Text(
+                                "${items.size}${if (!end) "+" else ""} results",
+                                color = palette.text,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 13.sp,
+                                letterSpacing = (-0.2).sp,
+                                modifier = Modifier
+                                    .padding(bottom = 4.dp)
+                                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    "POPULARITY_DESC" to "Popular",
+                                    "SCORE_DESC" to "Top score",
+                                    "TRENDING_DESC" to "Trending",
+                                    "START_DATE_DESC" to "Newest",
+                                ).forEach { (id, label) ->
+                                    SpaceChip(
+                                        label = label,
+                                        selected = pick.sort == id,
+                                        onClick = { update(pick.copy(sort = id)) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (!showingResults && recent.isNotEmpty()) {

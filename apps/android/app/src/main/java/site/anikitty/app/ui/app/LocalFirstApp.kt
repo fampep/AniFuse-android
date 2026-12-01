@@ -3028,7 +3028,11 @@ private fun HomeFeed(
                             "top" -> {
                                 val ranked = rankedSource.filter { it.onShelf(shelf) }
                                 if (ranked.isNotEmpty()) item(key = "top10", contentType = "rank") {
-                                    HomeBlock(title = "Top 10", subtitle = topWindow.label) {
+                                    HomeBlock(
+                                        title = "Top 10",
+                                        subtitle = topWindow.label,
+                                        onMore = onOpenDiscover,
+                                    ) {
                                         HomeTopWindowChips(
                                             selected = topWindow,
                                             onSelect = { onTopWindowName(it.name) },
@@ -3075,6 +3079,7 @@ private fun HomeFeed(
                                     HomeBlock(
                                         title = "Hidden Gems",
                                         subtitle = "High scores, smaller audiences",
+                                        onMore = onOpenDiscover,
                                     ) {
                                         HomePosterRow(
                                             items = shown,
