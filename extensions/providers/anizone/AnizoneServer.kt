@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
  */
 class AnizoneServer(
     private val cache: ResolveCache? = null,
+    private val pages: WebPageBridge = WebPageBridge.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -65,7 +66,7 @@ class AnizoneServer(
         )
     }
 
-    private fun findShow(anilistId: Int, titleHint: String?): AnizoneShow {
+    private suspend fun findShow(anilistId: Int, titleHint: String?): AnizoneShow {
         cache?.getShow(ID, anilistId)?.siteId?.takeIf { anizoneSlug(it) }?.let { slug ->
             return AnizoneShow(slug, titleHint.orEmpty(), emptyList())
         }
@@ -80,7 +81,7 @@ class AnizoneServer(
         error(MISSING)
     }
 
-    private fun openPage(urls: List<String>): HttpText {
+    private suspend fun openPage(urls: List<String>): HttpText {
         var blocked = false
         for (url in urls) {
             val body = read(url, siteHeaders())
@@ -98,7 +99,23 @@ class AnizoneServer(
                 continue
             }
             if (body.text.isBlank()) continue
+            // Client-rendered pages return an app shell with no cards in it.
+            if (anizoneSearchHits(body.text).isEmpty() && anizoneOffers(body.text).isEmpty()) {
+                pages.render(url)?.let { rendered ->
+                    if (anizoneSearchHits(rendered).isNotEmpty() || anizoneOffers(rendered).isNotEmpty()) {
+                        return HttpText(200, rendered)
+                    }
+                }
+            }
             return body
+        }
+        // Everything looked blocked: let the page's own JS run once before giving up.
+        for (url in urls) {
+            pages.render(url)?.let { rendered ->
+                if (anizoneSearchHits(rendered).isNotEmpty() || anizoneOffers(rendered).isNotEmpty()) {
+                    return HttpText(200, rendered)
+                }
+            }
         }
         error(if (blocked) BLOCKED else MISSING)
     }

@@ -82,7 +82,10 @@ class ServerCatalog(
             cfClearance = AnipmWebCfBridge(context.applicationContext),
         ),
         GogoAnimeServer(cache = resolveCache),
-        AnizoneServer(cache = resolveCache),
+        AnizoneServer(
+            cache = resolveCache,
+            pages = WebViewPageBridge(context.applicationContext),
+        ),
         AniwavesServer(cache = resolveCache, crypto = megaPlayCrypto),
         AnimeggServer(cache = resolveCache),
         AnigatoServer(cache = resolveCache),
