@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 class MkissaServer(
     private val cache: ResolveCache? = null,
+    private val sniffer: WebRequestSniffer = WebRequestSniffer.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -77,7 +78,7 @@ class MkissaServer(
         return hit
     }
 
-    private fun openEpisode(show: ShowHit, mode: String): JSONObject {
+    private suspend fun openEpisode(show: ShowHit, mode: String): JSONObject {
         var opened = requestEpisode(show, mode, fresh = false)
         if (opened == null) {
             session = null
@@ -105,7 +106,7 @@ class MkissaServer(
         return unwrapEpisode(body.text, lane.key)
     }
 
-    private fun session(force: Boolean): Session {
+    private suspend fun session(force: Boolean): Session {
         val clock = now()
         if (!force) {
             session?.takeIf { clock < it.untilMs - 60_000L }?.let { return it }
@@ -116,17 +117,27 @@ class MkissaServer(
         return opened
     }
 
-    private fun bootstrap(epoch: Long): Session? {
+    private suspend fun bootstrap(epoch: Long): Session? {
         if (epoch < 0) return null
         val token = MkissaCrypto.bootToken(epoch, HOST, GROUP)
-        val url = "$API_ORIGIN/client-crypto/v1/bootstrap?buildId=${MkissaCrypto.BUILD_ID}&k=${MkissaCrypto.LANE}"
+        requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)?.let { return it }
+        // The site rotates the boot secret per deploy. Borrow the token its own
+        // page uses instead of guessing the new constants.
+        val headers = sniffer.headersFor("client-crypto/v1/bootstrap", ORIGIN) ?: return null
+        val liveToken = headers["x-aa-boot"]?.takeIf { it.isNotBlank() } ?: return null
+        val liveBuild = headers["x-build-id"]?.takeIf { it.isNotBlank() } ?: MkissaCrypto.BUILD_ID
+        return requestBootstrap(liveToken, liveBuild, epoch)
+    }
+
+    private fun requestBootstrap(token: String, buildId: String, epoch: Long): Session? {
+        val url = "$API_ORIGIN/client-crypto/v1/bootstrap?buildId=$buildId&k=${MkissaCrypto.LANE}"
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("Origin", ORIGIN)
             .header("Referer", "$ORIGIN/")
             .header("User-Agent", USER_AGENT)
-            .header("x-build-id", MkissaCrypto.BUILD_ID)
+            .header("x-build-id", buildId)
             .header("x-aa-boot", token)
             .get()
             .build()
