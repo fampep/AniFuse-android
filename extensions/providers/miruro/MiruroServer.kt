@@ -27,6 +27,7 @@ import kotlin.coroutines.resume
  * Nothing here needs a proxy: the request leaves from a residential phone.
  */
 class MiruroServer(
+    private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
@@ -89,11 +90,14 @@ class MiruroServer(
 
     private suspend fun search(title: String, anilistId: Int): Show? {
         val query = URLEncoder.encode(title, "UTF-8")
-        val reply = get(
-            "$SITE/api/search/browse?q=$query&limit=8&type=ANIME",
-            referer = "$SITE/search?q=$query",
-            accept = "application/json",
-        )
+        val url = "$SITE/api/search/browse?q=$query&limit=8&type=ANIME"
+        var reply = get(url, referer = "$SITE/search?q=$query", accept = "application/json")
+        if (reply.challenged) {
+            val cookie = ensureCookie()
+            if (cookie.isNotBlank()) {
+                reply = get(url, referer = "$SITE/search?q=$query", accept = "application/json", cookie = cookie)
+            }
+        }
         if (reply.challenged) error(BLOCKED)
         if (reply.timedOut) error(TIMEOUT)
         if (reply.code !in 200..299) error(blockedMessage(reply.code))
@@ -127,12 +131,22 @@ class MiruroServer(
 
     private suspend fun watchPage(show: Show, episode: Int, mode: String): String {
         val base = "$SITE/watch/${show.id}/${show.slug}"
-        val page = get("$base?ep=$episode&audio=$mode", referer = "$SITE/", accept = "text/html")
+        val url = "$base?ep=$episode&audio=$mode"
+        var page = get(url, referer = "$SITE/", accept = "text/html")
+        if (page.challenged) {
+            val cookie = ensureCookie()
+            if (cookie.isNotBlank()) page = get(url, referer = "$SITE/", accept = "text/html", cookie = cookie)
+        }
         if (page.challenged) error(BLOCKED)
         if (page.timedOut) error(TIMEOUT)
         if (page.code in 200..299) return page.body
         // A wrong slug still usually resolves by id; retry without it.
-        val bare = get("$SITE/watch/${show.id}?ep=$episode&audio=$mode", referer = "$SITE/", accept = "text/html")
+        val bare = get(
+            "$SITE/watch/${show.id}?ep=$episode&audio=$mode",
+            referer = "$SITE/",
+            accept = "text/html",
+            cookie = cfCookie.ifBlank { null },
+        )
         if (bare.challenged) error(BLOCKED)
         if (bare.timedOut) error(TIMEOUT)
         if (bare.code !in 200..299) error(MISSING)
@@ -179,15 +193,21 @@ class MiruroServer(
         return out.values.sortedBy { if (it.language == "en") 0 else 1 }
     }
 
-    private suspend fun get(url: String, referer: String, accept: String): Reply {
-        val request = Request.Builder()
+    private suspend fun get(
+        url: String,
+        referer: String,
+        accept: String,
+        cookie: String? = null,
+    ): Reply {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
             .header("Accept", accept)
             .header("Accept-Language", "en-US,en;q=0.9")
             .header("Referer", referer)
             .header("Origin", SITE)
-            .build()
+        if (!cookie.isNullOrBlank()) builder.header("Cookie", cookie)
+        val request = builder.build()
         val call = http.newCall(request)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
@@ -212,6 +232,17 @@ class MiruroServer(
                 cont.resume(Reply(0, "", challenged = false, timedOut = timedOut))
             }
         }
+    }
+
+    /** Load the apex in the app's hidden WebView once; reuse the cf_clearance cookie. */
+    @Volatile private var cfCookie: String = ""
+
+    private suspend fun ensureCookie(): String {
+        if (cfCookie.isNotBlank()) return cfCookie
+        val cleared = runCatching { cfClearance.clear(SITE) }.getOrNull() ?: return ""
+        if (cleared == null || cleared.cookies.isEmpty()) return ""
+        cfCookie = cleared.cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+        return cfCookie
     }
 
     private fun isChallenge(code: Int, body: String): Boolean {

@@ -90,7 +90,7 @@ class ServerCatalog(
         OnekoServer(cache = resolveCache),
         AniRexServer(cache = resolveCache),
         AnimeHeavenServer(cache = resolveCache),
-        MiruroServer(),
+        MiruroServer(cfClearance = AnipmWebCfBridge(context.applicationContext)),
         TwoDHiveServer(cache = resolveCache),
         HinataTvServer(cache = resolveCache),
         MmaniServer(cache = resolveCache),
