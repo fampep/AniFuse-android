@@ -58,6 +58,7 @@ internal fun CommentsSection(
     var spoiler by remember(anilistId, episode) { mutableStateOf(false) }
     var status by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var busy by remember(anilistId, episode) { mutableStateOf(false) }
+    var commentSort by remember(anilistId, episode) { mutableStateOf("new") }
     var revealed by remember(anilistId) { mutableStateOf<Set<Long>>(emptySet()) }
     var scopeAll by remember(anilistId, preferEpisodeScope, episode) {
         mutableStateOf(!(preferEpisodeScope && episode != null))
@@ -224,7 +225,27 @@ internal fun CommentsSection(
             )
         }
 
-        comments.asReversed().forEach { comment ->
+        if (comments.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScopeChip(
+                    label = "Newest",
+                    selected = commentSort == "new",
+                    onClick = { commentSort = "new" },
+                )
+                ScopeChip(
+                    label = "Top",
+                    selected = commentSort == "top",
+                    onClick = { commentSort = "top" },
+                )
+            }
+        }
+        val shownComments = when (commentSort) {
+            "top" -> comments.sortedWith(
+                compareByDescending<CommentDto> { it.likes }.thenByDescending { it.createdAt },
+            )
+            else -> comments.asReversed()
+        }
+        shownComments.forEach { comment ->
             val showBody = !comment.spoiler || comment.id in revealed ||
                 accountStore?.userId == comment.userId
             CommentCard(
