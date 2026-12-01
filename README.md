@@ -89,7 +89,7 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 | **Stable** | [anikitty.moe](https://anikitty.moe/#builds) / [Forgejo releases](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
 | **Dev** | [anikitty.moe](https://anikitty.moe/#builds) / [rolling APK](https://anikitty.moe/builds/AniFuse_dev.apk) | Auto-built on every push to `main`. Can break. |
 
-Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there.
+Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there, and the same page reads the public forge feed so **Building now** is visible before the APK lands.
 
 ---
 
@@ -114,12 +114,13 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 - **Home** — cinematic picks, continue watching, latest sub/dub shelves
 - **Discover** — genre, year, season, format, status, score
 - **Search** — AniList search
-- **Library** — watching / plan / completed, downloads, week goal
+- **Library** — watching / plan / completed, downloads, week goal, title filter and sort
 - **Profile** — account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), stats, data report, look, player, extensions, builds
 
 ### Playback
 
 - Sub and dub, auto next, skip intro/outro when timings exist
+- Next-episode pill, lock shortcut and a CC button in the theater bar
 - Adaptive quality, instant source failover when a CDN dies
 - Picture-in-Picture and Chromecast when a route is available
 - Progress saved on the phone and synced to AniList when signed in
