@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.friendlyFailure
@@ -208,7 +209,10 @@ fun BuildChannelPage(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { reload() }
     LaunchedEffect(Unit) {
-        forge = runCatching { client.loadForgePulse() }.getOrNull()
+        while (true) {
+            runCatching { client.loadForgePulse() }.getOrNull()?.let { forge = it }
+            delay(60_000L)
+        }
     }
 
     val stable = channelBuild(BuildChannel.Stable, releases)
