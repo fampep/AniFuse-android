@@ -545,6 +545,8 @@ internal fun SettingsFeed(
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
     onAccountSignOut: () -> Unit = {},
+    aniListAutoSync: Boolean = true,
+    onAniListAutoSync: (Boolean) -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val selectedId by catalog.selectedId.collectAsState()
@@ -868,6 +870,8 @@ internal fun SettingsFeed(
                                 username = aniListAuth.username,
                                 syncLabel = syncLabel,
                                 pendingPushCount = pendingPushCount,
+                                autoSync = aniListAutoSync,
+                                onAutoSync = onAniListAutoSync,
                                 onLink = { AniListOAuth.openAuthorize(context) },
                                 onUnlink = { unlinkAniList() },
                                 onSync = { syncAniList() },

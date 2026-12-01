@@ -17,6 +17,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,6 +39,8 @@ internal fun AniListLinkCard(
     username: String?,
     syncLabel: String?,
     pendingPushCount: Int,
+    autoSync: Boolean,
+    onAutoSync: (Boolean) -> Unit,
     onLink: () -> Unit,
     onUnlink: () -> Unit,
     onSync: () -> Unit,
@@ -108,6 +112,37 @@ internal fun AniListLinkCard(
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
+        }
+        if (linked) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Background sync",
+                        color = palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                    )
+                    Text(
+                        "Pull lists and push progress every few minutes. Off still allows manual Sync.",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Switch(
+                    checked = autoSync,
+                    onCheckedChange = onAutoSync,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = palette.onAccent,
+                        checkedTrackColor = palette.accent,
+                    ),
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),

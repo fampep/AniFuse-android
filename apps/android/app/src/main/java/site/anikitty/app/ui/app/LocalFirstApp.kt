@@ -314,6 +314,12 @@ fun LocalFirstApp(
     val pendingPushCount by aniListSync.observePendingCount().collectAsState(initial = 0)
     var aniLinkStatus by remember { mutableStateOf<String?>(null) }
     var aniLinkTick by remember { mutableIntStateOf(0) }
+    val aniListPrefs = remember(context) {
+        context.getSharedPreferences("anikitty_anilist_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var aniListAutoSync by remember {
+        mutableStateOf(aniListPrefs.getBoolean("auto_sync", true))
+    }
     var openAccountTick by remember { mutableIntStateOf(0) }
     // AniList has the richer profile, but a cloud account can exist without it.
     // Fall back to the AniFuse GIF avatar so docks and home never show a blank mark.
@@ -961,8 +967,8 @@ fun LocalFirstApp(
     }
 
     // Pull AniList list on enter + every few minutes while the app is open.
-    LaunchedEffect(aniListAuth.isLinked, aniLinkTick) {
-        if (!aniListAuth.isLinked) return@LaunchedEffect
+    LaunchedEffect(aniListAuth.isLinked, aniLinkTick, aniListAutoSync) {
+        if (!aniListAuth.isLinked || !aniListAutoSync) return@LaunchedEffect
         while (true) {
             runCatching {
                 val result = aniListSync.pull()
@@ -1445,6 +1451,11 @@ fun LocalFirstApp(
                     accountApi = accountApi,
                     accountSync = accountSync,
                     onAccountSignOut = onAccountSignOut,
+                    aniListAutoSync = aniListAutoSync,
+                    onAniListAutoSync = { on ->
+                        aniListAutoSync = on
+                        aniListPrefs.edit().putBoolean("auto_sync", on).apply()
+                    },
                     onExportProgress = { shareWatchProgress(context, history) },
                     onImportProgress = import@{ raw ->
                         if (demo) return@import "Import doesn't change the demo library"
@@ -2236,6 +2247,11 @@ fun LocalFirstApp(
                         accountApi = accountApi,
                         accountSync = accountSync,
                         onAccountSignOut = onAccountSignOut,
+                    aniListAutoSync = aniListAutoSync,
+                    onAniListAutoSync = { on ->
+                        aniListAutoSync = on
+                        aniListPrefs.edit().putBoolean("auto_sync", on).apply()
+                    },
                         onExportProgress = { shareWatchProgress(context, history) },
                         onImportProgress = import@{ raw ->
                             if (demo) return@import "Import doesn't change the demo library"

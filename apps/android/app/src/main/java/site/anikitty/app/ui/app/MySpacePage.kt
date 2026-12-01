@@ -1011,7 +1011,16 @@ private fun OfflineDownloadsShelf(
     ) {
         SpaceLabel("OFFLINE", padded = false)
         Spacer(modifier = Modifier.weight(1f))
+        val failed = downloads.count { it.phase == "FAILED" }
         SpaceHeaderChrome {
+            if (failed > 0) {
+                SpaceChromeAction(
+                    "Retry $failed",
+                    onClick = {
+                        downloads.filter { it.phase == "FAILED" }.forEach(onRetryDownload)
+                    },
+                )
+            }
             SpaceChromeAction(downloadShelfStorageLabel(used, free))
             SpaceChromeAction("${downloads.size}")
         }
