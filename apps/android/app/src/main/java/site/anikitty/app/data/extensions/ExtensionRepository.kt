@@ -4,24 +4,57 @@
 package site.anikitty.app.data.extensions
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
+import site.anikitty.app.data.local.ExtensionRecordDao
+import site.anikitty.app.data.local.ExtensionRecordEntity
+import site.anikitty.app.data.local.SourceStateDao
+import site.anikitty.app.data.local.SourceStateEntity
 
 /**
  * Persists user-installed extension manifests (BYO stream servers) plus the
- * enabled/disabled state of each. Disabled extensions stay installed — they
- * just leave the failover chain until re-enabled.
+ * enabled/disabled state of every source.
+ *
+ * Both now live in the Room database (`extensions` + `source_state`) instead of
+ * SharedPreferences, so a toggle survives a restart, the whole setup can be
+ * exported and restored, and the data report can show one source of truth.
+ * Disabled extensions stay installed — they just leave the failover chain
+ * until re-enabled.
  */
-class ExtensionRepository(context: Context) {
+class ExtensionRepository(
+    context: Context,
+    private val dao: ExtensionRecordDao,
+    private val stateDao: SourceStateDao,
+) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val _installed = MutableStateFlow(loadAll())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _installed = MutableStateFlow(seedInstalled())
     val installed: StateFlow<List<ExtensionManifest>> = _installed.asStateFlow()
 
-    private val _disabled = MutableStateFlow(loadDisabled())
+    private val _disabled = MutableStateFlow(seedDisabled())
     val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
+
+    init {
+        scope.launch {
+            dao.observeAll().collect { rows ->
+                _installed.value = rows.toManifests()
+            }
+        }
+        scope.launch {
+            stateDao.observeAll().collect { rows ->
+                _disabled.value = rows.filterNot { it.enabled }.map { it.id }.toSet()
+            }
+        }
+    }
 
     fun get(id: String): ExtensionManifest? = _installed.value.firstOrNull { it.id == id }
 
@@ -30,15 +63,17 @@ class ExtensionRepository(context: Context) {
     fun setEnabled(id: String, enabled: Boolean) {
         val next = _disabled.value.toMutableSet()
         if (enabled) next.remove(id) else next.add(id)
-        prefs.edit().putString(KEY_DISABLED, next.joinToString(",")).apply()
-        _disabled.update { next }
+        _disabled.value = next
+        scope.launch {
+            stateDao.upsert(SourceStateEntity(id = id, enabled = enabled, updatedAtMs = now()))
+        }
     }
 
     /** Clears every disable flag so the full failover race is live again. */
     fun enableAll() {
         if (_disabled.value.isEmpty()) return
-        prefs.edit().remove(KEY_DISABLED).apply()
-        _disabled.update { emptySet() }
+        _disabled.value = emptySet()
+        scope.launch { stateDao.enableAll() }
     }
 
     /**
@@ -50,51 +85,125 @@ class ExtensionRepository(context: Context) {
         val next = _disabled.value.toMutableSet()
         var changed = false
         for (id in ids) {
-            if (next.remove(id)) changed = true
+            if (next.remove(id)) {
+                changed = true
+                scope.launch { stateDao.clear(id) }
+            }
         }
-        if (!changed) return
-        prefs.edit().putString(KEY_DISABLED, next.joinToString(",")).apply()
-        _disabled.update { next }
+        if (changed) _disabled.value = next
     }
 
     fun upsert(manifest: ExtensionManifest) {
-        val next = _installed.value.filterNot { it.id == manifest.id } + manifest
-        persist(next)
-        _installed.update { next.sortedBy { it.name.lowercase() } }
+        val next = (_installed.value.filterNot { it.id == manifest.id } + manifest)
+            .sortedBy { it.name.lowercase() }
+        _installed.value = next
+        scope.launch {
+            dao.upsert(manifest.toRecord())
+        }
     }
 
     fun remove(id: String) {
-        val next = _installed.value.filterNot { it.id == id }
-        persist(next)
-        _installed.update { next }
-        setEnabled(id, enabled = true)
+        _installed.update { list -> list.filterNot { it.id == id } }
+        _disabled.update { it - id }
+        scope.launch {
+            dao.delete(id)
+            stateDao.clear(id)
+        }
     }
 
-    private fun loadDisabled(): Set<String> =
-        prefs.getString(KEY_DISABLED, null)
+    /**
+     * Restore a whole extension setup: install every manifest in [manifests]
+     * and apply [disabledIds]. Used by the data report import.
+     */
+    fun restore(manifests: List<ExtensionManifest>, disabledIds: Set<String>) {
+        val sorted = manifests.sortedBy { it.name.lowercase() }
+        _installed.value = sorted
+        _disabled.value = disabledIds
+        scope.launch {
+            sorted.forEach { dao.upsert(it.toRecord()) }
+            stateDao.clear()
+            disabledIds.forEach {
+                stateDao.upsert(SourceStateEntity(id = it, enabled = false, updatedAtMs = now()))
+            }
+        }
+    }
+
+    /** Installed extensions with their current on/off state, for the report. */
+    fun snapshot(): List<ExtensionSnapshot> {
+        val disabledIds = _disabled.value
+        return _installed.value.map {
+            ExtensionSnapshot(
+                id = it.id,
+                name = it.name,
+                version = it.version,
+                author = it.author,
+                sourceGithub = it.sourceGithub,
+                enabled = it.id !in disabledIds,
+            )
+        }
+    }
+
+    /** Raw manifest JSON for every installed extension (settings export). */
+    fun exportManifests(): List<String> = _installed.value.map { ExtensionManifestParser.toJson(it) }
+
+    private fun seedInstalled(): List<ExtensionManifest> = runCatching {
+        runBlocking(Dispatchers.IO) {
+            migrateLegacyPrefsLocked()
+            dao.allNow().toManifests()
+        }
+    }.getOrDefault(emptyList())
+
+    private fun seedDisabled(): Set<String> = runCatching {
+        runBlocking(Dispatchers.IO) {
+            stateDao.allNow().filterNot { it.enabled }.map { it.id }.toSet()
+        }
+    }.getOrDefault(emptySet())
+
+    /**
+     * One-time import of the old SharedPreferences JSON. Older builds kept the
+     * installed list and the disabled id list there; after this runs the keys
+     * are removed and SQLite owns both.
+     */
+    private suspend fun migrateLegacyPrefsLocked() {
+        val raw = prefs.getString(KEY_LIST, null)
+        val rawDisabled = prefs.getString(KEY_DISABLED, null)
+        if (raw == null && rawDisabled == null) return
+        if (raw != null) {
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val manifest = ExtensionManifestParser.parse(arr.getString(i))
+                    dao.upsert(manifest.toRecord())
+                }
+            }
+        }
+        rawDisabled
             ?.split(',')
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
-            ?.toSet()
-            .orEmpty()
-
-    private fun loadAll(): List<ExtensionManifest> {
-        val raw = prefs.getString(KEY_LIST, null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    add(ExtensionManifestParser.parse(arr.getString(i)))
-                }
-            }.sortedBy { it.name.lowercase() }
-        }.getOrDefault(emptyList())
+            ?.forEach { id ->
+                stateDao.upsert(
+                    SourceStateEntity(id = id, enabled = false, updatedAtMs = now()),
+                )
+            }
+        prefs.edit().remove(KEY_LIST).remove(KEY_DISABLED).apply()
     }
 
-    private fun persist(list: List<ExtensionManifest>) {
-        val arr = JSONArray()
-        list.forEach { arr.put(ExtensionManifestParser.toJson(it)) }
-        prefs.edit().putString(KEY_LIST, arr.toString()).apply()
-    }
+    private fun List<ExtensionRecordEntity>.toManifests(): List<ExtensionManifest> =
+        mapNotNull { row ->
+            runCatching { ExtensionManifestParser.parse(row.manifestJson) }.getOrNull()
+        }.sortedBy { it.name.lowercase() }
+
+    private fun ExtensionManifest.toRecord(): ExtensionRecordEntity =
+        ExtensionRecordEntity(
+            id = id,
+            name = name,
+            version = version,
+            manifestJson = ExtensionManifestParser.toJson(this),
+            updatedAtMs = now(),
+        )
+
+    private fun now(): Long = System.currentTimeMillis()
 
     private companion object {
         const val PREFS = "anikitty_extensions"
@@ -102,3 +211,13 @@ class ExtensionRepository(context: Context) {
         const val KEY_DISABLED = "disabled_ids"
     }
 }
+
+/** One row of the data report's extension table. */
+data class ExtensionSnapshot(
+    val id: String,
+    val name: String,
+    val version: String,
+    val author: String,
+    val sourceGithub: String?,
+    val enabled: Boolean,
+)

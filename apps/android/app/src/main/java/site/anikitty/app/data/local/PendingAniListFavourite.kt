@@ -33,6 +33,9 @@ interface PendingAniListFavouriteDao {
     @Query("SELECT * FROM pending_anilist_favourite ORDER BY updatedAtEpochMs DESC")
     suspend fun all(): List<PendingAniListFavourite>
 
+    @Query("SELECT COUNT(*) FROM pending_anilist_favourite")
+    suspend fun count(): Int
+
     @Query("SELECT * FROM pending_anilist_favourite ORDER BY anilistId ASC")
     fun observeAll(): Flow<List<PendingAniListFavourite>>
 

@@ -103,7 +103,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 | **Title** | Full-bleed art, glass actions, episode stills from live sites + AniZip |
 | **Player** | Media3 — Source / Quality / Audio card, failover, PiP, Cast |
 | **Library** | Week goal, AniList lists, continue row |
-| **Profile** | AniList identity, stats, settings hub |
+| **Profile** | AniFuse account, in-app GIF avatar/banner/bio editor, stats, settings hub |
 
 ---
 
@@ -115,7 +115,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 - **Discover** — genre, year, season, format, status, score
 - **Search** — AniList search
 - **Library** — watching / plan / completed, downloads, week goal
-- **Profile** — AniList stats, look, player, extensions, builds
+- **Profile** — account, in-app GIF avatar/banner/bio editor, stats, data report, look, player, extensions, builds
 
 ### Playback
 
@@ -131,7 +131,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 
 ### Sources
 
-Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, …) race with health-aware failover. Community extensions install from the in-app store or a manifest link and can be toggled one by one. The app plays URLs — it does not upload episodes.
+Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, …) race with health-aware failover. Community extensions install from the in-app store or a manifest link and can be toggled one by one. Installed manifests and every on/off state live in the Room database, and **Settings → Data report** shows the whole configuration, copies it, and exports/imports it as one JSON file so a new phone skips setup. The app plays URLs — it does not upload episodes.
 
 ---
 

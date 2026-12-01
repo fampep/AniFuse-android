@@ -153,6 +153,18 @@ class HomeLayoutStore(context: Context) {
         tick++
     }
 
+    /** Restore a saved order/visibility from a settings export. */
+    fun applyLayout(order: List<String>, hidden: Set<String>) {
+        val known = HomeCatalog.sections.map { it.id }.toSet()
+        val ids = order.filter { it in known } + known.filter { it !in order }
+        val hiddenIds = hidden.filter { it in known }
+        prefs.edit()
+            .putString(ORDER, ids.joinToString(","))
+            .putString(HIDDEN, hiddenIds.joinToString(","))
+            .apply()
+        tick++
+    }
+
     /** Whether the featured hero carousel rotates on its own. */
     fun heroAutoplay(): Boolean = prefs.getBoolean(KEY_HERO_AUTOPLAY, true)
 

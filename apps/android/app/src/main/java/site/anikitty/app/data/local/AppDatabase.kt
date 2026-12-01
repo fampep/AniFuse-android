@@ -18,8 +18,10 @@ import site.anikitty.app.data.download.EpisodeDownloadEntity
         PendingAniListPush::class,
         PendingAniListFavourite::class,
         EpisodeDownloadEntity::class,
+        ExtensionRecordEntity::class,
+        SourceStateEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,7 +33,37 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun episodeDownloadDao(): EpisodeDownloadDao
 
+    abstract fun extensionRecordDao(): ExtensionRecordDao
+
+    abstract fun sourceStateDao(): SourceStateDao
+
     companion object {
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `extensions` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `version` TEXT NOT NULL,
+                        `manifestJson` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `source_state` (
+                        `id` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
         private val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -146,6 +178,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_8_9,
                     MIGRATION_9_10,
                     MIGRATION_10_11,
+                    MIGRATION_11_12,
                 )
                 .fallbackToDestructiveMigration()
                 .build()

@@ -15,6 +15,9 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history ORDER BY updatedAtEpochMs DESC")
     fun observeAll(): Flow<List<WatchHistoryEntity>>
 
+    @Query("SELECT COUNT(*) FROM watch_history")
+    suspend fun count(): Int
+
     @Query("SELECT * FROM watch_history WHERE anilistId = :anilistId LIMIT 1")
     suspend fun get(anilistId: Int): WatchHistoryEntity?
 

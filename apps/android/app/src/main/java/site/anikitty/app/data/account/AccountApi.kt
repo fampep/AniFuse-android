@@ -31,6 +31,12 @@ data class AccountStats(
     val totalDownloads: Long,
 )
 
+/** One KLIPY result from the account API's GIF proxy. */
+data class GifDto(
+    val preview: String,
+    val url: String,
+)
+
 data class ChatMessageDto(
     val id: Long,
     val userId: Long,
@@ -150,6 +156,30 @@ class AccountApi(
             totalDownloads = json.optLong("total_downloads"),
         )
     }
+
+    /**
+     * KLIPY search proxied through the account API. Empty [query] returns
+     * trending GIFs, which is what the in-app avatar/banner picker opens with.
+     */
+    suspend fun searchGifs(query: String, token: String? = null): List<GifDto> =
+        withContext(Dispatchers.IO) {
+            val q = query.trim()
+            val path = if (q.isEmpty()) {
+                "/v1/gifs/search"
+            } else {
+                "/v1/gifs/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+            }
+            val json = getJson(path, token)
+            val arr = json.optJSONArray("gifs") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val row = arr.optJSONObject(i) ?: continue
+                    val url = row.optString("url").trim()
+                    if (!url.startsWith("https://")) continue
+                    add(GifDto(preview = row.optString("preview").ifBlank { url }, url = url))
+                }
+            }
+        }
 
     suspend fun chatHistory(): List<ChatMessageDto> = withContext(Dispatchers.IO) {
         val json = getJson("/v1/chat/history", token = null)

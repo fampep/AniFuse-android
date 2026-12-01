@@ -1095,6 +1095,30 @@ internal fun SettingsFeed(
                         }
                     }
                 }
+                "data" -> {
+                    item {
+                        SpacePageHeader(
+                            title = "Data report",
+                            subtitle = "Everything stored on this phone — copy it, export it, restore it.",
+                            onBack = { page = "hub" },
+                            eyebrow = "LOCAL",
+                            trailing = {
+                                SpaceHeaderChrome {
+                                    SpaceChromeAction("v${BuildConfig.VERSION_NAME}")
+                                }
+                            },
+                        )
+                    }
+                    item {
+                        DataReportSettings(
+                            catalog = catalog,
+                            apiStore = anifuseStore,
+                            homeLayout = homeLayout,
+                            accountStore = accountStore,
+                            aniListAuth = aniListAuth,
+                        )
+                    }
+                }
                 "player" -> {
                     item {
                         val defaultAudio = context.getSharedPreferences("anikitty_watch", 0)
@@ -1342,6 +1366,17 @@ private fun SettingsHubBody(
             )
         }
     }
+    val data = @Composable {
+        SettingsGroup(title = "Data") {
+            SettingsHubRow(
+                icon = FluentuiSystemIconsArrowSync,
+                title = "Data report",
+                detail = "Everything stored · export / restore",
+                plain = true,
+                onClick = { onOpen("data") },
+            )
+        }
+    }
     val about = @Composable {
         SettingsGroup(title = "About") {
             SettingsHubRow(
@@ -1373,6 +1408,7 @@ private fun SettingsHubBody(
                 extensions()
                 downloads()
                 notifications()
+                data()
                 about()
             }
         }
@@ -1384,6 +1420,7 @@ private fun SettingsHubBody(
             extensions()
             downloads()
             notifications()
+            data()
             about()
         }
     }

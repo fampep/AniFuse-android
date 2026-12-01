@@ -40,6 +40,9 @@ interface PendingAniListPushDao {
     suspend fun all(): List<PendingAniListPush>
 
     @Query("SELECT COUNT(*) FROM pending_anilist_push")
+    suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM pending_anilist_push")
     fun observeCount(): Flow<Int>
 
     @Query("SELECT * FROM pending_anilist_push WHERE anilistId = :anilistId LIMIT 1")

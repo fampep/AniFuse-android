@@ -44,7 +44,6 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -90,7 +89,7 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") qualityLabel: String,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
-    showNext: Boolean,
+    @Suppress("UNUSED_PARAMETER") showNext: Boolean,
     castUnavailable: String?,
     onCastUnavailable: (String) -> Unit,
     player: Player?,
@@ -112,7 +111,7 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
-    onNext: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -359,14 +358,6 @@ internal fun AniFusePlayerChrome(
                 onClick = onSettings,
                 width = controlW,
             )
-            if (showNext) {
-                Vjs10BarIcon(
-                    icon = Icons.Outlined.SkipNext,
-                    description = "Next episode",
-                    onClick = onNext,
-                    width = controlW,
-                )
-            }
         }
     }
 }

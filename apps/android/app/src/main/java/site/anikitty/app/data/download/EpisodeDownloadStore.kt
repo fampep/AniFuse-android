@@ -45,6 +45,9 @@ interface EpisodeDownloadDao {
     @Query("SELECT * FROM episode_download ORDER BY updatedAtEpochMs DESC LIMIT 40")
     suspend fun recent(): List<EpisodeDownloadEntity>
 
+    @Query("SELECT COUNT(*) FROM episode_download")
+    suspend fun count(): Int
+
     /** Oldest unfinished save first. The lane runs one of these at a time. */
     @Query(
         """

@@ -101,7 +101,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         )
         anifuseStore = AnifuseApiStore(this)
         anifuseApi = AnifuseApi(anifuseStore, java.io.File(filesDir, "anifuse-cache"))
-        streamServers = ServerCatalog(this, anifuseStore)
+        streamServers = ServerCatalog(this, anifuseStore, database)
         aniListSync = AniListSync(
             aniList,
             aniListAuth,

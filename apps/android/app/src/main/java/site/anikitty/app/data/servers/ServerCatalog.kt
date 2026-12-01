@@ -36,7 +36,11 @@ import site.anikitty.app.data.extensions.prepareStoreInstall
  * any community HTTP extensions the user installs, with the hosted AniFuse
  * API as a last-seat parachute so a total on-device miss still plays.
  */
-class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = AnifuseApiStore(context)) {
+class ServerCatalog(
+    context: Context,
+    private val apiStore: AnifuseApiStore = AnifuseApiStore(context),
+    database: site.anikitty.app.data.local.AppDatabase = site.anikitty.app.data.local.AppDatabase.create(context),
+) {
     private val prefs = context.getSharedPreferences("anikitty_servers", Context.MODE_PRIVATE)
     private val providerHealth = AnifuseFeedCache(java.io.File(context.filesDir, "anifuse-cache"))
 
@@ -52,7 +56,11 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val aniSkip = AniSkipClient()
-    val extensions = ExtensionRepository(context)
+    val extensions = ExtensionRepository(
+        context,
+        database.extensionRecordDao(),
+        database.sourceStateDao(),
+    )
     val installer = ExtensionInstaller(extensions)
     val storeClient = ExtensionStoreClient()
 
@@ -120,9 +128,10 @@ class ServerCatalog(context: Context, private val apiStore: AnifuseApiStore = An
     val servers: List<StreamServer> get() = _resolvers.value.map { it.server }
 
     init {
-        // Every live site + community install comes back into the race.
-        // Restored bundled ids (e.g. ani.pm) must not stay disabled from an older cut.
-        extensions.enableAll()
+        // Bundled live sites ship enabled. Installed community extensions are
+        // enabled by default too; a toggle the user turned off now survives a
+        // restart because the state lives in SQLite. Restored bundled ids
+        // (e.g. ani.pm) must not stay disabled from an older cut.
         extensions.ensureEnabled(bundledSiteIds)
         scope.launch {
             combine(extensions.installed, extensions.disabled, apiStore.baseUrl) { installed, _, _ ->

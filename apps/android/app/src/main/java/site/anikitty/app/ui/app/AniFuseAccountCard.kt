@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,13 +63,13 @@ internal fun AniFuseAccountCard(
 ) {
     val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
-    val uriHandler = LocalUriHandler.current
     var email by remember { mutableStateOf(accountStore.email.orEmpty()) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var signedIn by remember { mutableStateOf(accountStore.signedIn) }
+    var editing by remember { mutableStateOf(false) }
     val profile by accountSync.profile.collectAsState()
     val shape = RoundedCornerShape(18.dp)
 
@@ -208,14 +207,23 @@ internal fun AniFuseAccountCard(
                     )
                 }
                 Text(
-                    "Edit GIF avatar, banner & bio on anikitty.moe",
+                    if (editing) "Close profile editor" else "Edit avatar, banner & bio",
                     color = palette.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .spacePress { uriHandler.openUri("https://anikitty.moe/profile/") }
+                        .spacePress { editing = !editing }
                         .padding(vertical = 4.dp),
                 )
+                if (editing) {
+                    AccountProfileEditor(
+                        accountApi = accountApi,
+                        accountStore = accountStore,
+                        accountSync = accountSync,
+                        profile = profile,
+                        onClose = { editing = false },
+                    )
+                }
             }
         } else {
             Column(
