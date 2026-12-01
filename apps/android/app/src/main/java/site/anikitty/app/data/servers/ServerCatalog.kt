@@ -86,6 +86,10 @@ class ServerCatalog(
             cache = resolveCache,
             pages = WebViewPageBridge(context.applicationContext),
         ),
+        AniNzServer(
+            cache = resolveCache,
+            cfClearance = AnipmWebCfBridge(context.applicationContext),
+        ),
         AniwavesServer(cache = resolveCache, crypto = megaPlayCrypto),
         AnimeggServer(cache = resolveCache),
         AnigatoServer(cache = resolveCache),

@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 class AniNzServer(
     private val cache: ResolveCache? = null,
+    private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -57,7 +58,18 @@ class AniNzServer(
         listOf(openPlaylist(embedUrl, boot.skip, dub))
     }
 
-    private fun findShow(anilistId: Int, titleHint: String?): AninzShow {
+    @Volatile private var cfCookie: String = ""
+
+    /** ani.nz sits behind Cloudflare; harvest cf_clearance once from the WebView. */
+    private suspend fun ensureCookie(): String {
+        if (cfCookie.isNotBlank()) return cfCookie
+        val cleared = runCatching { cfClearance.clear(ORIGIN) }.getOrNull() ?: return ""
+        if (cleared == null || cleared.cookies.isEmpty()) return ""
+        cfCookie = cleared.cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+        return cfCookie
+    }
+
+    private suspend fun findShow(anilistId: Int, titleHint: String?): AninzShow {
         cache?.getShow(ID, anilistId)?.siteId?.takeIf { it.isNotBlank() }?.let { cached ->
             val source = cached.substringBefore(':').ifBlank { "settlar" }
             val id = cached.substringAfter(':', "")
@@ -65,10 +77,14 @@ class AniNzServer(
         }
         val title = FlixCrypto.cleanTitle(titleHint)
         if (title.isBlank()) error("ani.nz needs a title to find this show.")
-        val body = get(
-            "$ORIGIN/api/anime/search?q=${enc(title)}",
-            siteHeaders(),
-        )
+        val url = "$ORIGIN/api/anime/search?q=${enc(title)}"
+        var body = get(url, siteHeaders())
+        if (aninzBlocked(body.code, body.text) || body.code == 403) {
+            val cookie = ensureCookie()
+            if (cookie.isNotBlank()) {
+                body = get(url, siteHeaders() + ("Cookie" to cookie))
+            }
+        }
         if (aninzBlocked(body.code, body.text)) error(BLOCKED)
         if (body.code == 404) error(MISSING)
         if (body.code !in 200..299) error(BLOCKED)

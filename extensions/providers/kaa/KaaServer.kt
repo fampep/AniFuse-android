@@ -85,25 +85,27 @@ class KaaServer(
         if (list.code == 404) error(MISSING)
         if (list.code !in 200..299) error(BLOCKED)
         val path = kaaEpisodePath(list.text, episode) ?: error(MISSING)
-        val detail = get(
-            "$API/show/${enc(slug)}/episode/${enc(path)}",
+        // The old /episode/{slug} API returns a 404 discover stub now. The
+        // episode *page* is server-rendered and carries the player in its data.
+        val page = get(
+            "$ORIGIN/${enc(slug)}/$path",
             referer = "$ORIGIN/",
             origin = ORIGIN,
         )
-        if (kaaBlocked(detail.code, detail.text)) error(BLOCKED)
-        if (detail.code == 404) error(MISSING)
-        if (detail.code !in 200..299) error(BLOCKED)
-        val player = kaaVidStreamingUrl(detail.text) ?: error(MISSING)
+        if (kaaBlocked(page.code, page.text)) error(BLOCKED)
+        if (page.code == 404) error(MISSING)
+        if (page.code !in 200..299) error(BLOCKED)
+        val player = kaaPlayerFromPage(page.text) ?: error(MISSING)
         val playerId = kaaPlayerId(player) ?: error(MISSING)
         val master = kaaMasterUrl(playerId)
         val playlist = get(master, referer = "$PLAYER_ORIGIN/", origin = PLAYER_ORIGIN)
-        val page = runCatching {
+        val captionsPage = runCatching {
             get(player, referer = "$ORIGIN/", origin = ORIGIN)
         }.getOrNull()
         return Opened(
-            detail = detail.text,
+            detail = page.text,
             playlist = playlist.text.takeIf { playlist.code in 200..299 }.orEmpty(),
-            captions = page?.text?.takeIf { page.code in 200..299 }.orEmpty(),
+            captions = captionsPage?.text?.takeIf { it.code in 200..299 }.orEmpty(),
         )
     }
 
@@ -262,6 +264,17 @@ internal fun kaaVidStreamingUrl(payload: String): String? {
     return fallback
 }
 
+/** The episode page embeds `cat-player/player?id=…` inside escaped JS data. */
+internal fun kaaPlayerFromPage(html: String): String? {
+    if (html.isBlank()) return null
+    val text = html.replace("\\u002F", "/").replace("\\/", "/")
+    return KAA_PLAYER_RE.find(text)?.value
+}
+
+private val KAA_PLAYER_RE = Regex(
+    """https://krussdomi\.com/cat-player/player\?id=[A-Fa-f0-9]+[^"'\s\\]*""",
+)
+
 internal fun kaaPlayerId(playerUrl: String): String? {
     val query = playerUrl.substringAfter('?', "")
     if (query.isBlank()) return null
@@ -324,7 +337,9 @@ internal fun kaaPlayable(
     captions: String,
     dub: Boolean,
 ): PlayableSource? {
-    val player = kaaVidStreamingUrl(detail) ?: return null
+    val player = kaaVidStreamingUrl(detail)
+        ?: kaaPlayerFromPage(detail)
+        ?: return null
     val playerId = kaaPlayerId(player) ?: return null
     val mode = if (dub) "dub" else "sub"
     val fields = BuiltInSourceMeta.kaa(kaaBestVariant(playlist), mode)
