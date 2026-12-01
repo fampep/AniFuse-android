@@ -277,6 +277,7 @@ internal fun AniFuseAccountCard(
                                         accountSync.adoptProfile(user)
                                         accountSync.pushAndPull()
                                         signedIn = true
+                                        null
                                     }.getOrElse { it.message ?: "Create failed" }
                                     busy = false
                                 }
@@ -298,6 +299,7 @@ internal fun AniFuseAccountCard(
                                         accountSync.adoptProfile(user)
                                         accountSync.pushAndPull()
                                         signedIn = true
+                                        null
                                     }.getOrElse { it.message ?: "Sign-in failed" }
                                     busy = false
                                 }
@@ -319,6 +321,7 @@ internal fun AniFuseAccountCard(
     }
 }
 
+@Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = LocalKittyPalette.current.text,
     unfocusedTextColor = LocalKittyPalette.current.text,

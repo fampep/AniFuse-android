@@ -1302,6 +1302,7 @@ fun LocalFirstApp(
                     topWindowName = homeTopName,
                     onTopWindowName = { homeTopName = it },
                     homeListState = homeListState,
+                    profileAvatarUrl = profileAvatarUrl,
                     releasedEpisodes = releasedById,
                     onResumeContinue = { entry, episode ->
                         scope.launch { openHistory(entry, episode, autoPlay = true) }
@@ -2422,6 +2423,7 @@ private fun HomeFeed(
     onOpenContinueTitle: (WatchHistoryEntity) -> Unit,
     onFinishedEpisode: suspend (AnimeSummary, Int) -> Unit = { _, _ -> },
     onOpenBuilds: () -> Unit = {},
+    profileAvatarUrl: String? = null,
 ) {
     val context = LocalContext.current
     if (!demo) HomeShelfMemory.hydrate(context.filesDir)
