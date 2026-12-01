@@ -304,6 +304,14 @@ internal fun TitleStage(
         label = "heroMetaAlpha",
     )
     val movie = detail.format.equals("MOVIE", true)
+    val heroStatus = when (detail.status?.uppercase()) {
+        "RELEASING" -> "Airing"
+        "FINISHED" -> "Finished"
+        "NOT_YET_RELEASED" -> "Upcoming"
+        "CANCELLED" -> "Cancelled"
+        "HIATUS" -> "Hiatus"
+        else -> null
+    }
     val total = detail.releasedEpisodeCount().takeIf { it > 0 } ?: maxEp
     val seriesFraction = if (total > 0 && watchedThrough > 0) {
         (watchedThrough.toFloat() / total.toFloat()).coerceIn(0f, 1f)
@@ -459,6 +467,7 @@ internal fun TitleStage(
                                     Box(modifier = Modifier.padding(bottom = 8.dp)) {
                                         SpaceHeaderChrome {
                                             SpaceChromeAction(heroEyebrow)
+                                            heroStatus?.let { SpaceChromeAction(it) }
                                             listStatus?.let { status ->
                                                 SpaceChromeAction(listBadge(status))
                                             }
@@ -469,6 +478,7 @@ internal fun TitleStage(
                                 Box(modifier = Modifier.padding(bottom = 10.dp)) {
                                     SpaceHeaderChrome {
                                         SpaceChromeAction(heroEyebrow)
+                                        heroStatus?.let { SpaceChromeAction(it) }
                                         listStatus?.let { status ->
                                             SpaceChromeAction(listBadge(status))
                                         }
@@ -719,6 +729,12 @@ internal fun TitleStage(
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 6.dp),
                         )
+                        Spacer(Modifier.height(6.dp))
+                        StageProgressBar(
+                            fraction = seriesFraction,
+                            barHeight = 3.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                     Spacer(Modifier.height(KittySpace.md))
                     Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
@@ -802,7 +818,11 @@ internal fun TitleStage(
                         )
                         .padding(top = if (stuck) 54.dp else 0.dp),
                 ) {
-                    TitleSectionTabs(selected = detailTab, onSelect = { detailTab = it })
+                    TitleSectionTabs(
+                        selected = detailTab,
+                        onSelect = { detailTab = it },
+                        episodeCount = maxEp,
+                    )
                 }
             }
             if (detailTab == "episodes") item(key = "episodes", contentType = "episodes") {
@@ -2576,7 +2596,11 @@ private fun LinkRow(detail: AnimeSummary, art: TitleArt?, onOpenUrl: (String) ->
 }
 
 @Composable
-private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
+private fun TitleSectionTabs(
+    selected: String,
+    onSelect: (String) -> Unit,
+    episodeCount: Int = 0,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2594,8 +2618,13 @@ private fun TitleSectionTabs(selected: String, onSelect: (String) -> Unit) {
             "recommendations" to "Recommendations",
         ).forEach { (id, label) ->
             val active = selected == id
+            val shown = if (id == "episodes" && episodeCount > 0) {
+                "$label $episodeCount"
+            } else {
+                label
+            }
             Text(
-                label,
+                shown,
                 color = if (active) Color.Black else Color.White.copy(alpha = 0.70f),
                 fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                 fontSize = 13.sp,

@@ -3192,7 +3192,7 @@ private fun HomeFeed(
                                 if (shown.size >= 4) item(key = "gems", contentType = "posters") {
                                     HomeBlock(
                                         title = "Hidden Gems",
-                                        subtitle = "High scores, smaller audiences",
+                                        subtitle = "${shown.size} picks · high scores, smaller audiences",
                                         onMore = onOpenDiscover,
                                     ) {
                                         HomePosterRow(
@@ -3356,7 +3356,10 @@ private fun HomeFeed(
                                 }
                             }
                             "plan" -> if (planToWatch.isNotEmpty()) item(key = "plan", contentType = "posters") {
-                                HomeBlock(title = "Plan to watch") {
+                                HomeBlock(
+                                    title = "Plan to watch",
+                                    subtitle = "${planToWatch.size} waiting for you",
+                                ) {
                                     HomePosterRow(
                                         items = planToWatch.map { entry ->
                                             AnimeSummary(
