@@ -4,6 +4,7 @@
 package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,11 +24,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
@@ -37,6 +41,8 @@ import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
+import java.time.Duration
+import java.time.OffsetDateTime
 
 /**
  * Title / episode comments — spoiler blur, report, offline queue via [AccountSync].
@@ -301,6 +307,19 @@ internal fun CommentsSection(
     }
 }
 
+private fun commentAge(raw: String): String {
+    val parsed = runCatching { OffsetDateTime.parse(raw) }.getOrNull()
+        ?: return raw.take(10)
+    val minutes = Duration.between(parsed, OffsetDateTime.now()).toMinutes()
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "${minutes}m"
+        minutes < 24 * 60 -> "${minutes / 60}h"
+        minutes < 7 * 24 * 60 -> "${minutes / (24 * 60)}d"
+        else -> raw.take(10)
+    }
+}
+
 @Composable
 private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalKittyPalette.current
@@ -347,12 +366,16 @@ private fun CommentCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "@${comment.username}",
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProfileMark(imageUrl = comment.avatarUrl, size = 28.dp)
+                Text(
+                    "@${comment.username}",
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (comment.spoiler) {
                     Text("SPOILER", color = palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -361,7 +384,7 @@ private fun CommentCard(
                     Text("Ep $ep", color = palette.muted, fontSize = 11.sp)
                 }
                 Text(
-                    comment.createdAt.take(10),
+                    commentAge(comment.createdAt),
                     color = palette.muted,
                     fontSize = 11.sp,
                 )
@@ -383,6 +406,18 @@ private fun CommentCard(
                 modifier = Modifier
                     .spacePress(onReveal)
                     .padding(vertical = 6.dp),
+            )
+        }
+        if (showBody && comment.gifUrl.isNotBlank()) {
+            AsyncImage(
+                model = comment.gifUrl,
+                contentDescription = "Attached GIF",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth(0.62f)
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(0.5.dp, palette.hairline, RoundedCornerShape(12.dp)),
             )
         }
         Row(
