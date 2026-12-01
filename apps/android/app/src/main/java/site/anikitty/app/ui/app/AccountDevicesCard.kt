@@ -84,10 +84,12 @@ internal fun AccountDevicesCard(
     fun signOutThisDevice() {
         if (busy) return
         val token = accountStore.sessionToken ?: return
-        val current = sessions.firstOrNull { it.current } ?: return
+        val currentId = sessions.firstOrNull { it.current }?.id
         busy = true
         scope.launch {
-            runCatching { accountApi.revokeSession(token, current.id) }
+            if (currentId != null) {
+                runCatching { accountApi.revokeSession(token, currentId) }
+            }
             accountSync.clearProfile()
             accountStore.clear()
             onSignedOut()
