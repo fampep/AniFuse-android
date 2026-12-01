@@ -4358,10 +4358,17 @@ fun PlayerScreen(
             showChevron = true,
             onClick = {
                 runCatching {
+                    val url = buildString {
+                        append("https://anikitty.moe/forum.html?ref=player")
+                        append("&title=")
+                        append(android.net.Uri.encode(title))
+                        append("&episode=")
+                        append(episode)
+                    }
                     context.startActivity(
                         android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://anikitty.moe/forum.html"),
+                            android.net.Uri.parse(url),
                         ),
                     )
                 }
