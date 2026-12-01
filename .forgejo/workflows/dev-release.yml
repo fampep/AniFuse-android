@@ -150,7 +150,14 @@ jobs:
         # 5 cast/subtitle tests currently fail on main (assertions drift from
         # the implementation). Keep the suite visible without blocking a release
         # until they are fixed; failures still appear in this log.
-        run: chmod +x ./gradlew && ./gradlew :app:testDebugUnitTest --build-cache --stacktrace || echo "::warning::unit tests reported failures"
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --build-cache --stacktrace || {
+            echo "::warning::unit tests reported failures"
+            for f in app/build/test-results/testDebugUnitTest/*.xml; do
+              grep -H -A4 "<failure" "$f" | head -80 || true
+            done
+          }
 
       - name: Build release APK
         working-directory: apps/android
