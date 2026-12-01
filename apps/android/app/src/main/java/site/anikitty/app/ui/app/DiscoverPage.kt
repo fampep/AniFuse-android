@@ -490,6 +490,8 @@ fun DiscoverFeed(
                             } else {
                                 "Nothing in $category right now."
                             },
+                            actionLabel = if (applied.active()) "Clear filters" else null,
+                            onAction = if (applied.active()) ({ apply(DiscoverFilter()) }) else null,
                             modifier = Modifier.padding(16.dp),
                         )
                     }

@@ -346,9 +346,12 @@ fun SearchFeed(
                 }
             } else if (showingResults && items.isEmpty() && !loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    val canClear = pick.on()
                     KittyEmptyState(
                         title = "Nothing matches that yet",
                         body = "Try a shorter title, or clear the filters and browse what's trending.",
+                        actionLabel = if (canClear) "Clear filters" else null,
+                        onAction = if (canClear) ({ update(SearchPick()) }) else null,
                         modifier = Modifier.padding(top = 28.dp),
                     )
                 }
