@@ -803,6 +803,17 @@ internal fun SettingsFeed(
                             homeShown = homeShown,
                             sourceName = selectedName,
                             apiEndpoint = apiEndpoint,
+                            playerSummary = run {
+                                val prefs = context.getSharedPreferences("anikitty_player", 0)
+                                val next = prefs.getBoolean("auto_next", true)
+                                val speed = prefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f)
+                                val cap = prefs.getInt("quality_ceiling", 0)
+                                listOf(
+                                    if (next) "Autoplay on" else "Autoplay off",
+                                    speedLabel(speed),
+                                    qualityLabel(cap),
+                                ).joinToString(" · ")
+                            },
                             onOpen = { page = it },
                             onOpenInbox = onOpenInbox,
                             onOpenDownloads = { onOpenLibrary("downloads") },
@@ -1384,6 +1395,7 @@ private fun SettingsHubBody(
     homeShown: Int,
     sourceName: String,
     apiEndpoint: String,
+    playerSummary: String = "",
     onOpen: (String) -> Unit,
     onOpenInbox: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
@@ -1411,7 +1423,7 @@ private fun SettingsHubBody(
             group = "Playback",
             icon = FluentuiSystemIconsPlayFilled,
             title = "Player",
-            detail = "Autoplay, speed, audio",
+            detail = playerSummary.ifBlank { "Autoplay, speed, audio" },
             action = { onOpen("player") },
         ),
         HubEntry(
@@ -1957,6 +1969,20 @@ private fun PlayerSettingsCard() {
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Text(
+            buildString {
+                append(if (autoNext) "Autoplay on" else "Autoplay off")
+                append(" · ")
+                append(speedLabel(speed))
+                append(" · ")
+                append(qualityLabel(quality))
+                append(" · ")
+                append("${seekStep}s seek")
+            },
+            color = palette.muted,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         SpaceCard {
             Text(
                 "Default audio",
@@ -2207,7 +2233,57 @@ private fun PlayerSettingsCard() {
                 }
             }
         }
+        SpaceCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Reset player defaults",
+                        color = palette.text,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        "Autoplay on · 1.0× · no quality cap · 10 s seek · sub audio.",
+                        color = palette.muted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        autoNext = true
+                        autoSkip = false
+                        speed = 1f
+                        boost = 0
+                        quality = 0
+                        seekStep = 10
+                        audio = "sub"
+                        playerPrefs.edit()
+                            .putBoolean("auto_next", true)
+                            .putBoolean("auto_skip", false)
+                            .putFloat("playback_speed", 1f)
+                            .putInt("volume_boost", 0)
+                            .putInt("quality_ceiling", 0)
+                            .putInt("seek_step_seconds", 10)
+                            .apply()
+                        watchPrefs.edit().putString("audio", "sub").apply()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) { Text("Reset") }
+            }
+        }
     }
+}
+
+private fun qualityLabel(value: Int): String = when (value) {
+    1_200_000 -> "Data saver"
+    3_000_000 -> "Balanced"
+    6_000_000 -> "High"
+    else -> "No limit"
 }
 
 private fun boostLabel(level: Int): String = when (level) {
