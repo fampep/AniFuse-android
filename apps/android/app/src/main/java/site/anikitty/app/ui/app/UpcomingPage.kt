@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,7 +218,7 @@ private fun UpcomingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpen(anime) }
+            .clickable(role = Role.Button) { onOpen(anime) }
             .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -279,7 +280,7 @@ private fun UpcomingPlanChip(planned: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(shape)
             .border(0.5.dp, if (planned) palette.accent else palette.hairline, shape)
-            .clickable(enabled = !planned, onClick = onClick)
+            .clickable(enabled = !planned, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }

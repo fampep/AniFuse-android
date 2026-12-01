@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import coil.compose.AsyncImage
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonOutline
@@ -149,6 +150,7 @@ fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = com
     chain.clickable(
         interactionSource = interaction,
         indication = null,
+        role = Role.Button,
         onClick = {
             KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
             KittyAttention.nudge(0.25f, 0f)
