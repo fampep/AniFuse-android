@@ -914,17 +914,35 @@ private fun HomePosterCell(
             onOpen(anime)
         },
     ) {
-        KittyImage(
-            url = anime.coverImageUrl,
-            contentDescription = null,
-            widthPx = 360,
-            heightPx = 540,
-            modifier = Modifier
-                .sharedPoster(anime.id)
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 12.dp),
-        )
+        Box {
+            KittyImage(
+                url = anime.coverImageUrl,
+                contentDescription = null,
+                widthPx = 360,
+                heightPx = 540,
+                modifier = Modifier
+                    .sharedPoster(anime.id)
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 12.dp),
+            )
+            val score = anime.averageScore?.takeIf { it > 0 }
+            if (score != null) {
+                Text(
+                    "★ $score",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
+        }
         Text(
             anime.title,
             color = palette.text,

@@ -886,17 +886,34 @@ private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Uni
                 contentDescription = searchResultDescription(anime.title, aired, anime.format, releasing, badge)
             },
     ) {
-        KittyImage(
-            url = anime.coverImageUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            widthPx = 360,
-            heightPx = 540,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .kittyFloatingChrome(shape = artShape, elevation = 12.dp),
-        )
+        Box {
+            KittyImage(
+                url = anime.coverImageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                widthPx = 360,
+                heightPx = 540,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .kittyFloatingChrome(shape = artShape, elevation = 12.dp),
+            )
+            val score = anime.averageScore?.takeIf { it > 0 }
+            if (score != null) {
+                Text(
+                    "★ $score",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             anime.title,
