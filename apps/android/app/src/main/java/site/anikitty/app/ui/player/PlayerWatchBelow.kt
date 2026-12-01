@@ -6,15 +6,22 @@ package site.anikitty.app.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,41 +75,74 @@ internal fun PlayerWatchBelow(
             .background(palette.page)
             .navigationBarsPadding(),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    when {
-                        isMovie -> "Movie"
-                        else -> "Episode $episode of ${totalEpisodes.coerceAtLeast(1)}"
-                    },
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        color = palette.text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        when {
+                            isMovie -> "Movie"
+                            else -> "Episode $episode of ${totalEpisodes.coerceAtLeast(1)}"
+                        },
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .spacePress(onExpandTheater)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Fullscreen,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        "Fullscreen",
+                        color = palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    )
+                }
             }
-            Text(
-                "Fullscreen",
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                    .spacePress(onExpandTheater)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+            if (!isMovie && positionFraction.isFinite() && positionFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.text.copy(alpha = 0.10f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(palette.text.copy(alpha = 0.62f)),
+                    )
+                }
+            }
         }
 
         Row(

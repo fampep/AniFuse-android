@@ -89,12 +89,24 @@ fun Modifier.kittyFloatingChrome(
     .background(
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.16f),
                 Color.Transparent,
-                Color.White.copy(alpha = 0.04f),
+                Color.White.copy(alpha = 0.05f),
             ),
         ),
     )
+    // Specular top edge — every floating capsule reads as a lit pane of glass.
+    .drawBehind {
+        val inset = 10.dp.toPx()
+        if (size.width > inset * 2f) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.18f),
+                start = Offset(inset, 1.dp.toPx()),
+                end = Offset(size.width - inset, 1.dp.toPx()),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+    }
     .border(0.5.dp, KittyChromeStroke, shape)
 
 /**

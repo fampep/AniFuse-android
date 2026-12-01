@@ -3,13 +3,20 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,6 +43,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -45,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,13 +83,13 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
 internal fun AniFusePlayerChrome(
     title: String,
     episodeLine: String,
-    @Suppress("UNUSED_PARAMETER") statusPill: String,
+    statusPill: String,
     playing: Boolean,
     @Suppress("UNUSED_PARAMETER") speedLabel: String,
     @Suppress("UNUSED_PARAMETER") qualityLabel: String,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
-    @Suppress("UNUSED_PARAMETER") showNext: Boolean,
+    showNext: Boolean,
     castUnavailable: String?,
     onCastUnavailable: (String) -> Unit,
     player: Player?,
@@ -102,7 +111,7 @@ internal fun AniFusePlayerChrome(
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSubtitles: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onNext: () -> Unit,
+    onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -124,6 +133,38 @@ internal fun AniFusePlayerChrome(
     val controlW = 36.dp
 
     Box(modifier.fillMaxSize()) {
+        // Cinematic scrims — white chrome stays legible over bright scenes.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(150.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.72f),
+                            Color.Black.copy(alpha = 0.28f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(176.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.42f),
+                            Color.Black.copy(alpha = 0.82f),
+                        ),
+                    ),
+                ),
+        )
+
         // Top row: back (left) · title · Cast/PiP/FS (right — v10 narrow layout)
         Row(
             modifier = Modifier
@@ -140,19 +181,38 @@ internal fun AniFusePlayerChrome(
                 tint = Color.White,
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (episodeLine.isNotBlank()) "$title · $episodeLine" else title,
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .then(
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.1).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.then(
                         if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
                     ),
-            )
+                )
+                val subline = listOf(episodeLine, statusPill)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString("  ·  ")
+                if (subline.isNotEmpty()) {
+                    Text(
+                        text = subline,
+                        color = Color.White.copy(alpha = 0.58f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Spacer(Modifier.width(6.dp))
             CastRouteButton(
                 unavailable = castUnavailable,
@@ -185,33 +245,44 @@ internal fun AniFusePlayerChrome(
             }
         }
 
-        // v10 Default big-play — large white circle, black triangle
-        if (!playing && !scrubbing) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(72.dp)
-                    .shadow(
-                        elevation = 18.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.45f),
-                        spotColor = Color.Black.copy(alpha = 0.28f),
-                    )
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .spacePress(onClick = onPlayPause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.PlayArrow,
-                    contentDescription = "Play",
-                    tint = Color.Black,
-                    // Optical nudge — play triangles read left-heavy when purely centered
-                    modifier = Modifier
-                        .size(36.dp)
-                        .graphicsLayer { translationX = 2.dp.toPx() },
+        // v10 Default big-play — white disc inside a quiet halo ring.
+        AnimatedVisibility(
+            visible = !playing && !scrubbing,
+            enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.86f),
+            exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.92f),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(104.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape),
                 )
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .shadow(
+                            elevation = 18.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.45f),
+                            spotColor = Color.Black.copy(alpha = 0.28f),
+                        )
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .spacePress(onClick = onPlayPause),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.PlayArrow,
+                        contentDescription = "Play",
+                        tint = Color.Black,
+                        // Optical nudge — play triangles read left-heavy when purely centered
+                        modifier = Modifier
+                            .size(36.dp)
+                            .graphicsLayer { translationX = 2.dp.toPx() },
+                    )
+                }
             }
         }
 
@@ -287,6 +358,14 @@ internal fun AniFusePlayerChrome(
                 onClick = onSettings,
                 width = controlW,
             )
+            if (showNext) {
+                Vjs10BarIcon(
+                    icon = Icons.Outlined.SkipNext,
+                    description = "Next episode",
+                    onClick = onNext,
+                    width = controlW,
+                )
+            }
         }
     }
 }
