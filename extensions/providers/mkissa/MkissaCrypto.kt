@@ -19,7 +19,7 @@ import javax.crypto.spec.SecretKeySpec
  * build id needs a new mask.
  */
 internal object MkissaCrypto {
-    const val BUILD_ID = "189"
+    const val BUILD_ID = "194"
     const val LANE = "k7"
     const val EPOCH_MS = 604_800_000L
     const val QUERY_BUCKET_MS = 300_000L
