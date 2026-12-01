@@ -151,12 +151,13 @@ class MainActivity : AppCompatActivity() {
      * episode when known); the app resolves it like a watch-history row.
      */
     private fun consumeTitleIntent(intent: Intent?) {
-        val id = intent?.getIntExtra(EXTRA_TITLE_ID, 0) ?: 0
+        val source = intent ?: return
+        val id = source.getIntExtra(EXTRA_TITLE_ID, 0)
         if (id <= 0) return
         pendingTitleId = id
-        pendingEpisode = intent.getIntExtra(EXTRA_EPISODE, 0).takeIf { it > 0 }
-        intent.removeExtra(EXTRA_TITLE_ID)
-        intent.removeExtra(EXTRA_EPISODE)
+        pendingEpisode = source.getIntExtra(EXTRA_EPISODE, 0).takeIf { it > 0 }
+        source.removeExtra(EXTRA_TITLE_ID)
+        source.removeExtra(EXTRA_EPISODE)
     }
 
     companion object {

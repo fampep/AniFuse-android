@@ -27,8 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -260,6 +264,11 @@ internal fun CommentsSection(
                 mine = accountStore?.userId == comment.userId,
                 canInteract = accountStore?.signedIn == true && accountApi != null,
                 onReveal = { revealed = revealed + comment.id },
+                onReply = {
+                    val prefix = if (draft.isBlank()) "" else draft.trimEnd() + " "
+                    draft = prefix + "@${comment.username} "
+                    status = null
+                },
                 onLike = {
                     val api = accountApi ?: return@CommentCard
                     val token = accountStore?.sessionToken
@@ -352,6 +361,7 @@ private fun CommentCard(
     onLike: () -> Unit,
     onReport: () -> Unit,
     onDelete: () -> Unit,
+    onReply: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     Column(
@@ -391,12 +401,7 @@ private fun CommentCard(
             }
         }
         if (showBody) {
-            Text(
-                comment.body,
-                color = palette.text.copy(alpha = 0.92f),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
+            CommentBody(comment.body)
         } else {
             Text(
                 "Spoiler hidden — tap to reveal",
@@ -435,6 +440,14 @@ private fun CommentCard(
             )
             if (canInteract && !mine) {
                 Text(
+                    "Reply",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .spacePress(onReply)
+                        .padding(vertical = 4.dp),
+                )
+                Text(
                     "Report",
                     color = palette.muted,
                     fontSize = 12.sp,
@@ -455,4 +468,33 @@ private fun CommentCard(
             }
         }
     }
+}
+
+/**
+ * Comment text with @mentions lifted out of the muted body so replies read at
+ * a glance. Everything else keeps the plain body colour.
+ */
+@Composable
+private fun CommentBody(body: String) {
+    val palette = LocalKittyPalette.current
+    val styled = remember(body, palette.text) {
+        buildAnnotatedString {
+            val mention = Regex("@[A-Za-z0-9_]{2,32}")
+            var cursor = 0
+            for (match in mention.findAll(body)) {
+                if (match.range.first > cursor) append(body.substring(cursor, match.range.first))
+                withStyle(SpanStyle(color = palette.text, fontWeight = FontWeight.SemiBold)) {
+                    append(match.value)
+                }
+                cursor = match.range.last + 1
+            }
+            if (cursor < body.length) append(body.substring(cursor))
+        }
+    }
+    Text(
+        styled,
+        color = palette.text.copy(alpha = 0.92f),
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    )
 }
