@@ -60,6 +60,13 @@ internal fun rememberPlayerAbrController(
     }
     var bitrateCappedForHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var abrPhase by remember(anilistId, episode) { mutableStateOf(AbrFailoverPhase.Idle) }
+    /**
+     * User quality ceiling from Settings → Playback (0 = no cap). Applied on
+     * top of the host/network ceiling so "Data saver" actually lowers the
+     * ladder instead of only changing a label.
+     */
+    val userCeiling = playerPrefs.getInt("quality_ceiling", 0)
+    fun capped(bits: Int): Int = if (userCeiling > 0) bits.coerceAtMost(userCeiling) else bits
 
     DisposableEffect(trackSelector, bandwidthMeter, loadControl) {
         if (trackSelector == null) return@DisposableEffect onDispose {}
@@ -98,7 +105,7 @@ internal fun rememberPlayerAbrController(
         // Network class ∩ remembered CDN RTT — weak Wi‑Fi mirrors stay capped.
         val ceiling = abrPathMaxVideoBitrate(liveAbrNetwork, openRtt)
         selector.parameters = selector.parameters.buildUpon()
-            .setMaxVideoBitrate(ceiling)
+            .setMaxVideoBitrate(capped(ceiling))
             .build()
         loadControl?.rebind(abrLoadControlMs(liveAbrNetwork, openRtt))
     }
@@ -124,9 +131,9 @@ internal fun rememberPlayerAbrController(
         val hostRtt = playbackHost.takeIf { it.isNotBlank() }
             ?.let { PlaybackHostHealth.latencyMs(it) }
         val reclamped = abrFailoverCappedBitrate(rung, liveAbrNetwork, hostRtt)
-        bandwidthMeter?.reseed(reclamped.toLong().coerceAtLeast(100_000L))
+        bandwidthMeter?.reseed(capped(reclamped).toLong().coerceAtLeast(100_000L))
         selector.parameters = selector.parameters.buildUpon()
-            .setMaxVideoBitrate(reclamped)
+            .setMaxVideoBitrate(capped(reclamped))
             .build()
     }
 
@@ -151,7 +158,7 @@ internal fun rememberPlayerAbrController(
                 meter?.clearReseed()
                 val ceiling = abrPathMaxVideoBitrate(latestAbrNetwork, hostRtt)
                 selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(ceiling)
+                    .setMaxVideoBitrate(capped(ceiling))
                     .build()
                 return@LaunchedEffect
             }
@@ -163,9 +170,9 @@ internal fun rememberPlayerAbrController(
                     hostRtt,
                 )
                 abrPhase = AbrFailoverPhase.Cap
-                meter?.reseed(cap.toLong().coerceAtLeast(100_000L))
+                meter?.reseed(capped(cap).toLong().coerceAtLeast(100_000L))
                 selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(cap)
+                    .setMaxVideoBitrate(capped(cap))
                     .build()
             }
             suspend fun awaitSettleRelease(): Boolean {
@@ -193,9 +200,9 @@ internal fun rememberPlayerAbrController(
                 latestAbrNetwork,
                 hostRtt,
             )
-            meter?.reseed(soft.toLong().coerceAtLeast(100_000L))
+            meter?.reseed(capped(soft).toLong().coerceAtLeast(100_000L))
             selector.parameters = selector.parameters.buildUpon()
-                .setMaxVideoBitrate(soft)
+                .setMaxVideoBitrate(capped(soft))
                 .build()
             delay(abrFailoverReleaseHoldMs(hostRtt))
             if (trackSelector !== selector) return@LaunchedEffect
@@ -206,9 +213,9 @@ internal fun rememberPlayerAbrController(
                 latestAbrNetwork,
                 hostRtt,
             )
-            meter?.reseed(climb.toLong().coerceAtLeast(100_000L))
+            meter?.reseed(capped(climb).toLong().coerceAtLeast(100_000L))
             selector.parameters = selector.parameters.buildUpon()
-                .setMaxVideoBitrate(climb)
+                .setMaxVideoBitrate(capped(climb))
                 .build()
             delay(abrFailoverClimbHoldMs(hostRtt))
             if (trackSelector !== selector) return@LaunchedEffect
@@ -217,7 +224,7 @@ internal fun rememberPlayerAbrController(
                 meter?.clearReseed()
                 val ceiling = abrPathMaxVideoBitrate(latestAbrNetwork, hostRtt)
                 selector.parameters = selector.parameters.buildUpon()
-                    .setMaxVideoBitrate(ceiling)
+                    .setMaxVideoBitrate(capped(ceiling))
                     .build()
             }
         } finally {

@@ -6,6 +6,11 @@ package site.anikitty.app.ui.app
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import site.anikitty.app.data.alerts.AiringAlerts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -1217,6 +1222,7 @@ internal fun SettingsFeed(
                             )
                         }
                     }
+                    item { AiringAlertsCard() }
                     item {
                         LookSettings(
                             onExport = onExportProgress,
@@ -1760,6 +1766,83 @@ private fun uptimeShort(seconds: Long): String {
 }
 
 /**
+ * New-episode alerts toggle. Asks for the Android 13 notification permission
+ * the first time it is switched on, and re-arms or cancels the worker.
+ */
+@Composable
+private fun AiringAlertsCard() {
+    val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    var enabled by remember { mutableStateOf(AiringAlerts.isEnabled(context)) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val permission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            AiringAlerts.setEnabled(context, true)
+            enabled = true
+            note = null
+        } else {
+            AiringAlerts.setEnabled(context, false)
+            enabled = false
+            note = "Notifications are blocked in Android settings, so alerts stay off."
+        }
+    }
+
+    SpaceCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "New episode alerts",
+                    color = palette.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                )
+                Text(
+                    "Checks your watch history against the AniList airing schedule every six hours.",
+                    color = palette.muted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                note?.let { message ->
+                    Text(
+                        message,
+                        color = palette.muted,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { on ->
+                    if (!on) {
+                        AiringAlerts.setEnabled(context, false)
+                        enabled = false
+                        note = null
+                    } else {
+                        val needsRuntimePermission = Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) != PackageManager.PERMISSION_GRANTED
+                        if (needsRuntimePermission) {
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            AiringAlerts.setEnabled(context, true)
+                            enabled = true
+                            note = null
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
  * Player defaults, mirrored from the player's own sheets. Every value writes
  * the exact preference keys the player reads, so nothing drifts out of sync.
  */
@@ -1773,6 +1856,7 @@ private fun PlayerSettingsCard() {
     var autoSkip by remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
     var speed by remember { mutableStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f)) }
     var boost by remember { mutableStateOf(playerPrefs.getInt("volume_boost", 0).coerceIn(0, 3)) }
+    var quality by remember { mutableStateOf(playerPrefs.getInt("quality_ceiling", 0)) }
     var audio by remember {
         mutableStateOf(watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub")
     }
@@ -1852,6 +1936,51 @@ private fun PlayerSettingsCard() {
                                 RoundedCornerShape(999.dp),
                             )
                             .clickable { persistSpeed(value) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+        SpaceCard {
+            Text(
+                "Streaming quality",
+                color = palette.text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+            Text(
+                "Caps the adaptive ladder. Data saver is kind to mobile data; no limit lets the stream climb.",
+                color = palette.muted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    0 to "No limit",
+                    1_200_000 to "Data saver",
+                    3_000_000 to "Balanced",
+                    6_000_000 to "High",
+                ).forEach { (value, label) ->
+                    val selected = quality == value
+                    Text(
+                        label,
+                        color = if (selected) palette.page else palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) palette.text else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (selected) palette.text else palette.hairline,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable {
+                                quality = value
+                                playerPrefs.edit().putInt("quality_ceiling", value).apply()
+                            }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }

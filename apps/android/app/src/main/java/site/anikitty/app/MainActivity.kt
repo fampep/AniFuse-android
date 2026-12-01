@@ -31,6 +31,8 @@ class MainActivity : AppCompatActivity() {
     private var requestDemo by mutableStateOf(false)
     private var requestBrowse by mutableStateOf(false)
     private var pendingPair by mutableStateOf<PairOffer?>(null)
+    private var pendingTitleId by mutableStateOf<Int?>(null)
+    private var pendingEpisode by mutableStateOf<Int?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         requestBrowse = intent?.getBooleanExtra(EXTRA_BROWSE, false) == true
         consumePairIntent(intent)
         consumeOAuthIntent(intent)
+        consumeTitleIntent(intent)
         val app = application as AnikittyApp
         setContent {
             AniKittyTheme {
@@ -68,6 +71,12 @@ class MainActivity : AppCompatActivity() {
                     requestBrowse = requestBrowse,
                     pendingPair = pendingPair,
                     onConsumedPair = { pendingPair = null },
+                    pendingTitleId = pendingTitleId,
+                    pendingEpisode = pendingEpisode,
+                    onConsumedPendingTitle = {
+                        pendingTitleId = null
+                        pendingEpisode = null
+                    },
                 )
             }
         }
@@ -80,6 +89,7 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra(EXTRA_BROWSE, false)) requestBrowse = true
         consumePairIntent(intent)
         consumeOAuthIntent(intent)
+        consumeTitleIntent(intent)
     }
 
     override fun onUserLeaveHint() {
@@ -136,9 +146,24 @@ class MainActivity : AppCompatActivity() {
         intent?.data = null
     }
 
+    /**
+     * New-episode notification tap. The worker stores the AniList id (and the
+     * episode when known); the app resolves it like a watch-history row.
+     */
+    private fun consumeTitleIntent(intent: Intent?) {
+        val id = intent?.getIntExtra(EXTRA_TITLE_ID, 0) ?: 0
+        if (id <= 0) return
+        pendingTitleId = id
+        pendingEpisode = intent.getIntExtra(EXTRA_EPISODE, 0).takeIf { it > 0 }
+        intent.removeExtra(EXTRA_TITLE_ID)
+        intent.removeExtra(EXTRA_EPISODE)
+    }
+
     companion object {
         const val EXTRA_DEMO = "demo"
         /** Public AniList catalog. Does not sign in and does not load the sample library. */
         const val EXTRA_BROWSE = "browse"
+        const val EXTRA_TITLE_ID = "title_id"
+        const val EXTRA_EPISODE = "episode"
     }
 }

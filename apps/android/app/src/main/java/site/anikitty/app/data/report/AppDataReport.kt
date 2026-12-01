@@ -16,6 +16,7 @@ import site.anikitty.app.data.extensions.ExtensionSnapshot
 import site.anikitty.app.data.local.AppDatabase
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.ui.app.HomeLayoutStore
+import site.anikitty.app.ui.theme.LookState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -205,7 +206,8 @@ fun exportSettingsJson(
                 .put("autoNext", playerPrefs.getBoolean("auto_next", true))
                 .put("autoSkip", playerPrefs.getBoolean("auto_skip", false))
                 .put("speed", playerPrefs.getFloat("playback_speed", 1f).toDouble())
-                .put("volumeBoost", playerPrefs.getInt("volume_boost", 0)),
+                .put("volumeBoost", playerPrefs.getInt("volume_boost", 0))
+                .put("qualityCeiling", playerPrefs.getInt("quality_ceiling", 0)),
         )
         .put(
             "look",
@@ -250,6 +252,7 @@ fun importSettingsJson(
                 player.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 2f),
             )
             .putInt("volume_boost", player.optInt("volumeBoost", 0).coerceIn(0, 3))
+            .putInt("quality_ceiling", player.optInt("qualityCeiling", 0).coerceAtLeast(0))
             .apply()
     }
 
@@ -259,6 +262,8 @@ fun importSettingsJson(
             .putInt("week_goal_minutes", look.optInt("weekGoalMinutes", 120).coerceIn(15, 600))
             .putBoolean("abandoned_reminders", look.optBoolean("abandonedReminders", false))
             .apply()
+        LookState.ensure(context)
+        LookState.setLook(context, lookPrefs.getString("look", "glass") ?: "glass")
     }
 
     root.optJSONObject("home")?.let { home ->

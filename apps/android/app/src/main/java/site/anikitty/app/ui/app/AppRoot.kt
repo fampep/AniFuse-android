@@ -118,6 +118,9 @@ fun AppRoot(
     requestBrowse: Boolean = false,
     pendingPair: PairOffer? = null,
     onConsumedPair: () -> Unit = {},
+    pendingTitleId: Int? = null,
+    pendingEpisode: Int? = null,
+    onConsumedPendingTitle: () -> Unit = {},
 ) {
     var accountReady by remember { mutableStateOf(accountStore.signedIn) }
     var signedIn by remember { mutableStateOf(aniListAuth.isLinked) }
@@ -240,6 +243,9 @@ fun AppRoot(
                 accountStore.clear()
                 accountReady = false
             },
+            pendingTitleId = pendingTitleId,
+            pendingEpisode = pendingEpisode,
+            onConsumedPendingTitle = onConsumedPendingTitle,
         )
     }
         if (!LookState.welcomed) {

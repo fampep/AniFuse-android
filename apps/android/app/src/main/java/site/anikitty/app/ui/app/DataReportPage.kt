@@ -45,11 +45,14 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.report.AppDataReport
+import site.anikitty.app.data.report.SetupPreset
+import site.anikitty.app.data.report.applySetupPreset
 import site.anikitty.app.data.report.collectAppDataReport
 import site.anikitty.app.data.report.exportSettingsJson
 import site.anikitty.app.data.report.importSettingsJson
@@ -175,6 +178,38 @@ internal fun DataReportSettings(
             fontSize = 12.sp,
         )
 
+        SpaceLabel("ONE-TAP SETUP")
+        SetupPreset.entries.forEach { preset ->
+            SpaceCard {
+                Text(
+                    preset.label,
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                )
+                Text(
+                    preset.blurb,
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                )
+                OutlinedButton(
+                    onClick = {
+                        applySetupPreset(context, homeLayout, preset)
+                        note = "${preset.label} applied — player, look and Home rows updated."
+                        tick++
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) {
+                    Text("Apply ${preset.label}", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         report?.let { data ->
             SpaceCard {
                 ReportRow("AniFuse account", data.accountLabel ?: "Not signed in")
@@ -286,6 +321,71 @@ internal fun DataReportSettings(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
             ) {
                 Text("Import all settings", fontWeight = FontWeight.Bold)
+            }
+            if (!accountStore?.sessionToken.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            val sync = (context.applicationContext as? AnikittyApp)?.accountSync
+                            if (sync == null) {
+                                note = "Account sync isn't ready yet."
+                                return@launch
+                            }
+                            note = withContext(Dispatchers.IO) {
+                                val payload = runCatching {
+                                    exportSettingsJson(context, catalog, apiStore, homeLayout)
+                                }.getOrNull()
+                                if (payload == null) {
+                                    "Couldn't build the settings export."
+                                } else {
+                                    runCatching { sync.saveSetup(JSONObject(payload)) }
+                                        .getOrElse { it.message ?: "Save failed" }
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) {
+                    Text("Save setup to my account", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            val sync = (context.applicationContext as? AnikittyApp)?.accountSync
+                            if (sync == null) {
+                                note = "Account sync isn't ready yet."
+                                return@launch
+                            }
+                            note = withContext(Dispatchers.IO) {
+                                val saved = runCatching { sync.loadSetup() }.getOrNull()
+                                if (saved == null) {
+                                    "No setup saved on this account yet."
+                                } else {
+                                    runCatching {
+                                        importSettingsJson(context, catalog, apiStore, homeLayout, saved.toString())
+                                    }.getOrElse { it.message ?: "Restore failed" }
+                                }
+                            }
+                            tick++
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) {
+                    Text("Restore setup from my account", fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Text(
+                    "Sign in with an AniFuse account to store this setup in the cloud and restore it on a new phone in one tap.",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
             }
             Text(
                 "The export holds sources, enabled/disabled state, installed extension manifests, " +

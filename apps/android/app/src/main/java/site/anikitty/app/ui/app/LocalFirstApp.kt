@@ -269,6 +269,9 @@ fun LocalFirstApp(
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
     onAccountSignOut: () -> Unit = {},
+    pendingTitleId: Int? = null,
+    pendingEpisode: Int? = null,
+    onConsumedPendingTitle: () -> Unit = {},
 ) {
     val context = LocalContext.current
     ContinueHidden.install(context)
@@ -1075,6 +1078,17 @@ fun LocalFirstApp(
             else -> episode
         }
         openDetail(detail, play, autoPlay = autoPlay && play != null)
+    }
+
+    /** New-episode notification: resolve the id, then open the title. */
+    LaunchedEffect(pendingTitleId, pendingEpisode) {
+        val id = pendingTitleId ?: return@LaunchedEffect
+        val episode = pendingEpisode
+        onConsumedPendingTitle()
+        val detail = site.anikitty.app.data.demo.DemoLibrary.find(id)
+            ?: runCatching { aniList.media(id) }.getOrNull()
+            ?: return@LaunchedEffect
+        openDetail(detail, episode)
     }
 
     var releasedById by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }

@@ -44,6 +44,14 @@ class AccountSync(
     @Volatile var lastSyncedAtMs: Long = 0L
         private set
 
+    /**
+     * The `settings` block of the sealed vault, cached so a progress push never
+     * erases the setup another phone saved. Loaded once per process (or on an
+     * explicit save/restore) instead of on every debounced playhead write.
+     */
+    private var settingsVault: JSONObject? = null
+    private var settingsLoaded = false
+
     fun clearProfile() {
         _profile.value = null
     }
@@ -145,7 +153,34 @@ class AccountSync(
         schedulePush(400L)
     }
 
+    /**
+     * Store a portable settings export in the sealed vault so a new phone can
+     * be configured in one tap. Only the `settings` block is replaced; watch
+     * history keeps its own merge rules.
+     */
+    suspend fun saveSetup(settings: JSONObject): String = mutex.withLock {
+        val token = account.sessionToken ?: return "Sign in to keep your setup"
+        runCatching {
+            settingsVault = JSONObject(settings.toString())
+            settingsLoaded = true
+            pushLocalLocked(token)
+            stamp("Setup saved")
+        }.getOrElse { it.message ?: "Couldn't save setup" }
+    }
+
+    /** Pull the saved setup from the account, or null when none was saved. */
+    suspend fun loadSetup(): JSONObject? = mutex.withLock {
+        val token = account.sessionToken ?: return null
+        runCatching {
+            val remote = api.getVault(token)
+            settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
+            settingsLoaded = true
+            settingsVault
+        }.getOrNull()
+    }
+
     private suspend fun pushLocalLocked(token: String) {
+        ensureSettingsLoaded(token)
         val local = historyDao.getAll()
         val vault = JSONObject().put(
             "watch_history",
@@ -154,11 +189,25 @@ class AccountSync(
             },
         ).put("schema", 1)
             .put("updated_at_ms", System.currentTimeMillis())
+        settingsVault?.let { vault.put("settings", JSONObject(it.toString())) }
         api.putVault(token, vault)
+    }
+
+    /**
+     * A push replaces the whole vault, so the first push of a process must
+     * learn the remote settings block before it writes. One GET per process.
+     */
+    private suspend fun ensureSettingsLoaded(token: String) {
+        if (settingsLoaded) return
+        val remote = runCatching { api.getVault(token) }.getOrNull()
+        settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
+        settingsLoaded = true
     }
 
     private suspend fun mergeRemote(token: String): Int {
         val remote = api.getVault(token) ?: return 0
+        settingsVault = remote.optJSONObject("settings")?.let { JSONObject(it.toString()) }
+        settingsLoaded = true
         val arr = remote.optJSONArray("watch_history") ?: JSONArray()
         var merged = 0
         for (i in 0 until arr.length()) {

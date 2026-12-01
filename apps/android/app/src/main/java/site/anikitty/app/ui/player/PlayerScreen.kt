@@ -5810,6 +5810,31 @@ fun PlayerScreen(
                         } else {
                             null
                         },
+                        onDownload = if (source != null && download != null) {
+                            {
+                                downloadScope.launch {
+                                    val current = source ?: return@launch
+                                    val row = savedRow
+                                    runCatching {
+                                        val canStart = download?.canStart == true
+                                        val canRemove = download?.canRemove == true
+                                        if (canStart) {
+                                            EpisodeDownloads.enqueue(
+                                                context = context,
+                                                anilistId = anilistId,
+                                                episode = episode,
+                                                title = title,
+                                                source = current,
+                                            )
+                                        } else if (canRemove && row != null) {
+                                            EpisodeDownloads.remove(context, row)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onFullscreen = { leaveTheater() },
                     )
                 }

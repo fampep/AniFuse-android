@@ -1,0 +1,57 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.data.alerts
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
+
+/**
+ * "Tell me when a new episode is out" — a 6-hour WorkManager check against the
+ * public AniList airing schedule, filtered to shows already in watch history.
+ * No AniList account needed: the schedule is public and the history is local.
+ */
+object AiringAlerts {
+    const val PREFS = "anikitty_alerts"
+    const val KEY_ENABLED = "episode_alerts"
+    const val KEY_NOTIFIED = "notified"
+    private const val WORK_NAME = "airing-alerts"
+
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, false)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ENABLED, enabled)
+            .apply()
+        if (enabled) schedule(context) else cancel(context)
+    }
+
+    /** Called on app start so an enabled alert survives reboots and updates. */
+    fun ensureScheduled(context: Context) {
+        if (isEnabled(context)) schedule(context)
+    }
+
+    fun schedule(context: Context) {
+        val request = PeriodicWorkRequestBuilder<AiringAlertWorker>(6, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+}

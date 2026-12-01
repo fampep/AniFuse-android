@@ -118,5 +118,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             baseUrlProvider = { serverConfig.baseUrl },
             tokenProvider = { session.token },
         )
+        // Re-arm the six-hour new-episode check when the user has it on.
+        site.anikitty.app.data.alerts.AiringAlerts.ensureScheduled(this)
     }
 }
