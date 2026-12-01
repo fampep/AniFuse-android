@@ -1480,7 +1480,16 @@ private fun SettingsHubBody(
             icon = FluentuiSystemIconsShareOutline,
             title = "Forum & feedback",
             detail = "Report bugs, problems and ideas",
-            action = { runCatching { uriHandler.openUri("https://anikitty.moe/forum.html") } },
+            action = { runCatching { uriHandler.openUri("https://anikitty.moe/forum.html?ref=settings") } },
+        ),
+        HubEntry(
+            group = "About",
+            icon = FluentuiSystemIconsAlertOutline,
+            title = "What's new",
+            detail = "Release notes for v${BuildConfig.VERSION_NAME}",
+            action = {
+                runCatching { uriHandler.openUri("https://anikitty.moe/#changelog") }
+            },
         ),
         HubEntry(
             group = "About",
