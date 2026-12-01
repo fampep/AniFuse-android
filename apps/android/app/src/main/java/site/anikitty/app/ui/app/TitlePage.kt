@@ -1896,6 +1896,7 @@ private fun EpisodeBlock(
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
+    var asList by rememberSaveable(detail.id) { mutableStateOf(false) }
     val shownSlides = remember(slides, hideFiller, episode) {
         if (hideFiller) {
             slides.filter { it.number == episode || it.marker != "FILLER" }
@@ -2019,6 +2020,7 @@ private fun EpisodeBlock(
                 }
                 JumpField(epJump, onEpJump, onJumpCommit)
                 SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
+                SpaceChip(label = "List", selected = asList, onClick = { asList = !asList })
                 if (episode < maxEp) {
                     SpaceChip(
                         label = "Next",
@@ -2051,19 +2053,29 @@ private fun EpisodeBlock(
         }
         Spacer(Modifier.height(KittySpace.sm))
         if (slides.isNotEmpty()) {
-            EpisodeCardRow(
-                slides = shownSlides,
-                current = episode,
-                watchedThrough = watchedThrough,
-                currentProgress = episodeFraction,
-                fallbackArt = fallbackArt ?: detail.bannerImageUrl ?: detail.coverImageUrl,
-                onPick = onPlayEpisode,
-                onPlay = onPlayEpisode,
-                onDetails = { number ->
-                    slides.firstOrNull { it.number == number }?.let(onInspect)
-                },
-                onToggleWatched = onToggleWatched,
-            )
+            if (asList) {
+                EpisodeListColumn(
+                    slides = shownSlides,
+                    current = episode,
+                    watchedThrough = watchedThrough,
+                    currentProgress = episodeFraction,
+                    onPlay = onPlayEpisode,
+                )
+            } else {
+                EpisodeCardRow(
+                    slides = shownSlides,
+                    current = episode,
+                    watchedThrough = watchedThrough,
+                    currentProgress = episodeFraction,
+                    fallbackArt = fallbackArt ?: detail.bannerImageUrl ?: detail.coverImageUrl,
+                    onPick = onPlayEpisode,
+                    onPlay = onPlayEpisode,
+                    onDetails = { number ->
+                        slides.firstOrNull { it.number == number }?.let(onInspect)
+                    },
+                    onToggleWatched = onToggleWatched,
+                )
+            }
         }
         if (!episodeNote.isNullOrBlank()) {
             Text(
@@ -2083,6 +2095,95 @@ private fun EpisodeBlock(
 }
 
 private data class GalleryTile(val url: String, val wide: Boolean, val backdropIndex: Int?)
+
+@Composable
+private fun EpisodeListColumn(
+    slides: List<EpisodeSlide>,
+    current: Int,
+    watchedThrough: Int,
+    currentProgress: Float,
+    onPlay: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = KittySpace.md),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        slides.forEach { slide ->
+            val isCurrent = slide.number == current
+            val watched = watchedThrough > 0 && slide.number <= watchedThrough
+            val progress = when {
+                isCurrent -> currentProgress.coerceIn(0f, 1f)
+                watched -> 1f
+                else -> 0f
+            }
+            val shape = RoundedCornerShape(16.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(
+                        if (isCurrent) {
+                            Color.White.copy(alpha = 0.12f)
+                        } else {
+                            Color.White.copy(alpha = 0.04f)
+                        },
+                    )
+                    .border(
+                        0.5.dp,
+                        Color.White.copy(alpha = if (isCurrent) 0.36f else 0.12f),
+                        shape,
+                    )
+                    .spacePress { onPlay(slide.number) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "E${slide.number}",
+                    color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.72f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.width(42.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        slide.title.ifBlank { "Episode ${slide.number}" },
+                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.86f),
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (progress > 0f) {
+                        Spacer(Modifier.height(5.dp))
+                        StageProgressBar(
+                            fraction = progress,
+                            barHeight = 2.dp,
+                            modifier = Modifier.fillMaxWidth(0.9f),
+                        )
+                    }
+                }
+                if (!slide.marker.isNullOrBlank()) {
+                    Text(
+                        slide.marker,
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+                if (watched) {
+                    Text(
+                        "✓",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 private fun galleryTiles(art: TitleArt?): List<GalleryTile> {
     if (art == null) return emptyList()
