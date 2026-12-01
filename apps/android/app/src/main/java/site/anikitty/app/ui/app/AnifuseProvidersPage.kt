@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -85,6 +87,8 @@ fun AnifuseProvidersPage(
     var health by remember { mutableStateOf<AnifuseHealth?>(null) }
     var providers by remember { mutableStateOf<List<AnifuseProvider>>(emptyList()) }
     var refreshedAt by remember { mutableStateOf<Long?>(null) }
+    var query by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("all") }
     val endpoint by store.baseUrl.collectAsState()
 
     fun reload(force: Boolean = false) {
@@ -190,6 +194,19 @@ fun AnifuseProvidersPage(
                 }
             }
             else -> {
+                val shown = providers.filter { provider ->
+                    val byStatus = when (statusFilter) {
+                        "ok" -> provider.healthy
+                        "degraded" -> provider.degraded
+                        "down" -> provider.down
+                        else -> true
+                    }
+                    if (!byStatus) return@filter false
+                    val q = query.trim()
+                    q.isEmpty() ||
+                        provider.name.contains(q, ignoreCase = true) ||
+                        provider.id.contains(q, ignoreCase = true)
+                }
                 item { HealthCard(health = health, providerCount = providers.size, demo = store.isCustom) }
                 if (refreshedAt != null) {
                     item {
@@ -201,15 +218,63 @@ fun AnifuseProvidersPage(
                     }
                 }
                 item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it.take(40) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        placeholder = {
+                            Text("Search providers", color = palette.muted, fontSize = 14.sp)
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = palette.text,
+                            unfocusedTextColor = palette.text,
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.hairline,
+                            focusedLabelColor = palette.muted,
+                            unfocusedLabelColor = palette.muted,
+                        ),
+                    )
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "all" to "All ${providers.size}",
+                            "ok" to "OK ${providers.count { it.healthy }}",
+                            "degraded" to "Degraded ${providers.count { it.degraded }}",
+                            "down" to "Down ${providers.count { it.down }}",
+                        ).forEach { (id, label) ->
+                            SpaceChip(label, selected = statusFilter == id) {
+                                statusFilter = id
+                            }
+                        }
+                    }
+                }
+                item {
                     Text(
-                        "Providers · ${providers.size}",
+                        if (shown.size == providers.size) {
+                            "Providers · ${providers.size}"
+                        } else {
+                            "Providers · ${shown.size} of ${providers.size}"
+                        },
                         color = palette.text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                items(providers, key = { it.id }, contentType = { "provider" }) { provider ->
+                if (shown.isEmpty()) {
+                    item {
+                        Text(
+                            "No providers match that filter.",
+                            color = palette.muted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+                items(shown, key = { it.id }, contentType = { "provider" }) { provider ->
                     ProviderRow(provider)
                 }
             }
@@ -320,6 +385,17 @@ private fun ProviderRow(provider: AnifuseProvider) {
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
+            if (provider.bundled) {
+                Text(
+                    "Bundled",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
         }
         val rate = provider.ratePercent
         StageProgressBar(
@@ -329,7 +405,11 @@ private fun ProviderRow(provider: AnifuseProvider) {
         )
         Row {
             Text(
-                "${rate}% success · ${provider.attempts} attempts",
+                if (provider.attempts <= 0) {
+                    "No attempts yet"
+                } else {
+                    "${rate}% success · ${provider.attempts} attempts"
+                },
                 color = palette.muted,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f),
