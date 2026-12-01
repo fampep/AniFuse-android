@@ -751,7 +751,7 @@ internal fun SettingsFeed(
                     item {
                         SpacePageHeader(
                             title = "Devices",
-                            subtitle = "Sign in, sign out, and pair a TV on the same Wi-Fi.",
+                            subtitle = "Every signed-in device, its IP, and the TV pairing code.",
                             onBack = { page = "hub" },
                             eyebrow = "PAIR",
                             trailing = {
@@ -781,6 +781,16 @@ internal fun SettingsFeed(
                             onSignIn = { AniListOAuth.openAuthorize(context) },
                             onSignOut = onSignOut,
                         )
+                    }
+                    if (accountStore != null && accountApi != null && accountSync != null) {
+                        item {
+                            AccountDevicesCard(
+                                accountStore = accountStore,
+                                accountApi = accountApi,
+                                accountSync = accountSync,
+                                onSignedOut = onAccountSignOut,
+                            )
+                        }
                     }
                 }
                 "account" -> {
@@ -1320,7 +1330,7 @@ private fun SettingsHubBody(
             SettingsHubRow(
                 icon = FluentuiSystemIconsMoviesAndTvOutline,
                 title = "Devices",
-                detail = if (demo) "Not available in the demo" else "Pair or unpair a TV",
+                detail = if (demo) "Not available in the demo" else "Signed-in devices · IPs · TV pairing",
                 plain = true,
                 onClick = { onOpen("devices") },
             )

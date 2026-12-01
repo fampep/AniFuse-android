@@ -103,7 +103,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 | **Title** | Full-bleed art, glass actions, episode stills from live sites + AniZip |
 | **Player** | Media3 — Source / Quality / Audio card, failover, PiP, Cast |
 | **Library** | Week goal, AniList lists, continue row |
-| **Profile** | AniFuse account, in-app GIF avatar/banner/bio editor, stats, settings hub |
+| **Profile** | AniFuse account, GIF avatar/banner/bio editor, device list with IPs, stats, settings hub |
 
 ---
 
@@ -115,7 +115,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 - **Discover** — genre, year, season, format, status, score
 - **Search** — AniList search
 - **Library** — watching / plan / completed, downloads, week goal
-- **Profile** — account, in-app GIF avatar/banner/bio editor, stats, data report, look, player, extensions, builds
+- **Profile** — account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), stats, data report, look, player, extensions, builds
 
 ### Playback
 
@@ -128,6 +128,13 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 
 - Black & white chrome · floating glass dock · Fluent icon set
 - Artwork and stills carry colour; AMOLED look available in settings
+
+
+### Account security
+
+- **Devices** — every sign-in is listed with its IP, client and last-seen time. Sign one device out, or sign every other device out, from **Profile → Devices**. The account API stores session tokens hashed, so a database dump cannot be replayed.
+- **Encrypted at rest** — the vault and linked tokens use AES-256-GCM with associated data bound to the owner and purpose (`vault:<user>`, `link:<user>:<provider>`). Passwords use Argon2id (96 MiB, 4 passes) and are upgraded on the next login when older settings are found.
+- **On the phone** — the session lives in EncryptedSharedPreferences (Keystore-backed). Android backup is disabled so the encrypted session and watch data are never copied off-device by the OS; use **Profile → Data report** to export/import deliberately.
 
 ### Sources
 

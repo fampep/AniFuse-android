@@ -3,10 +3,12 @@
 
 package site.anikitty.app.data.account
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import site.anikitty.app.BuildConfig
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -29,6 +31,18 @@ data class AccountStats(
     val totalUsers: Long,
     val activeUsers24h: Long,
     val totalDownloads: Long,
+)
+
+/** One signed-in device from `/v1/sessions`. */
+data class AccountSessionDto(
+    val id: Long,
+    val ip: String,
+    val platform: String,
+    val userAgent: String,
+    val createdAt: String,
+    val lastSeenAt: String,
+    val expiresAt: String,
+    val current: Boolean,
 )
 
 /** One KLIPY result from the account API's GIF proxy. */
@@ -65,6 +79,16 @@ data class CommentDto(
 class AccountApi(
     private val origin: String = ACCOUNT_API_ORIGIN,
 ) {
+    private val clientUserAgent: String =
+        "AniFuse/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.SDK_INT}; ${Build.MODEL})"
+
+    private val clientPlatform: String = run {
+        val maker = Build.MANUFACTURER.trim().replaceFirstChar { it.uppercase() }
+        listOf(maker, Build.MODEL.trim(), "· Android ${Build.VERSION.RELEASE}")
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+    }
+
     suspend fun register(email: String, username: String, password: String): Pair<String, AccountUser> =
         withContext(Dispatchers.IO) {
             val body = JSONObject()
@@ -146,6 +170,43 @@ class AccountApi(
                 add(arr.getJSONObject(i).optString("provider"))
             }
         }
+    }
+
+    suspend fun listSessions(token: String): List<AccountSessionDto> = withContext(Dispatchers.IO) {
+        val json = getJson("/v1/sessions", token)
+        val arr = json.optJSONArray("sessions") ?: JSONArray()
+        buildList {
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i)
+                if (row != null) {
+                    add(
+                        AccountSessionDto(
+                            id = row.optLong("id"),
+                            ip = row.optString("ip"),
+                            platform = row.optString("platform"),
+                            userAgent = row.optString("user_agent"),
+                            createdAt = row.optString("created_at"),
+                            lastSeenAt = row.optString("last_seen_at"),
+                            expiresAt = row.optString("expires_at"),
+                            current = row.optBoolean("current"),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Revoke one device. Returns true when the revoked session was this one. */
+    suspend fun revokeSession(token: String, sessionId: Long): Boolean =
+        withContext(Dispatchers.IO) {
+            val json = deleteJson("/v1/sessions/$sessionId", token)
+            json.optBoolean("current")
+        }
+
+    /** Sign every other device out. Returns how many sessions were removed. */
+    suspend fun revokeOtherSessions(token: String): Long = withContext(Dispatchers.IO) {
+        val json = postJson("/v1/sessions/revoke-others", JSONObject(), token)
+        json.optLong("revoked")
     }
 
     suspend fun stats(): AccountStats = withContext(Dispatchers.IO) {
@@ -321,6 +382,8 @@ class AccountApi(
             readTimeout = 20_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("User-Agent", clientUserAgent)
+            setRequestProperty("X-AniFuse-Platform", clientPlatform)
             if (!token.isNullOrBlank()) {
                 setRequestProperty("Authorization", "Bearer $token")
             }
