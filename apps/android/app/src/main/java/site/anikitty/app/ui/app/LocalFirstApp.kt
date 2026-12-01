@@ -3112,6 +3112,7 @@ private fun HomeFeed(
                                 if (continueWatching.isNotEmpty()) item(key = "continue", contentType = "continue") {
                                     HomeBlock(
                                         title = "Continue watching",
+                                        subtitle = "${continueWatching.size} in progress",
                                         onMore = onSeeAllContinue,
                                     ) {
                                         ContinueWatchRow(
@@ -3153,7 +3154,11 @@ private fun HomeFeed(
                             "trending" -> {
                                 val shownTrending = trending.filter { it.onShelf(shelf) }
                                 if (shownTrending.isNotEmpty()) item(key = "trending", contentType = "posters") {
-                                    HomeBlock(title = "Trending Now", onMore = onOpenSearch) {
+                                    HomeBlock(
+                                        title = "Trending Now",
+                                        subtitle = "${shownTrending.size} shows rising today",
+                                        onMore = onOpenSearch,
+                                    ) {
                                         HomePosterRow(
                                             items = shownTrending,
                                             onOpen = openCatalog,
@@ -3203,7 +3208,11 @@ private fun HomeFeed(
                             "recent" -> {
                                 val shown = recentlyAdded.filter { it.onShelf(shelf) }
                                 if (shown.isNotEmpty()) item(key = "recent", contentType = "posters") {
-                                    HomeBlock(title = "Recently Added", onMore = onOpenSearch) {
+                                    HomeBlock(
+                                        title = "Recently Added",
+                                        subtitle = "${shown.size} new on the catalog",
+                                        onMore = onOpenSearch,
+                                    ) {
                                         HomePosterRow(
                                             items = shown,
                                             onOpen = openCatalog,
@@ -3226,17 +3235,17 @@ private fun HomeFeed(
                                 }
                             }
                             "upcoming" -> {
-                                if (upcomingItems.isNotEmpty()) item(key = "upcoming", contentType = "upcoming") {
-                                    HomeRail(
-                                        title = "Upcoming Anime",
-                                        entries = railEntries(upcomingItems, upcomingDates),
-                                    )
-                                }
+                                // Moved to its own screen; keep the branch so saved
+                                // layouts from older builds cannot crash here.
                             }
                             "rated" -> {
                                 val shownRated = topRated.filter { it.onShelf(shelf) }
                                 if (shownRated.isNotEmpty()) item(key = "rated", contentType = "rated") {
-                                    HomeBlock(title = "Top Rated", subtitle = "Recent Japanese animation", onMore = onOpenSearch) {
+                                    HomeBlock(
+                                        title = "Top Rated",
+                                        subtitle = "${shownRated.size} highest scored",
+                                        onMore = onOpenSearch,
+                                    ) {
                                         HomePosterRow(
                                             items = shownRated,
                                             onOpen = openCatalog,

@@ -136,6 +136,7 @@ import site.anikitty.app.ui.tv.isTelevision
 import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun TitleStage(
     detail: AnimeSummary,
@@ -779,8 +780,30 @@ internal fun TitleStage(
                 }
             }
             }
-            item(key = "detail-tabs", contentType = "tabs") {
-                TitleSectionTabs(selected = detailTab, onSelect = { detailTab = it })
+            stickyHeader(key = "detail-tabs") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (stuck) {
+                                Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    palette.page.copy(alpha = 0.97f),
+                                    palette.page.copy(alpha = 0.90f),
+                                    palette.page.copy(alpha = 0f),
+                                ),
+                            ),
+                        )
+                        .padding(top = if (stuck) 54.dp else 0.dp),
+                ) {
+                    TitleSectionTabs(selected = detailTab, onSelect = { detailTab = it })
+                }
             }
             if (detailTab == "episodes") item(key = "episodes", contentType = "episodes") {
                 if (detailLoading && episodeSlides.size <= 1 && detail.streamingEpisodes.isEmpty()) {
