@@ -843,6 +843,10 @@ fun ExtensionStoreFeed(
                                         append(host)
                                     }
                                 }
+                                if (listing.github.isNotBlank() && !isBundled) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(listing.github)
+                                }
                                 when {
                                     isBundled -> {
                                         if (isNotEmpty()) append(" · ")
@@ -854,14 +858,13 @@ fun ExtensionStoreFeed(
                                     installed -> {
                                         if (isNotEmpty()) append(" · ")
                                         append("installed")
-                                        installedManifest?.version?.takeIf { it.isNotBlank() }?.let { v ->
-                                            append(" · v")
-                                            append(v)
-                                        }
-                                        if (newer != null) {
-                                            append(" · v")
-                                            append(newer)
-                                            append(" ready")
+                                        val current = installedManifest?.version
+                                            ?.takeIf { it.isNotBlank() }
+                                        when {
+                                            current != null && newer != null ->
+                                                append(" · v$current → v$newer")
+                                            current != null -> append(" · v$current")
+                                            newer != null -> append(" · v$newer ready")
                                         }
                                         appendProtocol(listing.protocol)
                                     }
