@@ -16,7 +16,7 @@
  */
 
 import { createWriteStream } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -51,6 +51,7 @@ async function download(url, dest) {
   if (!res.body) throw new Error(`empty body for ${url}`);
   await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp));
   await rename(tmp, dest);
+  await chmod(dest, 0o644);
 }
 
 function siteApkUrl(name) {
@@ -60,6 +61,9 @@ function siteApkUrl(name) {
 async function main() {
   await mkdir(buildsDir, { recursive: true });
   await mkdir(apiDir, { recursive: true });
+  // Caddy runs as its own user; keep the mirrored feed world-readable.
+  await chmod(buildsDir, 0o755);
+  await chmod(apiDir, 0o755);
 
   const releases = await fetchJson(
     `${FORGEJO_API}/repos/${REPO}/releases?limit=${LIMIT}&draft=false`,
@@ -111,6 +115,7 @@ async function main() {
 
   const out = join(apiDir, "releases.json");
   await writeFile(out, `${JSON.stringify(mirrored, null, 2)}\n`, "utf8");
+  await chmod(out, 0o644);
   process.stdout.write(`wrote ${out} (${mirrored.length} releases)\n`);
 
   // The site lives in its own repo (anifuse/anikitty-site) and deploys from

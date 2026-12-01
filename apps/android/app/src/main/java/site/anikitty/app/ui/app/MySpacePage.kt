@@ -16,9 +16,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -46,6 +48,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
@@ -71,9 +75,13 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -405,13 +413,24 @@ fun MySpaceFeed(
     }
 
     var librarySort by rememberSaveable { mutableStateOf("newest") }
+    var libraryQuery by rememberSaveable { mutableStateOf("") }
     val hiddenContinue = ContinueHidden.ids
-    val continueWatching = remember(history, hiddenContinue, librarySort) {
+    val continueWatching = remember(history, hiddenContinue, librarySort, libraryQuery) {
+        val q = libraryQuery.trim()
         val queue = continueQueue(history, hiddenContinue)
+            .filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) }
         when (librarySort) {
             "alpha" -> queue.sortedBy { it.title.lowercase() }
             "watched" -> queue.sortedByDescending { it.episodesFinished() }
             else -> queue
+        }
+    }
+    val favouritesShown = remember(favourites, libraryQuery) {
+        val q = libraryQuery.trim()
+        if (q.isEmpty()) {
+            favourites
+        } else {
+            favourites.filter { it.title.contains(q, ignoreCase = true) }
         }
     }
     val weekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
@@ -515,6 +534,55 @@ fun MySpaceFeed(
                 }
             }
             item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(52.dp)
+                        .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 12.dp)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = palette.text.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (libraryQuery.isEmpty()) {
+                            Text(
+                                "Filter library…",
+                                color = palette.text.copy(alpha = 0.38f),
+                                fontSize = 14.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = libraryQuery,
+                            onValueChange = { libraryQuery = it },
+                            textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
+                            cursorBrush = SolidColor(palette.text),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "Filter library" },
+                        )
+                    }
+                    if (libraryQuery.isNotEmpty()) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Clear library filter",
+                            tint = palette.text.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clickable { libraryQuery = "" }
+                                .padding(10.dp),
+                        )
+                    }
+                }
+            }
+            item {
                 val weekShape = RoundedCornerShape(18.dp)
                 Row(
                     modifier = Modifier
@@ -558,11 +626,12 @@ fun MySpaceFeed(
                     loading = loadingCloud,
                     tabs = LIBRARY_CATEGORIES,
                     selectedTab = selectedTab,
-                    favourites = favourites,
+                    favourites = favouritesShown,
                     cloudLists = cloudLists,
                     history = history,
                     downloads = downloads,
                     sort = librarySort,
+                    query = libraryQuery,
                     onSelectTab = { selectedTab = it },
                     onSync = onSync,
                     onConnect = { AniListOAuth.openAuthorize(context) },
@@ -626,7 +695,7 @@ fun MySpaceFeed(
             }
             item {
                 FavoritesBlock(
-                    favourites = favourites,
+                    favourites = favouritesShown,
                     linked = aniListLinked,
                     onOpen = onOpen,
                     onBrowse = onBrowse,
@@ -644,14 +713,15 @@ fun MySpaceFeed(
                 onAll = {
                     val visible = postersForTab(
                         selectedTab,
-                        favourites,
+                        favouritesShown,
                         cloudLists,
                         history,
                         downloads,
                         sort = librarySort,
+                        query = libraryQuery,
                     )
                         .map { it.anime.id }
-                    val extra = continueWatching.map { it.anilistId } + favourites.map { it.id }
+                    val extra = continueWatching.map { it.anilistId } + favouritesShown.map { it.id }
                     selectedIds = (visible + extra).toSet()
                 },
                 modifier = Modifier
@@ -690,6 +760,7 @@ private fun CloudSyncBlock(
     history: List<WatchHistoryEntity>,
     downloads: List<EpisodeDownloadEntity> = emptyList(),
     sort: String = "newest",
+    query: String = "",
     onSelectTab: (String) -> Unit,
     onSync: () -> Unit,
     onConnect: () -> Unit,
@@ -868,6 +939,7 @@ private fun CloudSyncBlock(
                     history,
                     downloads,
                     sort = sort,
+                    query = query,
                 )
                 if (row.isEmpty()) {
                     KittyEmptyState(
@@ -1541,14 +1613,17 @@ private fun postersForTab(
     history: List<WatchHistoryEntity>,
     downloads: List<EpisodeDownloadEntity> = emptyList(),
     sort: String = "newest",
+    query: String = "",
 ): List<SpaceCard> {
+    val needle = query.trim()
+    fun matches(title: String) = needle.isEmpty() || title.contains(needle, ignoreCase = true)
     fun List<SpaceCard>.ordered(): List<SpaceCard> = when (sort) {
         "alpha" -> sortedBy { it.title.lowercase() }
         "watched" -> sortedByDescending { it.progress }
         else -> this
     }
     if (tab == "History") {
-        return history.map { entry -> historyCard(entry) }.ordered()
+        return history.filter { matches(it.title) }.map { entry -> historyCard(entry) }.ordered()
     }
     if (tab == "Downloads") {
         val playing = PlaybackHostHealth.playingHost()
@@ -1556,7 +1631,9 @@ private fun postersForTab(
         val lane = downloads.filter { it.phase == "QUEUED" || it.phase == "RUNNING" }.map { row ->
             LaneCandidate(row.anilistId, row.episode, row.url, row.updatedAtEpochMs)
         }
-        return downloads.map { row ->
+        return downloads
+            .filter { matches(it.title.ifBlank { "Episode ${it.episode}" }) }
+            .map { row ->
             val cover = downloadShelfCover(row.anilistId, covers)
             SpaceCard(
                 key = "dl-${row.anilistId}-${row.episode}",
@@ -1584,7 +1661,7 @@ private fun postersForTab(
         }.ordered()
     }
     if (tab == "Favorites" || tab == "Favourites") {
-        return favourites.map { anime ->
+        return favourites.filter { matches(it.title) }.map { anime ->
             SpaceCard(
                 key = "fav-${anime.id}",
                 title = anime.title,
@@ -1597,7 +1674,9 @@ private fun postersForTab(
     }
     val status = statusForName(tab) ?: return emptyList()
     if (cloudLists.isNotEmpty()) {
-        return cloudLists.filter { it.status.equals(status, ignoreCase = true) }.map { entry ->
+        return cloudLists
+            .filter { it.status.equals(status, ignoreCase = true) && matches(it.media.title) }
+            .map { entry ->
             val total = entry.media.episodes?.takeIf { it > 0 }
             val fraction = if (total != null && entry.progress > 0) {
                 (entry.progress.toFloat() / total.toFloat()).coerceIn(0f, 1f)
@@ -1620,9 +1699,11 @@ private fun postersForTab(
             )
         }.ordered()
     }
-    return history.filter { it.listStatus.equals(status, ignoreCase = true) }.map { entry ->
-        historyCard(entry).copy(key = "local-$status-${entry.anilistId}")
-    }.ordered()
+    return history
+        .filter { it.listStatus.equals(status, ignoreCase = true) && matches(it.title) }
+        .map { entry ->
+            historyCard(entry).copy(key = "local-$status-${entry.anilistId}")
+        }.ordered()
 }
 
 private fun historyCard(entry: WatchHistoryEntity) = SpaceCard(
