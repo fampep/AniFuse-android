@@ -3,6 +3,8 @@
 
 package site.anikitty.app.data.extensions
 
+import site.anikitty.app.BuildConfig
+
 /**
  * Sites the store always knows, even when the remote index has not caught up.
  * [StoreListing.playsOnDevice] is false until a resolver for that site ships
@@ -18,7 +20,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=anirex.to&sz=128",
         siteUrl = ANIREX_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),
@@ -31,7 +33,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=animeheaven.me&sz=128",
         siteUrl = ANIMEHEAVEN_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),
@@ -44,7 +46,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=0neko.cc&sz=128",
         siteUrl = ONEKO_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),
@@ -57,7 +59,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=2dhive.com&sz=128",
         siteUrl = TWODHIVE_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),
@@ -70,7 +72,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=hinatatv.site&sz=128",
         siteUrl = HINATATV_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),
@@ -83,7 +85,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=mmani.com&sz=128",
         siteUrl = MMANI_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),
@@ -96,7 +98,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=anime.nexus&sz=128",
         siteUrl = ANIMENEXUS_SITE,
-        version = "site",
+        version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
     ),

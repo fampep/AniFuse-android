@@ -1196,7 +1196,7 @@ private fun StreamServer.toStoreListing(
             featured = true,
             iconUrl = iconUrl,
             siteUrl = siteUrl,
-            version = bundledStoreVersion(id),
+            version = bundledStoreVersion(),
             protocol = "1.1",
         )
     }
@@ -1221,26 +1221,8 @@ private fun StreamServer.toStoreListing(
     )
 }
 
-/** Shown when the store index has not published a version for a bundled source. */
-private fun bundledStoreVersion(id: String): String = when (id) {
-    "reanime" -> "1.0.0"
-    "mkissa" -> "1.0.0"
-    "kaa" -> "1.0.0"
-    "animex" -> "1.0.0"
-    "xanime" -> "1.0.0"
-    "aninz" -> "1.1.0"
-    "gogoanime" -> "1.0.0"
-    "aniwaves" -> "1.0.0"
-    "animegg" -> "1.0.0"
-    "anigato" -> "1.0.0"
-    "oneko" -> "1.0.0"
-    "anirex" -> "1.0.0"
-    "animeheaven" -> "1.0.0"
-    "twodhive" -> "1.0.0"
-    "hinatatv" -> "1.0.0"
-    "mmani" -> "1.0.0"
-    else -> "1.1.1"
-}
+/** Bundled resolvers ship inside the app, so their build is the app build. */
+private fun bundledStoreVersion(): String = BuildConfig.VERSION_NAME
 
 private sealed interface StoreRow {
     data class Head(val title: String, val subtitle: String) : StoreRow

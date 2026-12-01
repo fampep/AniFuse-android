@@ -129,6 +129,7 @@ internal class PreviewFrameEngine(context: Context) {
                 return@post
             }
             runCatching {
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
                 player.seekTo(target)
                 player.playWhenReady = true
             }.onFailure { latch.countDown() }
@@ -140,6 +141,22 @@ internal class PreviewFrameEngine(context: Context) {
         frameLatch = null
         if (!rendered) return@withContext null
         readLatestImage()
+    }
+
+    /**
+     * Buffer the first frame before the user scrubs, so the very first preview
+     * does not pay playlist + segment + decoder start-up.
+     */
+    fun warm(positionMs: Long) {
+        if (released) return
+        runOnMain {
+            if (released) return@runOnMain
+            runCatching {
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.seekTo(positionMs.coerceAtLeast(0L))
+                player.playWhenReady = true
+            }
+        }
     }
 
     private fun readLatestImage(): Bitmap? {
@@ -194,6 +211,6 @@ internal class PreviewFrameEngine(context: Context) {
     private companion object {
         const val PREVIEW_MAX_WIDTH = 480
         const val PREVIEW_MAX_HEIGHT = 270
-        const val FRAME_TIMEOUT_MS = 2_600L
+        const val FRAME_TIMEOUT_MS = 4_000L
     }
 }
