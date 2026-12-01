@@ -279,6 +279,17 @@ internal fun TitleStage(
     }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val density = LocalDensity.current
+    var pendingTabJump by remember(detail.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingTabJump, detailTab, television) {
+        val target = pendingTabJump ?: return@LaunchedEffect
+        if (target != detailTab) return@LaunchedEffect
+        pendingTabJump = null
+        // Items before the tab bar: hero, play + synopsis on phones.
+        var index = 1
+        if (!television) index += 1
+        if (!television && target == "details") index += 1
+        runCatching { listState.animateScrollToItem(index) }
+    }
     val stuck by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120
@@ -820,7 +831,10 @@ internal fun TitleStage(
                 ) {
                     TitleSectionTabs(
                         selected = detailTab,
-                        onSelect = { detailTab = it },
+                        onSelect = {
+                            if (it != detailTab) pendingTabJump = it
+                            detailTab = it
+                        },
                         episodeCount = maxEp,
                     )
                 }
@@ -1389,14 +1403,28 @@ internal fun TitleStage(
                 }
             }
             Spacer(Modifier.height(KittySpace.md))
-            SpaceChip(
-                label = "Play episode ${slide.number}",
-                selected = true,
-                onClick = {
-                    onPlayEpisode(slide.number)
-                    episodeSheet = null
-                },
-            )
+            val sheetSeen = watchedThrough > 0 && slide.number <= watchedThrough
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpaceChip(
+                    label = "Play episode ${slide.number}",
+                    selected = true,
+                    onClick = {
+                        onPlayEpisode(slide.number)
+                        episodeSheet = null
+                    },
+                )
+                SpaceChip(
+                    label = if (sheetSeen) "Mark unwatched" else "Mark watched",
+                    selected = sheetSeen,
+                    onClick = {
+                        onToggleWatched(slide.number)
+                        episodeSheet = null
+                    },
+                )
+            }
         }
     }
 
@@ -1914,6 +1942,7 @@ private fun EpisodeBlock(
     }
     val fillerCount = slides.count { it.marker == "FILLER" }
     val fillerSuffix = if (fillerCount > 0) " · $fillerCount filler" else ""
+    val watchedSuffix = if (watchedThrough > 0) " · $watchedThrough watched" else ""
     val currentLabel = choices.firstOrNull { it.selected }?.label
         ?: choices.firstOrNull()?.label
         ?: detail.seasonLabel()
@@ -1921,8 +1950,8 @@ private fun EpisodeBlock(
         KittySectionHeading(
             title = "Episodes",
             subtitle = when {
-                !currentLabel.isNullOrBlank() -> "$currentLabel · $maxEp$fillerSuffix"
-                else -> "$maxEp$fillerSuffix"
+                !currentLabel.isNullOrBlank() -> "$currentLabel · $maxEp$fillerSuffix$watchedSuffix"
+                else -> "$maxEp$fillerSuffix$watchedSuffix"
             },
         )
         // Floating glass browse dock — seasons, ranges, Sub/Dub, and jump share hero grammar.
