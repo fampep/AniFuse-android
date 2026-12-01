@@ -105,7 +105,7 @@ class KaaServer(
         return Opened(
             detail = page.text,
             playlist = playlist.text.takeIf { playlist.code in 200..299 }.orEmpty(),
-            captions = captionsPage?.text?.takeIf { it.code in 200..299 }.orEmpty(),
+            captions = captionsPage?.takeIf { it.code in 200..299 }?.text.orEmpty(),
         )
     }
 
