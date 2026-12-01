@@ -351,7 +351,11 @@ internal fun TitleStage(
         val bannerHeight = if (television) {
             (maxHeight * 0.42f).coerceIn(240.dp, 300.dp)
         } else {
-            (maxHeight * 0.62f).coerceIn(460.dp, 560.dp)
+            // Phone hero follows the window instead of a fixed tall box: 16:9 art
+            // keeps its sides and the banner never eats the whole screen.
+            val byWidth = maxWidth * 1.08f
+            val byHeight = maxHeight * 0.52f
+            minOf(byWidth, byHeight).coerceIn(300.dp, 480.dp)
         }
         LazyColumn(
             state = listState,
