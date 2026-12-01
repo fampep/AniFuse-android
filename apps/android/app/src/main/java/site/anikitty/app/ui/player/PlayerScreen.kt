@@ -4358,13 +4358,7 @@ fun PlayerScreen(
             showChevron = true,
             onClick = {
                 runCatching {
-                    val url = buildString {
-                        append("https://anikitty.moe/forum.html?ref=player")
-                        append("&title=")
-                        append(android.net.Uri.encode(title))
-                        append("&episode=")
-                        append(episode)
-                    }
+                    val url = playerReportUrl(title, episode)
                     context.startActivity(
                         android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
@@ -6240,106 +6234,6 @@ fun PlayerScreen(
     }
     }
     }
-}
-
-@Composable
-private fun ShelfAction(
-    label: String,
-    enabled: Boolean,
-    selected: Boolean = false,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    onClick: () -> Unit,
-) {
-    val filled = selected
-    val tint = when {
-        filled -> Color.Black
-        enabled -> Color.White.copy(alpha = 0.85f)
-        else -> Color.White.copy(alpha = 0.3f)
-    }
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (filled) Color.White else Color(0xFF0C0C10))
-            .border(
-                0.5.dp,
-                if (filled) Color.White else Color.White.copy(alpha = if (enabled) 0.08f else 0.04f),
-                RoundedCornerShape(16.dp),
-            )
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = tint)
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint)
-        }
-    }
-}
-
-@Composable
-private fun PlayerMenuSectionLabel(label: String) {
-    Text(
-        label.uppercase(),
-        color = Color.White.copy(alpha = 0.45f),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp, end = 16.dp),
-    )
-}
-
-private fun capturePlayerFrame(context: android.content.Context, playerView: PlayerView?) {
-    val surfaceView = playerView?.videoSurfaceView as? android.view.SurfaceView
-    val surface = surfaceView?.holder?.surface
-    if (surfaceView == null || surface == null || !surface.isValid ||
-        surfaceView.width <= 0 || surfaceView.height <= 0
-    ) {
-        Toast.makeText(context, "Couldn't capture this frame", Toast.LENGTH_SHORT).show()
-        return
-    }
-    val bitmap = android.graphics.Bitmap.createBitmap(
-        surfaceView.width,
-        surfaceView.height,
-        android.graphics.Bitmap.Config.ARGB_8888,
-    )
-    android.view.PixelCopy.request(
-        surfaceView,
-        bitmap,
-        { result ->
-            if (result != android.view.PixelCopy.SUCCESS) {
-                Toast.makeText(context, "Couldn't capture this frame", Toast.LENGTH_SHORT).show()
-                return@request
-            }
-            val dir = java.io.File(context.cacheDir, "frames").apply { mkdirs() }
-            val file = java.io.File(dir, "frame-${System.currentTimeMillis()}.png")
-            val wrote = runCatching {
-                file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }.isSuccess
-            if (!wrote) {
-                Toast.makeText(context, "Couldn't capture this frame", Toast.LENGTH_SHORT).show()
-                return@request
-            }
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
-            val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(
-                android.content.Intent.createChooser(share, "Save frame")
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        },
-        android.os.Handler(android.os.Looper.getMainLooper()),
-    )
 }
 
 private class LoudnessHold {
