@@ -104,42 +104,31 @@ class AniPmServer(
         val brandLive = anipmUsableOrigins(brand)
         val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
 
-        // Soft brand + Papa in parallel: Settlar-only brands return 405 fast or
-        // burn the 1.2s soft budget; Papa must not wait behind that awaitAll.
-        // Brand win cancels Papa mid-flight so we do not mint a wasted session.
-        val (brandHit, papaHit) = coroutineScope {
-            val brandJob = async {
-                openBestOnOrigins(
-                    origins = brandLive,
-                    malId = malId,
-                    episode = episode,
-                    lang = lang,
-                    brandLane = true,
-                    lastError = lastError,
-                    openTimeoutMs = BRAND_SOFT_OPEN_TIMEOUT_MS,
-                    softMissOnTimeout = true,
-                )
-            }
-            val papaJob = async {
-                openFirstOnOrigins(
-                    origins = fallbackLive,
-                    malId = malId,
-                    episode = episode,
-                    lang = lang,
-                    brandLane = false,
-                    lastError = lastError,
-                )
-            }
-            val brand = brandJob.await()
-            if (anipmShouldCancelPapa(brand)) {
-                papaJob.cancel()
-                brand to null
-            } else {
-                brand to papaJob.await()
-            }
+        // Papa first. The brand lane can open a hidden WebView for Cloudflare,
+        // which is expensive on a phone and is unnecessary when Papa has HLS.
+        val papaHit = openFirstOnOrigins(
+            origins = fallbackLive,
+            malId = malId,
+            episode = episode,
+            lang = lang,
+            brandLane = false,
+            lastError = lastError,
+        )
+        val brandHit = if (papaHit == null) {
+            openBestOnOrigins(
+                origins = brandLive,
+                malId = malId,
+                episode = episode,
+                lang = lang,
+                brandLane = true,
+                lastError = lastError,
+                openTimeoutMs = BRAND_SOFT_OPEN_TIMEOUT_MS,
+                softMissOnTimeout = true,
+            )
+        } else {
+            null
         }
-        val winner = anipmPreferBrandOverPapa(brandHit, papaHit)
-            ?: error(lastError.get())
+        val winner = papaHit ?: brandHit ?: error(lastError.get())
         // Papa may win HLS — still pin Partner brand embed for next-Play affinity.
         cache?.putShow(
             ID,

@@ -230,13 +230,23 @@ class ServerCatalog(
         anilistId: Int,
         episode: Int,
         audio: String,
-    ): List<PlayableSource> = takeProbedWarm(
-        anilistId = anilistId,
-        episode = episode,
-        audio = audio,
-        diskRecall = { liveSources.recall(anilistId, episode, audio) },
-        onDiskMiss = { liveSources.forget(anilistId, episode, audio) },
-    )
+    ): List<PlayableSource> {
+        val wanted = selectedResolver().server
+        return takeProbedWarm(
+            anilistId = anilistId,
+            episode = episode,
+            audio = audio,
+            diskRecall = { liveSources.recall(anilistId, episode, audio) },
+            onDiskMiss = { liveSources.forget(anilistId, episode, audio) },
+        ).filter { source ->
+            // A warm source from a previously selected site must not override
+            // the provider the viewer picked in Sources.
+            val name = source.serverName
+            name.isNullOrBlank() ||
+                name.equals(wanted.name, ignoreCase = true) ||
+                name.equals(wanted.id, ignoreCase = true)
+        }
+    }
 
     /**
      * Probed runner-up for the playing episode — memory shadow/standby, then

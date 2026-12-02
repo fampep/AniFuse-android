@@ -62,12 +62,14 @@ class PlaybackSessionService : MediaSessionService() {
             suppressed = PlaybackSessions.suppressed,
         )
         if (!playing) {
-            ServiceCompat.startForeground(
-                this,
-                PLACEHOLDER_ID,
-                placeholder(),
-                mediaPlaybackType(),
-            )
+            runCatching {
+                ServiceCompat.startForeground(
+                    this,
+                    PLACEHOLDER_ID,
+                    placeholder(),
+                    mediaPlaybackType(),
+                )
+            }
         }
         return result
     }
@@ -81,7 +83,9 @@ class PlaybackSessionService : MediaSessionService() {
         )
         if (!hold) {
             if (startInForegroundRequired) {
-                ServiceCompat.startForeground(this, PLACEHOLDER_ID, placeholder(), mediaPlaybackType())
+                runCatching {
+                    ServiceCompat.startForeground(this, PLACEHOLDER_ID, placeholder(), mediaPlaybackType())
+                }
             } else {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             }
