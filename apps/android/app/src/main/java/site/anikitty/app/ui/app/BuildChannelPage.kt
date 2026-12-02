@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -232,9 +233,11 @@ fun BuildChannelPage(onBack: () -> Unit) {
     val groups = if (channel == BuildChannel.Dev) devs else listOfNotNull(stable)
     val channelLabel = if (channel == BuildChannel.Dev) "Dev" else "Stable"
 
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxHeight()
+            .widthIn(max = 1000.dp)
             .background(kittyPageBrush(LookState.look != "amoled"))
             .windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
@@ -651,6 +654,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
