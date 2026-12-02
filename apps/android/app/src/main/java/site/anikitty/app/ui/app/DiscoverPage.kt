@@ -343,10 +343,10 @@ fun DiscoverFeed(
                             heroOverride = grid.randomOrNull() ?: pool.randomOrNull()
                         },
                     )
-                    SpaceChromeIcon(onClick = onOpenSearch, size = 40.dp) {
+                    SpaceChromeIcon(onClick = onOpenSchedule, size = 40.dp) {
                         Icon(
-                            Icons.Outlined.Search,
-                            contentDescription = "Search",
+                            FluentuiSystemIconsCalendarClockFilled,
+                            contentDescription = "Airing schedule",
                             tint = palette.text,
                             modifier = Modifier.size(20.dp),
                         )
