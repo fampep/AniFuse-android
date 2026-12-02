@@ -91,7 +91,14 @@ class AniPmServer(
         // Partner catalogue on brand (CF-cleared) + Papa /api/v1 as backup.
         // resolveMal may have cleared CF — re-filter so brand open races only
         // usable mirrors (405 no-native stays soft and does not demote).
-        val catalogue = resolveMal(anilistId, titleHint, brand + fallback)
+        // A mal: hint is enough to start Papa immediately; do not let a
+        // blocked Partner lookup kill an otherwise playable title.
+        val hintedMal = malIdFromTitleHint(titleHint)
+        val catalogue = if (hintedMal > 0) {
+            AnipmCatalogueHit(malId = hintedMal)
+        } else {
+            resolveMal(anilistId, titleHint, brand + fallback)
+        }
         val malId = catalogue.malId
         val lastError = AtomicReference(MISSING)
         val brandLive = anipmUsableOrigins(brand)
