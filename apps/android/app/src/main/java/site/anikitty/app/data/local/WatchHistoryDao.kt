@@ -38,6 +38,42 @@ interface WatchHistoryDao {
 
     @Query("DELETE FROM watch_history")
     suspend fun clear()
+
+    // ---- Fast aggregates for Stats (no need to load every row) ----
+    @Query("SELECT COALESCE(SUM(episode), 0) FROM watch_history")
+    suspend fun totalEpisodes(): Int
+
+    @Query(
+        """SELECT COALESCE(SUM(
+            episode * CASE
+                WHEN durationMs > 0 THEN durationMs
+                ELSE COALESCE(durationMinutes, 0) * 60000
+            END
+        ), 0) FROM watch_history""",
+    )
+    suspend fun totalMillis(): Long
+
+    @Query(
+        "SELECT COUNT(*) FROM watch_history " +
+            "WHERE listStatus IN ('CURRENT', 'REPEATING') OR listStatus IS NULL",
+    )
+    suspend fun watchingCount(): Int
+
+    @Query("SELECT COUNT(*) FROM watch_history WHERE listStatus = 'COMPLETED'")
+    suspend fun completedCount(): Int
+
+    @Query("SELECT COUNT(*) FROM watch_history WHERE listStatus = 'PLANNING'")
+    suspend fun plannedCount(): Int
+
+    // ---- Append-only episode ledger ----
+    @Insert
+    suspend fun insertEvent(event: WatchEventEntity)
+
+    @Query("SELECT * FROM watch_event ORDER BY watchedAtEpochMs DESC LIMIT :limit")
+    suspend fun recentEvents(limit: Int): List<WatchEventEntity>
+
+    @Query("SELECT COUNT(*) FROM watch_event")
+    suspend fun eventCount(): Int
 }
 
 /**
@@ -63,6 +99,9 @@ suspend fun WatchHistoryDao.markEpisode(anime: AnimeSummary, number: Int): Int? 
         nextEpisode = maxOf(frontier, number + 1)
         nextPosition = if (number + 1 > frontier) 0L else existing?.positionMs ?: 0L
     }
+    val now = System.currentTimeMillis()
+    val total = anime.episodes ?: existing?.totalEpisodes
+    val status = existing?.listStatus ?: "CURRENT"
     upsert(
         WatchHistoryEntity(
             anilistId = anime.id,
@@ -71,9 +110,31 @@ suspend fun WatchHistoryDao.markEpisode(anime: AnimeSummary, number: Int): Int? 
             episode = nextEpisode,
             positionMs = nextPosition,
             durationMs = if (nextPosition == 0L) 0L else existing?.durationMs ?: 0L,
-            updatedAtEpochMs = System.currentTimeMillis(),
-            listStatus = existing?.listStatus ?: "CURRENT",
+            updatedAtEpochMs = now,
+            listStatus = status,
             malId = anime.malId ?: existing?.malId,
+            totalEpisodes = total,
+            format = anime.format ?: existing?.format,
+            bannerImageUrl = anime.bannerImageUrl ?: existing?.bannerImageUrl,
+            averageScore = anime.averageScore ?: existing?.averageScore,
+            genres = anime.genres.takeIf { it.isNotEmpty() }?.joinToString("|")
+                ?: existing?.genres,
+            studio = anime.studios.firstOrNull()?.takeIf { it.isNotBlank() }
+                ?: existing?.studio,
+            durationMinutes = anime.durationMinutes ?: existing?.durationMinutes,
+            completedAtEpochMs = existing?.completedAtEpochMs
+                ?: if (total != null && nextEpisode > total) now else null,
+        ),
+    )
+    insertEvent(
+        WatchEventEntity(
+            anilistId = anime.id,
+            episode = number,
+            watchedAtEpochMs = now,
+            minutes = anime.durationMinutes
+                ?: existing?.durationMinutes
+                ?: ((existing?.durationMs ?: 0L) / 60_000L).toInt(),
+            listStatus = status,
         ),
     )
     return (nextEpisode - 1).coerceAtLeast(0)
@@ -92,6 +153,15 @@ suspend fun WatchHistoryDao.touchFromCatalog(anime: AnimeSummary) {
                 coverImageUrl = anime.coverImageUrl ?: existing.coverImageUrl,
                 updatedAtEpochMs = now,
                 malId = anime.malId ?: existing.malId,
+                totalEpisodes = anime.episodes ?: existing.totalEpisodes,
+                format = anime.format ?: existing.format,
+                bannerImageUrl = anime.bannerImageUrl ?: existing.bannerImageUrl,
+                averageScore = anime.averageScore ?: existing.averageScore,
+                genres = anime.genres.takeIf { it.isNotEmpty() }?.joinToString("|")
+                    ?: existing.genres,
+                studio = anime.studios.firstOrNull()?.takeIf { it.isNotBlank() }
+                    ?: existing.studio,
+                durationMinutes = anime.durationMinutes ?: existing.durationMinutes,
             ),
         )
     } else {
@@ -105,6 +175,13 @@ suspend fun WatchHistoryDao.touchFromCatalog(anime: AnimeSummary) {
                 durationMs = 0L,
                 updatedAtEpochMs = now,
                 malId = anime.malId,
+                totalEpisodes = anime.episodes,
+                format = anime.format,
+                bannerImageUrl = anime.bannerImageUrl,
+                averageScore = anime.averageScore,
+                genres = anime.genres.takeIf { it.isNotEmpty() }?.joinToString("|"),
+                studio = anime.studios.firstOrNull()?.takeIf { it.isNotBlank() },
+                durationMinutes = anime.durationMinutes,
             ),
         )
     }

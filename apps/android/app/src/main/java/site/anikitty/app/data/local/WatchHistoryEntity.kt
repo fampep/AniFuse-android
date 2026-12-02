@@ -5,11 +5,18 @@ package site.anikitty.app.data.local
 
 import androidx.compose.runtime.Immutable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /** On-device watch history — optionally mirrored from / to AniList. */
 @Immutable
-@Entity(tableName = "watch_history")
+@Entity(
+    tableName = "watch_history",
+    indices = [
+        Index(value = ["updatedAtEpochMs"]),
+        Index(value = ["listStatus"]),
+    ],
+)
 data class WatchHistoryEntity(
     @PrimaryKey val anilistId: Int,
     val title: String,
@@ -23,6 +30,17 @@ data class WatchHistoryEntity(
     val malId: Int? = null,
     /** AniList user score 0–100 when set locally or synced; null = never scored. */
     val listScore: Int? = null,
+    // Cached catalog facts so Library, Stats and the title page can render
+    // offline without refetching each show.
+    val totalEpisodes: Int? = null,
+    val format: String? = null,
+    val bannerImageUrl: String? = null,
+    val averageScore: Int? = null,
+    /** Pipe-separated genres, e.g. "Action|Drama". */
+    val genres: String? = null,
+    val studio: String? = null,
+    val durationMinutes: Int? = null,
+    val completedAtEpochMs: Long? = null,
 ) {
     /**
      * Episodes actually finished. Opening a title from the catalog seeds episode 1

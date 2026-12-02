@@ -20,8 +20,9 @@ import site.anikitty.app.data.download.EpisodeDownloadEntity
         EpisodeDownloadEntity::class,
         ExtensionRecordEntity::class,
         SourceStateEntity::class,
+        WatchEventEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,6 +39,46 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sourceStateDao(): SourceStateDao
 
     companion object {
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `watch_event` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `anilistId` INTEGER NOT NULL,
+                        `episode` INTEGER NOT NULL,
+                        `watchedAtEpochMs` INTEGER NOT NULL,
+                        `minutes` INTEGER NOT NULL,
+                        `listStatus` TEXT
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_watch_event_watchedAtEpochMs` " +
+                        "ON `watch_event` (`watchedAtEpochMs`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_watch_event_anilistId` " +
+                        "ON `watch_event` (`anilistId`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_watch_history_updatedAtEpochMs` " +
+                        "ON `watch_history` (`updatedAtEpochMs`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_watch_history_listStatus` " +
+                        "ON `watch_history` (`listStatus`)",
+                )
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN totalEpisodes INTEGER")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN format TEXT")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN bannerImageUrl TEXT")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN averageScore INTEGER")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN genres TEXT")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN studio TEXT")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN durationMinutes INTEGER")
+                db.execSQL("ALTER TABLE watch_history ADD COLUMN completedAtEpochMs INTEGER")
+            }
+        }
         private val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -179,6 +220,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_10_11,
                     MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                 .fallbackToDestructiveMigration()
                 .build()
