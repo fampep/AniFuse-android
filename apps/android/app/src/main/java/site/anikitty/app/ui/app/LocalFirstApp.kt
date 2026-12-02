@@ -244,6 +244,7 @@ private sealed class Screen {
         val sources: List<PlayableSource>,
     ) : Screen()
     data object Schedule : Screen()
+    data object Chat : Screen()
     data object Builds : Screen()
     data object Continue : Screen()
     data object Providers : Screen()
@@ -1205,6 +1206,21 @@ fun LocalFirstApp(
             }
             shellHandled = true
         }
+        Screen.Chat -> {
+            LiveChatPage(
+                accountStore = accountStore,
+                accountApi = accountApi,
+                onBack = {
+                    screen = Screen.Tabs
+                    tab = "profile"
+                },
+                onOpenAccount = {
+                    screen = Screen.Tabs
+                    tab = "profile"
+                },
+            )
+            shellHandled = true
+        }
         Screen.Upcoming -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 Box(Modifier.fillMaxSize().stageHazeSource()) {
@@ -1564,6 +1580,7 @@ fun LocalFirstApp(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
+                    onOpenChat = { screen = Screen.Chat },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
@@ -1667,6 +1684,7 @@ fun LocalFirstApp(
                         forumUrl = "https://anikitty.moe/forum.html?ref=settings"
                         screen = Screen.Forum
                     },
+                    onOpenChat = { screen = Screen.Chat },
                     homeLayout = homeLayout,
                     accountStore = accountStore,
                     accountApi = accountApi,
@@ -2466,6 +2484,10 @@ fun LocalFirstApp(
                         onOpenInbox = {
                             tvSettings = false
                             screen = Screen.Inbox
+                        },
+                        onOpenChat = {
+                            tvSettings = false
+                            screen = Screen.Chat
                         },
                         homeLayout = homeLayout,
                         accountStore = accountStore,

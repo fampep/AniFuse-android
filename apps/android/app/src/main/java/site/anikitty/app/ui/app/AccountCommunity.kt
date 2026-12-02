@@ -106,6 +106,61 @@ private fun Metric(label: String, value: String) {
     }
 }
 
+/** Compact profile card that opens the full live-room page. */
+@Composable
+internal fun LiveChatEntry(
+    accountStore: AccountStore,
+    accountApi: AccountApi,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    var last by remember { mutableStateOf<ChatMessageDto?>(null) }
+    LaunchedEffect(Unit) {
+        last = runCatching { accountApi.chatHistory().lastOrNull() }.getOrNull()
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+            .spacePress(onOpen)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "COMMUNITY",
+                color = palette.muted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp,
+            )
+            Text(
+                "Live chat",
+                color = palette.text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            Text(
+                last?.let { "@${it.username}: ${it.body}" } ?: "Join the live room.",
+                color = palette.muted,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text(
+            if (accountStore.signedIn) "Open" else "Sign in",
+            color = palette.accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+        )
+    }
+}
+
 /** In-app live chat — same WS room as the website. */
 @Composable
 internal fun LiveChatPanel(

@@ -555,6 +555,7 @@ internal fun SettingsFeed(
     onOpenLibrary: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
     onOpenForum: () -> Unit = {},
+    onOpenChat: () -> Unit = {},
     homeLayout: HomeLayoutStore,
     openAccountTick: Int = 0,
     onExportProgress: () -> Unit = {},
@@ -814,9 +815,10 @@ internal fun SettingsFeed(
                             )
                         }
                         item {
-                            LiveChatPanel(
+                            LiveChatEntry(
                                 accountStore = accountStore,
                                 accountApi = accountApi,
+                                onOpen = onOpenChat,
                                 modifier = Modifier.padding(bottom = 8.dp),
                             )
                         }

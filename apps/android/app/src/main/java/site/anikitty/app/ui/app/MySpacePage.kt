@@ -156,6 +156,7 @@ fun MySpaceFeed(
     onOpenAccount: () -> Unit,
     onOpenStats: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenChat: () -> Unit = {},
     onSignOut: () -> Unit,
     onSeeAllContinue: () -> Unit = {},
     onBrowse: () -> Unit = {},
@@ -491,6 +492,7 @@ fun MySpaceFeed(
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
+                                SpaceChromeAction("Chat", onClick = onOpenChat)
                                 SpaceChromeAction(
                                     if (selecting) "Cancel" else "Select",
                                     onClick = {
