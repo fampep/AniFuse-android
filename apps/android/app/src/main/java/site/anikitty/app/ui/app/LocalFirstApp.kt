@@ -4274,7 +4274,7 @@ private fun KittySearchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF0C0C10))
+            .background(Color(0xFF0E1016))
             .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape)
             .clickable(onClick = onClick)
             .padding(8.dp),

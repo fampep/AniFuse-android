@@ -367,7 +367,7 @@ internal fun HomeFeatured(
                             0.28f to Color.Transparent,
                             0.55f to Color.Transparent,
                             0.78f to Color.Black.copy(alpha = 0.55f),
-                            1f to Color(0xFF080808),
+                            1f to Color(0xFF05070B),
                         ),
                     ),
             )
@@ -385,7 +385,7 @@ internal fun HomeFeatured(
                         Icon(
                             if (saved) Icons.Rounded.Check else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (saved) "On Watchlist" else "Add to Watchlist",
-                            tint = if (saved) Color(0xFF080808) else Color.White,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -397,7 +397,7 @@ internal fun HomeFeatured(
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = resumeEp?.let { "Continue episode $it" } ?: "Watch Now",
-                            tint = Color(0xFF080808),
+                            tint = Color.White,
                             modifier = Modifier.size(26.dp),
                         )
                     }

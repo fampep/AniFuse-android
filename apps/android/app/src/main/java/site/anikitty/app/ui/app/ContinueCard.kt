@@ -345,7 +345,7 @@ fun ContinueWatchCard(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF1A1A1E), Color(0xFF0C0C0E)),
+                                listOf(Color(0xFF151A23), Color(0xFF0B0E14)),
                             ),
                         ),
                     contentAlignment = Alignment.Center,

@@ -14,6 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +95,7 @@ internal fun AniFusePlayerChrome(
     statusPill: String,
     playing: Boolean,
     speedLabel: String,
-    @Suppress("UNUSED_PARAMETER") qualityLabel: String,
+    qualityLabel: String,
     sleepLeft: String? = null,
     showEpisodes: Boolean,
     @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
@@ -226,20 +228,30 @@ internal fun AniFusePlayerChrome(
                 val speedPart = speedLabel.trim()
                     .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
                 val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
-                val subline = listOf(episodeLine, statusPill, speedPart.orEmpty(), sleepPart.orEmpty())
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .joinToString("  ·  ")
-                if (subline.isNotEmpty()) {
-                    Text(
-                        text = subline,
-                        color = Color.White.copy(alpha = 0.58f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.4.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                // Homepage-preview chips: quality, episode, speed and state,
+                // each with the little status dot.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 5.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayerStatusChip(
+                        label = qualityLabel.trim().ifBlank { "AUTO" },
+                        dot = Color(0xFF3DDC84),
                     )
+                    PlayerStatusChip(label = episodeLine.trim(), dot = Color(0xFF3DDC84))
+                    if (speedPart != null) {
+                        PlayerStatusChip(label = speedPart, dot = Color(0xFFF97316))
+                    }
+                    if (sleepPart != null) {
+                        PlayerStatusChip(label = sleepPart, dot = Color(0xFFF97316))
+                    }
+                    if (statusPill.isNotBlank()) {
+                        PlayerStatusChip(label = statusPill.trim(), dot = Color(0xFFF97316))
+                    }
                 }
             }
             Spacer(Modifier.width(6.dp))
@@ -560,6 +572,32 @@ private fun SeekDisc(
             contentDescription = description,
             tint = Color.White,
             modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** Tiny homepage-style chip with a status dot. */
+@Composable
+private fun PlayerStatusChip(label: String, dot: Color) {
+    Row(
+        modifier = Modifier
+            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(dot),
+        )
+        Text(
+            label,
+            color = Color.White.copy(alpha = 0.86f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
     }
 }

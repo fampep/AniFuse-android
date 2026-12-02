@@ -141,13 +141,13 @@ fun SideloadUpdateBanner(onOpen: () -> Unit) {
         }
         Text(
             "Update",
-            color = Color.Black,
+            color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color.White)
-                .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                .background(LocalKittyPalette.current.accent)
+                .border(0.5.dp, LocalKittyPalette.current.accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
         IconButton(
@@ -727,7 +727,7 @@ private fun GlassRailAction(
         label,
         color = when {
             !enabled -> palette.faint
-            selected -> Color.Black
+            selected -> palette.onAccent
             else -> palette.text
         },
         fontWeight = FontWeight.Bold,
@@ -742,8 +742,8 @@ private fun GlassRailAction(
                 if (selected && enabled) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                        .background(LocalKittyPalette.current.accent)
+                        .border(0.5.dp, LocalKittyPalette.current.accent.copy(alpha = 0.55f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 4.dp)
                 },
