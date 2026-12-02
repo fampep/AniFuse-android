@@ -299,6 +299,8 @@ fun LocalFirstApp(
     var libraryFilter by rememberSaveable { mutableStateOf("all") }
     var homeShelfName by rememberSaveable { mutableStateOf(HomeShelf.All.name) }
     var homeTopName by rememberSaveable { mutableStateOf(HomeTopWindow.Season.name) }
+    /** Which tab the Continue screen opens on: progress or the dated log. */
+    var continueInitialTab by rememberSaveable { mutableStateOf("progress") }
     val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     /** Prior detail frames when drilling into related / other seasons. */
     var detailBackStack by remember { mutableStateOf<List<Screen.Detail>>(emptyList()) }
@@ -1384,6 +1386,7 @@ fun LocalFirstApp(
                     history = history,
                     releasedEpisodes = releasedById,
                     historyDao = historyDao,
+                    initialTab = continueInitialTab,
                     onBack = { screen = Screen.Tabs },
                     onOpen = { entry, episode ->
                         scope.launch { openHistory(entry, episode, autoPlay = true) }
@@ -1496,7 +1499,7 @@ fun LocalFirstApp(
                     },
                     onOpenAccount = { tab = "profile" },
                     onOpenNotifications = { screen = Screen.Inbox },
-                    onSeeAllContinue = { screen = Screen.Continue },
+                    onSeeAllContinue = { continueInitialTab = "progress"; screen = Screen.Continue },
                     onOpenUpcoming = { screen = Screen.Upcoming },
                     homeLayout = homeLayout,
                     shelfName = homeShelfName,
@@ -1548,6 +1551,7 @@ fun LocalFirstApp(
                 "library" -> MySpaceFeed(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
+                    onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
@@ -1602,7 +1606,7 @@ fun LocalFirstApp(
                         )
                     },
                     onOpenAccount = { tab = "profile" },
-                    onSeeAllContinue = { screen = Screen.Continue },
+                    onSeeAllContinue = { continueInitialTab = "progress"; screen = Screen.Continue },
                     onBrowse = { tab = "search" },
                     onSignOut = onSignOut,
                     avatarUrl = profileAvatarUrl,

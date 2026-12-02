@@ -166,6 +166,7 @@ fun ContinueAllPage(
     onOpenTitle: (WatchHistoryEntity) -> Unit = { entry -> onOpen(entry, entry.episode) },
     releasedEpisodes: Map<Int, Int> = emptyMap(),
     historyDao: WatchHistoryDao? = null,
+    initialTab: String = "progress",
 ) {
     val palette = LocalKittyPalette.current
     val hidden = ContinueHidden.ids
@@ -173,7 +174,7 @@ fun ContinueAllPage(
         continueQueue(history, hidden, releasedEpisodes)
     }
     val historyById = remember(history) { history.associateBy { it.anilistId } }
-    var tab by rememberSaveable { mutableStateOf("progress") }
+    var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var events by remember { mutableStateOf<List<WatchEventEntity>>(emptyList()) }
     var eventsLoading by remember { mutableStateOf(false) }
     LaunchedEffect(tab, history.size) {

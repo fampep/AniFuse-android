@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowTrending
+import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.StageProgressBar
@@ -154,6 +155,7 @@ fun MySpaceFeed(
     },
     onOpenAccount: () -> Unit,
     onOpenStats: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     onSignOut: () -> Unit,
     onSeeAllContinue: () -> Unit = {},
     onBrowse: () -> Unit = {},
@@ -473,6 +475,14 @@ fun MySpaceFeed(
                         eyebrow = "YOUR STAGE",
                         trailing = {
                             SpaceHeaderChrome {
+                                SpaceChromeIcon(onClick = onOpenHistory, size = 40.dp) {
+                                    Icon(
+                                        FluentuiSystemIconsCalendarClockOutline,
+                                        contentDescription = "Watch history",
+                                        tint = palette.muted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 SpaceChromeIcon(onClick = onOpenStats, size = 40.dp) {
                                     Icon(
                                         FluentuiSystemIconsArrowTrending,
