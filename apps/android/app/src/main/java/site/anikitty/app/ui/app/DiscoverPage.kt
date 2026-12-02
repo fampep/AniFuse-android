@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
@@ -102,6 +103,7 @@ private val DISCOVER_CATEGORIES = listOf(
     "Upcoming",
     "Recently Added",
     "Hidden Gems",
+    "Genres",
 )
 
 private data class DiscoverFilter(
@@ -406,6 +408,12 @@ fun DiscoverFeed(
                         },
                     )
                 }
+                if (category == "Genres" && !applied.active()) {
+                    item(key = "genres") {
+                        DiscoverGenreGrid(onOpenGenre)
+                    }
+                }
+                if (category != "Genres" || applied.active()) {
                 item(key = "status") {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -467,6 +475,7 @@ fun DiscoverFeed(
                             HomePosterLine(row = row, columns = columns, onOpen = { openTitle(it) })
                         }
                     }
+                }
                 }
             }
         }
@@ -680,6 +689,68 @@ private fun discoverFormatLabel(raw: String): String =
         "ONA" -> "ONA"
         else -> raw.lowercase().replaceFirstChar { it.uppercase() }
     }
+
+@Composable
+private fun DiscoverGenreGrid(onOpenGenre: (String) -> Unit) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Browse by genre",
+                color = palette.text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            Text("${DISCOVER_GENRES.size} lanes", color = palette.muted, fontSize = 12.sp)
+        }
+        DISCOVER_GENRES.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { genre ->
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.text.copy(alpha = 0.05f))
+                            .border(0.5.dp, palette.hairline, RoundedCornerShape(16.dp))
+                            .spacePress { onOpenGenre(genre) }
+                            .padding(horizontal = 14.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            genre,
+                            color = palette.text,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = palette.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Text(
+            "Tap a lane to browse it in Search.",
+            color = palette.faint,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+    }
+}
 
 @Composable
 private fun DiscoverFilterSheet(
