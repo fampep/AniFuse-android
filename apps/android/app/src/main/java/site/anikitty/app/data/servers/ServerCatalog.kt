@@ -546,6 +546,7 @@ class ServerCatalog(
             .filterNot {
                 it.id == ANIFUSE_EXTENSION_ID ||
                     it.id in bundledSiteIds ||
+                    isAnipmAlias(it.id, it.name, it.siteUrl) ||
                     isRetiredExtension(it.id, it.name, it.siteUrl)
             }
             .map { HttpExtensionResolver(it) }
@@ -571,6 +572,15 @@ class ServerCatalog(
                 siteUrl = base,
             ),
         )
+    }
+
+    /**
+     * ani.pm / anipm.pk ship inside the APK. A community copy with an alias id
+     * must not become a second AniPm card.
+     */
+    private fun isAnipmAlias(id: String, name: String, siteUrl: String?): Boolean {
+        val hay = "$id $name ${siteUrl.orEmpty()}".lowercase()
+        return "anipm" in hay || "ani.pm" in hay || "ani.nz" in hay
     }
 
     private fun readSelectedId(): String {

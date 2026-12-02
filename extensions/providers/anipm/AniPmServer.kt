@@ -65,7 +65,7 @@ class AniPmServer(
     override val server = StreamServer(
         id = ID,
         name = "ani.pm",
-        description = "On-device ani.pm Partner catalogue + Papa HLS. One card.",
+        description = "ani.pm + anipm.pk Partner catalogue + Papa HLS. One card.",
         iconUrl = "https://www.google.com/s2/favicons?domain=ani.nz&sz=128",
         siteUrl = SITE,
     )
