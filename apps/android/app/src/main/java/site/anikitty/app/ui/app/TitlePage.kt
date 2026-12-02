@@ -349,11 +349,14 @@ internal fun TitleStage(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.page)) {
         site.anikitty.app.ui.theme.KittyAtmosphere(modifier = Modifier.fillMaxSize())
+        // Landscape/tablet needs a shorter, horizontal hero; the stacked phone
+        // layout overflows and clips the poster on a 360dp-tall window.
+        val wideHero = !television && (maxWidth > maxHeight || maxWidth >= 700.dp)
         val bannerHeight = if (television) {
             (maxHeight * 0.42f).coerceIn(240.dp, 300.dp)
+        } else if (wideHero) {
+            (maxHeight * 0.84f).coerceIn(280.dp, 460.dp)
         } else {
-            // Phone hero follows the window instead of a fixed tall box: 16:9 art
-            // keeps its sides and the banner never eats the whole screen.
             val byWidth = maxWidth * 1.08f
             val byHeight = maxHeight * 0.52f
             minOf(byWidth, byHeight).coerceIn(300.dp, 480.dp)
@@ -361,21 +364,20 @@ internal fun TitleStage(
         LazyColumn(
             state = listState,
             modifier = Modifier.nestedScroll(rememberDockScroll()),
-            contentPadding = PaddingValues(bottom = if (television) 64.dp else 120.dp),
+            contentPadding = PaddingValues(bottom = when { television -> 64.dp; wideHero -> 164.dp; else -> 120.dp }),
         ) {
             item(key = "hero", contentType = "hero") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(bannerHeight)
-                        .clipToBounds()
-                        .graphicsLayer {
-                            scaleX = heroScale
-                            scaleY = heroScale
-                            // Keep the zoom anchored to the top so collapse feels cinematic.
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-                        },
+                        .clipToBounds(),
                 ) {
+                    val artScale = Modifier.graphicsLayer {
+                        scaleX = heroScale
+                        scaleY = heroScale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                    }
                     val gallery = art?.backdrops.orEmpty()
                     val pickedBackdrop = gallery.getOrNull(backdropIndex.coerceIn(0, (gallery.size - 1).coerceAtLeast(0)))
                     val localArt = detail.bannerImageUrl?.startsWith("android.resource://") == true ||
@@ -394,7 +396,7 @@ internal fun TitleStage(
                             showIndex = true,
                             indexInset = 28.dp,
                             onPageSettled = { backdropIndex = it },
-                            modifier = posterModifier.matchParentSize().then(drift),
+                            modifier = posterModifier.matchParentSize().then(drift).then(artScale),
                         ) { page ->
                             HeroBanner(
                                 anilistId = detail.id,
@@ -422,7 +424,7 @@ internal fun TitleStage(
                             year = detail.seasonYear,
                             movie = movie,
                             locked = pickedBackdrop != null,
-                            modifier = posterModifier.matchParentSize().then(drift),
+                            modifier = posterModifier.matchParentSize().then(drift).then(artScale),
                         )
                     }
                     if (television) {
@@ -460,7 +462,8 @@ internal fun TitleStage(
                             .graphicsLayer { alpha = heroMetaAlpha },
                         horizontalAlignment = Alignment.Start,
                     ) {
-                        if (!television) {
+                        val logo = transparentLogo(art?.logoUrl)
+                        if (!television && !wideHero) {
                             val heroEyebrow = formatName(detail.format)?.uppercase() ?: "DETAILS"
                             if (!detail.coverImageUrl.isNullOrBlank()) {
                                 Row(
@@ -523,7 +526,122 @@ internal fun TitleStage(
                                 }
                             }
                         }
-                        val logo = transparentLogo(art?.logoUrl)
+                        if (!television && wideHero) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val heroEyebrow =
+                                        formatName(detail.format)?.uppercase() ?: "DETAILS"
+                                    SpaceHeaderChrome {
+                                        SpaceChromeAction(heroEyebrow)
+                                        heroStatus?.let { SpaceChromeAction(it) }
+                                        listStatus?.let { status ->
+                                            SpaceChromeAction(listBadge(status))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    if (logo != null) {
+                                        AsyncImage(
+                                            model = logo,
+                                            contentDescription = detail.title,
+                                            contentScale = ContentScale.Fit,
+                                            alignment = Alignment.CenterStart,
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.62f)
+                                                .height(46.dp),
+                                        )
+                                    } else {
+                                        Text(
+                                            detail.title,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 26.sp,
+                                            lineHeight = 29.sp,
+                                            letterSpacing = (-0.7).sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = TextStyle(
+                                                shadow = Shadow(Color.Black, Offset(0f, 2f), 18f),
+                                            ),
+                                        )
+                                    }
+                                    val alt = listOfNotNull(detail.romajiTitle, detail.nativeTitle)
+                                        .distinct()
+                                        .joinToString("  ·  ")
+                                    if (alt.isNotBlank()) {
+                                        Text(
+                                            alt,
+                                            color = Color.White.copy(alpha = 0.62f),
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 3.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(7.dp))
+                                    MetaLine(detail, movie, total, art)
+                                    if (watchedThrough > 0 && total > 0) {
+                                        Spacer(Modifier.height(7.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(0.7f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            StageProgressBar(
+                                                fraction = seriesFraction,
+                                                barHeight = 3.dp,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                "$watchedThrough / $total",
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (!detail.coverImageUrl.isNullOrBlank()) {
+                                    Box {
+                                        AsyncImage(
+                                            model = detail.coverImageUrl,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .width(92.dp)
+                                                .height(132.dp)
+                                                .kittyFloatingChrome(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    elevation = 16.dp,
+                                                ),
+                                        )
+                                        detail.scoreLabel()?.let { score ->
+                                            Text(
+                                                "★ $score",
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(5.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(Color.Black.copy(alpha = 0.62f))
+                                                    .border(
+                                                        0.5.dp,
+                                                        Color.White.copy(alpha = 0.28f),
+                                                        RoundedCornerShape(999.dp),
+                                                    )
+                                                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (!wideHero) {
                         if (logo != null) {
                             AsyncImage(
                                 model = logo,
@@ -601,6 +719,8 @@ internal fun TitleStage(
                                 )
                             }
                         }
+                        }
+                        if (!wideHero) {
                         val marks = art?.networks?.filter { !it.logoUrl.isNullOrBlank() }.orEmpty().take(3)
                         if (marks.isNotEmpty()) {
                             Spacer(Modifier.height(KittySpace.sm))
@@ -618,6 +738,7 @@ internal fun TitleStage(
                                     )
                                 }
                             }
+                        }
                         }
                         if (television) {
                             if (!synopsis.isNullOrBlank()) {
