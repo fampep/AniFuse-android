@@ -4,7 +4,6 @@
 package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,8 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,10 +66,9 @@ internal fun HomeSectionDirectory(
 ) {
     if (sections.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth().padding(top = KittySpace.lg)) {
-        FlameHeading(
+        KittySectionHeading(
             title = "Browse the shelves",
             subtitle = "Every shelf has its own page.",
-            eyebrow = "EMBER PICKS",
         )
         Spacer(modifier = Modifier.height(10.dp))
         BoxWithConstraints(
@@ -116,26 +112,14 @@ private fun HomeShelfTile(
     onClick: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 88.dp)
-            .kittyFloatingChrome(shape = shape, elevation = 6.dp)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        palette.accent.copy(alpha = 0.12f),
-                        Color.Transparent,
-                    ),
-                ),
-            )
-            .border(0.8.dp, palette.accent.copy(alpha = 0.18f), shape)
+            .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 6.dp)
             .spacePress(onClick)
             .padding(horizontal = 11.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FlameGlyph(modifier = Modifier.width(11.dp).height(11.dp))
-            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 section.title,
                 color = palette.text,
@@ -149,13 +133,13 @@ private fun HomeShelfTile(
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = palette.accent,
+                tint = palette.muted,
                 modifier = Modifier.width(16.dp).height(16.dp),
             )
         }
         Text(
             section.subtitle,
-            color = palette.accent.copy(alpha = 0.72f),
+            color = palette.muted,
             fontSize = 10.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -195,7 +179,6 @@ internal fun HomeSectionPage(
             .fillMaxSize()
             .background(kittyPageBrush(LookState.look != "amoled")),
     ) {
-        FlameHomeBackdrop()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -206,7 +189,7 @@ internal fun HomeSectionPage(
                 title = section.title,
                 subtitle = section.subtitle,
                 onBack = onBack,
-                eyebrow = "FLAME SHELF",
+                eyebrow = "HOME SHELF",
                 trailing = {
                     if (section.items.isNotEmpty()) {
                         SpaceHeaderChrome {
