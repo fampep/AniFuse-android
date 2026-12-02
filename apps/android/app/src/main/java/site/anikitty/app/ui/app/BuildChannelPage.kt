@@ -75,6 +75,7 @@ import site.anikitty.app.data.updates.isNewerAppBuild
 import site.anikitty.app.data.updates.openDownload
 import site.anikitty.app.data.updates.openInstallPermission
 import site.anikitty.app.data.updates.uninstallThisApp
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -193,6 +194,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var replaceUrl by remember { mutableStateOf<String?>(null) }
     var forge by remember { mutableStateOf<ForgePulse?>(null) }
+    var checkedAt by remember { mutableStateOf<Long?>(null) }
 
     fun reload(force: Boolean = false) {
         loading = force || releases.isEmpty()
@@ -201,6 +203,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
             val loaded = appReleaseListCache.load(force) { client.load() }
             if (loaded != null) {
                 releases = loaded
+                checkedAt = System.currentTimeMillis()
             } else if (releases.isEmpty()) {
                 error = friendlyFailure(appReleaseListCache.lastFailure() ?: "Couldn't load releases")
             }
@@ -223,6 +226,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
     val stable = channelBuild(BuildChannel.Stable, releases)
     val devs = devBuildsSinceStable(numberedReleases(releases))
     val selectedBuild = if (channel == BuildChannel.Dev) devs.firstOrNull() else stable
+    val newerDev = devs.firstOrNull()?.takeIf { isNewerAppBuild(it.versionName, installed) }
     val groups = if (channel == BuildChannel.Dev) devs else listOfNotNull(stable)
     val channelLabel = if (channel == BuildChannel.Dev) "Dev" else "Stable"
 
@@ -294,6 +298,41 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
+        }
+        item {
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val healthy = error == null
+                Text(
+                    "●",
+                    color = when {
+                        loading -> palette.faint
+                        healthy -> Color(0xFF3DDC84)
+                        else -> Color(0xFFFF9F1C)
+                    },
+                    fontSize = 9.sp,
+                )
+                Spacer(Modifier.size(7.dp))
+                Text(
+                    when {
+                        loading -> "Checking the release feed…"
+                        error != null -> "Showing the last saved list"
+                        checkedAt != null -> "Live · checked ${clockLabel(checkedAt!!)}"
+                        else -> "Live release feed"
+                    },
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (devs.isEmpty()) "stable" else "1 stable · ${devs.size} dev",
+                    color = palette.faint,
+                    fontSize = 12.sp,
+                )
+            }
         }
         forge?.let { pulse ->
             val active = pulse.building?.let { building ->
@@ -479,6 +518,22 @@ fun BuildChannelPage(onBack: () -> Unit) {
                             selected = !installedThis && !busy && !olderThanPhone,
                             fill = true,
                         )
+                        if (installedThis) {
+                            Text(
+                                "You're on the latest $channelLabel build.",
+                                color = palette.muted,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                        if (channel == BuildChannel.Stable && newerDev != null) {
+                            Text(
+                                "A newer dev build (${newerDev.versionName}) is on the Dev channel.",
+                                color = palette.muted,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                            )
+                        }
                         if (!notice.isNullOrBlank()) {
                             Text(
                                 notice ?: "",
@@ -527,18 +582,42 @@ fun BuildChannelPage(onBack: () -> Unit) {
                             )
                         }
                     }
-                    if (build.pullRequests.isEmpty()) {
+                    if (build.notes.isNotBlank()) {
+                        item(key = "${build.tag}-notes") {
+                            ReleaseNotes(
+                                body = build.notes,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .kittyFloatingChrome(
+                                        shape = RoundedCornerShape(18.dp),
+                                        elevation = 8.dp,
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            )
+                        }
+                    }
+                    if (build.pullRequests.isNotEmpty()) {
+                        if (build.notes.isNotBlank()) {
+                            item(key = "${build.tag}-changes") {
+                                Text(
+                                    "SHIPPED IN THIS BUILD",
+                                    style = KittyType.label,
+                                    color = palette.muted,
+                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                )
+                            }
+                        }
+                        items(build.pullRequests, key = { "${build.tag}-${it.number}" }) { change ->
+                            PullRequestRow(change)
+                        }
+                    } else if (build.notes.isBlank()) {
                         item(key = "${build.tag}-empty") {
                             Text(
-                                "This release has no pull request list.",
+                                "No notes for this build.",
                                 color = palette.muted,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
-                        }
-                    } else {
-                        items(build.pullRequests, key = { "${build.tag}-${it.number}" }) { change ->
-                            PullRequestRow(change)
                         }
                     }
                 }
@@ -714,3 +793,9 @@ private fun forgeAge(raw: String): String {
     }
 }
 
+/** `checkedAt` as a local wall clock, so "live" is verifiable at a glance. */
+private fun clockLabel(epochMs: Long): String = runCatching {
+    java.time.Instant.ofEpochMilli(epochMs)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+}.getOrDefault("now")
