@@ -1040,6 +1040,13 @@ internal fun TitleStage(
                     )
                 }
             }
+            if (detailTab == "characters") item(key = "characters", contentType = "people") {
+                TitleCharacterGrid(
+                    people = cast,
+                    loading = detailLoading,
+                    onOpen = { person = it to "character" },
+                )
+            }
             if (detailTab == "details") item(key = "more", contentType = "more") {
                 Row(
                     modifier = Modifier
@@ -2652,6 +2659,139 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
 }
 
 @Composable
+private fun TitleCharacterGrid(
+    people: List<AnimePerson>,
+    loading: Boolean,
+    onOpen: (AnimePerson) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(top = KittySpace.lg)) {
+        KittySectionHeading(
+            title = "Characters",
+            padded = false,
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+        )
+        Spacer(Modifier.height(KittySpace.sm))
+        when {
+            loading && people.isEmpty() -> {
+                ShimmerBox(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KittySpace.md)
+                        .height(190.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                )
+            }
+            people.isEmpty() -> {
+                Text(
+                    "No characters listed yet.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
+                )
+            }
+            else -> {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = KittySpace.md)) {
+                    val columns = when {
+                        maxWidth >= 840.dp -> 6
+                        maxWidth >= 600.dp -> 5
+                        else -> 3
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        people.chunked(columns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { character ->
+                                    CharacterCard(
+                                        character = character,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onOpen(character) },
+                                    )
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterCard(
+    character: AnimePerson,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val role = characterRoleLabel(character.role)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(0.74f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.hairline)
+            .spacePress(onClick),
+    ) {
+        KittyImage(
+            url = character.imageUrl,
+            contentDescription = character.name,
+            widthPx = 320,
+            heightPx = 430,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.10f),
+                            Color.Black.copy(alpha = 0.82f),
+                        ),
+                    ),
+                ),
+        )
+        if (role != null) {
+            Text(
+                role,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(7.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.Black.copy(alpha = 0.52f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
+        Text(
+            character.name,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp),
+        )
+    }
+}
+
+private fun characterRoleLabel(role: String?): String? = when (role?.uppercase()) {
+    "MAIN" -> "Main"
+    "SUPPORTING" -> "Supporting"
+    else -> role?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+@Composable
 private fun PeopleRow(title: String, people: List<AnimePerson>, onOpen: (AnimePerson) -> Unit) {
     val palette = LocalKittyPalette.current
     Column(Modifier.padding(top = KittySpace.lg)) {
@@ -2940,6 +3080,7 @@ private fun TitleSectionTabs(
     ) {
         listOf(
             "episodes" to "Episodes",
+            "characters" to "Characters",
             "details" to "Details",
             "comments" to "Comments",
             "recommendations" to "Recommendations",
