@@ -201,7 +201,6 @@ internal fun TitleStage(
     var backdropIndex by remember(detail.id) { mutableStateOf(0) }
     var episodeSheet by remember(detail.id) { mutableStateOf<EpisodeSlide?>(null) }
     var listSheet by remember(detail.id) { mutableStateOf(false) }
-    var showMore by remember(detail.id) { mutableStateOf(false) }
     var detailTab by rememberSaveable(detail.id) {
         mutableStateOf(if (openCommentsTab) "comments" else "episodes")
     }
@@ -468,24 +467,25 @@ internal fun TitleStage(
                     ) {
                         val logo = transparentLogo(art?.logoUrl)
                         if (!television && !wideHero) {
-                            val heroEyebrow = formatName(detail.format)?.uppercase() ?: "DETAILS"
-                            if (!detail.coverImageUrl.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    modifier = Modifier.padding(bottom = 10.dp),
-                                ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                if (!detail.coverImageUrl.isNullOrBlank()) {
                                     Box {
                                         AsyncImage(
                                             model = detail.coverImageUrl,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
-                                                .width(88.dp)
-                                                .height(126.dp)
-                                                .kittyFloatingChrome(
-                                                    shape = RoundedCornerShape(18.dp),
-                                                    elevation = 16.dp,
+                                                .width(112.dp)
+                                                .height(164.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .border(
+                                                    0.5.dp,
+                                                    Color.White.copy(alpha = 0.24f),
+                                                    RoundedCornerShape(14.dp),
                                                 ),
                                         )
                                         detail.scoreLabel()?.let { score ->
@@ -496,35 +496,73 @@ internal fun TitleStage(
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
-                                                    .padding(5.dp)
+                                                    .padding(6.dp)
                                                     .clip(RoundedCornerShape(999.dp))
-                                                    .background(Color.Black.copy(alpha = 0.62f))
-                                                    .border(
-                                                        0.5.dp,
-                                                        Color.White.copy(alpha = 0.28f),
-                                                        RoundedCornerShape(999.dp),
-                                                    )
+                                                    .background(Color.Black.copy(alpha = 0.66f))
                                                     .padding(horizontal = 7.dp, vertical = 3.dp),
                                             )
                                         }
                                     }
-                                    Box(modifier = Modifier.padding(bottom = 8.dp)) {
-                                        SpaceHeaderChrome {
-                                            SpaceChromeAction(heroEyebrow)
-                                            heroStatus?.let { SpaceChromeAction(it) }
-                                            listStatus?.let { status ->
-                                                SpaceChromeAction(listBadge(status))
-                                            }
-                                        }
-                                    }
                                 }
-                            } else {
-                                Box(modifier = Modifier.padding(bottom = 10.dp)) {
-                                    SpaceHeaderChrome {
-                                        SpaceChromeAction(heroEyebrow)
-                                        heroStatus?.let { SpaceChromeAction(it) }
-                                        listStatus?.let { status ->
-                                            SpaceChromeAction(listBadge(status))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    if (logo != null) {
+                                        AsyncImage(
+                                            model = logo,
+                                            contentDescription = detail.title,
+                                            contentScale = ContentScale.Fit,
+                                            alignment = Alignment.CenterStart,
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.94f)
+                                                .height(48.dp),
+                                        )
+                                    } else {
+                                        Text(
+                                            detail.title,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 25.sp,
+                                            lineHeight = 28.sp,
+                                            letterSpacing = (-0.6).sp,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = TextStyle(
+                                                shadow = Shadow(Color.Black, Offset(0f, 2f), 16f),
+                                            ),
+                                        )
+                                    }
+                                    val alt = listOfNotNull(detail.romajiTitle, detail.nativeTitle)
+                                        .distinct()
+                                        .joinToString("  ·  ")
+                                    if (alt.isNotBlank()) {
+                                        Text(
+                                            alt,
+                                            color = Color.White.copy(alpha = 0.64f),
+                                            fontSize = 11.5.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 3.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                    HeroFactPills(detail, movie, total, art, heroStatus)
+                                    if (watchedThrough > 0 && total > 0) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(0.94f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            StageProgressBar(
+                                                fraction = seriesFraction,
+                                                barHeight = 3.dp,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                "$watchedThrough / $total",
+                                                color = Color.White.copy(alpha = 0.8f),
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp,
+                                            )
                                         }
                                     }
                                 }
@@ -645,7 +683,7 @@ internal fun TitleStage(
                                 }
                             }
                         }
-                        if (!wideHero) {
+                        if (television) {
                         if (logo != null) {
                             AsyncImage(
                                 model = logo,
@@ -724,7 +762,7 @@ internal fun TitleStage(
                             }
                         }
                         }
-                        if (!wideHero) {
+                        if (television) {
                         val marks = art?.networks?.filter { !it.logoUrl.isNullOrBlank() }.orEmpty().take(3)
                         if (marks.isNotEmpty()) {
                             Spacer(Modifier.height(KittySpace.sm))
@@ -799,17 +837,12 @@ internal fun TitleStage(
                         vertical = KittySpace.md,
                     ),
                 ) {
-                    // Primary action card — one full-width watch, then a
-                    // four-up row of secondary destinations.
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .kittyFloatingChrome(
-                                shape = RoundedCornerShape(26.dp),
-                                elevation = 20.dp,
-                            )
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    // Miruro-style hero actions: one bright Watch, one dark
+                    // Add to list, then quiet text actions underneath.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PlayButton(
                             label = playLabel,
@@ -817,42 +850,44 @@ internal fun TitleStage(
                             busyLabel = status?.takeIf { resolving },
                             fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
                             onClick = onPlay,
+                            modifier = Modifier.weight(1.35f),
+                            light = true,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            TitleAction(
-                                icon = if (listStatus != null) {
-                                    FluentuiSystemIconsBookmarkFilled
-                                } else {
-                                    FluentuiSystemIconsBookmarkOutline
-                                },
-                                label = if (listStatus != null) "On list" else "Watchlist",
-                                onClick = { if (canEditList) listSheet = true else onMyList() },
-                                modifier = Modifier.weight(1f),
-                            )
-                            TitleAction(
-                                icon = FluentuiSystemIconsShareOutline,
-                                label = "Share",
-                                onClick = onShare,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (trailerClick != null) {
-                                TitleAction(
-                                    icon = FluentuiSystemIconsPlayFilled,
-                                    label = "Trailer",
-                                    onClick = trailerClick,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            TitleAction(
-                                icon = Icons.Outlined.Extension,
-                                label = "Sources",
-                                onClick = onSources,
-                                modifier = Modifier.weight(1f),
+                        HeroListButton(
+                            icon = if (listStatus != null) {
+                                FluentuiSystemIconsBookmarkFilled
+                            } else {
+                                FluentuiSystemIconsBookmarkOutline
+                            },
+                            label = if (listStatus != null) "On list" else "Add to list",
+                            onClick = { if (canEditList) listSheet = true else onMyList() },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TitleTextAction(
+                            icon = FluentuiSystemIconsShareOutline,
+                            label = "Share",
+                            onClick = onShare,
+                        )
+                        if (trailerClick != null) {
+                            TitleTextAction(
+                                icon = FluentuiSystemIconsPlayFilled,
+                                label = "Trailer",
+                                onClick = trailerClick,
                             )
                         }
+                        TitleTextAction(
+                            icon = Icons.Outlined.Extension,
+                            label = "Sources",
+                            onClick = onSources,
+                        )
                     }
                     if (!movie && pickedTitle != null) {
                         Text(
@@ -886,56 +921,6 @@ internal fun TitleStage(
                 }
             }
             item(key = "overview", contentType = "copy") {
-                val airing = detail.nextAiring
-                if (detail.genres.isNotEmpty() || airing != null) {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = contentGutter)
-                            .fillMaxWidth()
-                            .kittyFloatingChrome(
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = 12.dp,
-                            )
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        if (detail.genres.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "GENRES",
-                                    color = palette.muted,
-                                    style = site.anikitty.app.ui.theme.KittyType.label,
-                                )
-                                detail.genres.take(8).forEach { genre ->
-                                    SpaceChip(
-                                        label = genre,
-                                        selected = false,
-                                        onClick = { onOpenGenre(genre) },
-                                    )
-                                }
-                            }
-                        }
-                        airing?.let { next ->
-                            Text(
-                                "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
-                                color = palette.muted,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
-                                modifier = Modifier
-                                    .kittyGlassRail(
-                                        shape = RoundedCornerShape(999.dp),
-                                        elevation = 0.dp,
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(KittySpace.sm))
-                }
                 if (detailLoading && detail.description.isNullOrBlank()) {
                     Column(Modifier.padding(KittySpace.md)) {
                         repeat(3) {
@@ -950,6 +935,17 @@ internal fun TitleStage(
                     }
                 } else if (!synopsis.isNullOrBlank()) {
                     Synopsis(synopsis)
+                }
+                detail.nextAiring?.let { next ->
+                    Text(
+                        "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
+                        color = palette.muted,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .padding(horizontal = contentGutter)
+                            .padding(bottom = 8.dp),
+                    )
                 }
             }
             }
@@ -1047,39 +1043,7 @@ internal fun TitleStage(
                     onOpen = { person = it to "character" },
                 )
             }
-            if (detailTab == "details") item(key = "more", contentType = "more") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = KittySpace.md, vertical = KittySpace.sm)
-                        .spacePress { showMore = !showMore },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        "More info",
-                        color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                    )
-                    Icon(
-                        if (showMore) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = if (showMore) "Hide info" else "Show info",
-                        tint = palette.muted,
-                    )
-                }
-            }
-            if (detailTab == "details" && showMore) {
-            val gallery = galleryTiles(art)
-            if (gallery.size > 1) {
-                item(key = "gallery", contentType = "gallery") {
-                    BackdropStrip(
-                        tiles = gallery,
-                        selected = backdropIndex,
-                        onSelect = { backdropIndex = it },
-                    )
-                }
-            }
+            if (detailTab == "details") {
             item(key = "about", contentType = "about") {
                 if (detailLoading && !detail.detailLoaded) {
                     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md)) {
@@ -1101,7 +1065,17 @@ internal fun TitleStage(
                         }
                     }
                 } else {
-                    AboutAnimeBlock(detail, audioAvailability)
+                    AboutAnimeBlock(detail, audioAvailability, onOpenGenre)
+                }
+            }
+            val gallery = galleryTiles(art)
+            if (gallery.size > 1) {
+                item(key = "gallery", contentType = "gallery") {
+                    BackdropStrip(
+                        tiles = gallery,
+                        selected = backdropIndex,
+                        onSelect = { backdropIndex = it },
+                    )
                 }
             }
             if (detailTab == "details" && detail.tags.isNotEmpty()) {
@@ -1332,7 +1306,7 @@ internal fun TitleStage(
                         },
                     )
                     HeaderIcon(
-                        onClick = { detailTab = "details"; showMore = true },
+                        onClick = { detailTab = "details" },
                         description = "More",
                         icon = Icons.Outlined.MoreVert,
                     )
@@ -1689,6 +1663,35 @@ internal fun TitleStage(
 }
 
 @Composable
+private fun HeroFactPills(
+    detail: AnimeSummary,
+    movie: Boolean,
+    total: Int,
+    art: TitleArt?,
+    status: String?,
+) {
+    val season = detail.season?.lowercase()?.replaceFirstChar { it.titlecase() }
+    val year = detail.seasonYear?.toString()
+    val whenLabel = listOfNotNull(season, year).joinToString(" ").takeIf { it.isNotBlank() }
+    val runtime = detail.durationMinutes ?: art?.runtimeMinutes
+    val bits = buildList {
+        status?.let { add(it) }
+        formatName(detail.format)?.let { add(it) }
+        whenLabel?.let { add(it) }
+        episodeCountLabel(total).takeIf { total > 0 }?.let { add(it) }
+        runtime?.takeIf { it > 0 }?.let { add("$it min") }
+    }
+    if (bits.isEmpty()) return
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        bits.forEach { bit -> HeroGlassPill(label = bit) }
+    }
+}
+
+@Composable
 private fun MetaLine(detail: AnimeSummary, movie: Boolean, total: Int, art: TitleArt?) {
     val season = detail.season?.lowercase()?.replaceFirstChar { it.titlecase() }
     val year = detail.seasonYear?.toString()
@@ -1755,6 +1758,8 @@ private fun PlayButton(
     onClick: () -> Unit,
     compact: Boolean = false,
     busyLabel: String? = null,
+    modifier: Modifier = Modifier,
+    light: Boolean = false,
 ) {
     if (compact) {
         val compactPalette = LocalKittyPalette.current
@@ -1809,18 +1814,26 @@ private fun PlayButton(
     }
     val palette = LocalKittyPalette.current
     val playShape = RoundedCornerShape(18.dp)
-    // Nested inside the stage action dock chrome — accent fill only, no second hand shadow.
+    val fill = if (light) Color.White else palette.accent
+    val ink = if (light) Color.Black else palette.onAccent
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(playShape)
-            .background(palette.accent)
+            .background(fill)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                    listOf(
+                        Color.White.copy(alpha = if (light) 0f else 0.22f),
+                        Color.Transparent,
+                    ),
                 ),
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.35f), playShape)
+            .border(
+                0.5.dp,
+                if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.35f),
+                playShape,
+            )
             // spacePress already fires Confirm — do not stack a second pulse here.
             .spacePress(onClick = { if (!busy) onClick() }, grabFocus = isTelevision()),
     ) {
@@ -1840,12 +1853,12 @@ private fun PlayButton(
                             .size(20.dp)
                             .semantics { contentDescription = busyLabel ?: label },
                         strokeWidth = 2.dp,
-                        color = palette.onAccent,
+                        color = ink,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         busyLabel ?: "Finding a live source…",
-                        color = palette.onAccent,
+                        color = ink,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -1854,14 +1867,16 @@ private fun PlayButton(
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = palette.onAccent)
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ink)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         label,
-                        color = palette.onAccent,
+                        color = ink,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1895,33 +1910,60 @@ private fun TvTitleIcon(
 }
 
 @Composable
-private fun TitleAction(
+private fun HeroListButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(20.dp)
-    Column(
+    val shape = RoundedCornerShape(18.dp)
+    Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 58.dp)
-            .kittyGlassRail(shape = shape, elevation = 10.dp)
-            // spacePress already fires Confirm — skip a second Tick.
+            .defaultMinSize(minHeight = 54.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
             .spacePress(onClick)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             label,
             color = palette.text,
-            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.15.sp,
+            fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun TitleTextAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .spacePress(onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.muted, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            label,
+            color = palette.muted,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
     }
 }
@@ -1933,24 +1975,22 @@ private fun Synopsis(text: String) {
     val palette = LocalKittyPalette.current
     Column(
         Modifier
-            .padding(horizontal = KittySpace.md, vertical = KittySpace.md)
-            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 10.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
     ) {
         Text(
             "Synopsis",
             color = palette.text,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            letterSpacing = 0.6.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
+            fontSize = 18.sp,
+            letterSpacing = (-0.2).sp,
+            modifier = Modifier.padding(bottom = 7.dp),
         )
         Text(
             text,
             color = palette.text.copy(alpha = 0.78f),
-            fontSize = 15.sp,
-            lineHeight = 23.sp,
-            maxLines = if (open) Int.MAX_VALUE else 5,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            maxLines = if (open) Int.MAX_VALUE else 4,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (result.hasVisualOverflow) canExpand = true
@@ -1958,13 +1998,13 @@ private fun Synopsis(text: String) {
         )
         if (canExpand || open) {
             Text(
-                if (open) "Show less" else "More",
+                if (open) "Show less" else "Read more",
                 color = palette.text,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(top = 8.dp)
+                    .defaultMinSize(minHeight = 40.dp)
+                    .padding(top = 6.dp)
                     .spacePress { open = !open },
             )
         }
@@ -2097,11 +2137,6 @@ private fun EpisodeBlock(
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
     var asList by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var listTouched by rememberSaveable(detail.id) { mutableStateOf(false) }
-    // Long shows read better as rows; short ones keep the still cards.
-    LaunchedEffect(maxEp) {
-        if (!listTouched && maxEp >= 13) asList = true
-    }
     val shownSlides = remember(slides, hideFiller, episode) {
         if (hideFiller) {
             slides.filter { it.number == episode || it.marker != "FILLER" }
@@ -2131,12 +2166,7 @@ private fun EpisodeBlock(
         Column(
             modifier = Modifier
                 .padding(horizontal = KittySpace.md)
-                .fillMaxWidth()
-                .kittyFloatingChrome(
-                    shape = RoundedCornerShape(22.dp),
-                    elevation = 14.dp,
-                )
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (choices.size > 1) {
@@ -2227,7 +2257,6 @@ private fun EpisodeBlock(
                 JumpField(epJump, onEpJump, onJumpCommit)
                 SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
                 SpaceChip(label = "List", selected = asList, onClick = {
-                    listTouched = true
                     asList = !asList
                 })
                 if (episode < maxEp) {
@@ -2842,7 +2871,9 @@ private fun PeopleRow(title: String, people: List<AnimePerson>, onOpen: (AnimePe
 private fun AboutAnimeBlock(
     detail: AnimeSummary,
     audioAvailability: site.anikitty.app.data.servers.AnikotoAudioAvailability? = null,
+    onOpenGenre: (String) -> Unit = {},
 ) {
+    val palette = LocalKittyPalette.current
     val episodeCount = detail.releasedEpisodeCount().takeIf { it > 0 } ?: detail.episodes
     val scrapeLabel = audioAvailability?.label()?.takeIf { it.isNotBlank() }
     val episodeValue = when {
@@ -2871,13 +2902,10 @@ private fun AboutAnimeBlock(
     )
     val wide = listOfNotNull(
         detail.nativeTitle?.takeIf { it.isNotBlank() }?.let { "Native" to it },
-        detail.genres.takeIf { it.isNotEmpty() }?.let {
-            "Genres" to it.joinToString(" ")
-        },
         studioValue?.let { "Studios" to it },
     )
-    if (compact.isEmpty() && wide.isEmpty()) return
-    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md)) {
+    if (compact.isEmpty() && wide.isEmpty() && detail.genres.isEmpty()) return
+    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm)) {
         KittySectionHeading(title = "About this anime", padded = false)
         Spacer(Modifier.height(KittySpace.md))
         compact.chunked(2).forEach { pair ->
@@ -2907,6 +2935,28 @@ private fun AboutAnimeBlock(
                     .fillMaxWidth()
                     .padding(bottom = 14.dp),
             )
+        }
+        if (detail.genres.isNotEmpty()) {
+            Text(
+                "Genres",
+                color = palette.muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                detail.genres.forEach { genre ->
+                    SpaceChip(
+                        label = genre,
+                        selected = false,
+                        onClick = { onOpenGenre(genre) },
+                    )
+                }
+            }
         }
     }
 }
@@ -3080,8 +3130,8 @@ private fun TitleSectionTabs(
     ) {
         listOf(
             "episodes" to "Episodes",
+            "details" to "About",
             "characters" to "Characters",
-            "details" to "Details",
             "comments" to "Comments",
             "recommendations" to "Recommendations",
         ).forEach { (id, label) ->
