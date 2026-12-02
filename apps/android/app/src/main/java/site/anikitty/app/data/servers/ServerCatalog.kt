@@ -24,6 +24,7 @@ import site.anikitty.app.data.extensions.ExtensionStoreClient
 import site.anikitty.app.data.extensions.HttpExtensionResolver
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
+import site.anikitty.app.data.diagnostics.ProviderStats
 import site.anikitty.app.data.extensions.isRetiredExtension
 import site.anikitty.app.data.skip.AniSkipClient
 import site.anikitty.app.data.skip.AniSkipStamp
@@ -381,10 +382,12 @@ class ServerCatalog(
                 if (err is CancellationException) throw err
                 val msg = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
                 errors += "${resolver.server.name}: $msg"
+                val failedMs =
+                    (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+                ProviderStats.attempt(resolver.server.name, win = false, ms = failedMs, error = msg)
                 AppLog.warn(
                     LogCategory.SOURCES,
-                    "${resolver.server.name} failed E$episode after " +
-                        "${(android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)}ms: $msg",
+                    "${resolver.server.name} failed E$episode after ${failedMs}ms: $msg",
                     err,
                 )
                 rememberProviderDown(resolver, msg)
@@ -396,6 +399,12 @@ class ServerCatalog(
                     if (sources != null) {
                         // Soft miss — do not pulse the provider down for one empty title.
                         errors += "${resolver.server.name}: empty sources"
+                        ProviderStats.attempt(
+                            resolver.server.name,
+                            win = false,
+                            ms = resolveMs,
+                            error = "empty sources",
+                        )
                         AppLog.info(
                             LogCategory.SOURCES,
                             "${resolver.server.name} returned no sources for E$episode",
@@ -408,12 +417,19 @@ class ServerCatalog(
                     val accepted = sourcesAvoidingHost(named, avoidHost)
                     if (accepted.isEmpty()) {
                         errors += "${resolver.server.name}: same host"
+                        ProviderStats.attempt(
+                            resolver.server.name,
+                            win = false,
+                            ms = resolveMs,
+                            error = "same host",
+                        )
                         AppLog.info(
                             LogCategory.SOURCES,
                             "${resolver.server.name} only offered the failing host (E$episode)",
                         )
                         null
                     } else {
+                        ProviderStats.attempt(resolver.server.name, win = true, ms = resolveMs)
                         AppLog.info(
                             LogCategory.SOURCES,
                             "${resolver.server.name} won E$episode in ${resolveMs}ms " +

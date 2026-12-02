@@ -52,6 +52,8 @@ import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.diagnostics.LogEntry
 import site.anikitty.app.data.diagnostics.LogLevel
+import site.anikitty.app.data.diagnostics.ProviderStat
+import site.anikitty.app.data.diagnostics.ProviderStats
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -90,6 +92,7 @@ fun DiagnosticsPage(
     val shown = if (filter == "All") entries else entries.filter { it.category == filter }
     val errors = entries.count { it.level == LogLevel.Error }
     val warns = entries.count { it.level == LogLevel.Warn }
+    val providers = ProviderStats.snapshot()
 
     LazyColumn(
         modifier = Modifier
@@ -165,9 +168,31 @@ fun DiagnosticsPage(
                         label = "Clear log",
                         onClick = {
                             AppLog.clear()
+                            ProviderStats.clear()
                             entries = emptyList()
                         },
                     )
+                }
+            }
+        }
+        if (providers.isNotEmpty() && (filter == "All" || filter == LogCategory.SOURCES)) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.surface)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "PROVIDER HEALTH",
+                        style = KittyType.label,
+                        color = palette.muted,
+                    )
+                    providers.take(6).forEach { stat ->
+                        ProviderHealthRow(stat)
+                    }
                 }
             }
         }
@@ -289,3 +314,52 @@ private fun categoryTime(epochMs: Long): String = runCatching {
         .atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
 }.getOrDefault("--:--:--")
+
+@Composable
+private fun ProviderHealthRow(stat: ProviderStat) {
+    val palette = LocalKittyPalette.current
+    val tint = when {
+        stat.attempts == 0 || stat.wins == 0 -> Color(0xFFFF7A7A)
+        stat.winRate >= 50 -> Color(0xFF9AD9B0)
+        else -> Color(0xFFFFC46B)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stat.name,
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "${stat.wins}/${stat.attempts}",
+            color = tint,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            if (stat.averageMs > 0) "${stat.averageMs}ms" else "—",
+            color = palette.faint,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
+    if (!stat.lastError.isNullOrBlank()) {
+        Text(
+            stat.lastError,
+            color = palette.faint,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 0.dp),
+        )
+    }
+}
