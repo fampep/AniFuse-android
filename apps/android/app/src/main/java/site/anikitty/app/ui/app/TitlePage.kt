@@ -2055,17 +2055,17 @@ private fun EpisodeBlock(
                         val selected = audio == key
                         Text(
                             label,
-                            color = if (selected) Color.Black else Color.White.copy(alpha = 0.72f),
+                            color = if (selected) palette.onAccent else palette.muted,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) Color.White else Color.Transparent)
+                                .background(if (selected) palette.accent else Color.Transparent)
                                 .then(
                                     if (selected) {
                                         Modifier.border(
                                             0.5.dp,
-                                            Color.White.copy(alpha = 0.55f),
+                                            palette.accent.copy(alpha = 0.55f),
                                             RoundedCornerShape(999.dp),
                                         )
                                     } else {
@@ -2178,6 +2178,7 @@ private fun EpisodeListColumn(
                 watched -> 1f
                 else -> 0f
             }
+            val palette = LocalKittyPalette.current
             val shape = RoundedCornerShape(16.dp)
             Row(
                 modifier = Modifier
@@ -2185,31 +2186,53 @@ private fun EpisodeListColumn(
                     .clip(shape)
                     .background(
                         if (isCurrent) {
-                            Color.White.copy(alpha = 0.12f)
+                            palette.accent.copy(alpha = 0.13f)
                         } else {
                             Color.White.copy(alpha = 0.04f)
                         },
                     )
                     .border(
-                        0.5.dp,
-                        Color.White.copy(alpha = if (isCurrent) 0.36f else 0.12f),
+                        0.8.dp,
+                        if (isCurrent) {
+                            palette.accent.copy(alpha = 0.45f)
+                        } else {
+                            Color.White.copy(alpha = 0.10f)
+                        },
                         shape,
                     )
                     .spacePress { onPlay(slide.number) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(end = 12.dp, top = 9.dp, bottom = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "E${slide.number}",
-                    color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.72f),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.width(42.dp),
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (isCurrent) palette.accent else Color.Transparent),
                 )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "${slide.number}",
+                        color = if (isCurrent) palette.accent else palette.muted,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         slide.title.ifBlank { "Episode ${slide.number}" },
-                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.86f),
+                        color = if (isCurrent) palette.text else palette.text.copy(alpha = 0.82f),
                         fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -2236,7 +2259,7 @@ private fun EpisodeListColumn(
                 if (watched) {
                     Text(
                         "✓",
-                        color = Color.White,
+                        color = palette.accent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 6.dp),
