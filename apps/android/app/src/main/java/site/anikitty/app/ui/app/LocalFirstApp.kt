@@ -1697,10 +1697,6 @@ fun LocalFirstApp(
                         anime = current.anime,
                         episode = current.episode,
                         sources = current.sources,
-                onReport = { url ->
-                    forumUrl = url
-                    screen = Screen.Forum
-                },
                         audio = playerAudio,
                         isMovie = current.anime.format.equals("MOVIE", ignoreCase = true),
                     ),
@@ -1918,6 +1914,10 @@ fun LocalFirstApp(
                 title = current.anime.title,
                 episode = current.episode,
                 sources = current.sources,
+                onReport = { url ->
+                    forumUrl = url
+                    screen = Screen.Forum
+                },
                 onRefreshSources = { ctx ->
                     if (demo || site.anikitty.app.data.demo.DemoLibrary.find(current.anime.id) != null) {
                         emptyList()
