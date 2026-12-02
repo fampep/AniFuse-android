@@ -258,6 +258,22 @@ class AniPmServer(
         }
     }
 
+    /**
+     * anipm.pk's core JSON returns the MAL id by AniList id without Partner
+     * lookup. Used only when every Partner edge missed.
+     */
+    private suspend fun anipmCoreMalId(anilistId: Int): Int {
+        val origin = "https://anipm.pk"
+        val body = get(
+            "$origin/api/anime/ani/$anilistId?phase=core",
+            jsonHeaders(origin),
+        )
+        if (body.code !in 200..299) return 0
+        return runCatching {
+            JSONObject(body.text).optString("malId").trim().toIntOrNull() ?: 0
+        }.getOrDefault(0)
+    }
+
     private suspend fun resolveMal(
         anilistId: Int,
         titleHint: String?,
@@ -313,6 +329,11 @@ class AniPmServer(
         if (!anipmShouldFuzzyTitles(knownMal)) {
             return AnipmCatalogueHit(malId = knownMal)
         }
+
+        // Last JSON-only route: anipm.pk's core endpoint answers by AniList id
+        // even when Partner lookup is challenged.
+        val apiMal = anipmCoreMalId(anilistId)
+        if (apiMal > 0) return AnipmCatalogueHit(malId = apiMal)
 
         val titles = anipmTitles(titleHint)
         if (titles.isNotEmpty()) {
