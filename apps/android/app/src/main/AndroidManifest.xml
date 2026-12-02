@@ -63,6 +63,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="anikitty" android:host="pair" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="anipm.pk" android:pathPrefix="/ani/" />
+                <data android:scheme="https" android:host="anipm.pk" android:pathPrefix="/anime/" />
+            </intent-filter>
         </activity>
 
         <activity

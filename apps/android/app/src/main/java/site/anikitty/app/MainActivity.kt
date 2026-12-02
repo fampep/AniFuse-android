@@ -167,6 +167,21 @@ class MainActivity : AppCompatActivity() {
      */
     private fun consumeTitleIntent(intent: Intent?) {
         val source = intent ?: return
+        val data = source.data
+        if (data != null && data.host.equals("anipm.pk", ignoreCase = true)) {
+            val slug = data.pathSegments.lastOrNull().orEmpty()
+            val id = Regex("""-(\d{2,7})-[a-z0-9]+$""", RegexOption.IGNORE_CASE)
+                .find(slug)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+            if (id != null && id > 0) {
+                pendingTitleId = id
+                pendingEpisode = null
+                source.data = null
+                return
+            }
+        }
         val id = source.getIntExtra(EXTRA_TITLE_ID, 0)
         if (id <= 0) return
         pendingTitleId = id
