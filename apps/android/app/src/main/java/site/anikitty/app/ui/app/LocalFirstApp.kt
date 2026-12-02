@@ -248,6 +248,7 @@ private sealed class Screen {
     data object Inbox : Screen()
     data object Upcoming : Screen()
     data object Forum : Screen()
+    data object Diagnostics : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1131,7 +1132,8 @@ fun LocalFirstApp(
             screen is Screen.Detail -> popDetailOrTabs()
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
-                screen == Screen.Upcoming || screen == Screen.Forum -> screen = Screen.Tabs
+                screen == Screen.Upcoming || screen == Screen.Forum ||
+                screen == Screen.Diagnostics -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
@@ -1255,6 +1257,29 @@ fun LocalFirstApp(
                     username = accountStore?.username,
                     avatarUrl = accountStore?.avatarUrl,
                     onBack = { screen = Screen.Tabs },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.Diagnostics -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                DiagnosticsPage(
+                    onBack = { screen = Screen.Tabs },
+                    onOpenForum = {
+                        forumUrl = "https://anikitty.moe/forum.html?ref=diagnostics"
+                        screen = Screen.Forum
+                    },
                 )
                 DockOverlay(
                     tabs = tabs,
@@ -1550,6 +1575,7 @@ fun LocalFirstApp(
                     },
                     onClose = { tab = "home" },
                     onOpenBuilds = { screen = Screen.Builds },
+                    onOpenDiagnostics = { screen = Screen.Diagnostics },
                     onOpenProviders = { screen = Screen.Providers },
                     openAccountTick = openAccountTick,
                     onOpenLibrary = { filter ->

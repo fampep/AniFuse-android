@@ -56,6 +56,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
@@ -542,6 +543,7 @@ internal fun SettingsFeed(
     onOpenStore: () -> Unit,
     onClose: () -> Unit = {},
     onOpenBuilds: () -> Unit,
+    onOpenDiagnostics: () -> Unit = {},
     onOpenProviders: () -> Unit = {},
     onOpenLibrary: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
@@ -820,6 +822,7 @@ internal fun SettingsFeed(
                             onOpenDownloads = { onOpenLibrary("downloads") },
                             onOpenForum = onOpenForum,
                             onOpenBuilds = onOpenBuilds,
+                            onOpenDiagnostics = onOpenDiagnostics,
                         )
                     }
                 }
@@ -1404,6 +1407,7 @@ private fun SettingsHubBody(
     onOpenDownloads: () -> Unit = {},
     onOpenForum: (() -> Unit)? = null,
     onOpenBuilds: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -1508,6 +1512,16 @@ private fun SettingsHubBody(
                 } else {
                     runCatching { uriHandler.openUri("https://anikitty.moe/#changelog") }
                 }
+            },
+        ),
+        HubEntry(
+            group = "About",
+            icon = Icons.Outlined.BugReport,
+            title = "Diagnostics",
+            detail = "Recent sources, updates and crashes",
+            action = {
+                val open = onOpenDiagnostics
+                if (open != null) open() else onOpen("data")
             },
         ),
         HubEntry(

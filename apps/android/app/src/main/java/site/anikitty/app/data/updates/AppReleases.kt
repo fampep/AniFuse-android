@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -424,6 +426,7 @@ class AppReleaseListCache(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
+        AppLog.error(LogCategory.UPDATES, "Release feed failed: ${error.message ?: "unknown"}", error)
         synchronized(stateLock) {
             if (ticket >= publishedGeneration) {
                 failedAtMs = clock()

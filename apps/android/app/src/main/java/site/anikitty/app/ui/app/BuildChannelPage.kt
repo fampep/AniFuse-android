@@ -68,6 +68,8 @@ import site.anikitty.app.data.updates.decideInstall
 import site.anikitty.app.data.updates.devBuildsSinceStable
 import site.anikitty.app.data.updates.installedBuildChannel
 import site.anikitty.app.data.updates.numberedReleases
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.data.updates.sideloadUpdate
 import site.anikitty.app.data.updates.installApk
@@ -485,10 +487,15 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                     return@GlassRailAction
                                 }
                                 if (!canRequestInstall(context)) {
+                                    AppLog.warn(
+                                        LogCategory.UPDATES,
+                                        "Install permission missing for ${build.versionName}",
+                                    )
                                     notice = "Allow AniFuse to install builds, then try again."
                                     openInstallPermission(context)
                                     return@GlassRailAction
                                 }
+                                AppLog.info(LogCategory.UPDATES, "Downloading ${build.versionName}")
                                 busy = true
                                 progress = 0
                                 notice = null
@@ -500,14 +507,35 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                         decideInstall(context, dest, build.versionName)
                                     }.onSuccess { decision ->
                                         when (decision) {
-                                            InstallDecision.AlreadyInstalled -> notice = "This build is already installed."
-                                            is InstallDecision.Install -> installApk(context, decision.apk)
+                                            InstallDecision.AlreadyInstalled -> {
+                                                AppLog.warn(
+                                                    LogCategory.UPDATES,
+                                                    "${build.versionName} was already installed",
+                                                )
+                                                notice = "This build is already installed."
+                                            }
+                                            is InstallDecision.Install -> {
+                                                AppLog.info(
+                                                    LogCategory.UPDATES,
+                                                    "Opening installer for ${build.versionName}",
+                                                )
+                                                installApk(context, decision.apk)
+                                            }
                                             is InstallDecision.ReplaceFirst -> {
+                                                AppLog.warn(
+                                                    LogCategory.UPDATES,
+                                                    "Android refused ${build.versionName}: ${decision.reason}",
+                                                )
                                                 notice = decision.reason
                                                 replaceUrl = build.apkUrl
                                             }
                                         }
                                     }.onFailure {
+                                        AppLog.error(
+                                            LogCategory.UPDATES,
+                                            "Download failed for ${build.versionName}",
+                                            it,
+                                        )
                                         notice = it.message ?: "Couldn't download that build"
                                     }
                                     busy = false

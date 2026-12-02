@@ -21,6 +21,8 @@ import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AniListSync
 import site.anikitty.app.data.auth.SavedPassphraseStore
 import site.anikitty.app.data.auth.SessionStore
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.local.AppDatabase
 import site.anikitty.app.data.server.DedicatedApiClient
 import site.anikitty.app.data.server.ServerConfig
@@ -80,6 +82,12 @@ class AnikittyApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.installCrashHandler(this)
+        AppLog.loadPreviousCrash(this)
+        AppLog.info(
+            LogCategory.APP,
+            "Started ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        )
         // Cast talks to Play services and is not needed for the first frame.
         CastStartup.start(this)
         // Disk hydrate off the first composition so Home never sync-reads JSON.

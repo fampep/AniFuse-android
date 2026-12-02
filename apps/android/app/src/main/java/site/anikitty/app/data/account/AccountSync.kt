@@ -3,6 +3,8 @@
 
 package site.anikitty.app.data.account
 
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,6 +113,8 @@ class AccountSync(
             pushLocalLocked(token)
             flushOfflineLocked(token)
             stamp("Pushed vault")
+        }.onFailure {
+            AppLog.warn(LogCategory.ACCOUNT, "Vault push failed", it)
         }.getOrElse { it.message ?: "Push failed" }
     }
 
@@ -119,6 +123,8 @@ class AccountSync(
         return runCatching {
             api.heartbeat(token)
             "ok"
+        }.onFailure {
+            AppLog.warn(LogCategory.ACCOUNT, "Heartbeat failed", it)
         }.getOrElse { it.message ?: "heartbeat failed" }
     }
 
@@ -128,6 +134,8 @@ class AccountSync(
             runCatching {
                 linkAniListLocked(token)
                 "AniList linked to AniFuse account"
+            }.onFailure {
+                AppLog.warn(LogCategory.ACCOUNT, "AniList link failed", it)
             }.getOrElse { it.message ?: "Link failed" }
         }
     }

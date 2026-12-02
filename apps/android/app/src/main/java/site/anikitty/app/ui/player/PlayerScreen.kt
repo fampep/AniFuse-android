@@ -307,6 +307,8 @@ import site.anikitty.app.data.download.sourceKey
 import site.anikitty.app.data.download.toSaved
 import site.anikitty.app.data.download.usesHlsCache
 import site.anikitty.app.data.friendlyFailure
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.servers.GotakuObfDataSource
 import site.anikitty.app.data.servers.FlixUnwrapDataSource
 import site.anikitty.app.data.servers.PlaybackHttp
@@ -2094,6 +2096,11 @@ fun PlayerScreen(
             listOfNotNull(e.message, cause).joinToString(" — ").ifBlank { "Playback failed" },
         )
         val recovery = sourceRecovery(e.errorCode, httpStatusOf(e), liveMs)
+        AppLog.warn(
+            LogCategory.PLAYER,
+            "Playback error ${e.errorCode} on source " +
+                "${(if (fromCast) latestSourceIndex else sourceIndex) + 1}: $message",
+        )
         // During refresh/settle/freshResolve do not walk, paint, or failCastSource.
         // Shadow only while refreshing (playlist still dead); after settle the
         // playlist is already fresh and shadow would poison the new first host.

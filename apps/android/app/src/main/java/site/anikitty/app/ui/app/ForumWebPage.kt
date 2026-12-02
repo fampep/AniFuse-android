@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittySpace
@@ -148,6 +150,11 @@ fun ForumWebPage(
                                 if (request.isForMainFrame) {
                                     loading = false
                                     failed = true
+                                    AppLog.warn(
+                                        LogCategory.FORUM,
+                                        "Board failed to load (${error.errorCode}): " +
+                                            error.description?.toString().orEmpty(),
+                                    )
                                 }
                             }
                         }

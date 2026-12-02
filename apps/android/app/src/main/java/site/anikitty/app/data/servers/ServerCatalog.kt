@@ -22,6 +22,8 @@ import site.anikitty.app.data.extensions.ExtensionManifest
 import site.anikitty.app.data.extensions.ExtensionRepository
 import site.anikitty.app.data.extensions.ExtensionStoreClient
 import site.anikitty.app.data.extensions.HttpExtensionResolver
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.extensions.isRetiredExtension
 import site.anikitty.app.data.skip.AniSkipClient
 import site.anikitty.app.data.skip.AniSkipStamp
@@ -379,6 +381,12 @@ class ServerCatalog(
                 if (err is CancellationException) throw err
                 val msg = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
                 errors += "${resolver.server.name}: $msg"
+                AppLog.warn(
+                    LogCategory.SOURCES,
+                    "${resolver.server.name} failed E$episode after " +
+                        "${(android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)}ms: $msg",
+                    err,
+                )
                 rememberProviderDown(resolver, msg)
                 null
             }
@@ -388,6 +396,10 @@ class ServerCatalog(
                     if (sources != null) {
                         // Soft miss — do not pulse the provider down for one empty title.
                         errors += "${resolver.server.name}: empty sources"
+                        AppLog.info(
+                            LogCategory.SOURCES,
+                            "${resolver.server.name} returned no sources for E$episode",
+                        )
                     }
                     null
                 }
@@ -396,8 +408,17 @@ class ServerCatalog(
                     val accepted = sourcesAvoidingHost(named, avoidHost)
                     if (accepted.isEmpty()) {
                         errors += "${resolver.server.name}: same host"
+                        AppLog.info(
+                            LogCategory.SOURCES,
+                            "${resolver.server.name} only offered the failing host (E$episode)",
+                        )
                         null
                     } else {
+                        AppLog.info(
+                            LogCategory.SOURCES,
+                            "${resolver.server.name} won E$episode in ${resolveMs}ms " +
+                                "(${accepted.size} source${if (accepted.size == 1) "" else "s"})",
+                        )
                         Triple(resolver, accepted, resolveMs)
                     }
                 }
@@ -447,6 +468,11 @@ class ServerCatalog(
                 attempted = errors + "${resolver.server.name}: ok",
             )
         }
+        AppLog.error(
+            LogCategory.SOURCES,
+            "All providers failed for AniList $anilistId E$episode ($audio): " +
+                errors.joinToString(" · "),
+        )
         error(
             buildString {
                 append("All installed providers failed")
