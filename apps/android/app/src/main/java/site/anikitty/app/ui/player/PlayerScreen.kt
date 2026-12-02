@@ -364,6 +364,8 @@ fun PlayerScreen(
     loadAniSkip: suspend (malId: Int, episode: Int) -> List<AniSkipStamp> =
         { _, _ -> emptyList() },
     startPositionMs: Long = 0L,
+    /** Open the public forum for this episode; null keeps the browser path. */
+    onReport: ((String) -> Unit)? = null,
     onClose: () -> Unit,
     onDismiss: () -> Unit = onClose,
     onToggleWatched: ((Int) -> Unit)? = null,
@@ -4373,14 +4375,19 @@ fun PlayerScreen(
             label = "Report a problem",
             showChevron = true,
             onClick = {
-                runCatching {
-                    val url = playerReportUrl(title, episode)
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(url),
-                        ),
-                    )
+                val url = playerReportUrl(title, episode)
+                val handler = onReport
+                if (handler != null) {
+                    handler(url)
+                } else {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(url),
+                            ),
+                        )
+                    }
                 }
             },
         )

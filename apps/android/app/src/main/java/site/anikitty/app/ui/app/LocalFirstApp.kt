@@ -284,6 +284,9 @@ fun LocalFirstApp(
         mutableStateOf("home")
     }
     var tvSettings by rememberSaveable { mutableStateOf(false) }
+    var forumUrl by rememberSaveable {
+        mutableStateOf("https://anikitty.moe/forum.html?ref=app")
+    }
     /** Where Extension store Back returns — Profile or Home. */
     var storeReturnTab by rememberSaveable { mutableStateOf("profile") }
     var screen by remember { mutableStateOf<Screen>(Screen.Tabs) }
@@ -1247,6 +1250,7 @@ fun LocalFirstApp(
         Screen.Forum -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 ForumWebPage(
+                    initialUrl = forumUrl,
                     token = accountStore?.sessionToken,
                     username = accountStore?.username,
                     avatarUrl = accountStore?.avatarUrl,
@@ -1554,7 +1558,10 @@ fun LocalFirstApp(
                         tab = "library"
                     },
                     onOpenInbox = { screen = Screen.Inbox },
-                    onOpenForum = { screen = Screen.Forum },
+                    onOpenForum = {
+                        forumUrl = "https://anikitty.moe/forum.html?ref=settings"
+                        screen = Screen.Forum
+                    },
                     homeLayout = homeLayout,
                     accountStore = accountStore,
                     accountApi = accountApi,
@@ -1690,6 +1697,10 @@ fun LocalFirstApp(
                         anime = current.anime,
                         episode = current.episode,
                         sources = current.sources,
+                onReport = { url ->
+                    forumUrl = url
+                    screen = Screen.Forum
+                },
                         audio = playerAudio,
                         isMovie = current.anime.format.equals("MOVIE", ignoreCase = true),
                     ),

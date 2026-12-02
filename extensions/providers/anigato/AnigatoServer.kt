@@ -58,7 +58,12 @@ class AnigatoServer(
         val watchUrl = anigatoWatchUrl(anilistId, episode, dub)
         var payload = open(watchUrl, page)
         var streams = anigatoStreams(payload, dub) ?: error(BLOCKED)
-        if (streams.isEmpty() && anigatoStillLoading(payload)) {
+        // The API answers partial first (mainPending/loadingMore) and fills in the
+        // fast servers a moment later; one retry used to give up too early.
+        var attempts = 0
+        while (streams.isEmpty() && anigatoStillLoading(payload) && attempts < 4) {
+            attempts++
+            kotlinx.coroutines.delay(300L)
             payload = open(watchUrl, page)
             streams = anigatoStreams(payload, dub) ?: error(BLOCKED)
         }

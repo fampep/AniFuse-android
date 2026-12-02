@@ -41,6 +41,7 @@ import org.json.JSONObject
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ForumWebPage(
+    initialUrl: String = "https://anikitty.moe/forum.html?ref=app",
     token: String?,
     username: String?,
     avatarUrl: String?,
@@ -126,7 +127,7 @@ fun ForumWebPage(
                             loading = false
                         }
                     }
-                    loadUrl("https://anikitty.moe/forum.html?ref=app")
+                    loadUrl(initialUrl)
                     web = this
                 }
             },
