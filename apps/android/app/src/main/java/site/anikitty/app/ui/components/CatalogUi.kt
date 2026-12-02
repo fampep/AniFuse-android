@@ -559,11 +559,11 @@ fun KittyGlassHeroPager(
                         Icon(
                             Icons.Filled.PlayArrow,
                             contentDescription = null,
-                            tint = Color.Black,
+                            tint = Color.White,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Play", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Play", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }
