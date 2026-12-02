@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -384,25 +385,44 @@ class ServerCatalog(
             onAttempt?.invoke(resolver.server.name, index, ordered.size)
             val startedAt = android.os.SystemClock.elapsedRealtime()
             val sources = try {
-                resolver.resolve(anilistId, episode, audio, titleHint)
+                var attempt = resolver.resolve(anilistId, episode, audio, titleHint)
+                // One quiet retry for transient transport misses. A real
+                // "not on this site" stays a miss so the race can move on.
+                if (attempt.isEmpty() && pinnedToSelection) {
+                    delay(220)
+                    attempt = resolver.resolve(anilistId, episode, audio, titleHint)
+                }
+                attempt
             } catch (err: Exception) {
                 if (err is CancellationException) throw err
-                val msg = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-                errors += "${resolver.server.name}: $msg"
-                val failedMs =
-                    (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
-                ProviderStats.attempt(resolver.server.name, win = false, ms = failedMs, error = msg)
-                // A provider saying "no episode" is normal, not a crash: keep the
-                // row short. Real transport failures keep their frames.
-                val expectedMiss = err is IllegalStateException
-                AppLog.warn(
-                    LogCategory.SOURCES,
-                    "${resolver.server.name} failed E$episode${showLabel?.let { " · $it" } ?: ""} " +
-                        "after ${failedMs}ms: $msg",
-                    if (expectedMiss) null else err,
-                )
-                rememberProviderDown(resolver, msg)
-                null
+                val retried = if (err !is IllegalStateException) {
+                    runCatching {
+                        delay(220)
+                        resolver.resolve(anilistId, episode, audio, titleHint)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (!retried.isNullOrEmpty()) {
+                    retried
+                } else {
+                    val msg = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
+                    errors += "${resolver.server.name}: $msg"
+                    val failedMs =
+                        (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+                    ProviderStats.attempt(resolver.server.name, win = false, ms = failedMs, error = msg)
+                    // A provider saying "no episode" is normal, not a crash: keep the
+                    // row short. Real transport failures keep their frames.
+                    val expectedMiss = err is IllegalStateException
+                    AppLog.warn(
+                        LogCategory.SOURCES,
+                        "${resolver.server.name} failed E$episode${showLabel?.let { " · $it" } ?: ""} " +
+                            "after ${failedMs}ms: $msg",
+                        if (expectedMiss) null else err,
+                    )
+                    rememberProviderDown(resolver, msg)
+                    null
+                }
             }
             val resolveMs = (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
             when {
