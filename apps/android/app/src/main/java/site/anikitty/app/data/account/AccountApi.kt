@@ -27,6 +27,14 @@ data class AccountUser(
     val bio: String = "",
 )
 
+
+/** One sealed vault snapshot kept on the server. */
+data class VaultRevisionDto(
+    val id: Long,
+    val createdAt: String,
+    val bytes: Long,
+)
+
 data class AccountStats(
     val totalUsers: Long,
     val activeUsers24h: Long,
@@ -149,6 +157,30 @@ class AccountApi(
         val json = getJson("/v1/vault", token)
         if (json.isNull("vault")) null else json.getJSONObject("vault")
     }
+
+    suspend fun listVaultRevisions(token: String): List<VaultRevisionDto> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("/v1/vault/revisions", token)
+            val arr = json.optJSONArray("revisions") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val row = arr.optJSONObject(i) ?: continue
+                    add(
+                        VaultRevisionDto(
+                            id = row.optLong("id"),
+                            createdAt = row.optString("created_at"),
+                            bytes = row.optLong("bytes"),
+                        ),
+                    )
+                }
+            }
+        }
+
+    suspend fun getVaultRevision(token: String, id: Long): JSONObject? =
+        withContext(Dispatchers.IO) {
+            val json = getJson("/v1/vault/revisions/$id", token)
+            if (json.isNull("vault")) null else json.getJSONObject("vault")
+        }
 
     suspend fun linkAniList(token: String, accessToken: String, meta: JSONObject) =
         withContext(Dispatchers.IO) {

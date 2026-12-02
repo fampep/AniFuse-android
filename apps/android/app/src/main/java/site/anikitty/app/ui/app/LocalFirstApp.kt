@@ -251,6 +251,7 @@ private sealed class Screen {
     data object Forum : Screen()
     data object Diagnostics : Screen()
     data object Stats : Screen()
+    data object Snapshots : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1123,6 +1124,7 @@ fun LocalFirstApp(
         screen == Screen.Forum ||
         screen == Screen.Diagnostics ||
         screen == Screen.Stats ||
+        screen == Screen.Snapshots ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1137,7 +1139,8 @@ fun LocalFirstApp(
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
                 screen == Screen.Upcoming || screen == Screen.Forum ||
-                screen == Screen.Diagnostics || screen == Screen.Stats -> screen = Screen.Tabs
+                screen == Screen.Diagnostics || screen == Screen.Stats ||
+                screen == Screen.Snapshots -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
@@ -1262,6 +1265,37 @@ fun LocalFirstApp(
                     avatarUrl = accountStore?.avatarUrl,
                     onBack = { screen = Screen.Tabs },
                 )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.Snapshots -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                val store = accountStore
+                val sync = accountSync
+                if (store != null && sync != null) {
+                    VaultSnapshotsPage(
+                        accountStore = store,
+                        accountSync = sync,
+                        onBack = { screen = Screen.Tabs },
+                    )
+                } else {
+                    site.anikitty.app.ui.components.KittyEmptyState(
+                        title = "Sign in first",
+                        body = "Snapshots belong to your AniFuse account.",
+                        modifier = Modifier.padding(24.dp),
+                    )
+                }
                 DockOverlay(
                     tabs = tabs,
                     selectedId = if (tab == "store") "" else tab,
@@ -1512,6 +1546,7 @@ fun LocalFirstApp(
                 "library" -> MySpaceFeed(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
+                    onOpenSnapshots = { screen = Screen.Snapshots },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,

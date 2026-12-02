@@ -106,6 +106,46 @@ class AccountSync(
         }
     }
 
+
+    /** Server-kept snapshots, newest first. */
+    suspend fun listRevisions(): List<VaultRevisionDto> {
+        val token = account.sessionToken ?: return emptyList()
+        return runCatching { api.listVaultRevisions(token) }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Merge one server snapshot back into local history. Newer local rows win,
+     * so restoring an old snapshot can never roll playback backwards.
+     */
+    suspend fun restoreRevision(revisionId: Long): String = mutex.withLock {
+        val token = account.sessionToken ?: return "Sign in to restore a snapshot"
+        runCatching {
+            val vault = api.getVaultRevision(token, revisionId)
+                ?: return "That snapshot is no longer available"
+            vault.optJSONObject("settings")?.let {
+                settingsVault = JSONObject(it.toString())
+                settingsLoaded = true
+            }
+            val arr = vault.optJSONArray("watch_history") ?: JSONArray()
+            var merged = 0
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                val entity = jsonToHistory(row) ?: continue
+                val existing = historyDao.get(entity.anilistId)
+                if (existing == null || entity.updatedAtEpochMs >= existing.updatedAtEpochMs) {
+                    historyDao.upsert(withLocalMetadata(entity, existing))
+                    merged++
+                }
+            }
+            if (merged > 0) {
+                pushLocalLocked(token)
+            }
+            stamp("Restored $merged")
+        }.onFailure {
+            AppLog.warn(LogCategory.ACCOUNT, "Snapshot restore failed", it)
+        }.getOrElse { it.message ?: "Restore failed" }
+    }
+
     suspend fun pushNow(): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to sync"
         runCatching {

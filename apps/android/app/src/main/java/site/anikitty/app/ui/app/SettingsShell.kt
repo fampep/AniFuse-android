@@ -549,6 +549,7 @@ internal fun SettingsFeed(
     onOpenBuilds: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
     onOpenStats: () -> Unit = {},
+    onOpenSnapshots: () -> Unit = {},
     onOpenProviders: () -> Unit = {},
     onOpenLibrary: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
@@ -829,6 +830,7 @@ internal fun SettingsFeed(
                             onOpenBuilds = onOpenBuilds,
                             onOpenDiagnostics = onOpenDiagnostics,
                             onOpenStats = onOpenStats,
+                            onOpenSnapshots = onOpenSnapshots,
                         )
                     }
                 }
@@ -1415,6 +1417,7 @@ private fun SettingsHubBody(
     onOpenBuilds: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
     onOpenStats: (() -> Unit)? = null,
+    onOpenSnapshots: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -1489,6 +1492,13 @@ private fun SettingsHubBody(
             title = "Notification centre",
             detail = "Airing, downloads, updates",
             action = onOpenInbox,
+        ),
+        HubEntry(
+            group = "Data",
+            icon = FluentuiSystemIconsArrowSync,
+            title = "Cloud snapshots",
+            detail = "Restore a previous copy of your progress",
+            action = { onOpenSnapshots?.invoke() },
         ),
         HubEntry(
             group = "Data",
