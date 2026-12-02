@@ -85,8 +85,14 @@ internal fun LiveChatPage(
     val listState = rememberLazyListState()
     var messages by remember { mutableStateOf<List<ChatMessageDto>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf(ChatState.Connecting) }
-    var statusLine by remember { mutableStateOf("Connecting…") }
+    var state by remember {
+        mutableStateOf(
+            if (accountStore?.signedIn == true) ChatState.Connecting else ChatState.SignedOut,
+        )
+    }
+    var statusLine by remember {
+        mutableStateOf(if (accountStore?.signedIn == true) "Connecting…" else "Sign in to join the room")
+    }
     var retryTick by remember { mutableIntStateOf(0) }
     var socket by remember { mutableStateOf<WebSocket?>(null) }
     val client = remember {
@@ -135,7 +141,13 @@ internal fun LiveChatPage(
                             )
                         }.getOrNull() ?: return
                         scope.launch {
-                            messages = (messages + msg).distinctBy { it.id }
+                            messages = (messages + msg).distinctBy {
+                                if (it.id > 0) {
+                                    "id:${it.id}"
+                                } else {
+                                    "tmp:${it.createdAt}:${it.userId}:${it.body.hashCode()}"
+                                }
+                            }
                         }
                     }
 

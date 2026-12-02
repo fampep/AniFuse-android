@@ -1129,6 +1129,7 @@ fun LocalFirstApp(
         screen == Screen.Diagnostics ||
         screen == Screen.Stats ||
         screen == Screen.Snapshots ||
+        screen == Screen.Chat ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1144,7 +1145,7 @@ fun LocalFirstApp(
                 screen == Screen.Providers || screen == Screen.Inbox ||
                 screen == Screen.Upcoming || screen == Screen.Forum ||
                 screen == Screen.Diagnostics || screen == Screen.Stats ||
-                screen == Screen.Snapshots -> screen = Screen.Tabs
+                screen == Screen.Snapshots || screen == Screen.Chat -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
