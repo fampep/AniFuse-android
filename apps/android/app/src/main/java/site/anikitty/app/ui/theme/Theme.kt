@@ -24,29 +24,29 @@ import site.anikitty.app.R
  * AniFuse canvas — strictly monochrome. Artwork supplies the colour;
  * chrome stays black, white, and grey.
  */
-val KittyInk = Color(0xFF060607)
-val KittyPage = Color(0xFF060607)
-val KittySurface = Color(0xFF101013)
-val KittySurfaceElevated = Color(0xFF18181D)
-val KittyGlass = Color(0xFF0B0B0E)
-val KittyGlassStrong = Color(0xFF17171C)
-val KittyText = Color(0xFFFFFFFF)
-val KittyMuted = Color(0xFFA6A6AE)
-val KittyFaint = Color(0xFF6E6E78)
-val KittyDisabled = Color(0xFF4A4A53)
-val KittyOutline = Color(0xFF2B2B31)
-val KittyOutlineSoft = Color(0xFF2B2B31)
+val KittyInk = Color(0xFF05070B)
+val KittyPage = Color(0xFF05070B)
+val KittySurface = Color(0xFF0E1016)
+val KittySurfaceElevated = Color(0xFF141821)
+val KittyGlass = Color(0xFF0B0E14)
+val KittyGlassStrong = Color(0xFF161B24)
+val KittyText = Color(0xFFF1F1F2)
+val KittyMuted = Color(0xFF8B8F9A)
+val KittyFaint = Color(0xFF5F6470)
+val KittyDisabled = Color(0xFF4A4F5A)
+val KittyOutline = Color(0xFF232833)
+val KittyOutlineSoft = Color(0xFF232833)
 
 /** Selected controls are solid white with ink text. No hue accent. */
-val KittyAccent = Color(0xFFFFFFFF)
-val KittyAccentGlow = Color(0xFFFFFFFF)
-val KittyOnAccent = Color(0xFF060607)
+val KittyAccent = Color(0xFFF97316)
+val KittyAccentGlow = Color(0xFFFB923C)
+val KittyOnAccent = Color(0xFFFFFFFF)
 
-val KittyNavPillSurface = Color(0xFF0B0B0E)
-val KittyNavPillBorder = Color(0xFF2B2B31)
+val KittyNavPillSurface = Color(0xFF0B0E14)
+val KittyNavPillBorder = Color(0xFF232833)
 val KittyNavPillSelected = KittyAccent
 val KittyNavPillSelectedContent = KittyOnAccent
-val KittyNavPillContent = Color(0xFF6E6E78)
+val KittyNavPillContent = Color(0xFF8B8F9A)
 
 val KittyAmbientWash = Color.Transparent
 
@@ -63,10 +63,10 @@ val KittyPageFlatBrush: Brush
 val KittyPageGlassBrush: Brush
     get() = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF15151A),
-            Color(0xFF0C0C10),
-            Color(0xFF070709),
-            Color(0xFF050506),
+            Color(0xFF12161F),
+            Color(0xFF0B0E14),
+            Color(0xFF070A10),
+            Color(0xFF05070B),
         ),
     )
 
@@ -112,7 +112,7 @@ val KittyDarkPalette = KittyPalette(
     text = KittyText,
     muted = KittyMuted,
     faint = KittyFaint,
-    surface = Color(0xFF101013),
+    surface = Color(0xFF0E1016),
     hairline = KittyOutlineSoft,
     accent = KittyAccent,
     onAccent = KittyOnAccent,
@@ -230,8 +230,8 @@ private val KittyTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = KittySans,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = KittySans,

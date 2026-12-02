@@ -79,10 +79,11 @@ private data class DockColors(
 private fun dockColors(): DockColors {
     // Floating capsule always sits on Space kittyFloatingChrome (dark glass) —
     // ink stays light so Home → dock → Title share one gravity system.
+    val accent = LocalKittyPalette.current.accent
     return DockColors(
-        // Translucent selected fill — not a solid white paint chip.
-        selected = Color.White.copy(alpha = 0.16f),
-        idle = Color(0xFF9A9AA4),
+        // Website accent behind the selected tab, still translucent glass.
+        selected = accent.copy(alpha = 0.22f),
+        idle = LocalKittyPalette.current.muted,
         ink = Color.White,
     )
 }

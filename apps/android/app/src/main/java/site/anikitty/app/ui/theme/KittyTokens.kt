@@ -49,8 +49,8 @@ object KittyType {
 
     /** Row and body copy. */
     val body = TextStyle(
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.Normal,
     )
 
@@ -85,10 +85,10 @@ object KittyRadius {
     val sm = 12.dp
     val md = 16.dp
     val lg = 20.dp
-    val feature = 28.dp
-    val button = 20.dp
-    val sheet = 28.dp
-    val search = 18.dp
+    val feature = 22.dp
+    val button = 16.dp
+    val sheet = 24.dp
+    val search = 16.dp
     val pill = 999.dp
 }
 

@@ -552,7 +552,7 @@ fun KittyGlassHeroPager(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White)
+                            .background(LocalKittyPalette.current.accent)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -945,7 +945,7 @@ fun KittyContinueCard(
                                 modifier = Modifier
                                     .fillMaxWidth(progress)
                                     .height(2.dp)
-                                    .background(Color.White),
+                                    .background(LocalKittyPalette.current.accent),
                             )
                         }
                     }

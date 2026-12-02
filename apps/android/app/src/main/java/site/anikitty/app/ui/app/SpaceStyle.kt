@@ -263,7 +263,7 @@ fun SpaceChromeAction(
     Text(
         label,
         color = when {
-            selected -> Color.Black
+            selected -> palette.onAccent
             enabled -> palette.text
             else -> palette.faint
         },
@@ -278,8 +278,8 @@ fun SpaceChromeAction(
                 if (selected) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                        .background(palette.accent)
+                        .border(0.5.dp, palette.accent.copy(alpha = 0.55f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
                 },
@@ -307,6 +307,7 @@ fun SpaceChromeIcon(
     size: Dp = 40.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val palette = LocalKittyPalette.current
     Box(
         modifier = modifier
             .size(size)
@@ -314,8 +315,8 @@ fun SpaceChromeIcon(
                 if (selected) {
                     Modifier
                         .clip(CircleShape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                        .background(palette.accent)
+                        .border(0.5.dp, palette.accent.copy(alpha = 0.55f), CircleShape)
                 } else {
                     Modifier.kittyGlassRail(shape = CircleShape, elevation = 0.dp)
                 },
@@ -350,8 +351,8 @@ fun SpaceChromePill(
                 if (selected) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                        .background(palette.accent)
+                        .border(0.5.dp, palette.accent.copy(alpha = 0.55f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
                 },
@@ -371,8 +372,8 @@ fun SpaceChromePill(
         Text(
             label,
             color = when {
-                selected -> Color.Black
-                enabled -> Color.White
+                selected -> palette.onAccent
+                enabled -> palette.text
                 else -> palette.faint
             },
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
@@ -440,7 +441,7 @@ fun SpaceChip(
 ) {
     val palette = LocalKittyPalette.current
     val text by animateColorAsState(
-        if (selected) Color.Black else palette.muted,
+        if (selected) palette.onAccent else palette.muted,
         tween(KittyMotion.duration(180)),
         label = "chipText",
     )
@@ -456,8 +457,8 @@ fun SpaceChip(
                 if (selected) {
                     Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        .background(palette.accent)
+                        .border(0.5.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                 } else {
                     Modifier.kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
                 },

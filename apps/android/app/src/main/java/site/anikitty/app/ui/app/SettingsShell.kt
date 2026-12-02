@@ -1720,13 +1720,13 @@ private fun ThemeModeChip(
                 if (selected) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
+                        .background(palette.accent)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.White, Color(0xFFF0F0F0)),
+                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
                             ),
                         )
-                        .border(0.5.dp, Color.White.copy(alpha = 0.70f), shape)
+                        .border(0.6.dp, palette.accent.copy(alpha = 0.60f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 6.dp)
                 },
@@ -1736,13 +1736,13 @@ private fun ThemeModeChip(
     ) {
         Text(
             label,
-            color = if (selected) Color(0xFF080808) else palette.text,
+            color = if (selected) palette.onAccent else palette.text,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         )
         Text(
             detail,
-            color = if (selected) Color(0xFF505050) else palette.muted,
+            color = if (selected) palette.onAccent.copy(alpha = 0.78f) else palette.muted,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 3.dp),
         )

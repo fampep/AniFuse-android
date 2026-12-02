@@ -92,8 +92,8 @@ fun KittyBadge(
                 } else {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                        .background(LocalKittyPalette.current.accent)
+                        .border(0.5.dp, LocalKittyPalette.current.accent.copy(alpha = 0.55f), shape)
                 },
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),

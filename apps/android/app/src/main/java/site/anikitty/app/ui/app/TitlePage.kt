@@ -467,18 +467,39 @@ internal fun TitleStage(
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     modifier = Modifier.padding(bottom = 10.dp),
                                 ) {
-                                    AsyncImage(
-                                        model = detail.coverImageUrl,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .width(96.dp)
-                                            .height(138.dp)
-                                            .kittyFloatingChrome(
-                                                shape = RoundedCornerShape(18.dp),
-                                                elevation = 16.dp,
-                                            ),
-                                    )
+                                    Box {
+                                        AsyncImage(
+                                            model = detail.coverImageUrl,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .width(88.dp)
+                                                .height(126.dp)
+                                                .kittyFloatingChrome(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    elevation = 16.dp,
+                                                ),
+                                        )
+                                        detail.scoreLabel()?.let { score ->
+                                            Text(
+                                                "★ $score",
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(5.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(Color.Black.copy(alpha = 0.62f))
+                                                    .border(
+                                                        0.5.dp,
+                                                        Color.White.copy(alpha = 0.28f),
+                                                        RoundedCornerShape(999.dp),
+                                                    )
+                                                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
                                     Box(modifier = Modifier.padding(bottom = 8.dp)) {
                                         SpaceHeaderChrome {
                                             SpaceChromeAction(heroEyebrow)
@@ -516,10 +537,10 @@ internal fun TitleStage(
                             Text(
                                 detail.title,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (television) 28.sp else 30.sp,
-                                lineHeight = if (television) 32.sp else 34.sp,
-                                letterSpacing = if (television) (-0.3).sp else (-0.6).sp,
+                                fontWeight = FontWeight.Black,
+                                fontSize = if (television) 28.sp else 32.sp,
+                                lineHeight = if (television) 32.sp else 37.sp,
+                                letterSpacing = if (television) (-0.3).sp else (-0.9).sp,
                                 maxLines = if (television) 2 else 3,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Start,
@@ -705,31 +726,29 @@ internal fun TitleStage(
                         }
                         Spacer(Modifier.height(KittySpace.sm))
                     }
-                    // One action rail: Watch, List, Share, Trailer, Sources.
-                    Row(
+                    // Primary action card — one full-width watch, then a
+                    // four-up row of secondary destinations.
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .kittyFloatingChrome(
                                 shape = RoundedCornerShape(26.dp),
                                 elevation = 20.dp,
                             )
-                            .padding(11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        PlayButton(
+                            label = playLabel,
+                            busy = resolving,
+                            busyLabel = status?.takeIf { resolving },
+                            fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
+                            onClick = onPlay,
+                        )
                         Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Box(Modifier.width(212.dp)) {
-                                PlayButton(
-                                    label = playLabel,
-                                    busy = resolving,
-                                    busyLabel = status?.takeIf { resolving },
-                                    fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
-                                    onClick = onPlay,
-                                )
-                            }
                             TitleAction(
                                 icon = if (listStatus != null) {
                                     FluentuiSystemIconsBookmarkFilled
@@ -738,27 +757,27 @@ internal fun TitleStage(
                                 },
                                 label = if (listStatus != null) "On list" else "Watchlist",
                                 onClick = { if (canEditList) listSheet = true else onMyList() },
-                                modifier = Modifier.width(92.dp),
+                                modifier = Modifier.weight(1f),
                             )
                             TitleAction(
                                 icon = FluentuiSystemIconsShareOutline,
                                 label = "Share",
                                 onClick = onShare,
-                                modifier = Modifier.width(86.dp),
+                                modifier = Modifier.weight(1f),
                             )
                             if (trailerClick != null) {
                                 TitleAction(
                                     icon = FluentuiSystemIconsPlayFilled,
                                     label = "Trailer",
                                     onClick = trailerClick,
-                                    modifier = Modifier.width(86.dp),
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                             TitleAction(
                                 icon = Icons.Outlined.Extension,
                                 label = "Sources",
                                 onClick = onSources,
-                                modifier = Modifier.width(92.dp),
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -1558,10 +1577,11 @@ private fun MetaLine(detail: AnimeSummary, movie: Boolean, total: Int, art: Titl
 
 @Composable
 private fun HeroGlassPill(label: String, emphasized: Boolean = false) {
+    val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(999.dp)
     Text(
         label,
-        color = if (emphasized) Color.Black else Color.White,
+        color = if (emphasized) palette.onAccent else palette.text,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
@@ -1570,8 +1590,8 @@ private fun HeroGlassPill(label: String, emphasized: Boolean = false) {
                 if (emphasized) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                        .background(palette.accent)
+                        .border(0.5.dp, palette.accent.copy(alpha = 0.55f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 6.dp)
                 },
@@ -1590,11 +1610,12 @@ private fun PlayButton(
     busyLabel: String? = null,
 ) {
     if (compact) {
+        val compactPalette = LocalKittyPalette.current
         Column {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White)
+                    .background(compactPalette.accent)
                     .spacePress(onClick, grabFocus = true)
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1605,23 +1626,23 @@ private fun PlayButton(
                             .size(22.dp)
                             .semantics { contentDescription = busyLabel ?: label },
                         strokeWidth = 2.dp,
-                        color = Color.Black,
+                        color = compactPalette.onAccent,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         busyLabel ?: "Opening…",
-                        color = Color.Black,
+                        color = compactPalette.onAccent,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 } else {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.Black)
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = compactPalette.onAccent)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         label,
-                        color = Color.Black,
+                        color = compactPalette.onAccent,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                     )
@@ -2743,6 +2764,7 @@ private fun TitleSectionTabs(
     onSelect: (String) -> Unit,
     episodeCount: Int = 0,
 ) {
+    val palette = LocalKittyPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2767,7 +2789,7 @@ private fun TitleSectionTabs(
             }
             Text(
                 shown,
-                color = if (active) Color.Black else Color.White.copy(alpha = 0.70f),
+                color = if (active) palette.onAccent else palette.muted,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                 fontSize = 13.sp,
                 letterSpacing = if (active) 0.1.sp else 0.sp,
@@ -2778,10 +2800,10 @@ private fun TitleSectionTabs(
                         if (active) {
                             Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White)
+                                .background(palette.accent)
                                 .border(
                                     0.5.dp,
-                                    Color.White.copy(alpha = 0.55f),
+                                    palette.accent.copy(alpha = 0.55f),
                                     RoundedCornerShape(999.dp),
                                 )
                         } else {

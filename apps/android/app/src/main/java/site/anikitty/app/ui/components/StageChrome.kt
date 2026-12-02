@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
@@ -69,8 +70,8 @@ fun StageGlassDisc(
             .then(
                 if (selected) {
                     Modifier
-                        .background(Color.White)
-                        .border(1.dp, Color.White, CircleShape)
+                        .background(LocalKittyPalette.current.accent)
+                        .border(1.dp, LocalKittyPalette.current.accent, CircleShape)
                 } else {
                     Modifier
                 },

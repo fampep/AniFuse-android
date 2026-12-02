@@ -671,13 +671,13 @@ private fun ChannelCard(
                 if (selected) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
+                        .background(palette.accent)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.White, Color(0xFFF0F0F0)),
+                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
                             ),
                         )
-                        .border(0.5.dp, Color.White.copy(alpha = 0.70f), shape)
+                        .border(0.6.dp, palette.accent.copy(alpha = 0.60f), shape)
                 } else {
                     Modifier.kittyFloatingChrome(shape = shape, elevation = 10.dp)
                 },
@@ -688,19 +688,19 @@ private fun ChannelCard(
     ) {
         Text(
             title,
-            color = if (selected) Color(0xFF080808) else palette.text,
+            color = if (selected) palette.onAccent else palette.text,
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
         )
         Text(
             subtitle,
-            color = if (selected) Color(0xFF505050) else palette.muted,
+            color = if (selected) palette.onAccent.copy(alpha = 0.78f) else palette.muted,
             fontSize = 12.sp,
         )
         if (onThisPhone) {
             Text(
                 "On this phone",
-                color = if (selected) Color(0xFF303030) else palette.faint,
+                color = if (selected) palette.onAccent.copy(alpha = 0.65f) else palette.faint,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )

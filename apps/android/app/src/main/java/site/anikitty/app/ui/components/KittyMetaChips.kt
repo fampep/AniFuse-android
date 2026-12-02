@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 
@@ -61,7 +62,7 @@ fun KittyMetaChip(
     val shape = RoundedCornerShape(999.dp)
     Text(
         label,
-        color = if (emphasized) Color.Black else Color.White,
+        color = if (emphasized) LocalKittyPalette.current.onAccent else LocalKittyPalette.current.text,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         maxLines = 1,
@@ -70,8 +71,8 @@ fun KittyMetaChip(
                 if (emphasized) {
                     Modifier
                         .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                        .background(LocalKittyPalette.current.accent)
+                        .border(0.5.dp, LocalKittyPalette.current.accent.copy(alpha = 0.55f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
                 },

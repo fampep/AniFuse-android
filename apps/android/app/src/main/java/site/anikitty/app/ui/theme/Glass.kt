@@ -26,9 +26,9 @@ val KittyGlassShapeTight = RoundedCornerShape(18.dp)
 val KittyGlassShapePill = RoundedCornerShape(999.dp)
 
 /** Floating dock / top chrome — translucent so artwork bleeds through. */
-val KittyDockFill = Color(0xE80B0B0F)
+val KittyDockFill = Color(0xE60E1016)
 val KittyDockStroke = Color(0x40FFFFFF)
-val KittyChromeFill = Color(0xE60C0C10)
+val KittyChromeFill = Color(0xE60E1016)
 val KittyChromeStroke = Color(0x30FFFFFF)
 
 /** Solid dark panel — no frosted sheen. */
@@ -125,7 +125,7 @@ fun Modifier.kittyGlassRail(
         spotColor = Color.Black.copy(alpha = 0.32f),
     )
     .clip(shape)
-    .background(Color(0xCC0E0E12))
+    .background(Color(0xCC0E1016))
     .background(
         Brush.verticalGradient(
             listOf(
@@ -148,7 +148,28 @@ fun KittyAtmosphere(modifier: Modifier = Modifier) {
             .then(
                 if (glass) {
                     Modifier.drawBehind {
-                        // Top soft lift — reads as glass depth without colour.
+                        // Website atmosphere: warm bloom at the top and a
+                        // faint cool glow to the right, over the dark lift.
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFF97316).copy(alpha = 0.14f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.04f),
+                                radius = size.width * 0.85f,
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFF97316).copy(alpha = 0.07f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.88f, size.height * 0.28f),
+                                radius = size.width * 0.55f,
+                            ),
+                        )
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
