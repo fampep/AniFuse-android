@@ -498,6 +498,190 @@ internal suspend fun hiddenGemTitles(aniList: AniListClient): List<AnimeSummary>
 }
 
 @Composable
+private fun DiscoverHero(
+    anime: AnimeSummary,
+    onOpen: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .clip(RoundedCornerShape(22.dp)),
+        ) {
+            HeroBanner(
+                anilistId = anime.id,
+                bannerUrl = anime.bannerImageUrl,
+                coverUrl = anime.coverImageUrl,
+                contentDescription = null,
+                title = anime.title,
+                year = anime.seasonYear,
+                movie = anime.format.equals("MOVIE", true),
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.62f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.42f),
+                        ),
+                    ),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            anime.title,
+            color = palette.text,
+            fontWeight = FontWeight.Black,
+            fontSize = 24.sp,
+            letterSpacing = (-0.6).sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val meta = listOfNotNull(
+            anime.format?.takeIf { it.isNotBlank() }?.let(::discoverFormatLabel),
+            anime.seasonYear?.toString(),
+            anime.genres.take(3).takeIf { it.isNotEmpty() }?.joinToString(" · "),
+        ).joinToString(" · ")
+        if (meta.isNotBlank()) {
+            Text(
+                meta,
+                color = palette.muted,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        val synopsis = plainSynopsis(anime.description)
+        if (!synopsis.isNullOrBlank()) {
+            Text(
+                synopsis,
+                color = palette.text.copy(alpha = 0.74f),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.text)
+                    .spacePress(onOpen)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = palette.page,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "Watch",
+                    color = palette.page,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.text.copy(alpha = 0.08f))
+                    .border(
+                        0.8.dp,
+                        palette.text.copy(alpha = 0.16f),
+                        RoundedCornerShape(999.dp),
+                    )
+                    .spacePress(onOpen)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = palette.text,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "Details",
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverRelatedRail(
+    items: List<AnimeSummary>,
+    onOpen: (AnimeSummary) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+    ) {
+        items(items, key = { it.id }) { anime ->
+            KittyImage(
+                url = anime.coverImageUrl,
+                contentDescription = null,
+                widthPx = 220,
+                heightPx = 330,
+                modifier = Modifier
+                    .width(72.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .spacePress { onOpen(anime) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscoverCategoryRail(
+    selected: String,
+    filtersActive: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 12.dp),
+    ) {
+        items(DISCOVER_CATEGORIES) { name ->
+            SpaceChip(
+                label = name,
+                selected = !filtersActive && selected == name,
+                onClick = { onSelect(name) },
+            )
+        }
+    }
+}
+
+private fun discoverFormatLabel(raw: String): String =
+    when (raw.uppercase()) {
+        "TV_SHORT" -> "TV Short"
+        "OVA" -> "OVA"
+        "ONA" -> "ONA"
+        else -> raw.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+@Composable
 private fun DiscoverFilterSheet(
     initial: DiscoverFilter,
     onDismiss: () -> Unit,
