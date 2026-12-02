@@ -54,8 +54,6 @@ class SegmentStripDataSource(
             return opened
         }
         val urlSaysStrip = shouldStrip(url)
-        val typeSaysStrip = contentType.contains("image/png") ||
-            contentType.contains("image/x-png")
 
         // Peek a few bytes to detect a fake PNG container even on unknown hosts.
         val peek = ByteArray(minOf(8, n))
@@ -65,8 +63,13 @@ class SegmentStripDataSource(
             peek[1] == 'P'.code.toByte() &&
             peek[2] == 'N'.code.toByte() &&
             peek[3] == 'G'.code.toByte()
+        val looksTs = got > 0 && peek[0] == 0x47.toByte()
 
-        if (looksPng || urlSaysStrip || typeSaysStrip) {
+        // Real PNG-disguise segments need the header removed. A source can
+        // *label* plain MPEG-TS as image/png (anigato does), and stripping 252
+        // bytes from those makes the decoder reject the stream, so content type
+        // is never enough: the bytes and the host list decide.
+        if (segmentNeedsStrip(urlSaysStrip, looksPng, looksTs)) {
             // Drop peeked header bytes, then skip the rest of the PNG disguise.
             val already = got
             val remaining = (n - already).coerceAtLeast(0)
@@ -175,3 +178,15 @@ class SegmentStripDataSource(
         )
     }
 }
+
+/**
+ * Whether the first bytes are a MegaPlay-style PNG disguise.
+ *
+ * [looksTs] wins: an MPEG-TS packet (0x47 sync byte) is never a disguise, even
+ * on a host in the strip list or behind an `image/png` content type.
+ */
+internal fun segmentNeedsStrip(
+    urlSaysStrip: Boolean,
+    looksPng: Boolean,
+    looksTs: Boolean,
+): Boolean = !looksTs && (looksPng || urlSaysStrip)
