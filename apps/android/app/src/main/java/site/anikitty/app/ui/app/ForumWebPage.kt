@@ -142,10 +142,10 @@ fun ForumWebPage(
 
                             override fun onReceivedError(
                                 view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?,
+                                request: WebResourceRequest,
+                                error: WebResourceError,
                             ) {
-                                if (request?.isForMainFrame == true) {
+                                if (request.isForMainFrame) {
                                     loading = false
                                     failed = true
                                 }
