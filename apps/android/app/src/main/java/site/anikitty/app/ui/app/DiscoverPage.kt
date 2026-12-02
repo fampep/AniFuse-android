@@ -88,10 +88,11 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 
-/** Genres worth a one-tap entry on Discover. */
+/** Genres worth a one-tap entry on Discover. Matches the Search genre set. */
 private val DISCOVER_GENRES = listOf(
-    "Action", "Adventure", "Comedy", "Drama", "Fantasy",
-    "Horror", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Thriller",
+    "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror",
+    "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance",
+    "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
 )
 
 private class FilterJob {
