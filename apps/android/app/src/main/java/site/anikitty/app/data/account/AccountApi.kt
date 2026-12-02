@@ -30,6 +30,8 @@ data class AccountUser(
 data class AccountStats(
     val totalUsers: Long,
     val activeUsers24h: Long,
+    val totalInstalls: Long = 0,
+    val activeInstalls24h: Long = 0,
     val totalDownloads: Long,
 )
 
@@ -209,11 +211,26 @@ class AccountApi(
         json.optLong("revoked")
     }
 
+    /** Anonymous install heartbeat: random id, app version, platform. */
+    suspend fun pingInstall(installId: String, version: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject()
+                    .put("install_id", installId)
+                    .put("version", version)
+                    .put("platform", "android")
+                postJson("/v1/installs/ping", body, token = null)
+                true
+            }.getOrDefault(false)
+        }
+
     suspend fun stats(): AccountStats = withContext(Dispatchers.IO) {
         val json = getJson("/v1/stats", token = null)
         AccountStats(
             totalUsers = json.optLong("total_users"),
             activeUsers24h = json.optLong("active_users_24h"),
+            totalInstalls = json.optLong("total_installs"),
+            activeInstalls24h = json.optLong("active_installs_24h"),
             totalDownloads = json.optLong("total_downloads"),
         )
     }

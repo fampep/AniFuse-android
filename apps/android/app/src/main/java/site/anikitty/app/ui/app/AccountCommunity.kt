@@ -81,8 +81,15 @@ internal fun AccountPulseCard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Metric("Accounts", stats?.totalUsers?.toString() ?: "—")
-            Metric("Active 24h", stats?.activeUsers24h?.toString() ?: "—")
+            Metric("Installs", stats?.totalInstalls?.toString() ?: "—")
             Metric("Downloads", stats?.totalDownloads?.toString() ?: "—")
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            Metric("Active 24h", stats?.activeUsers24h?.toString() ?: "—")
+            Metric("Active installs", stats?.activeInstalls24h?.toString() ?: "—")
         }
         if (!syncAge.isNullOrBlank()) {
             Text(syncAge, color = palette.muted, fontSize = 12.sp)

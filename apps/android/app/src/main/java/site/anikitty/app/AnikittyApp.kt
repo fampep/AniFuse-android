@@ -16,6 +16,7 @@ import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountOfflineQueue
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
+import site.anikitty.app.data.account.InstallIdentity
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AniListSync
@@ -90,6 +91,10 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             "Started ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         )
         ConnectivityMonitor.start(this)
+        // Anonymous install heartbeat for the public totals; never linked to an account.
+        kotlin.concurrent.thread(name = "install-ping", isDaemon = true) {
+            InstallIdentity.ping(this@AnikittyApp)
+        }
         // Cast talks to Play services and is not needed for the first frame.
         CastStartup.start(this)
         // Disk hydrate off the first composition so Home never sync-reads JSON.
