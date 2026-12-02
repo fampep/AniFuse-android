@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
@@ -360,9 +361,9 @@ internal fun TitleStage(
         } else if (wideHero) {
             (maxHeight * 0.84f).coerceIn(280.dp, 460.dp)
         } else {
-            val byWidth = maxWidth * 1.08f
-            val byHeight = maxHeight * 0.52f
-            minOf(byWidth, byHeight).coerceIn(300.dp, 480.dp)
+            val byWidth = maxWidth * 0.94f
+            val byHeight = maxHeight * 0.48f
+            minOf(byWidth, byHeight).coerceIn(300.dp, 430.dp)
         }
         LazyColumn(
             state = listState,
@@ -458,9 +459,19 @@ internal fun TitleStage(
                     )
                     Column(
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
+                            .align(
+                                if (!television && !wideHero) Alignment.TopStart else Alignment.BottomStart,
+                            )
                             .padding(horizontal = if (television) 48.dp else KittySpace.md)
-                            .padding(bottom = if (television) 28.dp else 20.dp)
+                            .then(
+                                if (!television && !wideHero) {
+                                    Modifier
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .padding(top = 50.dp)
+                                } else {
+                                    Modifier.padding(bottom = if (television) 28.dp else 20.dp)
+                                },
+                            )
                             .fillMaxWidth(if (television) 0.5f else 1f)
                             .graphicsLayer { alpha = heroMetaAlpha },
                         horizontalAlignment = Alignment.Start,
@@ -2632,54 +2643,57 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
             modifier = Modifier.padding(horizontal = KittySpace.md),
         )
         Spacer(Modifier.height(KittySpace.sm))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = KittySpace.md),
-            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        Column(
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(cards, key = { it.id }, contentType = { "poster" }) { card ->
-                Column(
+            cards.forEach { card ->
+                Row(
                     modifier = Modifier
-                        .width(108.dp)
-                        .spacePress(card.onClick),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .spacePress(card.onClick)
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     KittyImage(
                         url = card.image,
                         contentDescription = null,
-                        widthPx = 320,
-                        heightPx = 480,
+                        widthPx = 180,
+                        heightPx = 250,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .sharedPoster(card.id)
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .kittyFloatingChrome(
-                                shape = RoundedCornerShape(14.dp),
-                                elevation = 12.dp,
-                            ),
+                            .width(46.dp)
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(9.dp)),
                     )
-                    card.caption?.let {
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            it,
-                            color = Color.White.copy(alpha = 0.88f),
-                            fontSize = 10.sp,
+                            card.title,
+                            color = palette.text,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .padding(top = 7.dp)
-                                .kittyGlassRail(
-                                    shape = RoundedCornerShape(999.dp),
-                                    elevation = 0.dp,
-                                )
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        card.caption?.let { caption ->
+                            Text(
+                                caption,
+                                color = palette.muted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                     }
-                    Text(
-                        card.title,
-                        color = palette.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = palette.faint,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
