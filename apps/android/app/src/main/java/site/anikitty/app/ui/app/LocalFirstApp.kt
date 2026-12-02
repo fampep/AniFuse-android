@@ -1178,7 +1178,7 @@ fun LocalFirstApp(
                     followedEpisodes = followedEpisodes,
                     inProgressIds = inProgressIds,
                     subDubLoader = {
-                        val snapshot = site.anikitty.app.data.anifuse.LatestSubDubLedger.collect(
+                        val snapshot = site.anikitty.app.data.anifuse.LatestSubDubLedger.collectCached(
                             api = anifuseApi,
                             aniList = aniList,
                             anikotoLatest = { streamServers.anikotoLatestUpdates(kind = "all") },

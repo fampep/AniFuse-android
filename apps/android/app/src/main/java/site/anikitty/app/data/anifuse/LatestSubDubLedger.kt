@@ -24,6 +24,10 @@ import site.anikitty.app.data.servers.ProviderLatestMapper
  * not a sequential crawl.
  */
 object LatestSubDubLedger {
+    private var cachedAtMs = 0L
+    private var cached: Snapshot? = null
+    private const val CACHE_MS = 5 * 60 * 1000L
+
     data class Snapshot(
         val subSlots: List<AiringSlot>,
         val dubSlots: List<AiringSlot>,
@@ -112,6 +116,28 @@ object LatestSubDubLedger {
             val resolved = resolveHints(hints, aniList, known)
             merge(hints, resolved, railLimit)
         }
+    }
+
+    /**
+     * Same fan-out as [collect], reused for five minutes so opening Schedule
+     * twice does not re-hit every provider.
+     */
+    suspend fun collectCached(
+        api: AnifuseApi,
+        aniList: AniListClient,
+        anikotoLatest: suspend () -> List<AnikotoLatestItem>,
+        known: Map<Int, AnimeSummary> = emptyMap(),
+        perProviderLimit: Int = 48,
+        railLimit: Int = 48,
+    ): Snapshot {
+        val now = System.currentTimeMillis()
+        cached?.takeIf { now - cachedAtMs in 0..CACHE_MS }?.let { return it }
+        val fresh = collect(api, aniList, anikotoLatest, known, perProviderLimit, railLimit)
+        if (!fresh.isEmpty) {
+            cached = fresh
+            cachedAtMs = now
+        }
+        return fresh
     }
 
     internal fun merge(
