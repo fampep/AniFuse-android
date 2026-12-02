@@ -19,6 +19,7 @@ import java.util.UUID
  */
 object AniListOAuth {
     const val APP_REDIRECT = "anikitty://anilist"
+    const val PIN_REDIRECT = "https://anilist.co/api/v2/oauth/pin"
     private const val AUTHORIZE = "https://anilist.co/api/v2/oauth/authorize"
     private const val PREFS = "anikitty_anilist_oauth"
     private const val KEY_STARTED_AT = "link_started_at_ms"
@@ -40,6 +41,30 @@ object AniListOAuth {
             .appendQueryParameter("state", state)
             .build()
             .toString()
+    }
+
+    /**
+     * Auth-pin URL: AniList shows the token on a page the person can copy. It
+     * bypasses custom-scheme callbacks, which some browsers and the AniList
+     * authorization server reject outright.
+     */
+    fun pinAuthorizeUrl(clientId: String = clientId()): String =
+        Uri.parse(AUTHORIZE).buildUpon()
+            .appendQueryParameter("client_id", clientId)
+            .appendQueryParameter("response_type", "token")
+            .appendQueryParameter("redirect_uri", PIN_REDIRECT)
+            .build()
+            .toString()
+
+    fun openPinPage(context: Context, clientId: String = clientId()) {
+        val uri = Uri.parse(pinAuthorizeUrl(clientId))
+        runCatching {
+            CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        }.onFailure {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
     /** Record that the user just started sign-in; returns the nonce. */

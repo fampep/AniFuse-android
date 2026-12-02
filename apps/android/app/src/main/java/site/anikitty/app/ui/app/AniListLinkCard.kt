@@ -30,9 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.theme.LocalKittyPalette
 
@@ -65,6 +68,8 @@ internal fun AniListLinkCard(
     onTokenLink: (String) -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var tokenMode by remember { mutableStateOf(false) }
     var tokenDraft by remember { mutableStateOf("") }
     SpaceCard {
@@ -211,7 +216,11 @@ internal fun AniListLinkCard(
                 modifier = Modifier.padding(top = 2.dp),
             ) {
                 Text(
-                    if (tokenMode) "Hide token field" else "Use an access token instead",
+                    if (tokenMode) {
+                        "Hide token field"
+                    } else {
+                        "Browser sign-in blocked? Use a token instead"
+                    },
                     color = palette.muted,
                     fontSize = 12.sp,
                 )
@@ -253,14 +262,26 @@ internal fun AniListLinkCard(
                 ) {
                     Text("Link token", fontWeight = FontWeight.Bold)
                 }
-                Text(
-                    "Advanced fallback. Paste the access_token from an AniList OAuth redirect.",
-                    color = palette.muted,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    modifier = Modifier.weight(1f),
-                )
+                TextButton(onClick = { AniListOAuth.openPinPage(context) }) {
+                    Text("Get token", color = palette.accent, fontSize = 12.sp)
+                }
+                TextButton(
+                    onClick = {
+                        val clip = clipboard.getText()?.text
+                        if (!clip.isNullOrBlank()) tokenDraft = clip.trim()
+                    },
+                ) {
+                    Text("Paste", color = palette.muted, fontSize = 12.sp)
+                }
             }
+            Text(
+                "AniList sometimes rejects the browser grant. Open \"Get token\", approve, " +
+                    "copy the access token, then Link token.",
+                color = palette.muted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }
