@@ -41,6 +41,19 @@ data class WatchHistoryEntity(
     val studio: String? = null,
     val durationMinutes: Int? = null,
     val completedAtEpochMs: Long? = null,
+    // AniList MediaList fields the tracker apps agree are worth keeping:
+    // rewatches, priority, notes, privacy and custom lists.
+    val repeatCount: Int? = null,
+    val priority: Int? = null,
+    val isPrivate: Boolean? = null,
+    val notes: String? = null,
+    val hiddenFromStatusLists: Boolean? = null,
+    /** JSON map of custom list name → boolean. */
+    val customLists: String? = null,
+    /** JSON map of advanced score name → value. */
+    val advancedScores: String? = null,
+    val startedAtEpochMs: Long? = null,
+    val createdAtEpochMs: Long? = null,
 ) {
     /**
      * Episodes actually finished. Opening a title from the catalog seeds episode 1

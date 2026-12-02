@@ -195,7 +195,7 @@ class AccountSync(
             JSONArray().also { arr ->
                 local.forEach { e -> arr.put(historyToJson(e)) }
             },
-        ).put("schema", 2)
+        ).put("schema", 3)
             .put("updated_at_ms", System.currentTimeMillis())
         settingsVault?.let { vault.put("settings", JSONObject(it.toString())) }
         api.putVault(token, vault)
@@ -245,6 +245,16 @@ class AccountSync(
             studio = remote.studio ?: local.studio,
             durationMinutes = remote.durationMinutes ?: local.durationMinutes,
             completedAtEpochMs = remote.completedAtEpochMs ?: local.completedAtEpochMs,
+            repeatCount = remote.repeatCount ?: local.repeatCount,
+            priority = remote.priority ?: local.priority,
+            isPrivate = remote.isPrivate ?: local.isPrivate,
+            notes = remote.notes ?: local.notes,
+            hiddenFromStatusLists = remote.hiddenFromStatusLists
+                ?: local.hiddenFromStatusLists,
+            customLists = remote.customLists ?: local.customLists,
+            advancedScores = remote.advancedScores ?: local.advancedScores,
+            startedAtEpochMs = remote.startedAtEpochMs ?: local.startedAtEpochMs,
+            createdAtEpochMs = remote.createdAtEpochMs ?: local.createdAtEpochMs,
         )
     }
 
@@ -336,6 +346,15 @@ class AccountSync(
         .put("studio", e.studio)
         .put("durationMinutes", e.durationMinutes)
         .put("completedAtEpochMs", e.completedAtEpochMs)
+        .put("repeatCount", e.repeatCount)
+        .put("priority", e.priority)
+        .put("private", e.isPrivate)
+        .put("notes", e.notes)
+        .put("hiddenFromStatusLists", e.hiddenFromStatusLists)
+        .put("customLists", e.customLists)
+        .put("advancedScores", e.advancedScores)
+        .put("startedAtEpochMs", e.startedAtEpochMs)
+        .put("createdAtEpochMs", e.createdAtEpochMs)
 
     private fun jsonToHistory(o: JSONObject): WatchHistoryEntity? {
         val id = o.optInt("anilistId", 0)
@@ -359,6 +378,19 @@ class AccountSync(
             studio = o.optString("studio").takeIf { it.isNotBlank() },
             durationMinutes = o.optInt("durationMinutes", 0).takeIf { it > 0 },
             completedAtEpochMs = o.optLong("completedAtEpochMs", 0L).takeIf { it > 0L },
+            repeatCount = o.optInt("repeatCount", 0).takeIf { it > 0 },
+            priority = o.optInt("priority", 0).takeIf { it > 0 },
+            isPrivate = if (o.has("private")) o.optBoolean("private") else null,
+            notes = o.optString("notes").takeIf { it.isNotBlank() },
+            hiddenFromStatusLists = if (o.has("hiddenFromStatusLists")) {
+                o.optBoolean("hiddenFromStatusLists")
+            } else {
+                null
+            },
+            customLists = o.optString("customLists").takeIf { it.isNotBlank() },
+            advancedScores = o.optString("advancedScores").takeIf { it.isNotBlank() },
+            startedAtEpochMs = o.optLong("startedAtEpochMs", 0L).takeIf { it > 0L },
+            createdAtEpochMs = o.optLong("createdAtEpochMs", 0L).takeIf { it > 0L },
         )
     }
 }
