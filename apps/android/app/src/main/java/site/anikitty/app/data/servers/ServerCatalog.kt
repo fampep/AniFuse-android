@@ -358,6 +358,7 @@ class ServerCatalog(
             hostScore + affinityHostBoost + affinityBoost
         }
         val errors = java.util.Collections.synchronizedList(ArrayList<String>())
+        val showLabel = titleHint?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
         val preferred = ordered.first()
         val preferredCold = preferred.server.id.lowercase() in down ||
             preferred.server.name.trim().lowercase() in down
@@ -385,10 +386,14 @@ class ServerCatalog(
                 val failedMs =
                     (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
                 ProviderStats.attempt(resolver.server.name, win = false, ms = failedMs, error = msg)
+                // A provider saying "no episode" is normal, not a crash: keep the
+                // row short. Real transport failures keep their frames.
+                val expectedMiss = err is IllegalStateException
                 AppLog.warn(
                     LogCategory.SOURCES,
-                    "${resolver.server.name} failed E$episode after ${failedMs}ms: $msg",
-                    err,
+                    "${resolver.server.name} failed E$episode${showLabel?.let { " · $it" } ?: ""} " +
+                        "after ${failedMs}ms: $msg",
+                    if (expectedMiss) null else err,
                 )
                 rememberProviderDown(resolver, msg)
                 null
@@ -432,7 +437,9 @@ class ServerCatalog(
                         ProviderStats.attempt(resolver.server.name, win = true, ms = resolveMs)
                         AppLog.info(
                             LogCategory.SOURCES,
-                            "${resolver.server.name} won E$episode in ${resolveMs}ms " +
+                            "${resolver.server.name} won E$episode" +
+                                (showLabel?.let { " · $it" } ?: "") +
+                                " in ${resolveMs}ms " +
                                 "(${accepted.size} source${if (accepted.size == 1) "" else "s"})",
                         )
                         Triple(resolver, accepted, resolveMs)
@@ -486,7 +493,8 @@ class ServerCatalog(
         }
         AppLog.error(
             LogCategory.SOURCES,
-            "All providers failed for AniList $anilistId E$episode ($audio): " +
+            "All providers failed for AniList $anilistId E$episode ($audio)" +
+                (showLabel?.let { " · $it" } ?: "") + ": " +
                 errors.joinToString(" · "),
         )
         error(

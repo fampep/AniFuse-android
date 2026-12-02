@@ -147,7 +147,10 @@ object AppLog {
     private fun detailOf(throwable: Throwable): String =
         throwable.stackTraceToString()
             .lineSequence()
-            .take(8)
+            // First line repeats `ExceptionClass: message`, which the row already
+            // shows; keep only the frames so support reads one message, not two.
+            .drop(1)
+            .take(7)
             .joinToString("\n")
 
     private fun stamp(millis: Long): String =
