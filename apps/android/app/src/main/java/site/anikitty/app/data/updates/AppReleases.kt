@@ -119,9 +119,13 @@ class AppReleaseClient(
 ) {
     suspend fun load(): List<PublishedBuild> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("https://anikitty.moe/api/releases.json")
+            // The feed is rewritten by every release; a query stamp stops any
+            // intermediary from handing back the list it cached an hour ago.
+            .url("https://anikitty.moe/api/releases.json?t=${System.currentTimeMillis()}")
             .header("User-Agent", "AniFuse")
             .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
+            .header("Pragma", "no-cache")
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Releases returned ${response.code}")
@@ -133,9 +137,10 @@ class AppReleaseClient(
     /** Live commits + build status from the same public feed the website uses. */
     suspend fun loadForgePulse(): ForgePulse = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("https://anikitty.moe/api/git.json")
+            .url("https://anikitty.moe/api/git.json?t=${System.currentTimeMillis()}")
             .header("User-Agent", "AniFuse")
             .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Forge feed returned ${response.code}")
@@ -267,7 +272,10 @@ private data class AppVersion(val numbers: List<Int>, val dev: Int?)
  * The floating `dev` tag is not a version. A leading `v` is ignored.
  */
 private fun parseAppVersion(raw: String): AppVersion? {
-    var trimmed = raw.trim().removePrefix("v").removePrefix("V")
+    // Release "name" sometimes carries a prefix ("AniFuse 1.2.17b1"), so take
+    // the first version-shaped token instead of insisting on the whole string.
+    var trimmed = VERSION_IN_TEXT.find(raw)?.value?.trim() ?: return null
+    trimmed = trimmed.removePrefix("v").removePrefix("V")
     if (trimmed.isEmpty() || trimmed.equals("dev", ignoreCase = true)) return null
     val dev = when {
         LEGACY_DEV.containsMatchIn(trimmed) -> {
@@ -335,6 +343,7 @@ fun sideloadUpdate(
     return candidate
 }
 
+private val VERSION_IN_TEXT = Regex("""\d+(?:\.\d+){0,3}(?:b\d+|-dev\.\d+)?""", RegexOption.IGNORE_CASE)
 private val LEGACY_DEV = Regex("""-dev\.(\d+)$""", RegexOption.IGNORE_CASE)
 private val DEV_BUILD_SUFFIX = Regex("""b(\d+)$""", RegexOption.IGNORE_CASE)
 
@@ -433,7 +442,7 @@ class AppReleaseListCache(
     private class Join(val deferred: Deferred<List<PublishedBuild>?>) : LoadRequest
 
     companion object {
-        const val FRESH_FOR_MS = 15 * 60 * 1000L
+        const val FRESH_FOR_MS = 60 * 1000L
         const val RETRY_AFTER_FAILURE_MS = 2 * 60 * 1000L
     }
 }

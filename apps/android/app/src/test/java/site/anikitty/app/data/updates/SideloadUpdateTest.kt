@@ -35,6 +35,10 @@ class SideloadUpdateTest {
         assertTrue(isNewerAppBuild("1.2.13b0", "1.2.12"))
         assertTrue(isNewerAppBuild("v1.2.13b1", "1.2.13b0"))
         assertFalse(isNewerAppBuild("dev", "1.2.13b0"))
+        // Forgejo release names can carry a product prefix; compare the token.
+        assertTrue(isNewerAppBuild("AniFuse 1.2.17b1", "1.2.16"))
+        assertTrue(isNewerAppBuild("v1.2.17b2", "AniFuse 1.2.17b1"))
+        assertFalse(isNewerAppBuild("AniFuse 1.2.16", "AniFuse 1.2.17b1"))
         assertEquals(BuildChannel.Dev, installedBuildChannel("1.2.13b0"))
         assertEquals(BuildChannel.Dev, installedBuildChannel("1.2.12-dev.28"))
         assertEquals(BuildChannel.Stable, installedBuildChannel("1.2.13"))

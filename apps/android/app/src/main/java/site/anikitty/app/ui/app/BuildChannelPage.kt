@@ -71,6 +71,7 @@ import site.anikitty.app.data.updates.numberedReleases
 import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.data.updates.sideloadUpdate
 import site.anikitty.app.data.updates.installApk
+import site.anikitty.app.data.updates.isNewerAppBuild
 import site.anikitty.app.data.updates.openDownload
 import site.anikitty.app.data.updates.openInstallPermission
 import site.anikitty.app.data.updates.uninstallThisApp
@@ -207,7 +208,11 @@ fun BuildChannelPage(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(Unit) {
+        // Paint the retained list, then revalidate so a build published while
+        // the app was open appears without waiting for the reuse window.
+        reload(force = true)
+    }
     LaunchedEffect(Unit) {
         while (true) {
             runCatching { client.loadForgePulse() }.getOrNull()?.let { forge = it }
@@ -238,7 +243,11 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 trailing = {
                     SpaceHeaderChrome {
                         SpaceChromeAction(channelLabel, selected = true)
-                        SpaceChromeAction("v$installed")
+                        SpaceChromeAction(
+                            label = if (loading) "…" else "Refresh",
+                            enabled = !loading,
+                            onClick = { reload(force = true) },
+                        )
                     }
                 },
             )
@@ -413,6 +422,8 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 item {
                     val build = selectedBuild
                     val installedThis = build.versionName == installed
+                    val olderThanPhone = !installedThis &&
+                        !isNewerAppBuild(build.versionName, installed)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -424,10 +435,16 @@ fun BuildChannelPage(onBack: () -> Unit) {
                             label = when {
                                 busy && progress >= 0 -> "Downloading $progress%"
                                 installedThis -> "Installed"
+                                olderThanPhone -> "Older than this phone"
                                 else -> "Install ${build.versionName}"
                             },
                             onClick = {
                                 if (installedThis || busy) return@GlassRailAction
+                                if (olderThanPhone) {
+                                    notice = "This build is older than the one installed. " +
+                                        "Pick a newer build above."
+                                    return@GlassRailAction
+                                }
                                 if (!canRequestInstall(context)) {
                                     notice = "Allow AniFuse to install builds, then try again."
                                     openInstallPermission(context)
@@ -458,8 +475,8 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                     progress = -1
                                 }
                             },
-                            enabled = !installedThis && !busy,
-                            selected = !installedThis && !busy,
+                            enabled = !installedThis && !busy && !olderThanPhone,
+                            selected = !installedThis && !busy && !olderThanPhone,
                             fill = true,
                         )
                         if (!notice.isNullOrBlank()) {
