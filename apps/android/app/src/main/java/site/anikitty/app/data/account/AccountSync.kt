@@ -195,7 +195,7 @@ class AccountSync(
             JSONArray().also { arr ->
                 local.forEach { e -> arr.put(historyToJson(e)) }
             },
-        ).put("schema", 1)
+        ).put("schema", 2)
             .put("updated_at_ms", System.currentTimeMillis())
         settingsVault?.let { vault.put("settings", JSONObject(it.toString())) }
         api.putVault(token, vault)
@@ -223,11 +223,29 @@ class AccountSync(
             val entity = jsonToHistory(row) ?: continue
             val existing = historyDao.get(entity.anilistId)
             if (shouldPreferRemote(existing, entity)) {
-                historyDao.upsert(entity)
+                historyDao.upsert(withLocalMetadata(entity, existing))
                 merged++
             }
         }
         return merged
+    }
+
+    /** Remote wins progress; local wins catalog facts it could not have. */
+    private fun withLocalMetadata(
+        remote: WatchHistoryEntity,
+        local: WatchHistoryEntity?,
+    ): WatchHistoryEntity {
+        if (local == null) return remote
+        return remote.copy(
+            totalEpisodes = remote.totalEpisodes ?: local.totalEpisodes,
+            format = remote.format ?: local.format,
+            bannerImageUrl = remote.bannerImageUrl ?: local.bannerImageUrl,
+            averageScore = remote.averageScore ?: local.averageScore,
+            genres = remote.genres ?: local.genres,
+            studio = remote.studio ?: local.studio,
+            durationMinutes = remote.durationMinutes ?: local.durationMinutes,
+            completedAtEpochMs = remote.completedAtEpochMs ?: local.completedAtEpochMs,
+        )
     }
 
     /**
@@ -310,6 +328,14 @@ class AccountSync(
         .put("listStatus", e.listStatus)
         .put("malId", e.malId)
         .put("listScore", e.listScore)
+        .put("totalEpisodes", e.totalEpisodes)
+        .put("format", e.format)
+        .put("bannerImageUrl", e.bannerImageUrl)
+        .put("averageScore", e.averageScore)
+        .put("genres", e.genres)
+        .put("studio", e.studio)
+        .put("durationMinutes", e.durationMinutes)
+        .put("completedAtEpochMs", e.completedAtEpochMs)
 
     private fun jsonToHistory(o: JSONObject): WatchHistoryEntity? {
         val id = o.optInt("anilistId", 0)
@@ -325,6 +351,14 @@ class AccountSync(
             listStatus = o.optString("listStatus").takeIf { it.isNotBlank() },
             malId = o.optInt("malId", 0).takeIf { it > 0 },
             listScore = o.optInt("listScore", -1).takeIf { it in 0..100 },
+            totalEpisodes = o.optInt("totalEpisodes", 0).takeIf { it > 0 },
+            format = o.optString("format").takeIf { it.isNotBlank() },
+            bannerImageUrl = o.optString("bannerImageUrl").takeIf { it.isNotBlank() },
+            averageScore = o.optInt("averageScore", 0).takeIf { it > 0 },
+            genres = o.optString("genres").takeIf { it.isNotBlank() },
+            studio = o.optString("studio").takeIf { it.isNotBlank() },
+            durationMinutes = o.optInt("durationMinutes", 0).takeIf { it > 0 },
+            completedAtEpochMs = o.optLong("completedAtEpochMs", 0L).takeIf { it > 0L },
         )
     }
 }
