@@ -88,11 +88,11 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
             maxWidth = maxWidth,
             contentMaxWidth = maxWidth,
             gutter = gutter,
-            posterWidth = 124.dp,
-            railPosterWidth = 112.dp,
+            posterWidth = 144.dp,
+            railPosterWidth = 124.dp,
             continueWidth = 268.dp,
             miruroSideWidth = 300.dp,
-            heroHeight = (content * 0.72f).coerceIn(260.dp, 400.dp),
+            heroHeight = (content * 1.45f).coerceIn(420.dp, 600.dp),
             bottomPad = 124.dp,
             shelfTake = 8,
             continueColumns = 2,
@@ -107,9 +107,8 @@ internal fun rememberHomeAdaptive(maxWidth: Dp? = null): HomeAdaptive {
     val height = configuration.screenHeightDp.dp
     return remember(width, height) {
         val base = homeAdaptiveFor(width)
-        // Keep the hero banner inside the visible window: landscape phones and
-        // short tablets used to give it more height than the screen had.
-        val cap = (height * 0.5f).coerceIn(240.dp, 560.dp)
+        // Miruro-style hero is tall on phones but never taller than the window.
+        val cap = (height * 0.74f).coerceIn(300.dp, 620.dp)
         base.copy(heroHeight = minOf(base.heroHeight, cap))
     }
 }

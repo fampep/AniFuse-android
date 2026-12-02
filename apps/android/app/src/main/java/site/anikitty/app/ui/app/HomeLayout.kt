@@ -54,18 +54,18 @@ object HomeCatalog {
      * "Upcoming" is no longer a home shelf — it has its own page.
      */
     val sections = listOf(
-        HomeSection("continue", "Continue watching"),
         HomeSection("featured", "Featured"),
-        HomeSection("fresh", "Recently Updated"),
+        HomeSection("continue", "Continue watching"),
+        HomeSection("fresh", "Latest Episodes"),
+        HomeSection("airing", "Top Airing"),
         HomeSection("trending", "Trending Now"),
         HomeSection("popular", "Popular Anime"),
-        HomeSection("foryou", "Recommended For You"),
         HomeSection("rated", "Top Rated"),
         HomeSection("recent", "Recently Added"),
-        HomeSection("because", "Because You Watched"),
         HomeSection("season", "This season"),
+        HomeSection("foryou", "Recommended For You"),
+        HomeSection("because", "Because You Watched"),
         HomeSection("gems", "Hidden Gems"),
-        HomeSection("airing", "Top airing"),
         HomeSection("top", "Top 10"),
         HomeSection("plan", "Plan to watch"),
         HomeSection("network", "Network"),
@@ -74,18 +74,25 @@ object HomeCatalog {
     )
 
     /**
-     * Shelves that ship hidden so a fresh home stays focused instead of a
-     * wall of rows. The essential six stay on; the rest are one tap away in
-     * Settings -> Home rows. Users who already arranged their home are not
-     * affected (see [HomeLayoutStore]).
+     * Shelves that ship hidden. A fresh Home keeps the Miruro order: hero,
+     * continue, latest episodes, top airing, then discovery rows.
      */
     val hiddenByDefault: Set<String> = setOf(
-        "airing",
+        "top",
         "plan",
         "network",
         "collection",
         "genres",
-        "top",
+    )
+
+    /** Default order written by the previous layout version. */
+    internal val legacyV3Order = listOf(
+        "continue", "featured", "fresh", "trending", "popular", "foryou",
+        "rated", "recent", "because", "season", "gems", "airing", "top",
+        "plan", "network", "collection", "genres",
+    )
+    internal val legacyV3Hidden = setOf(
+        "airing", "plan", "network", "collection", "genres", "top",
     )
 }
 
@@ -99,6 +106,7 @@ class HomeLayoutStore(context: Context) {
 
     init {
         migrateToV3()
+        migrateToV4()
     }
 
     /**
@@ -107,7 +115,7 @@ class HomeLayoutStore(context: Context) {
      * for everything else so nobody loses their arrangement.
      */
     private fun migrateToV3() {
-        if (prefs.contains(ORDER)) return
+        if (prefs.contains(ORDER_V3)) return
         val known = HomeCatalog.sections.map { it.id }
         val savedOrder = prefs.getString(LEGACY_ORDER, null)
             ?.split(',')
@@ -115,17 +123,51 @@ class HomeLayoutStore(context: Context) {
             ?.filter { it in known }
             .orEmpty()
         val order = if (savedOrder.isEmpty()) {
-            known
+            HomeCatalog.legacyV3Order.filter { it in known }
         } else {
             (listOf("continue") + savedOrder.filter { it != "continue" })
                 .distinct()
                 .let { ids -> ids + known.filter { it !in ids } }
         }
         val hidden = prefs.getString(LEGACY_HIDDEN, null)
-            ?: HomeCatalog.hiddenByDefault.joinToString(",")
+            ?: HomeCatalog.legacyV3Hidden.joinToString(",")
+        prefs.edit()
+            .putString(ORDER_V3, order.joinToString(","))
+            .putString(HIDDEN_V3, hidden)
+            .apply()
+    }
+
+    /**
+     * Home v4: Miruro order. The hero leaves the row stack, Latest Episodes and
+     * Top Airing move up, and Top Airing is visible by default. A customised
+     * layout is preserved; only the previous defaults are upgraded.
+     */
+    private fun migrateToV4() {
+        if (prefs.contains(ORDER)) return
+        val known = HomeCatalog.sections.map { it.id }
+        val v3 = prefs.getString(ORDER_V3, null)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it in known }
+            .orEmpty()
+        val order = if (v3.isEmpty() || v3 == HomeCatalog.legacyV3Order.filter { it in known }) {
+            known
+        } else {
+            v3 + known.filter { it !in v3 }
+        }
+        val v3Hidden = prefs.getString(HIDDEN_V3, null)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+        val hidden = if (v3Hidden == null || v3Hidden == HomeCatalog.legacyV3Hidden) {
+            HomeCatalog.hiddenByDefault
+        } else {
+            v3Hidden.filter { it in known }.toSet()
+        }
         prefs.edit()
             .putString(ORDER, order.joinToString(","))
-            .putString(HIDDEN, hidden)
+            .putString(HIDDEN, hidden.joinToString(","))
             .apply()
     }
 
@@ -169,6 +211,8 @@ class HomeLayoutStore(context: Context) {
         prefs.edit()
             .remove(ORDER)
             .remove(HIDDEN)
+            .remove(ORDER_V3)
+            .remove(HIDDEN_V3)
             .remove(LEGACY_ORDER)
             .remove(LEGACY_HIDDEN)
             .remove("order_phone")
@@ -209,8 +253,10 @@ class HomeLayoutStore(context: Context) {
     }
 
     companion object {
-        const val ORDER = "order_v3"
-        const val HIDDEN = "hidden_v3"
+        const val ORDER = "order_v4"
+        const val HIDDEN = "hidden_v4"
+        const val ORDER_V3 = "order_v3"
+        const val HIDDEN_V3 = "hidden_v3"
         const val LEGACY_ORDER = "order_v2"
         const val LEGACY_HIDDEN = "hidden_v2"
         const val KEY_HERO_AUTOPLAY = "hero_autoplay"

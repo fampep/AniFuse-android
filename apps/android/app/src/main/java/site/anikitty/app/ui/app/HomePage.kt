@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -338,7 +339,7 @@ internal fun HomeFeatured(
     StageSlider(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
-        showIndex = pages.size > 1,
+        showIndex = false,
         indexInset = if (compact) 104.dp else 118.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -371,80 +372,35 @@ internal fun HomeFeatured(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.18f),
-                            0.28f to Color.Transparent,
-                            0.55f to Color.Transparent,
-                            0.78f to Color.Black.copy(alpha = 0.55f),
+                            0f to Color.Black.copy(alpha = 0.58f),
+                            0.22f to Color.Black.copy(alpha = 0.12f),
+                            0.52f to Color.Transparent,
+                            0.74f to Color.Black.copy(alpha = 0.52f),
                             1f to Color(0xFF05070B),
                         ),
                     ),
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(if (compact) 12.dp else 16.dp),
-            ) {
-                SpaceHeaderChrome {
-                    SpaceChromeIcon(
-                        onClick = { onAdd(anime) },
-                        selected = saved,
-                        size = 40.dp,
-                    ) {
-                        Icon(
-                            if (saved) Icons.Rounded.Check else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (saved) "On Watchlist" else "Add to Watchlist",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    SpaceChromeIcon(
-                        onClick = { onWatch(anime) },
-                        selected = true,
-                        size = 44.dp,
-                    ) {
-                        Icon(
-                            Icons.Rounded.PlayArrow,
-                            contentDescription = resumeEp?.let { "Continue episode $it" } ?: "Watch Now",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        bottom = if (compact) 12.dp else 22.dp,
-                    )
                     .fillMaxWidth()
-                    .stageFrosted(RoundedCornerShape(if (compact) 18.dp else 22.dp))
-                    .spacePress { onOpen(anime) }
                     .padding(
-                        horizontal = if (compact) 12.dp else 16.dp,
-                        vertical = if (compact) 10.dp else 14.dp,
+                        start = 18.dp,
+                        end = 18.dp,
+                        bottom = if (compact) 18.dp else 24.dp,
                     ),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         heading.uppercase(),
-                        color = Color(0xFFA1A1A1),
+                        color = Color.White.copy(alpha = 0.62f),
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.4.sp,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.6.sp,
                         modifier = Modifier.weight(1f),
                     )
-                    if (onViewAll != null) {
-                        Text(
-                            "View all",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            modifier = Modifier.spacePress(onViewAll),
-                        )
-                    }
+                    val score = anime.averageScore?.takeIf { it > 0 }
+                    if (score != null) HeroPill("★ $score")
                 }
                 if (!logo.isNullOrBlank()) {
                     AsyncImage(
@@ -453,33 +409,45 @@ internal fun HomeFeatured(
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .padding(top = if (compact) 6.dp else 8.dp)
-                            .height(if (compact) 34.dp else 42.dp)
-                            .fillMaxWidth(0.72f),
+                            .padding(top = if (compact) 4.dp else 6.dp)
+                            .height(if (compact) 42.dp else 54.dp)
+                            .fillMaxWidth(0.82f),
                     )
                 } else {
                     Text(
                         anime.title,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 21.sp else 26.sp,
-                        letterSpacing = (-0.6).sp,
+                        fontWeight = FontWeight.Black,
+                        fontSize = if (compact) 28.sp else 34.sp,
+                        lineHeight = if (compact) 31.sp else 37.sp,
+                        letterSpacing = (-0.8).sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                Text(
-                    heroCardMeta(anime),
-                    color = Color(0xFFA1A1A1),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
                 Row(
-                    modifier = Modifier.padding(top = 10.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    anime.episodes?.takeIf { it > 0 }?.let { HeroPill("$it Episodes") }
+                    anime.seasonYear?.let { HeroPill(it.toString()) }
+                    anime.genres.take(2).forEach { genre -> HeroPill(genre) }
+                }
+                val synopsis = plainSynopsis(anime.description)
+                if (!synopsis.isNullOrBlank()) {
+                    Text(
+                        synopsis,
+                        color = Color.White.copy(alpha = 0.80f),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.padding(top = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -488,35 +456,66 @@ internal fun HomeFeatured(
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White)
                             .spacePress { onWatch(anime) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.Black,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            if (resumeEp != null) "Continue E$resumeEp" else "Watch now",
+                            if (resumeEp != null) "Continue E$resumeEp" else "Watch Now",
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                         )
                     }
-                    Text(
-                        "Details",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                    Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .border(
+                                0.8.dp,
+                                Color.White.copy(alpha = 0.18f),
+                                RoundedCornerShape(999.dp),
+                            )
                             .spacePress { onOpen(anime) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "Details",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .spacePress { onAdd(anime) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
+                            contentDescription = if (saved) "On Watchlist" else "Add to Watchlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
@@ -531,6 +530,21 @@ private fun heroCardMeta(anime: AnimeSummary): String {
     val year = anime.seasonYear?.toString()
     val score = anime.averageScore?.takeIf { it > 0 }?.let { "★ $it" }
     return listOfNotNull(format, ep, year, score).joinToString(" · ").ifBlank { heroMeta(anime) }
+}
+
+@Composable
+private fun HeroPill(text: String) {
+    Text(
+        text,
+        color = Color.White.copy(alpha = 0.92f),
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 10.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.38f))
+            .border(0.7.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    )
 }
 
 /** Instagram-style circular reels strip — monochrome ring, colour in the art. */
@@ -1439,7 +1453,7 @@ internal fun HomeLatestEpisodes(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Recently Updated",
+                "Latest Episodes",
                 color = palette.text,
                 fontWeight = FontWeight.Black,
                 fontSize = 20.sp,
@@ -1487,7 +1501,7 @@ internal fun HomeLatestEpisodes(
                         slot = slot.forAudio(audio),
                         audio = audio,
                         onOpen = onOpen,
-                        modifier = Modifier.width(124.dp),
+                        modifier = Modifier.width(144.dp),
                     )
                 }
             }

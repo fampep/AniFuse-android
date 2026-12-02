@@ -2652,8 +2652,6 @@ private fun HomeFeed(
 ) {
     val context = LocalContext.current
     if (!demo) HomeShelfMemory.hydrate(context.filesDir)
-    /** Non-null while a home shelf owns the screen; Back returns to the shelves directory. */
-    var homeSectionPage by rememberSaveable { mutableStateOf<String?>(null) }
     val warmShelves = !demo && HomeShelfMemory.trending.isNotEmpty()
     var loading by remember { mutableStateOf(!warmShelves) }
     var refreshing by remember { mutableStateOf(false) }
@@ -2776,7 +2774,8 @@ private fun HomeFeed(
         seasonRail = loaded
         seasonRailLoading = false
     }
-    val shelf = HomeShelf.entries.firstOrNull { it.name == shelfName } ?: HomeShelf.All
+    // Miruro Home shows every shelf; the old shelf filter chips are gone.
+    val shelf = HomeShelf.All
     val topWindow = HomeTopWindow.entries.firstOrNull { it.name == topWindowName } ?: HomeTopWindow.Season
     val hiddenContinue = ContinueHidden.ids
     val continueWatching = remember(history, hiddenContinue, releasedEpisodes) {
@@ -2975,109 +2974,15 @@ private fun HomeFeed(
         if (pool.isNotEmpty()) openCatalog(pool.random())
     }
 
-                val nowSec = System.currentTimeMillis() / 1000L
-                val latestSlots = airingToday.filter { it.onHomeShelf(shelf, nowSec) }
-                val latestDubSlots = latestDub.filter { it.onHomeShelf(shelf, nowSec) }
-                val heroItems = trending.filter { it.onShelf(shelf) }
-                val rankedSource = if (topWindow == HomeTopWindow.Trending) {
-                    trending
-                } else {
-                    topTen.ifEmpty { trending }
-                }
-                val planItems = planToWatch.map { entry ->
-                    AnimeSummary(
-                        id = entry.anilistId,
-                        title = entry.title,
-                        coverImageUrl = entry.coverImageUrl,
-                        episodes = null,
-                        format = null,
-                        averageScore = null,
-                        malId = entry.malId,
-                    )
-                }
-                val homeGenres = listOf(
-                    "Action",
-                    "Romance",
-                    "Fantasy",
-                    "Comedy",
-                    "Drama",
-                    "Adventure",
-                    "Mystery",
-                    "Slice of Life",
-                )
-                // Every enabled row becomes a doorway: Home itself only carries
-                // Continue, Featured, Recently Updated and this compact directory.
-                val sectionOrder = homeLayout.sections().filter { it.enabled }
-                val sectionPages = sectionOrder.mapNotNull { section ->
-                    val raw = when (section.id) {
-                        "trending" -> trending
-                        "popular" -> popular
-                        "foryou" -> forYou
-                        "rated" -> topRated
-                        "recent" -> recentlyAdded
-                        "because" -> because?.second.orEmpty()
-                        "season" -> seasonRail
-                        "gems" -> hiddenGems
-                        "airing" -> (seasonal + trending)
-                            .filter { it.status.equals("RELEASING", ignoreCase = true) }
-                            .distinctBy { it.id }
-                        "top" -> rankedSource
-                        "plan" -> planItems
-                        "network" -> networkRow?.third.orEmpty()
-                        "collection" -> collection?.second.orEmpty()
-                        else -> emptyList()
-                    }.filter { it.onShelf(shelf) }
-                    when {
-                        section.id == "genres" && shelf == HomeShelf.All -> HomeShelfPageData(
-                            id = section.id,
-                            title = section.title,
-                            subtitle = "Pick a genre",
-                            genres = homeGenres,
-                        )
-                        raw.isEmpty() -> null
-                        else -> HomeShelfPageData(
-                            id = section.id,
-                            title = section.title,
-                            subtitle = when (section.id) {
-                                "trending" -> "${raw.size} shows rising today"
-                                "popular" -> "All-time favorites on AniList"
-                                "foryou" -> forYouFrom ?: "Based on what you watch"
-                                "rated" -> "${raw.size} highest scored"
-                                "recent" -> "${raw.size} new on the catalog"
-                                "because" -> because?.first ?: "From your history"
-                                "season" -> "This season"
-                                "gems" -> "High scores, smaller audiences"
-                                "airing" -> "Currently releasing"
-                                "top" -> topWindow.label
-                                "plan" -> "${raw.size} waiting for you"
-                                "network" -> networkRow?.first ?: "Same network"
-                                "collection" -> collection?.first ?: "Same collection"
-                                else -> "${raw.size} titles"
-                            },
-                            items = raw,
-                        )
-                    }
-                }
-                val openSectionData = sectionPages.firstOrNull { it.id == homeSectionPage }
-                if (openSectionData != null) {
-                    BackHandler { homeSectionPage = null }
-                    HomeSectionPage(
-                        section = openSectionData,
-                        onBack = { homeSectionPage = null },
-                        onOpen = { anime ->
-                            val known = site.anikitty.app.data.demo.DemoLibrary.find(anime.id)
-                            if (!demo && known == null) {
-                                scope.launch { historyDao.touchFromCatalog(anime) }
-                            }
-                            onOpen(known ?: anime, null)
-                        },
-                        onGenre = { genre ->
-                            homeSectionPage = null
-                            onOpenGenre(genre)
-                        },
-                    )
-                    return
-                }
+    val nowSec = System.currentTimeMillis() / 1000L
+    val latestSlots = airingToday.filter { it.onHomeShelf(shelf, nowSec) }
+    val latestDubSlots = latestDub.filter { it.onHomeShelf(shelf, nowSec) }
+    val heroItems = trending.filter { it.onShelf(shelf) }
+    val rankedSource = if (topWindow == HomeTopWindow.Trending) {
+        trending
+    } else {
+        topTen.ifEmpty { trending }
+    }
     val pageBrush = kittyPageBrush(LookState.look != "amoled")
     Box(modifier = Modifier.fillMaxSize().background(pageBrush)) {
         when {
@@ -3220,92 +3125,46 @@ private fun HomeFeed(
                         .nestedScroll(rememberDockScroll()),
                     contentPadding = PaddingValues(bottom = homeAdaptive.bottomPad),
                 ) {
-                    item(key = "bar", contentType = "bar") {
-                        HomeBar(
-                            onRefresh = { reload(fromPull = true) },
-                            refreshBusy = catalogBusy,
-                            onOpenSearch = onOpenSearch,
-                            onOpenAccount = onOpenAccount,
-                            avatarUrl = profileAvatarUrl,
-                            onShuffle = shuffleCatalog,
-                            onOpenNotifications = onOpenNotifications,
-                        )
+                    val enabledSections = homeLayout.sections().filter { it.enabled }
+                    val enabledIds = enabledSections.map { it.id }.toSet()
+                    val showHero = "featured" in enabledIds && heroItems.isNotEmpty()
+
+                    // Miruro phone grammar: one full-bleed hero with the brand bar
+                    // over it, then every shelf as a horizontal row.
+                    item(key = "hero", contentType = "hero") {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (showHero) {
+                                HomeFeatured(
+                                    items = heroItems,
+                                    onOpen = { openAt(it, null) },
+                                    onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
+                                    onAdd = ::addToPlan,
+                                    savedIds = savedIds,
+                                    resumeById = resumeById,
+                                    logos = heroLogos,
+                                    inset = false,
+                                    heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
+                                )
+                            }
+                            HomeBar(
+                                onRefresh = { reload(fromPull = true) },
+                                refreshBusy = catalogBusy,
+                                onOpenSearch = onOpenSearch,
+                                onOpenAccount = onOpenAccount,
+                                avatarUrl = profileAvatarUrl,
+                                onShuffle = shuffleCatalog,
+                                onOpenNotifications = onOpenNotifications,
+                            )
+                        }
                     }
                     if (!demo) {
                         item(key = "update", contentType = "update") {
                             SideloadUpdateBanner(onOpen = onOpenBuilds)
                         }
                     }
-                    item(key = "shelves", contentType = "chips") {
-                        HomeShelfChips(selected = shelf, onSelect = { onShelfName(it.name) })
-                    }
-                    item(key = "quick-links", contentType = "links") {
-                        HomeQuickLinks(
-                            onOpenUpcoming = onOpenUpcoming,
-                            onOpenSchedule = onOpenSchedule,
-                            upcomingCount = upcoming.size,
-                            airingCount = airingToday.size,
-                        )
-                    }
-                    item(key = "shelf-gap", contentType = "gap") {
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                    val enabledSections = sectionOrder
-                    val enabledIds = enabledSections.map { it.id }.toSet()
-                    val stageIds = setOf("featured", "fresh")
-                    var stagePlaced = false
                     enabledSections.forEach { section ->
-                        if (wideHome && section.id in stageIds) {
-                            if (!stagePlaced) {
-                                stagePlaced = true
-                                item(key = "miruro-stage", contentType = "stage") {
-                                    HomeMiruroStage(
-                                        hero = heroItems,
-                                        showHero = "featured" in enabledIds,
-                                        latest = latestSlots,
-                                        latestDub = latestDubSlots,
-                                        showLatest = "fresh" in enabledIds,
-                                        airing = railEntries(topAiringItems),
-                                        showAiring = "airing" in enabledIds,
-                                        upcoming = railEntries(upcomingItems, upcomingDates),
-                                        showUpcoming = "upcoming" in enabledIds,
-                                        logos = heroLogos,
-                                        savedIds = savedIds,
-                                        resumeById = resumeById,
-                                        onOpen = { openAt(it, null) },
-                                        onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
-                                        onAdd = ::addToPlan,
-                                        onLatest = { slot -> openAt(slot.anime, slot.episode) },
-                                    )
-                                }
-                            }
-                            return@forEach
-                        }
+                        if (section.id == "featured") return@forEach
                         when (section.id) {
-                            "featured" -> {
-                                if (heroItems.isNotEmpty()) item(key = "featured", contentType = "hero") {
-                                    HomeFeatured(
-                                        items = heroItems,
-                                        onOpen = { openAt(it, null) },
-                                        onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
-                                        onAdd = ::addToPlan,
-                                        savedIds = savedIds,
-                                        resumeById = resumeById,
-                                        logos = heroLogos,
-                                        inset = false,
-                                        onViewAll = onOpenDiscover,
-                                        heading = if (airingToday.isNotEmpty()) "Today released" else "Spotlight",
-                                    )
-                                }
-                                val reelPool = trending.filter { it.onShelf(shelf) }.ifEmpty { heroItems }
-                                if (reelPool.isNotEmpty()) item(key = "reels", contentType = "reels") {
-                                    HomeTrendingReels(
-                                        items = reelPool,
-                                        onOpen = openCatalog,
-                                        onViewAll = onOpenDiscover,
-                                    )
-                                }
-                            }
                             "continue" -> {
                                 if (continueWatching.isNotEmpty() && LookState.abandonedReminders) {
                                     val stale = continueWatching.firstOrNull {
@@ -3366,14 +3225,263 @@ private fun HomeFeed(
                                     }
                                 }
                             }
-                        }
-                    }
-                    val directoryPages = sectionPages.filter {
-                        it.id !in setOf("continue", "featured", "fresh")
-                    }
-                    if (directoryPages.isNotEmpty()) {
-                        item(key = "shelf-directory", contentType = "directory") {
-                            HomeSectionDirectory(directoryPages) { homeSectionPage = it }
+                            "airing" -> {
+                                if (topAiringItems.isNotEmpty()) item(key = "airing", contentType = "airing") {
+                                    HomeBlock(
+                                        title = "Top Airing",
+                                        subtitle = "${topAiringItems.size} releasing now",
+                                        onMore = onOpenSchedule,
+                                    ) {
+                                        HomePosterRow(
+                                            items = topAiringItems,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "trending" -> {
+                                val shownTrending = trending.filter { it.onShelf(shelf) }
+                                if (shownTrending.isNotEmpty()) item(key = "trending", contentType = "posters") {
+                                    HomeBlock(
+                                        title = "Trending Now",
+                                        subtitle = "${shownTrending.size} shows rising today",
+                                        onMore = onOpenSearch,
+                                    ) {
+                                        HomePosterRow(
+                                            items = shownTrending,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "popular" -> {
+                                val shownPopular = popular.filter { it.onShelf(shelf) }
+                                if (shownPopular.isNotEmpty()) item(key = "popular", contentType = "posters") {
+                                    HomeBlock(
+                                        title = "Popular Anime",
+                                        subtitle = "All-time favorites on AniList",
+                                        onMore = onOpenSearch,
+                                    ) {
+                                        HomePosterRow(
+                                            items = shownPopular,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "rated" -> {
+                                val shownRated = topRated.filter { it.onShelf(shelf) }
+                                if (shownRated.isNotEmpty()) item(key = "rated", contentType = "rated") {
+                                    HomeBlock(
+                                        title = "Top Rated",
+                                        subtitle = "${shownRated.size} highest scored",
+                                        onMore = onOpenSearch,
+                                    ) {
+                                        HomePosterRow(
+                                            items = shownRated,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "recent" -> {
+                                val shown = recentlyAdded.filter { it.onShelf(shelf) }
+                                if (shown.isNotEmpty()) item(key = "recent", contentType = "posters") {
+                                    HomeBlock(
+                                        title = "Recently Added",
+                                        subtitle = "${shown.size} new on the catalog",
+                                        onMore = onOpenSearch,
+                                    ) {
+                                        HomePosterRow(
+                                            items = shown,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "season" -> {
+                                val shownSeason = seasonRail.filter { it.onShelf(shelf) }
+                                if (shownSeason.isNotEmpty() || seasonRailLoading) {
+                                    item(key = "season", contentType = "seasonal") {
+                                        HomeSeasonalSection(
+                                            seasons = seasonPicks,
+                                            selected = selectedSeason,
+                                            onSelectSeason = {
+                                                selectedSeasonKey = "${it.season}:${it.year}"
+                                            },
+                                            items = shownSeason,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                            loading = seasonRailLoading,
+                                            onOpen = openCatalog,
+                                            onMore = onOpenSchedule,
+                                        )
+                                    }
+                                }
+                            }
+                            "foryou" -> {
+                                val shownForYou = forYou.filter { it.onShelf(shelf) }
+                                if (shownForYou.isNotEmpty()) item(key = "foryou", contentType = "posters") {
+                                    HomeBlock(
+                                        title = "Recommended For You",
+                                        subtitle = forYouFrom,
+                                    ) {
+                                        HomePosterRow(
+                                            items = shownForYou,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "because" -> because?.let { (title, shows) ->
+                                val shownBecause = shows.filter { it.onShelf(shelf) }
+                                if (shownBecause.isNotEmpty()) item(key = "because", contentType = "because") {
+                                    HomeBlock(title = "Because You Watched", subtitle = title) {
+                                        HomePosterRow(
+                                            items = shownBecause,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "gems" -> {
+                                val shown = hiddenGems.filter { it.onShelf(shelf) }
+                                if (shown.size >= 4) item(key = "gems", contentType = "posters") {
+                                    HomeBlock(
+                                        title = "Hidden Gems",
+                                        subtitle = "${shown.size} picks · high scores, smaller audiences",
+                                        onMore = onOpenDiscover,
+                                    ) {
+                                        HomePosterRow(
+                                            items = shown,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "top" -> {
+                                val ranked = rankedSource.filter { it.onShelf(shelf) }
+                                if (ranked.isNotEmpty()) item(key = "top10", contentType = "rank") {
+                                    HomeBlock(
+                                        title = "Top 10",
+                                        subtitle = topWindow.label,
+                                        onMore = onOpenDiscover,
+                                    ) {
+                                        HomeTopWindowChips(
+                                            selected = topWindow,
+                                            onSelect = { onTopWindowName(it.name) },
+                                        )
+                                        HomeRankRow(items = ranked, onOpen = openCatalog)
+                                    }
+                                }
+                            }
+                            "plan" -> if (planToWatch.isNotEmpty()) item(key = "plan", contentType = "posters") {
+                                HomeBlock(
+                                    title = "Plan to watch",
+                                    subtitle = "${planToWatch.size} waiting for you",
+                                ) {
+                                    HomePosterRow(
+                                        items = planToWatch.map { entry ->
+                                            AnimeSummary(
+                                                id = entry.anilistId,
+                                                title = entry.title,
+                                                coverImageUrl = entry.coverImageUrl,
+                                                episodes = null,
+                                                format = null,
+                                                averageScore = null,
+                                                malId = entry.malId,
+                                            )
+                                        },
+                                        onOpen = { anime ->
+                                            scope.launch {
+                                                val known = site.anikitty.app.data.demo.DemoLibrary.find(anime.id)
+                                                onOpen(known ?: aniList.media(anime.id) ?: anime, null)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            "network" -> networkRow?.let { (name, logo, shows) ->
+                                val shownNetwork = shows.filter { it.onShelf(shelf) }
+                                if (shownNetwork.isEmpty()) return@let
+                                item(key = "network", contentType = "network") {
+                                    HomeBlock(title = name, subtitle = "Same network") {
+                                        if (!logo.isNullOrBlank()) {
+                                            coil.compose.AsyncImage(
+                                                model = logo,
+                                                contentDescription = name,
+                                                modifier = Modifier
+                                                    .padding(horizontal = 16.dp)
+                                                    .padding(bottom = 8.dp)
+                                                    .height(28.dp),
+                                            )
+                                        }
+                                        HomePosterRow(
+                                            items = shownNetwork,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "collection" -> collection?.let { (name, shows) ->
+                                val shownCollection = shows.filter { it.onShelf(shelf) }
+                                if (shownCollection.isNotEmpty()) item(key = "collection", contentType = "collection") {
+                                    HomeBlock(title = name, subtitle = "Same collection") {
+                                        HomePosterRow(
+                                            items = shownCollection,
+                                            onOpen = openCatalog,
+                                            subById = seasonSubById,
+                                            dubById = seasonDubById,
+                                            releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                            }
+                            "genres" -> item(key = "genres", contentType = "chips") {
+                                HomeBlock(title = "Genres") {
+                                    HomeGenreRow(
+                                        names = listOf(
+                                            "Action",
+                                            "Romance",
+                                            "Fantasy",
+                                            "Comedy",
+                                            "Drama",
+                                            "Adventure",
+                                            "Mystery",
+                                            "Slice of Life",
+                                        ),
+                                        onOpen = onOpenGenre,
+                                    )
+                                }
+                            }
                         }
                     }
                     if (enabledSections.isEmpty()) {
@@ -3384,27 +3492,6 @@ private fun HomeFeed(
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                             )
-                        }
-                    } else if (shelf != HomeShelf.All) {
-                        val hasShelfRows = heroItems.isNotEmpty() ||
-                            latestSlots.isNotEmpty() ||
-                            latestDubSlots.isNotEmpty() ||
-                            topAiringItems.isNotEmpty() ||
-                            upcomingItems.isNotEmpty() ||
-                            rankedSource.any { it.onShelf(shelf) } ||
-                            topRated.any { it.onShelf(shelf) } ||
-                            because?.second?.any { it.onShelf(shelf) } == true ||
-                            networkRow?.third?.any { it.onShelf(shelf) } == true ||
-                            collection?.second?.any { it.onShelf(shelf) } == true ||
-                            seasonRail.any { it.onShelf(shelf) } ||
-                            forYou.any { it.onShelf(shelf) }
-                        if (!hasShelfRows) {
-                            item(key = "empty-shelf", contentType = "note") {
-                                KittyEmptyState(
-                                    title = "Nothing on ${shelf.label}",
-                                    body = "This shelf only keeps titles that match. All still has the full home.",
-                                )
-                            }
                         }
                     }
                 }
