@@ -507,7 +507,7 @@ private fun DiscoverHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(300.dp)
                 .clip(RoundedCornerShape(22.dp)),
         ) {
             HeroBanner(
