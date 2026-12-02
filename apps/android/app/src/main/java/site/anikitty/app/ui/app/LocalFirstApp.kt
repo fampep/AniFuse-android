@@ -299,8 +299,6 @@ fun LocalFirstApp(
     var libraryFilter by rememberSaveable { mutableStateOf("all") }
     var homeShelfName by rememberSaveable { mutableStateOf(HomeShelf.All.name) }
     var homeTopName by rememberSaveable { mutableStateOf(HomeTopWindow.Season.name) }
-    /** Non-null while a home shelf owns the screen; Back returns to the shelves directory. */
-    var homeSectionPage by rememberSaveable { mutableStateOf<String?>(null) }
     val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     /** Prior detail frames when drilling into related / other seasons. */
     var detailBackStack by remember { mutableStateOf<List<Screen.Detail>>(emptyList()) }
@@ -2654,6 +2652,8 @@ private fun HomeFeed(
 ) {
     val context = LocalContext.current
     if (!demo) HomeShelfMemory.hydrate(context.filesDir)
+    /** Non-null while a home shelf owns the screen; Back returns to the shelves directory. */
+    var homeSectionPage by rememberSaveable { mutableStateOf<String?>(null) }
     val warmShelves = !demo && HomeShelfMemory.trending.isNotEmpty()
     var loading by remember { mutableStateOf(!warmShelves) }
     var refreshing by remember { mutableStateOf(false) }
