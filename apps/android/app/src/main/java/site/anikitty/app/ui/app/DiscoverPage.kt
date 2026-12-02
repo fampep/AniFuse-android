@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -99,6 +102,7 @@ private val DISCOVER_CATEGORIES = listOf(
     "Trending",
     "Popular",
     "Top Rated",
+    "Top 100",
     "Seasonal",
     "Upcoming",
     "Recently Added",
@@ -178,6 +182,10 @@ fun DiscoverFeed(
     var applied by remember { mutableStateOf(DiscoverFilter()) }
     var filtered by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var filtering by remember { mutableStateOf(false) }
+    var topHundred by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
+    var topLoading by remember { mutableStateOf(false) }
+    var topError by remember { mutableStateOf<String?>(null) }
+    var topAttempt by remember { mutableStateOf(0) }
     val filterJob = remember { FilterJob() }
 
     fun reload() {
@@ -282,6 +290,28 @@ fun DiscoverFeed(
     }
 
     LaunchedEffect(Unit) { reload() }
+
+    LaunchedEffect(category, topAttempt) {
+        if (category != "Top 100" || applied.active() || topHundred.isNotEmpty()) return@LaunchedEffect
+        if (demo) {
+            topHundred = site.anikitty.app.data.demo.DemoLibrary.catalog
+            return@LaunchedEffect
+        }
+        topLoading = true
+        topError = null
+        topHundred = runCatching {
+            coroutineScope {
+                val first = async { aniList.browse(sort = "SCORE_DESC", perPage = 50, page = 1) }
+                val second = async { aniList.browse(sort = "SCORE_DESC", perPage = 50, page = 2) }
+                (first.await() + second.await()).distinctBy { it.id }.take(100)
+            }
+        }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            topError = friendlyFailure(e.message)
+            emptyList()
+        }
+        topLoading = false
+    }
 
     val pool = remember(trending, popular) {
         (trending + popular).distinctBy { it.id }
@@ -413,7 +443,72 @@ fun DiscoverFeed(
                         DiscoverGenreGrid(onOpenGenre)
                     }
                 }
-                if (category != "Genres" || applied.active()) {
+                if (category == "Top 100" && !applied.active()) {
+                    item(key = "top100-head") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Top 100",
+                                    color = palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                )
+                                Text(
+                                    "Ranked by AniList score",
+                                    color = palette.muted,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            if (topHundred.isNotEmpty()) {
+                                Text(
+                                    "${topHundred.size} titles",
+                                    color = palette.muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                    if (topLoading && topHundred.isEmpty()) {
+                        item(key = "top100-loading") {
+                            Column(
+                                Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                repeat(8) {
+                                    ShimmerBox(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .clip(RoundedCornerShape(12.dp)),
+                                    )
+                                }
+                            }
+                        }
+                    } else if (topError != null && topHundred.isEmpty()) {
+                        item(key = "top100-error") {
+                            KittyEmptyState(
+                                title = "Couldn't load the ranking",
+                                body = topError ?: "Check your connection and try again.",
+                                actionLabel = "Try again",
+                                onAction = { topAttempt += 1 },
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            topHundred,
+                            key = { _, anime -> "top-${anime.id}" },
+                        ) { index, anime ->
+                            TopRankRow(rank = index + 1, anime = anime) { openTitle(anime) }
+                        }
+                    }
+                }
+                if (applied.active() || (category != "Genres" && category != "Top 100")) {
                 item(key = "status") {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -689,6 +784,71 @@ private fun discoverFormatLabel(raw: String): String =
         "ONA" -> "ONA"
         else -> raw.lowercase().replaceFirstChar { it.uppercase() }
     }
+
+@Composable
+private fun TopRankRow(rank: Int, anime: AnimeSummary, onOpen: () -> Unit) {
+    val palette = LocalKittyPalette.current
+    val top = rank <= 3
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .spacePress(onOpen)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            rank.toString(),
+            color = if (top) palette.accent else palette.muted,
+            fontWeight = FontWeight.Black,
+            fontSize = if (top) 20.sp else 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(34.dp),
+        )
+        KittyImage(
+            url = anime.coverImageUrl,
+            contentDescription = anime.title,
+            widthPx = 160,
+            heightPx = 226,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(46.dp)
+                .height(64.dp)
+                .clip(RoundedCornerShape(9.dp)),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                anime.title,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            val bits = listOfNotNull(
+                anime.format?.let { discoverFormatLabel(it) }?.takeIf { it.isNotBlank() },
+                anime.seasonYear?.toString(),
+                anime.averageScore?.let { "$it%" },
+            )
+            Text(
+                bits.joinToString(" · "),
+                color = palette.muted,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.faint,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
 
 @Composable
 private fun DiscoverGenreGrid(onOpenGenre: (String) -> Unit) {
