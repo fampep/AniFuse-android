@@ -112,21 +112,6 @@ fun DiagnosticsPage(
                                 clipboard.setText(AnnotatedString(AppLog.toText(context)))
                             },
                         )
-                        SpaceChromeAction(
-                            label = "Share",
-                            onClick = {
-                                runCatching {
-                                    val send = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "AniFuse diagnostics")
-                                        putExtra(Intent.EXTRA_TEXT, AppLog.toText(context))
-                                    }
-                                    context.startActivity(
-                                        Intent.createChooser(send, "Share diagnostics"),
-                                    )
-                                }
-                            },
-                        )
                     }
                 },
             )
@@ -157,6 +142,33 @@ fun DiagnosticsPage(
                     color = palette.faint,
                     fontSize = 12.sp,
                 )
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SpaceChromeAction(
+                        label = "Share",
+                        onClick = {
+                            runCatching {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "AniFuse diagnostics")
+                                    putExtra(Intent.EXTRA_TEXT, AppLog.toText(context))
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(send, "Share diagnostics"),
+                                )
+                            }
+                        },
+                    )
+                    SpaceChromeAction(
+                        label = "Clear log",
+                        onClick = {
+                            AppLog.clear()
+                            entries = emptyList()
+                        },
+                    )
+                }
             }
         }
         item {
@@ -173,14 +185,6 @@ fun DiagnosticsPage(
                         onClick = { filter = category },
                     )
                 }
-                SpaceChip(
-                    label = "Clear log",
-                    selected = false,
-                    onClick = {
-                        AppLog.clear()
-                        entries = emptyList()
-                    },
-                )
             }
         }
         if (shown.isEmpty()) {
