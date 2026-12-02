@@ -123,7 +123,7 @@ fun StageProgressBar(
                 .fillMaxWidth(animated)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.White.copy(alpha = 0.72f), Color.White),
+                        listOf(Color.White.copy(alpha = 0.85f), site.anikitty.app.ui.theme.KittyAccent),
                     ),
                 ),
         )
