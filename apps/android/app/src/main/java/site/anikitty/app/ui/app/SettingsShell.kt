@@ -819,6 +819,7 @@ internal fun SettingsFeed(
                             onOpenInbox = onOpenInbox,
                             onOpenDownloads = { onOpenLibrary("downloads") },
                             onOpenForum = onOpenForum,
+                            onOpenBuilds = onOpenBuilds,
                         )
                     }
                 }
@@ -1402,6 +1403,7 @@ private fun SettingsHubBody(
     onOpenInbox: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenForum: (() -> Unit)? = null,
+    onOpenBuilds: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -1500,7 +1502,12 @@ private fun SettingsHubBody(
             title = "What's new",
             detail = "Release notes for v${BuildConfig.VERSION_NAME}",
             action = {
-                runCatching { uriHandler.openUri("https://anikitty.moe/#changelog") }
+                val open = onOpenBuilds
+                if (open != null) {
+                    open()
+                } else {
+                    runCatching { uriHandler.openUri("https://anikitty.moe/#changelog") }
+                }
             },
         ),
         HubEntry(

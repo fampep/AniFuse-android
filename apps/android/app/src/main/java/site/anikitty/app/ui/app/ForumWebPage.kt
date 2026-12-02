@@ -7,11 +7,14 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -27,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.KittySpace
 import org.json.JSONObject
 
 /**
@@ -50,6 +55,7 @@ fun ForumWebPage(
     val palette = LocalKittyPalette.current
     var web by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
     val seed = remember(token, username, avatarUrl) {
         if (token.isNullOrBlank() || username.isNullOrBlank()) {
             ""
@@ -106,35 +112,66 @@ fun ForumWebPage(
                     .background(palette.accent.copy(alpha = 0.75f)),
             )
         }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        databaseEnabled = true
-                        loadsImagesAutomatically = true
-                        userAgentString =
-                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                                "Chrome/131.0.0.0 Mobile Safari/537.36"
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                            loading = true
-                            if (seed.isNotBlank()) view?.evaluateJavascript(seed, null)
+        Box(modifier = Modifier.fillMaxSize()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            databaseEnabled = true
+                            loadsImagesAutomatically = true
+                            userAgentString =
+                                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                                    "Chrome/131.0.0.0 Mobile Safari/537.36"
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         }
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                loading = true
+                                if (seed.isNotBlank()) view?.evaluateJavascript(seed, null)
+                            }
 
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            loading = false
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                loading = false
+                                // The board reads the session on boot; write it again in
+                                // case a reload happened before the seed ran.
+                                if (seed.isNotBlank()) view?.evaluateJavascript(seed, null)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    loading = false
+                                    failed = true
+                                }
+                            }
                         }
+                        loadUrl(initialUrl)
+                        web = this
                     }
-                    loadUrl(initialUrl)
-                    web = this
-                }
-            },
-        )
+                },
+            )
+            if (failed) {
+                KittyEmptyState(
+                    title = "Can't reach the forum",
+                    body = "Check your connection. Your post stays saved on the site.",
+                    actionLabel = "Try again",
+                    onAction = {
+                        failed = false
+                        loading = true
+                        web?.reload()
+                    },
+                    modifier = Modifier
+                        .padding(KittySpace.lg)
+                        .align(androidx.compose.ui.Alignment.Center),
+                )
+            }
+        }
     }
 }
 

@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -328,6 +329,7 @@ fun ContinueWatchCard(
             )
             .semantics {
                 contentDescription = continueCardDescription(entry.title, line, time)
+                if (selected) stateDescription = "Selected"
             },
     ) {
         Box(

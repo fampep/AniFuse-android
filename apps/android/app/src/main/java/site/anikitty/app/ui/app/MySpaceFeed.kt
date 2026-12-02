@@ -109,6 +109,7 @@ internal fun HistoryFeed(
     var confirmClear by remember { mutableStateOf(false) }
     // Long-press a card to start selecting; tapping then toggles instead of opening.
     var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var confirmRemove by remember { mutableStateOf(false) }
     LaunchedEffect(accessToken, storedUserId, pendingFavouriteStamp, history) {
         val token = accessToken
         if (token.isNullOrBlank()) {
@@ -170,6 +171,15 @@ internal fun HistoryFeed(
     val dropped = history.filter { it.listStatus.equals("DROPPED", ignoreCase = true) }.forLibrary()
     val grouped = watching + completed + planning + paused + dropped
     val other = history.filter { entry -> grouped.none { it.anilistId == entry.anilistId } }.forLibrary()
+    val selectableIds = when (libraryFilter) {
+        "watching" -> watching
+        "plan" -> planning
+        "paused" -> paused
+        "done" -> completed
+        "dropped" -> dropped
+        "favourites" -> emptyList()
+        else -> history
+    }.map { it.anilistId }.toSet()
 
     LazyColumn(
         modifier = Modifier
@@ -221,6 +231,20 @@ internal fun HistoryFeed(
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f),
                     )
+                    val allPicked = selectableIds.isNotEmpty() && selected.containsAll(selectableIds)
+                    TextButton(
+                        onClick = {
+                            confirmRemove = false
+                            selected = if (allPicked) emptySet() else selectableIds
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            if (allPicked) "Clear" else "All",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     TextButton(
                         onClick = {
                             val targets = history.filter { it.anilistId in selected }
@@ -228,27 +252,40 @@ internal fun HistoryFeed(
                                 targets.forEach { entry ->
                                     historyDao.markEpisode(summaryFrom(entry), entry.episode)
                                 }
+                                confirmRemove = false
                                 selected = emptySet()
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
-                        Text("Mark watched", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Watched", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     TextButton(
                         onClick = {
-                            val ids = selected.toList()
-                            scope.launch {
-                                ids.forEach { historyDao.delete(it) }
-                                selected = emptySet()
+                            if (!confirmRemove) {
+                                confirmRemove = true
+                            } else {
+                                val ids = selected.toList()
+                                scope.launch {
+                                    ids.forEach { historyDao.delete(it) }
+                                    confirmRemove = false
+                                    selected = emptySet()
+                                }
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
-                        Text("Remove", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (confirmRemove) "Confirm" else "Remove",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                     TextButton(
-                        onClick = { selected = emptySet() },
+                        onClick = {
+                            confirmRemove = false
+                            selected = emptySet()
+                        },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
                         Text("Done", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -272,6 +309,8 @@ internal fun HistoryFeed(
                 ).forEach { (id, label) ->
                     Chip(label, selected = libraryFilter == id) {
                         confirmClear = false
+                        confirmRemove = false
+                        selected = emptySet()
                         onLibraryFilter(id)
                     }
                 }
@@ -283,6 +322,8 @@ internal fun HistoryFeed(
                 onValueChange = {
                     libraryQuery = it.take(80)
                     confirmClear = false
+                    confirmRemove = false
+                    selected = emptySet()
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
@@ -454,6 +495,7 @@ internal fun HistoryFeed(
                         selectable = selected.isNotEmpty(),
                         selected = entry.anilistId in selected,
                         onToggleSelect = {
+                            confirmRemove = false
                             selected = if (entry.anilistId in selected) {
                                 selected - entry.anilistId
                             } else {

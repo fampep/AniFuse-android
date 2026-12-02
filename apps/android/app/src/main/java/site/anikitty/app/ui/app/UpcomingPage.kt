@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,6 +84,11 @@ fun UpcomingPage(
         }
     }
     val groups = remember(visible) { groupUpcoming(visible) }
+    val formatCounts = remember(items) {
+        items.orEmpty()
+            .groupingBy { it.first.format?.uppercase().orEmpty() }
+            .eachCount()
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -101,17 +108,19 @@ fun UpcomingPage(
             }
         }
         item(key = "upcoming-filters") {
+            val total = items.orEmpty().size
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(
-                    "all" to "All",
-                    "TV" to "TV",
-                    "MOVIE" to "Movies",
-                    "ONA" to "ONA",
+                    "all" to "All $total",
+                    "TV" to "TV ${formatCounts["TV"] ?: 0}",
+                    "MOVIE" to "Movies ${formatCounts["MOVIE"] ?: 0}",
+                    "ONA" to "ONA ${formatCounts["ONA"] ?: 0}",
                 ).forEach { (value, label) ->
                     SpaceChip(
                         label = label,

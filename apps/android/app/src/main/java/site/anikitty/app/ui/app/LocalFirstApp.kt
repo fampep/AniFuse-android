@@ -1562,6 +1562,7 @@ fun LocalFirstApp(
                         forumUrl = "https://anikitty.moe/forum.html?ref=settings"
                         screen = Screen.Forum
                     },
+                    onOpenBuilds = { screen = Screen.Builds },
                     homeLayout = homeLayout,
                     accountStore = accountStore,
                     accountApi = accountApi,
