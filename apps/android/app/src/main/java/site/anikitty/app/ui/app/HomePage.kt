@@ -41,6 +41,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockOutline
+import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
+import androidx.compose.ui.graphics.vector.ImageVector
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsSearchSparkleOutline
@@ -209,6 +212,7 @@ internal fun HomeQuickLinks(
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
         HomeQuickLink(
+            icon = FluentuiSystemIconsCalendarClockOutline,
             label = "Upcoming",
             detail = if (upcomingCount > 0) {
                 "$upcomingCount announced"
@@ -219,6 +223,7 @@ internal fun HomeQuickLinks(
             modifier = Modifier.weight(1f),
         )
         HomeQuickLink(
+            icon = FluentuiSystemIconsMoviesAndTvOutline,
             label = "Schedule",
             detail = if (airingCount > 0) {
                 "$airingCount airing today"
@@ -233,6 +238,7 @@ internal fun HomeQuickLinks(
 
 @Composable
 private fun HomeQuickLink(
+    icon: ImageVector,
     label: String,
     detail: String,
     onClick: () -> Unit,
@@ -240,25 +246,61 @@ private fun HomeQuickLink(
 ) {
     val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(KittyRadius.button)
-    Column(
+    Row(
         modifier = modifier
             .clip(shape)
             .background(palette.surface.copy(alpha = 0.55f))
-            .border(0.5.dp, palette.hairline, shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.05f),
+                        androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                ),
+            )
+            .border(0.8.dp, palette.hairline, shape)
             .spacePress(onClick)
-            .padding(horizontal = KittySpace.md, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-        )
-        Text(
-            text = detail,
-            color = palette.muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 1.dp),
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.text.copy(alpha = 0.08f))
+                .border(0.6.dp, palette.text.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = palette.text,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                letterSpacing = (-0.1).sp,
+            )
+            Text(
+                text = detail,
+                color = palette.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.faint,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
