@@ -104,6 +104,21 @@ class KaaPlaybackTest {
     }
 
     @Test
+    fun captionsFromTheEpisodePageAreHtmlEscapedAndEnglishFirst() {
+        val page = "{&quot;subtitles&quot;:[1,[[0,{&quot;language&quot;:[0,&quot;jpn&quot;]," +
+            "&quot;name&quot;:[0,&quot;Japanese&quot;]," +
+            "&quot;src&quot;:[0,&quot;https://subst.krussdomi.com/x/ja.vtt&quot;]}]," +
+            "[0,{&quot;language&quot;:[0,&quot;eng&quot;]," +
+            "&quot;name&quot;:[0,&quot;English&quot;]," +
+            "&quot;src&quot;:[0,&quot;https://subst.krussdomi.com/x/en.vtt&quot;]}]]]}"
+        val tracks = kaaSubtitles(page)
+        assertEquals(listOf("en", "ja"), tracks.map { it.language })
+        assertEquals(listOf("English", "Japanese"), tracks.map { it.label })
+        assertEquals("en", kaaLanguage("ENG"))
+        assertEquals("und", kaaLanguage(""))
+    }
+
+    @Test
     fun challengePageIsBlockedAndAMissIsNot() {
         assertTrue(kaaBlocked(403, "<html>Just a moment...</html>"))
         assertTrue(kaaBlocked(200, "<html>challenge-platform</html>"))

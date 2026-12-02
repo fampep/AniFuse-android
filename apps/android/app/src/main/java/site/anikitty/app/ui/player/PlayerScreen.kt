@@ -418,6 +418,7 @@ fun PlayerScreen(
     )
     var error by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
+    var readyLoggedIndex by remember { mutableIntStateOf(-1) }
     var playing by remember { mutableStateOf(true) }
     var controlsVisible by remember { mutableStateOf(true) }
     var chromeFocused by remember { mutableStateOf(false) }
@@ -3223,6 +3224,17 @@ fun PlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     durationMs = activePlayer?.duration?.coerceAtLeast(0L) ?: 0L
                     error = null
+                    val readyIndex = if (isCasting) latestSourceIndex else sourceIndex
+                    if (readyIndex != readyLoggedIndex) {
+                        readyLoggedIndex = readyIndex
+                        val playingSource =
+                            (if (isCasting) latestSources else playlist).getOrNull(readyIndex)
+                        AppLog.info(
+                            LogCategory.PLAYER,
+                            "Playing E$episode via ${playingSource?.serverName ?: "source"} " +
+                                "(${playingSource?.quality ?: "auto"})",
+                        )
+                    }
                     // Do not clear offlineRetried here — seek/prepare READY would
                     // spend the one-shot hold before a holey download errors again.
                     // Local ExoPlayer stays ready while Chromecast plays. Do not

@@ -311,16 +311,21 @@ internal fun kaaBestVariant(playlist: String): String {
 
 internal fun kaaSubtitles(html: String): List<SubtitleTrack> {
     if (html.isBlank()) return emptyList()
+    // The episode page embeds its flight data as HTML-escaped JSON, so
+    // `&quot;` has to become a real quote before the caption regex can see it.
     val decoded = html
         .replace("\\u0026", "&")
         .replace("\\/", "/")
+        .replace("&quot;", "\"")
+        .replace("&#34;", "\"")
+        .replace("&#39;", "'")
         .replace("&amp;", "&")
     val pattern = Regex(
         """"language":\[0,"([^"]*)"\],"name":\[0,"([^"]*)"\],"src":\[0,"(https?:[^"]+\.vtt)"\]""",
         RegexOption.IGNORE_CASE,
     )
     return pattern.findAll(decoded).map { match ->
-        val language = match.groupValues[1].ifBlank { "und" }
+        val language = kaaLanguage(match.groupValues[1])
         val label = match.groupValues[2].ifBlank { language }
         SubtitleTrack(
             url = match.groupValues[3],
@@ -328,7 +333,22 @@ internal fun kaaSubtitles(html: String): List<SubtitleTrack> {
             language = language,
             mimeType = "text/vtt",
         )
-    }.distinctBy { it.url }.toList()
+    }.distinctBy { it.url }
+        // Match the rest of the app: English first, original audio second.
+        .sortedByDescending { it.language == "en" }
+        .toList()
+}
+
+/** krussdomi publishes ISO 639-2 codes; the player speaks 639-1. */
+internal fun kaaLanguage(raw: String): String = when (raw.trim().lowercase()) {
+    "", "und" -> "und"
+    "eng" -> "en"
+    "jpn" -> "ja"
+    "spa" -> "es"
+    "por" -> "pt"
+    "fre", "fra" -> "fr"
+    "ger", "deu" -> "de"
+    else -> raw.trim()
 }
 
 internal fun kaaPlayable(
