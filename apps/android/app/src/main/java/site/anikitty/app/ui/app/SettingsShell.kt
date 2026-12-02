@@ -545,6 +545,7 @@ internal fun SettingsFeed(
     onOpenProviders: () -> Unit = {},
     onOpenLibrary: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
+    onOpenForum: () -> Unit = {},
     homeLayout: HomeLayoutStore,
     openAccountTick: Int = 0,
     onExportProgress: () -> Unit = {},
@@ -817,6 +818,7 @@ internal fun SettingsFeed(
                             onOpen = { page = it },
                             onOpenInbox = onOpenInbox,
                             onOpenDownloads = { onOpenLibrary("downloads") },
+                            onOpenForum = onOpenForum,
                         )
                     }
                 }
@@ -1399,6 +1401,7 @@ private fun SettingsHubBody(
     onOpen: (String) -> Unit,
     onOpenInbox: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onOpenForum: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -1480,7 +1483,16 @@ private fun SettingsHubBody(
             icon = FluentuiSystemIconsShareOutline,
             title = "Forum & feedback",
             detail = "Report bugs, problems and ideas",
-            action = { runCatching { uriHandler.openUri("https://anikitty.moe/forum.html?ref=settings") } },
+            action = {
+                val open = onOpenForum
+                if (open != null) {
+                    open()
+                } else {
+                    runCatching {
+                        uriHandler.openUri("https://anikitty.moe/forum.html?ref=settings")
+                    }
+                }
+            },
         ),
         HubEntry(
             group = "About",

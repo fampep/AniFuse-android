@@ -1,0 +1,116 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.app
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import site.anikitty.app.ui.theme.LocalKittyPalette
+import org.json.JSONObject
+
+/**
+ * The public feedback board, in the app.
+ *
+ * The site owns the board (accounts, posts, votes), so this is the real page
+ * rather than a second client that could drift. The account session is written
+ * into the page's localStorage before its scripts run, so a signed-in AniFuse
+ * user lands on the composer instead of a login form.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun ForumWebPage(
+    token: String?,
+    username: String?,
+    avatarUrl: String?,
+    onBack: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    var web by remember { mutableStateOf<WebView?>(null) }
+    val seed = remember(token, username, avatarUrl) {
+        if (token.isNullOrBlank() || username.isNullOrBlank()) {
+            ""
+        } else {
+            val user = JSONObject()
+                .put("username", username)
+                .put("avatar_url", avatarUrl.orEmpty())
+                .toString()
+            """
+            try {
+              localStorage.setItem('anifuse_account_token', ${jsString(token)});
+              localStorage.setItem('anifuse_account_user', ${jsString(user)});
+            } catch (e) {}
+            """.trimIndent()
+        }
+    }
+
+    BackHandler {
+        val view = web
+        if (view != null && view.canGoBack()) view.goBack() else onBack()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.page),
+    ) {
+        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+            SpacePageHeader(
+                title = "Forum",
+                subtitle = "Bugs, problems and ideas",
+                onBack = onBack,
+                eyebrow = "TALK",
+            )
+        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        databaseEnabled = true
+                        loadsImagesAutomatically = true
+                        userAgentString =
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                                "Chrome/131.0.0.0 Mobile Safari/537.36"
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            if (seed.isNotBlank()) view?.evaluateJavascript(seed, null)
+                        }
+                    }
+                    loadUrl("https://anikitty.moe/forum.html?ref=app")
+                    web = this
+                }
+            },
+        )
+    }
+}
+
+private fun jsString(value: String): String {
+    val escaped = value
+        .replace("\\", "\\\\")
+        .replace("'", "\\'")
+        .replace("\n", "\\n")
+        .replace("\r", "")
+        .replace("<", "\\u003c")
+    return "'$escaped'"
+}

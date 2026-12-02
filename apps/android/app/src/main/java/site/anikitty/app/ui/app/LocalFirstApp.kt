@@ -247,6 +247,7 @@ private sealed class Screen {
     data object Providers : Screen()
     data object Inbox : Screen()
     data object Upcoming : Screen()
+    data object Forum : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1113,6 +1114,7 @@ fun LocalFirstApp(
         screen == Screen.Providers ||
         screen == Screen.Inbox ||
         screen == Screen.Upcoming ||
+        screen == Screen.Forum ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1126,7 +1128,7 @@ fun LocalFirstApp(
             screen is Screen.Detail -> popDetailOrTabs()
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
-                screen == Screen.Upcoming -> screen = Screen.Tabs
+                screen == Screen.Upcoming || screen == Screen.Forum -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
@@ -1231,6 +1233,28 @@ fun LocalFirstApp(
                 DockOverlay(
                     tabs = tabs,
                     selectedId = "home",
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.Forum -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                ForumWebPage(
+                    token = accountStore?.sessionToken,
+                    username = accountStore?.username,
+                    avatarUrl = accountStore?.avatarUrl,
+                    onBack = { screen = Screen.Tabs },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
                     profileImageUrl = profileAvatarUrl,
                     onSelect = { id ->
                         screen = Screen.Tabs
@@ -1530,6 +1554,7 @@ fun LocalFirstApp(
                         tab = "library"
                     },
                     onOpenInbox = { screen = Screen.Inbox },
+                    onOpenForum = { screen = Screen.Forum },
                     homeLayout = homeLayout,
                     accountStore = accountStore,
                     accountApi = accountApi,
