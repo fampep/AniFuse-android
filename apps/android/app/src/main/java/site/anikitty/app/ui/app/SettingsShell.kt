@@ -124,6 +124,7 @@ import site.anikitty.app.data.anifuse.AnifuseHealth
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.friendlyFailure
+import site.anikitty.app.data.anilist.AniListCodeExchange
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.anilist.AniListSync
 import site.anikitty.app.data.anilist.AniListSyncPhase
@@ -651,12 +652,33 @@ internal fun SettingsFeed(
     }
 
     fun linkAniListToken(raw: String) {
-        val token = raw.trim()
-        if (token.isEmpty()) return
+        val value = raw.trim()
+        if (value.isEmpty()) return
         scope.launch {
-            onLinkStatus("Linking AniList token…")
+            onLinkStatus("Linking AniList…")
             onLinkStatus(
                 runCatching {
+                    // The field accepts either a real access token (JWT) or the
+                    // short authorization code / pasted anikitty:// redirect.
+                    val looksLikeToken = value.startsWith("eyJ") ||
+                        (value.length > 120 && value.count { it == '.' } >= 2)
+                    val token = if (looksLikeToken) {
+                        value
+                    } else {
+                        val code = if (value.startsWith("anikitty://", ignoreCase = true)) {
+                            val uri = android.net.Uri.parse(value)
+                            uri.getQueryParameter("code")
+                                ?: uri.fragment
+                                    ?.split('&')
+                                    ?.firstOrNull { it.startsWith("code=") }
+                                    ?.substringAfter("code=")
+                                ?: value
+                        } else {
+                            value
+                        }
+                        onLinkStatus("Exchanging AniList code…")
+                        AniListCodeExchange.exchange(code)
+                    }
                     val viewer = aniList.viewer(token)
                         ?: error("AniList did not accept that token")
                     aniListAuth.saveViewer(token, viewer)

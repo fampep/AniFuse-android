@@ -219,7 +219,7 @@ internal fun AniListLinkCard(
                     if (tokenMode) {
                         "Hide token field"
                     } else {
-                        "Browser sign-in blocked? Use a token instead"
+                        "Browser sign-in blocked? Paste a token or code"
                     },
                     color = palette.muted,
                     fontSize = 12.sp,
@@ -232,7 +232,7 @@ internal fun AniListLinkCard(
                 onValueChange = { tokenDraft = it.trim() },
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 singleLine = true,
-                label = { Text("AniList access token") },
+                label = { Text("AniList token or code") },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = palette.text,
                     unfocusedTextColor = palette.text,
@@ -260,10 +260,10 @@ internal fun AniListLinkCard(
                         contentColor = palette.onAccent,
                     ),
                 ) {
-                    Text("Link token", fontWeight = FontWeight.Bold)
+                    Text("Link", fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = { AniListOAuth.openPinPage(context) }) {
-                    Text("Get token", color = palette.accent, fontSize = 12.sp)
+                TextButton(onClick = { AniListOAuth.openAuthorize(context) }) {
+                    Text("Get code", color = palette.accent, fontSize = 12.sp)
                 }
                 TextButton(
                     onClick = {
@@ -275,8 +275,9 @@ internal fun AniListLinkCard(
                 }
             }
             Text(
-                "AniList sometimes rejects the browser grant. Open \"Get token\", approve, " +
-                    "copy the access token, then Link token.",
+                "Some phones do not return from the browser. Open \"Get code\", approve, " +
+                    "then paste the code AniList shows (or the whole anikitty:// link). " +
+                    "An access token also works.",
                 color = palette.muted,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
