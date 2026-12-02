@@ -451,7 +451,7 @@ fun SpaceChip(
         fontSize = 13.sp,
         letterSpacing = 0.1.sp,
         modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 42.dp)
             .then(
                 if (selected) {
                     Modifier
