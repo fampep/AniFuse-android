@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,12 +28,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +71,8 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyBottomSheet
+import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.components.HeroBanner
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
@@ -287,119 +295,83 @@ fun DiscoverFeed(
     }
     val grid = (if (applied.active()) filtered else categoryItems).distinctBy { it.id }
 
+    var heroOverride by remember { mutableStateOf<AnimeSummary?>(null) }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val columns = posterColumns((maxWidth - 112.dp).coerceAtLeast(160.dp))
-    val openTitle by rememberUpdatedState(onOpen)
-    val posterRows = remember(grid, columns) { grid.chunked(columns) }
-    Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .widthIn(max = 1280.dp)
-            .align(Alignment.TopCenter)
-            .background(kittyPageBrush(LookState.look != "amoled"))
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            ),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "CATALOG",
-                    color = palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.8.sp,
-                )
-                Text(
-                    "Discover",
-                    color = palette.text,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 32.sp,
-                    letterSpacing = (-0.8).sp,
-                )
-            }
-            // SpaceHeaderChrome cluster — same floating grammar as Home / Search / Title / Settings.
-            SpaceHeaderChrome {
-                SpaceChromeIcon(onClick = onOpenSearch, size = 40.dp) {
-                    Icon(
-                        Icons.Outlined.Search,
-                        contentDescription = "Search",
-                        tint = palette.text,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                SpaceChromeIcon(
-                    onClick = { sheet = true },
-                    size = 40.dp,
-                    selected = sheet || applied.active(),
-                ) {
-                    Icon(
-                        Icons.Outlined.Tune,
-                        contentDescription = "Filters",
-                        tint = if (sheet || applied.active()) Color.Black else palette.text,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
+        val columns = posterColumns(maxWidth)
+        val openTitle by rememberUpdatedState(onOpen)
+        val posterRows = remember(grid, columns) { grid.chunked(columns) }
+        val hero = heroOverride?.takeIf { candidate -> grid.any { it.id == candidate.id } }
+            ?: grid.firstOrNull()
+        val related = remember(grid, hero?.id) {
+            grid.filter { it.id != hero?.id }.take(12)
         }
-        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .padding(start = 12.dp, end = 8.dp, bottom = bottomInset)
-                    .width(112.dp)
-                    .fillMaxHeight()
-                    .kittyGlassRail(shape = RoundedCornerShape(22.dp), elevation = 8.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = 1280.dp)
+                .align(Alignment.TopCenter)
+                .background(kittyPageBrush(LookState.look != "amoled"))
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                ),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                DISCOVER_CATEGORIES.forEach { name ->
-                    val on = !applied.active() && category == name
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (on) {
-                                    Modifier.stageFrosted(RoundedCornerShape(14.dp))
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .spacePress {
-                                category = name
-                                if (applied.active()) apply(DiscoverFilter())
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .width(2.dp)
-                                .height(14.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(if (on) Color.White else Color.Transparent),
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        "Discover",
+                        color = palette.text,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 30.sp,
+                        letterSpacing = (-0.8).sp,
+                    )
+                    Text(
+                        "Pick a lane, or let For You decide.",
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                SpaceHeaderChrome {
+                    SpaceChromeAction(
+                        "For You",
+                        onClick = {
+                            heroOverride = grid.randomOrNull() ?: pool.randomOrNull()
+                        },
+                    )
+                    SpaceChromeIcon(onClick = onOpenSearch, size = 40.dp) {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = "Search",
+                            tint = palette.text,
+                            modifier = Modifier.size(20.dp),
                         )
-                        Text(
-                            name,
-                            color = if (on) palette.text else palette.muted,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
+                    }
+                    SpaceChromeIcon(
+                        onClick = { sheet = true },
+                        size = 40.dp,
+                        selected = sheet || applied.active(),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Tune,
+                            contentDescription = "Filters",
+                            tint = if (sheet || applied.active()) Color.Black else palette.text,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = bottomInset),
             ) {
                 if (loading && trending.isEmpty()) {
                     item { ShimmerBox(modifier = Modifier.fillMaxWidth().padding(16.dp).height(96.dp)) }
-                    item { ShimmerBox(modifier = Modifier.fillMaxWidth().padding(16.dp).height(220.dp)) }
+                    item { ShimmerBox(modifier = Modifier.fillMaxWidth().padding(16.dp).height(260.dp)) }
                     return@LazyColumn
                 }
                 if (error != null && trending.isEmpty()) {
@@ -414,45 +386,37 @@ fun DiscoverFeed(
                     }
                     return@LazyColumn
                 }
-                item {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DiscoverDoor(
-                            icon = FluentuiSystemIconsCalendarClockFilled,
-                            title = "Airing schedule",
-                            subtitle = "Next 5 days",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = onOpenSchedule,
-                        )
-                        DiscoverDoor(
-                            icon = FluentuiSystemIconsStarFilled,
-                            title = "Surprise me",
-                            subtitle = "Random pick",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { if (pool.isNotEmpty()) onOpenRandom(pool.random()) },
-                        )
+                if (hero != null) {
+                    item(key = "hero-${hero.id}") {
+                        DiscoverHero(anime = hero, onOpen = { openTitle(hero) })
+                    }
+                    if (related.isNotEmpty()) {
+                        item(key = "related") {
+                            DiscoverRelatedRail(items = related, onOpen = { openTitle(it) })
+                        }
                     }
                 }
-                item {
+                item(key = "categories") {
+                    DiscoverCategoryRail(
+                        selected = category,
+                        filtersActive = applied.active(),
+                        onSelect = { name ->
+                            category = name
+                            if (applied.active()) apply(DiscoverFilter())
+                        },
+                    )
+                }
+                item(key = "status") {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (applied.active()) {
-                                    "${grid.size} filtered"
-                                } else {
-                                    "$category · ${grid.size}"
-                                },
+                                if (applied.active()) "${grid.size} filtered" else "$category · ${grid.size}",
                                 color = palette.text,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 20.sp,
-                                modifier = Modifier
-                                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                fontSize = 18.sp,
                             )
                             if (applied.active()) {
                                 Spacer(Modifier.weight(1f))
@@ -463,7 +427,7 @@ fun DiscoverFeed(
                                     fontSize = 13.sp,
                                     modifier = Modifier
                                         .spacePress { apply(DiscoverFilter()) }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
                                 )
                             }
                         }
@@ -473,10 +437,9 @@ fun DiscoverFeed(
                                 Text(
                                     labels.joinToString(" · "),
                                     color = palette.muted,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 4.dp),
                                 )
                             }
                         }
@@ -507,7 +470,6 @@ fun DiscoverFeed(
                 }
             }
         }
-    }
     }
 
     if (sheet) {
