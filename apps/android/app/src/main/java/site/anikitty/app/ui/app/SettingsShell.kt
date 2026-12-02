@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
+import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowTrending
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
@@ -547,6 +548,7 @@ internal fun SettingsFeed(
     onClose: () -> Unit = {},
     onOpenBuilds: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
     onOpenProviders: () -> Unit = {},
     onOpenLibrary: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
@@ -826,6 +828,7 @@ internal fun SettingsFeed(
                             onOpenForum = onOpenForum,
                             onOpenBuilds = onOpenBuilds,
                             onOpenDiagnostics = onOpenDiagnostics,
+                            onOpenStats = onOpenStats,
                         )
                     }
                 }
@@ -1411,6 +1414,7 @@ private fun SettingsHubBody(
     onOpenForum: (() -> Unit)? = null,
     onOpenBuilds: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
+    onOpenStats: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -1492,6 +1496,13 @@ private fun SettingsHubBody(
             title = "Data report",
             detail = "Everything stored · export / restore",
             action = { onOpen("data") },
+        ),
+        HubEntry(
+            group = "Community",
+            icon = FluentuiSystemIconsArrowTrending,
+            title = "Watch stats",
+            detail = "Hours, streak and most-watched shows",
+            action = { onOpenStats?.invoke() },
         ),
         HubEntry(
             group = "Community",

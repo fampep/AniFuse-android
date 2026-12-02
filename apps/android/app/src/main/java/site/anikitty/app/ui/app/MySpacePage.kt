@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
+import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowTrending
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.StageProgressBar
@@ -152,6 +153,7 @@ fun MySpaceFeed(
         onOpen(AnimeSummary(id = id, title = title, coverImageUrl = null, episodes = null, format = null, averageScore = null))
     },
     onOpenAccount: () -> Unit,
+    onOpenStats: () -> Unit = {},
     onSignOut: () -> Unit,
     onSeeAllContinue: () -> Unit = {},
     onBrowse: () -> Unit = {},
@@ -471,6 +473,14 @@ fun MySpaceFeed(
                         eyebrow = "YOUR STAGE",
                         trailing = {
                             SpaceHeaderChrome {
+                                SpaceChromeIcon(onClick = onOpenStats, size = 40.dp) {
+                                    Icon(
+                                        FluentuiSystemIconsArrowTrending,
+                                        contentDescription = "Watch stats",
+                                        tint = palette.muted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 SpaceChromeAction(
                                     if (selecting) "Cancel" else "Select",
                                     onClick = {

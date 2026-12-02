@@ -250,6 +250,7 @@ private sealed class Screen {
     data object Upcoming : Screen()
     data object Forum : Screen()
     data object Diagnostics : Screen()
+    data object Stats : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1121,6 +1122,7 @@ fun LocalFirstApp(
         screen == Screen.Upcoming ||
         screen == Screen.Forum ||
         screen == Screen.Diagnostics ||
+        screen == Screen.Stats ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1135,7 +1137,7 @@ fun LocalFirstApp(
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
                 screen == Screen.Upcoming || screen == Screen.Forum ||
-                screen == Screen.Diagnostics -> screen = Screen.Tabs
+                screen == Screen.Diagnostics || screen == Screen.Stats -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
@@ -1258,6 +1260,26 @@ fun LocalFirstApp(
                     token = accountStore?.sessionToken,
                     username = accountStore?.username,
                     avatarUrl = accountStore?.avatarUrl,
+                    onBack = { screen = Screen.Tabs },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.Stats -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                WatchStatsPage(
+                    history = history,
                     onBack = { screen = Screen.Tabs },
                 )
                 DockOverlay(
@@ -1489,6 +1511,7 @@ fun LocalFirstApp(
                 )
                 "library" -> MySpaceFeed(
                     history = history,
+                    onOpenStats = { screen = Screen.Stats },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
@@ -1578,6 +1601,7 @@ fun LocalFirstApp(
                     onClose = { tab = "home" },
                     onOpenBuilds = { screen = Screen.Builds },
                     onOpenDiagnostics = { screen = Screen.Diagnostics },
+                    onOpenStats = { screen = Screen.Stats },
                     onOpenProviders = { screen = Screen.Providers },
                     openAccountTick = openAccountTick,
                     onOpenLibrary = { filter ->
