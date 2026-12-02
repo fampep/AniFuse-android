@@ -4239,6 +4239,31 @@ fun PlayerScreen(
         )
     }
 
+    // Menu side effects live in a bundle so the sheet can move out of this file.
+    val menuActions = PlayerMenuActions(
+        openPage = { panel = it },
+        close = { panel = PlayerMenuPage.None },
+        lockControls = {
+            controlsLocked = true
+            panel = PlayerMenuPage.None
+            controlsVisible = false
+        },
+        screenshot = {
+            panel = PlayerMenuPage.None
+            capturePlayerFrame(context, playerViewRef)
+        },
+        enterPip = { enterPip() },
+        nextEpisode = {
+            panel = PlayerMenuPage.None
+            goNextEpisode()
+        },
+        openEpisodes = {
+            episodeJumpFocus = false
+            panel = PlayerMenuPage.Episodes
+        },
+        report = PlayerMenuActions.reportAction(context, onReport, title, episode),
+    )
+
     @Composable
     fun SettingsRoot(compact: Boolean) {
         val speedValue = if (kotlin.math.abs(playbackSpeed - 1f) < 0.01f) "Normal" else speedLabel(playbackSpeed)
@@ -4310,10 +4335,7 @@ fun PlayerScreen(
                 value = "E$episode",
                 icon = Icons.Outlined.VideoLibrary,
                 showChevron = true,
-                onClick = {
-                    episodeJumpFocus = false
-                    panel = PlayerMenuPage.Episodes
-                },
+                onClick = menuActions.openEpisodes,
             )
         }
         if (onNextEpisode != null && episode < totalEpisodes) {
@@ -4321,10 +4343,7 @@ fun PlayerScreen(
                 label = "Next episode",
                 icon = Icons.Outlined.SkipNext,
                 showChevron = true,
-                onClick = {
-                    panel = PlayerMenuPage.None
-                    goNextEpisode()
-                },
+                onClick = menuActions.nextEpisode,
             )
         }
         PlayerMenuRow(
@@ -4345,28 +4364,21 @@ fun PlayerScreen(
             label = "Lock controls",
             icon = Icons.Outlined.Lock,
             showChevron = true,
-            onClick = {
-                controlsLocked = true
-                panel = PlayerMenuPage.None
-                controlsVisible = false
-            },
+            onClick = menuActions.lockControls,
         )
         if (compact) {
             PlayerMenuRow(
                 label = "Screenshot",
                 icon = Icons.Outlined.PhotoCamera,
                 showChevron = true,
-                onClick = {
-                    panel = PlayerMenuPage.None
-                    capturePlayerFrame(context, playerViewRef)
-                },
+                onClick = menuActions.screenshot,
             )
             if (!playbackEnded && !castBlocks) {
                 PlayerMenuRow(
                     label = "Picture in picture",
                     icon = Icons.Outlined.PictureInPicture,
                     showChevron = true,
-                    onClick = { enterPip() },
+                    onClick = menuActions.enterPip,
                 )
             }
         }
@@ -4374,22 +4386,7 @@ fun PlayerScreen(
         PlayerMenuRow(
             label = "Report a problem",
             showChevron = true,
-            onClick = {
-                val url = playerReportUrl(title, episode)
-                val handler = onReport
-                if (handler != null) {
-                    handler(url)
-                } else {
-                    runCatching {
-                        context.startActivity(
-                            android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse(url),
-                            ),
-                        )
-                    }
-                }
-            },
+            onClick = menuActions.report,
         )
     }
 
