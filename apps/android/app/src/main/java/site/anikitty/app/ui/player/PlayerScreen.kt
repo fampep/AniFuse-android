@@ -5823,6 +5823,7 @@ fun PlayerScreen(
                         },
                         onSeekBack = { seekBy(-seekStepMs.toLong()) },
                         onSeekForward = { seekBy(seekStepMs.toLong()) },
+                        seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
                         onEpisodes = {
                             panel = PlayerMenuPage.Episodes
                             controlsVisible = true

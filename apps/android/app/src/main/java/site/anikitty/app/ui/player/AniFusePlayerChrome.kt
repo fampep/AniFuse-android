@@ -40,6 +40,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Lock
@@ -111,8 +114,9 @@ internal fun AniFusePlayerChrome(
     onLock: () -> Unit,
     onSettings: () -> Unit,
     onPlayPause: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSeekBack: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSeekForward: () -> Unit,
+    onSeekBack: () -> Unit,
+    onSeekForward: () -> Unit,
+    seekStepSeconds: Int = 10,
     onEpisodes: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSources: () -> Unit,
@@ -161,13 +165,13 @@ internal fun AniFusePlayerChrome(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(176.dp)
+                .height(216.dp)
                 .background(
                     Brush.verticalGradient(
                         listOf(
                             Color.Transparent,
                             Color.Black.copy(alpha = 0.42f),
-                            Color.Black.copy(alpha = 0.82f),
+                            Color.Black.copy(alpha = 0.86f),
                         ),
                     ),
                 ),
@@ -276,44 +280,63 @@ internal fun AniFusePlayerChrome(
             }
         }
 
-        // v10 Default big-play — white disc inside a quiet halo ring.
+        // Center transport — one white disc between 10-second seeks.
         AnimatedVisibility(
             visible = !playing && !scrubbing,
-            enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.86f),
-            exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.92f),
+            enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
+            exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.94f),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(104.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                SeekDisc(
+                    icon = Icons.Outlined.Replay10,
+                    description = "Back ${seekStepSeconds}s",
+                    onClick = onSeekBack,
                 )
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .shadow(
-                            elevation = 18.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = 0.45f),
-                            spotColor = Color.Black.copy(alpha = 0.28f),
-                        )
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .spacePress(onClick = onPlayPause),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.PlayArrow,
-                        contentDescription = "Play",
-                        tint = Color.Black,
-                        // Optical nudge — play triangles read left-heavy when purely centered
-                        modifier = Modifier
-                            .size(36.dp)
-                            .graphicsLayer { translationX = 2.dp.toPx() },
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(112.dp)
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
                     )
+                    Box(
+                        Modifier
+                            .size(72.dp)
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .shadow(
+                                elevation = 22.dp,
+                                shape = CircleShape,
+                                clip = false,
+                                ambientColor = Color.Black.copy(alpha = 0.50f),
+                                spotColor = Color.Black.copy(alpha = 0.30f),
+                            )
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .spacePress(onClick = onPlayPause),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.PlayArrow,
+                            contentDescription = "Play",
+                            tint = Color.Black,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer { translationX = 2.dp.toPx() },
+                        )
+                    }
                 }
+                SeekDisc(
+                    icon = Icons.Outlined.Forward10,
+                    description = "Forward ${seekStepSeconds}s",
+                    onClick = onSeekForward,
+                )
             }
         }
 
@@ -344,86 +367,113 @@ internal fun AniFusePlayerChrome(
             }
         }
 
-        // v10 Default control bar — floating frosted pill, inset from edges
-        Row(
+        // Transport dock — scrubber on its own line, actions underneath.
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
                 .graphicsLayer { alpha = barAlpha }
-                .kittyFloatingChrome(shape = barShape, elevation = 16.dp)
-                .height(52.dp)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .kittyFloatingChrome(shape = RoundedCornerShape(26.dp), elevation = 20.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Vjs10BarIcon(
-                icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                description = if (playing) "Pause" else "Play",
-                onClick = onPlayPause,
-                width = controlW,
-                opticalPlayNudge = !playing,
-            )
-            if (onMute != null) {
-                Vjs10BarIcon(
-                    icon = if (muted) {
-                        Icons.AutoMirrored.Outlined.VolumeOff
-                    } else {
-                        Icons.AutoMirrored.Outlined.VolumeUp
-                    },
-                    description = if (muted) "Unmute" else "Mute",
-                    onClick = onMute,
-                    width = controlW,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiveClockText(
+                    player = player,
+                    scrubbing = scrubbing,
+                    scrubValue = scrubValue,
+                    durationMs = durationMs,
+                    currentOnly = true,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+                LiveTimeline(
+                    player = player,
+                    scrubbing = scrubbing,
+                    scrubValue = scrubValue,
+                    durationMs = durationMs,
+                    skipTimes = skipTimes,
+                    thumbnails = thumbnails,
+                    mediaUrl = mediaUrl,
+                    mediaHeaders = mediaHeaders,
+                    previewEngine = previewEngine,
+                    onScrub = onScrub,
+                    onScrubFinished = onScrubFinished,
+                    showClock = false,
+                    thinScrubber = false,
+                    vjsScrubber = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .padding(horizontal = 6.dp),
+                )
+                LiveClockText(
+                    player = player,
+                    scrubbing = scrubbing,
+                    scrubValue = scrubValue,
+                    durationMs = durationMs,
+                    remainingOnly = true,
+                    modifier = Modifier.padding(end = 6.dp),
                 )
             }
-            Vjs10BarIcon(
-                icon = Icons.Outlined.ClosedCaption,
-                description = "Subtitles",
-                onClick = onSubtitles,
-                width = controlW,
-            )
-            LiveClockText(
-                player = player,
-                scrubbing = scrubbing,
-                scrubValue = scrubValue,
-                durationMs = durationMs,
-                currentOnly = true,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            LiveTimeline(
-                player = player,
-                scrubbing = scrubbing,
-                scrubValue = scrubValue,
-                durationMs = durationMs,
-                skipTimes = skipTimes,
-                thumbnails = thumbnails,
-                mediaUrl = mediaUrl,
-                mediaHeaders = mediaHeaders,
-                previewEngine = previewEngine,
-                onScrub = onScrub,
-                onScrubFinished = onScrubFinished,
-                showClock = false,
-                thinScrubber = false,
-                vjsScrubber = true,
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(horizontal = 6.dp),
-            )
-            LiveClockText(
-                player = player,
-                scrubbing = scrubbing,
-                scrubValue = scrubValue,
-                durationMs = durationMs,
-                remainingOnly = true,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            Vjs10BarIcon(
-                icon = Icons.Outlined.Settings,
-                description = "Settings",
-                onClick = onSettings,
-                width = controlW,
-            )
+                    .fillMaxWidth()
+                    .height(46.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Vjs10BarIcon(
+                    icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    description = if (playing) "Pause" else "Play",
+                    onClick = onPlayPause,
+                    width = 52.dp,
+                    iconSize = 26.dp,
+                    opticalPlayNudge = !playing,
+                )
+                Vjs10BarIcon(
+                    icon = Icons.Outlined.Replay10,
+                    description = "Back ${seekStepSeconds}s",
+                    onClick = onSeekBack,
+                )
+                Vjs10BarIcon(
+                    icon = Icons.Outlined.Forward10,
+                    description = "Forward ${seekStepSeconds}s",
+                    onClick = onSeekForward,
+                )
+                if (showEpisodes) {
+                    Vjs10BarIcon(
+                        icon = Icons.Outlined.VideoLibrary,
+                        description = "Episodes",
+                        onClick = onEpisodes,
+                    )
+                }
+                Vjs10BarIcon(
+                    icon = Icons.Outlined.ClosedCaption,
+                    description = "Subtitles",
+                    onClick = onSubtitles,
+                )
+                if (onMute != null) {
+                    Vjs10BarIcon(
+                        icon = if (muted) {
+                            Icons.AutoMirrored.Outlined.VolumeOff
+                        } else {
+                            Icons.AutoMirrored.Outlined.VolumeUp
+                        },
+                        description = if (muted) "Unmute" else "Mute",
+                        onClick = onMute,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Vjs10BarIcon(
+                    icon = Icons.Outlined.Settings,
+                    description = "Settings",
+                    onClick = onSettings,
+                )
+            }
         }
     }
 }
@@ -487,6 +537,29 @@ private fun Vjs10IconDisc(
             contentDescription = description,
             tint = tint,
             modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** Round glass twin used either side of the big play disc. */
+@Composable
+private fun SeekDisc(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .kittyFloatingChrome(shape = CircleShape, elevation = 12.dp)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp),
         )
     }
 }
