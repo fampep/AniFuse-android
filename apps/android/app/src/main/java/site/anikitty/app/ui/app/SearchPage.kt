@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -316,28 +317,168 @@ fun SearchFeed(
     Box(modifier = Modifier.fillMaxSize().background(palette.page)) {
         LazyVerticalGrid(
             state = gridState,
-            columns = if (asGrid) GridCells.Adaptive(100.dp) else GridCells.Fixed(1),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = (if (chips.isNotEmpty()) 208.dp else 164.dp) +
-                    if (suggestions.isNotEmpty()) 56.dp else 0.dp,
-                bottom = 124.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (asGrid) 16.dp else 10.dp),
+            columns = if (asGrid) GridCells.Adaptive(110.dp) else GridCells.Fixed(1),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 124.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (asGrid) 10.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (asGrid) 14.dp else 10.dp),
             modifier = Modifier
-                .fillMaxHeight()
+                .fillMaxSize()
                 .widthIn(max = 1200.dp)
                 .align(Alignment.TopCenter),
         ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(modifier = Modifier.statusBarsPadding().padding(top = 8.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                "Search",
+                                color = palette.text,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 30.sp,
+                                letterSpacing = (-0.8).sp,
+                            )
+                            Text(
+                                "Search by title, or narrow it down with filters.",
+                                color = palette.muted,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        SpaceHeaderChrome {
+                            SpaceChromeAction(
+                                if (asGrid) "List" else "Grid",
+                                onClick = { asGrid = !asGrid },
+                            )
+                            SpaceChromeAction(
+                                if (chips.isNotEmpty()) "Filters · ${chips.size}" else "Filters",
+                                onClick = { filtersOpen = true },
+                                selected = filtersOpen || pick.on(),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    BasicTextField(
+                        value = query,
+                        onValueChange = {
+                            query = it
+                            runSearch(it)
+                        },
+                        textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
+                        cursorBrush = SolidColor(palette.text),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .semantics { contentDescription = "Search titles" },
+                        decorationBox = { inner ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 10.dp)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = palette.muted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(Modifier.weight(1f)) {
+                                    if (query.isEmpty()) {
+                                        Text(
+                                            "Titles, genres, specials…",
+                                            color = palette.text.copy(alpha = 0.38f),
+                                            fontSize = 14.sp,
+                                        )
+                                    }
+                                    inner()
+                                }
+                                if (query.isNotEmpty()) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Clear search",
+                                        tint = palette.text.copy(alpha = 0.7f),
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clickable {
+                                                query = ""
+                                                runSearch("")
+                                            }
+                                            .padding(10.dp),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    if (suggestions.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            suggestions.forEach { anime ->
+                                SpaceChip(anime.title, selected = false) {
+                                    scope.launch { historyDao.touchFromCatalog(anime) }
+                                    onOpen(anime)
+                                }
+                            }
+                        }
+                    }
+                    if (chips.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            chips.forEach { chip ->
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 34.dp)
+                                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                                        .spacePress(chip.clear)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .semantics { contentDescription = "Remove ${chip.label}" },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        chip.label,
+                                        color = palette.text,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = null,
+                                        tint = palette.text.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    SearchFilterGrid(pick) { filtersOpen = true }
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
+
             if (loading && items.isEmpty() && showingResults) {
                 items(6) {
                     ShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (asGrid) 150.dp else 84.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .height(if (asGrid) 170.dp else 84.dp)
+                            .clip(RoundedCornerShape(14.dp)),
                     )
                 }
             } else if (error != null && items.isEmpty()) {
@@ -347,7 +488,7 @@ fun SearchFeed(
                         body = "Check your connection and try again.",
                         actionLabel = "Retry",
                         onAction = { runSearch(query) },
-                        modifier = Modifier.padding(top = 48.dp),
+                        modifier = Modifier.padding(top = 24.dp),
                     )
                 }
             } else if (showingResults && items.isEmpty() && !loading) {
@@ -358,35 +499,31 @@ fun SearchFeed(
                         body = "Try a shorter title, or clear the filters and browse what's trending.",
                         actionLabel = if (canClear) "Clear filters" else null,
                         onAction = if (canClear) ({ update(SearchPick()) }) else null,
-                        modifier = Modifier.padding(top = 28.dp),
+                        modifier = Modifier.padding(top = 12.dp),
                     )
                 }
             } else {
-                if (!showingResults && discover.isEmpty() && discoverError != null && !loading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        KittyEmptyState(
-                            title = discoverError ?: "Couldn't load suggestions",
-                            body = "Trending titles will show here when the catalog is reachable.",
-                            actionLabel = "Retry",
-                            onAction = { discoverTick++ },
-                            modifier = Modifier.padding(top = 28.dp),
-                        )
-                    }
-                }
                 if (showingResults && items.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
-                            Text(
-                                "${items.size}${if (!end) "+" else ""} results",
-                                color = palette.text,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 13.sp,
-                                letterSpacing = (-0.2).sp,
-                                modifier = Modifier
-                                    .padding(bottom = 4.dp)
-                                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Page $page",
+                                    color = palette.muted,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 1.1.sp,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "${items.size}${if (!end) "+" else ""} results",
+                                    color = palette.muted,
+                                    fontSize = 11.sp,
+                                )
+                            }
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -405,72 +542,45 @@ fun SearchFeed(
                                     )
                                 }
                             }
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
                 }
                 if (!showingResults && recent.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
-                        Text(
-                            "Recent",
-                            color = palette.text,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            letterSpacing = (-0.2).sp,
-                            modifier = Modifier
-                                .padding(bottom = 8.dp)
-                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            recent.forEach { saved ->
-                                SpaceChip(saved, selected = false) {
-                                    query = saved
-                                    runSearch(saved)
-                                }
-                            }
-                            SpaceChip("Clear", selected = true) { persistRecent(emptyList()) }
-                        }
-                        }
-                    }
-                }
-                if (!showingResults && discover.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
                             Text(
-                                "Browse by genre",
-                                color = palette.text,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 16.sp,
-                                letterSpacing = (-0.3).sp,
-                                modifier = Modifier
-                                    .padding(top = 8.dp, bottom = 8.dp)
-                                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                "Recent",
+                                color = palette.muted,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.2.sp,
+                                modifier = Modifier.padding(bottom = 8.dp),
                             )
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SearchGenres.take(11).forEach { genre ->
-                                    SpaceChip(
-                                        label = genre,
-                                        selected = genre in pick.genres,
-                                        onClick = {
-                                            val next = if (genre in pick.genres) {
-                                                pick.copy(genres = pick.genres - genre)
-                                            } else {
-                                                pick.copy(genres = pick.genres + genre)
-                                            }
-                                            update(next)
-                                        },
-                                    )
+                                recent.forEach { saved ->
+                                    SpaceChip(saved, selected = false) {
+                                        query = saved
+                                        runSearch(saved)
+                                    }
                                 }
+                                SpaceChip("Clear", selected = true) { persistRecent(emptyList()) }
                             }
                         }
+                    }
+                }
+                if (!showingResults && discover.isEmpty() && discoverError != null && !loading) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        KittyEmptyState(
+                            title = discoverError ?: "Couldn't load suggestions",
+                            body = "Trending titles will show here when the catalog is reachable.",
+                            actionLabel = "Retry",
+                            onAction = { discoverTick++ },
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
                     }
                 }
                 if (!showingResults && discover.isNotEmpty()) {
@@ -479,12 +589,9 @@ fun SearchFeed(
                             "Trending",
                             color = palette.text,
                             fontWeight = FontWeight.Black,
-                            fontSize = 16.sp,
-                            letterSpacing = (-0.3).sp,
-                            modifier = Modifier
-                                .padding(top = 8.dp, bottom = 8.dp)
-                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            fontSize = 15.sp,
+                            letterSpacing = (-0.2).sp,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
                         )
                     }
                 }
@@ -520,162 +627,8 @@ fun SearchFeed(
                                 .padding(vertical = 12.dp)
                                 .fillMaxWidth()
                                 .height(72.dp)
-                                .clip(RoundedCornerShape(16.dp)),
+                                .clip(RoundedCornerShape(14.dp)),
                         )
-                    }
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .wrapContentHeight()
-                .statusBarsPadding()
-                .padding(bottom = 8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        "FIND",
-                        color = palette.muted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.8.sp,
-                    )
-                    Text(
-                        "Search",
-                        color = palette.text,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 32.sp,
-                        letterSpacing = (-0.8).sp,
-                    )
-                }
-                SpaceHeaderChrome {
-                    SpaceChromeAction(
-                        if (asGrid) "List" else "Grid",
-                        onClick = { asGrid = !asGrid },
-                    )
-                    SpaceChromeAction(
-                        if (chips.isNotEmpty()) "Filters · ${chips.size}" else "Filters",
-                        onClick = { filtersOpen = true },
-                        selected = filtersOpen || pick.on(),
-                    )
-                }
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    runSearch(it)
-                },
-                textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(palette.text),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(56.dp)
-                    .semantics { contentDescription = "Search titles" },
-                decorationBox = { inner ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 12.dp)
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = palette.text.copy(alpha = 0.55f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    "Titles, genres, specials…",
-                                    color = palette.text.copy(alpha = 0.38f),
-                                    fontSize = 14.sp,
-                                )
-                            }
-                            inner()
-                        }
-                        if (query.isNotEmpty()) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "Clear search",
-                                tint = palette.text.copy(alpha = 0.7f),
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clickable {
-                                        query = ""
-                                        runSearch("")
-                                    }
-                                    .padding(10.dp),
-                            )
-                        }
-                    }
-                },
-            )
-            if (suggestions.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    suggestions.forEach { anime ->
-                        SpaceChip(anime.title, selected = false) {
-                            scope.launch { historyDao.touchFromCatalog(anime) }
-                            onOpen(anime)
-                        }
-                    }
-                }
-            }
-            if (chips.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
-                        .padding(horizontal = 4.dp, vertical = 3.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    chips.forEach { chip ->
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 36.dp)
-                                .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                                .spacePress(chip.clear)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .semantics { contentDescription = "Remove ${chip.label}" },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                chip.label,
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = null,
-                                tint = palette.text.copy(alpha = 0.75f),
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -804,6 +757,107 @@ private fun activeChips(pick: SearchPick, update: (SearchPick) -> Unit): List<Ac
 }
 
 @Composable
+private fun SearchFilterGrid(
+    pick: SearchPick,
+    onOpen: () -> Unit,
+) {
+    val genres = when {
+        pick.genres.isEmpty() -> "Any"
+        pick.genres.size == 1 -> pick.genres.first()
+        else -> "${pick.genres.size} selected"
+    }
+    val tags = when {
+        pick.tags.isEmpty() -> "Any"
+        pick.tags.size == 1 -> pick.tags.first()
+        else -> "${pick.tags.size} selected"
+    }
+    val year = if (pick.yearFrom == null && pick.yearTo == null) {
+        "Any"
+    } else {
+        "${pick.yearFrom ?: 1970} - ${pick.yearTo ?: 2026}"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterDoorRow(
+            listOf("Genres" to genres, "Tags" to tags),
+            onOpen = onOpen,
+        )
+        FilterDoorRow(
+            listOf(
+                "Formats" to (pick.format?.let(::formatLabel) ?: "Any"),
+                "Status" to (pick.status?.let(::statusLabel) ?: "Any"),
+            ),
+            onOpen = onOpen,
+        )
+        FilterDoorRow(
+            listOf("Year" to year, "Sort" to sortLabel(pick.sort)),
+            onOpen = onOpen,
+        )
+    }
+}
+
+@Composable
+private fun FilterDoorRow(
+    doors: List<Pair<String, String>>,
+    onOpen: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        doors.forEach { (label, value) ->
+            FilterDoor(
+                label = label,
+                value = value,
+                modifier = Modifier.weight(1f),
+                onClick = onOpen,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterDoor(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .kittyGlassRail(shape = RoundedCornerShape(12.dp), elevation = 0.dp)
+            .spacePress(onClick)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                label,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+            Text(
+                value,
+                color = palette.muted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = palette.muted,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
 private fun FilterChoice(
     title: String,
     values: List<String>,
@@ -882,97 +936,81 @@ private fun RangeBlock(
 @Composable
 private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Unit) {
     val palette = LocalKittyPalette.current
-    val aired = anime.airedLabel()
     val releasing = anime.status.equals("RELEASING", true)
-    val artShape = RoundedCornerShape(16.dp)
+    val artShape = RoundedCornerShape(14.dp)
     Column(
         Modifier
             .spacePress(onClick)
             .semantics {
-                contentDescription = searchResultDescription(anime.title, aired, anime.format, releasing, badge)
+                contentDescription = searchResultDescription(
+                    anime.title,
+                    anime.airedLabel(),
+                    anime.format,
+                    releasing,
+                    badge,
+                )
             },
     ) {
-        Box {
-            KittyImage(
-                url = anime.coverImageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                widthPx = 360,
-                heightPx = 540,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .sharedPoster(anime.id)
-                    .kittyFloatingChrome(shape = artShape, elevation = 12.dp),
-            )
-            val score = anime.averageScore?.takeIf { it > 0 }
-            if (score != null) {
-                Text(
-                    "★ $score",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            anime.title,
-            color = palette.text,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 15.sp,
-            modifier = Modifier.clearAndSetSemantics { },
+        KittyImage(
+            url = anime.coverImageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            widthPx = 360,
+            heightPx = 540,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .sharedPoster(anime.id)
+                .kittyFloatingChrome(shape = artShape, elevation = 10.dp),
         )
+        Spacer(Modifier.height(5.dp))
+        val meta = listOfNotNull(
+            anime.episodes?.takeIf { it > 0 }?.let { "$it ep" },
+            anime.format?.takeIf { it.isNotBlank() }?.let(::formatLabel),
+            anime.seasonYear?.toString(),
+        ).joinToString("  ·  ")
+        if (meta.isNotBlank()) {
+            Text(
+                meta,
+                color = palette.text.copy(alpha = 0.52f),
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+        }
         Row(
             modifier = Modifier.padding(top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!aired.isNullOrBlank()) {
-                Text(
-                    aired,
-                    color = palette.text.copy(alpha = 0.4f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics { },
-                )
-            }
-            anime.format?.takeIf { it.isNotBlank() }?.let { format ->
-                if (!aired.isNullOrBlank()) Spacer(Modifier.width(6.dp))
-                Text(
-                    formatLabel(format),
-                    color = palette.text.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
-            if (anime.status.equals("RELEASING", true)) {
-                Spacer(Modifier.width(5.dp))
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(palette.text),
-                )
-            }
+            Box(
+                Modifier
+                    .padding(end = 5.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (releasing) palette.accent else palette.text.copy(alpha = 0.28f),
+                    ),
+            )
+            Text(
+                anime.title,
+                color = palette.text,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 14.sp,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
         }
         badge?.let {
             Text(
                 it,
-                color = palette.text.copy(alpha = 0.7f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clearAndSetSemantics { },
+                color = palette.accent,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
             )
         }
     }
