@@ -1562,7 +1562,7 @@ private fun SettingsHubBody(
                 if (open != null) {
                     open()
                 } else {
-                    runCatching { uriHandler.openUri("https://anikitty.moe/#changelog") }
+                    runCatching { uriHandler.openUri("https://anikitty.moe/changelog.html") }
                 }
             },
         ),

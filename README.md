@@ -86,8 +86,8 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 
 | Channel | Get it | Notes |
 | --- | --- | --- |
-| **Stable** | [anikitty.moe](https://anikitty.moe/#builds) / [Forgejo releases](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
-| **Dev** | [anikitty.moe](https://anikitty.moe/#builds) / [rolling APK](https://anikitty.moe/builds/AniFuse_dev.apk) | Auto-built on every push to `main`. Can break. |
+| **Stable** | [anikitty.moe](https://anikitty.moe/builds.html) / [Forgejo releases](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
+| **Dev** | [anikitty.moe](https://anikitty.moe/builds.html) / [rolling APK](https://anikitty.moe/builds/AniFuse_dev.apk) | Auto-built on every push to `main`. Can break. |
 
 Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there, and the same page reads the public forge feed so **Building now** is visible before the APK lands.
 
