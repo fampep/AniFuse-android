@@ -10,6 +10,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +48,7 @@ fun ForumWebPage(
 ) {
     val palette = LocalKittyPalette.current
     var web by remember { mutableStateOf<WebView?>(null) }
+    var loading by remember { mutableStateOf(true) }
     val seed = remember(token, username, avatarUrl) {
         if (token.isNullOrBlank() || username.isNullOrBlank()) {
             ""
@@ -71,11 +77,29 @@ fun ForumWebPage(
             .background(palette.page),
     ) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+            val uriHandler = LocalUriHandler.current
             SpacePageHeader(
                 title = "Forum",
                 subtitle = "Bugs, problems and ideas",
                 onBack = onBack,
                 eyebrow = "TALK",
+                trailing = {
+                    SpaceHeaderChrome {
+                        SpaceChromeAction("Browser") {
+                            runCatching {
+                                uriHandler.openUri("https://anikitty.moe/forum.html?ref=app")
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        if (loading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(palette.accent.copy(alpha = 0.75f)),
             )
         }
         AndroidView(
@@ -94,7 +118,12 @@ fun ForumWebPage(
                     }
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            loading = true
                             if (seed.isNotBlank()) view?.evaluateJavascript(seed, null)
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            loading = false
                         }
                     }
                     loadUrl("https://anikitty.moe/forum.html?ref=app")

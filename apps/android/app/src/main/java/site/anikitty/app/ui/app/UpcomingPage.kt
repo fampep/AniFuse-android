@@ -64,6 +64,7 @@ fun UpcomingPage(
     var failed by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
     var planned by remember(plannedIds) { mutableStateOf(plannedIds) }
+    var formatFilter by remember { mutableStateOf("all") }
 
     LaunchedEffect(reloadKey) {
         items = null
@@ -72,7 +73,15 @@ fun UpcomingPage(
         items = result.getOrDefault(emptyList())
     }
 
-    val groups = remember(items) { groupUpcoming(items.orEmpty()) }
+    val visible = remember(items, formatFilter) {
+        val all = items.orEmpty()
+        if (formatFilter == "all") {
+            all
+        } else {
+            all.filter { it.first.format.equals(formatFilter, ignoreCase = true) }
+        }
+    }
+    val groups = remember(visible) { groupUpcoming(visible) }
 
     LazyColumn(
         modifier = Modifier
@@ -91,6 +100,27 @@ fun UpcomingPage(
                 )
             }
         }
+        item(key = "upcoming-filters") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    "all" to "All",
+                    "TV" to "TV",
+                    "MOVIE" to "Movies",
+                    "ONA" to "ONA",
+                ).forEach { (value, label) ->
+                    SpaceChip(
+                        label = label,
+                        selected = formatFilter.equals(value, ignoreCase = true),
+                        onClick = { formatFilter = value },
+                    )
+                }
+            }
+        }
 
         when {
             items == null -> item(key = "upcoming-loading") {
@@ -99,16 +129,21 @@ fun UpcomingPage(
 
             groups.isEmpty() -> item(key = "upcoming-empty") {
                 UpcomingNote(
-                    text = if (failed) {
-                        "Could not reach the catalog. Check your connection."
-                    } else {
-                        "Nothing announced yet. New seasons appear here first."
+                    text = when {
+                        failed -> "Could not reach the catalog. Check your connection."
+                        formatFilter != "all" -> "Nothing announced in this format yet."
+                        else -> "Nothing announced yet. New seasons appear here first."
                     },
-                    action = if (failed) {
-                        { reloadKey++ }
-                    } else {
-                        null
+                    action = when {
+                        failed -> {
+                            { reloadKey++ }
+                        }
+                        formatFilter != "all" -> {
+                            { formatFilter = "all" }
+                        }
+                        else -> null
                     },
+                    actionLabel = if (failed) "Try again" else "Show all",
                 )
             }
 
@@ -286,7 +321,7 @@ private fun UpcomingPlanChip(planned: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun UpcomingNote(text: String, action: (() -> Unit)? = null) {
+private fun UpcomingNote(text: String, action: (() -> Unit)? = null, actionLabel: String = "Try again") {
     val palette = LocalKittyPalette.current
     Column(
         modifier = Modifier
@@ -306,7 +341,7 @@ private fun UpcomingNote(text: String, action: (() -> Unit)? = null) {
         if (action != null) {
             val shape = RoundedCornerShape(KittyRadius.button)
             Text(
-                text = "Try again",
+                text = actionLabel,
                 color = palette.text,
                 style = KittyType.label,
                 modifier = Modifier
