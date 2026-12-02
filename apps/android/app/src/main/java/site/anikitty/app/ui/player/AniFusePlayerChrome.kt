@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -146,7 +148,23 @@ internal fun AniFusePlayerChrome(
     val barShape = RoundedCornerShape(22.dp)
     val controlW = 36.dp
 
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = maxWidth >= 700.dp
+        val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
+        val playSize = when {
+            wide -> 92.dp
+            shortLandscape -> 66.dp
+            else -> 76.dp
+        }
+        val playIcon = when {
+            wide -> 44.dp
+            shortLandscape -> 32.dp
+            else -> 38.dp
+        }
+        val haloSize = playSize + if (wide) 46.dp else 36.dp
+        val seekSize = if (wide) 60.dp else 50.dp
+        val dockMax = if (wide) 760.dp else 10000.dp
+        val dockVPad = if (shortLandscape) 8.dp else 12.dp
         // Cinematic scrims — white chrome stays legible over bright scenes.
         Box(
             Modifier
@@ -208,7 +226,7 @@ internal fun AniFusePlayerChrome(
                     Text(
                         text = title,
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = if (wide) 16.sp else 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.1).sp,
                         maxLines = 1,
@@ -307,21 +325,22 @@ internal fun AniFusePlayerChrome(
                     icon = Icons.Outlined.Replay10,
                     description = "Back ${seekStepSeconds}s",
                     onClick = onSeekBack,
+                    size = seekSize,
                 )
                 Box(contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
-                            .size(112.dp)
+                            .size(haloSize)
                             .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
                     )
                     Box(
                         Modifier
-                            .size(72.dp)
+                            .size(haloSize - 24.dp)
                             .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
                     )
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(playSize)
                             .shadow(
                                 elevation = 22.dp,
                                 shape = CircleShape,
@@ -339,7 +358,7 @@ internal fun AniFusePlayerChrome(
                             contentDescription = "Play",
                             tint = Color.Black,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(playIcon)
                                 .graphicsLayer { translationX = 2.dp.toPx() },
                         )
                     }
@@ -348,6 +367,7 @@ internal fun AniFusePlayerChrome(
                     icon = Icons.Outlined.Forward10,
                     description = "Forward ${seekStepSeconds}s",
                     onClick = onSeekForward,
+                    size = seekSize,
                 )
             }
         }
@@ -383,9 +403,10 @@ internal fun AniFusePlayerChrome(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .widthIn(max = dockMax)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .padding(horizontal = if (wide) 16.dp else 12.dp, vertical = dockVPad)
                 .graphicsLayer { alpha = barAlpha }
                 .kittyFloatingChrome(shape = RoundedCornerShape(26.dp), elevation = 20.dp)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -559,10 +580,11 @@ private fun SeekDisc(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
+    size: Dp = 52.dp,
 ) {
     Box(
         modifier = Modifier
-            .size(52.dp)
+            .size(size)
             .kittyFloatingChrome(shape = CircleShape, elevation = 12.dp)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -571,7 +593,7 @@ private fun SeekDisc(
             icon,
             contentDescription = description,
             tint = Color.White,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(if (size >= 58.dp) 28.dp else 24.dp),
         )
     }
 }
