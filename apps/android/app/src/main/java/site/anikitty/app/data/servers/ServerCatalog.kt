@@ -163,9 +163,10 @@ class ServerCatalog(
     }
 
     fun select(id: String) {
-        if (_resolvers.value.none { it.server.id == id }) return
-        prefs.edit().putString(KEY_SELECTED, id).apply()
-        _selectedId.update { id }
+        val clean = id.trim()
+        if (clean.isEmpty()) return
+        prefs.edit().putString(KEY_SELECTED, clean).apply()
+        _selectedId.update { clean }
     }
 
     /**
@@ -362,6 +363,11 @@ class ServerCatalog(
         val preferred = ordered.first()
         val preferredCold = preferred.server.id.lowercase() in down ||
             preferred.server.name.trim().lowercase() in down
+        // A selected provider is a pin, not just a suggestion: let it finish
+        // before the next extension starts. Shadow/credits races stay parallel.
+        val pinnedToSelection = avoidHost.isNullOrBlank() &&
+            preferredId.isNotBlank() &&
+            preferred.server.id.equals(preferredId, ignoreCase = true)
         // Warm next-ep leads open the full pack with no head-start delay.
         val headStartMs = resolveHeadStartMs(
             anyDown = down.isNotEmpty(),
@@ -370,8 +376,8 @@ class ServerCatalog(
         )
         val raced = raceHeadStart(
             count = ordered.size,
-            parallel = resolveParallel(ordered.size, warmLead),
-            headStartMs = headStartMs,
+            parallel = if (pinnedToSelection) 1 else resolveParallel(ordered.size, warmLead),
+            headStartMs = if (pinnedToSelection) 0L else headStartMs,
             timeoutMs = RESOLVE_TIMEOUT_MS,
         ) { index ->
             val resolver = ordered[index]
@@ -573,7 +579,7 @@ class ServerCatalog(
         val migrated = when {
             raw == ANIFUSE_EXTENSION_ID -> defaultId
             raw in bundledSiteIds -> raw
-            else -> FlixCrypto.migrateServerId(raw) ?: defaultId
+            else -> FlixCrypto.migrateServerId(raw) ?: raw
         }
         if (migrated != raw) prefs.edit().putString(KEY_SELECTED, migrated).apply()
         return migrated
