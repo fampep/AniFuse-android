@@ -192,10 +192,15 @@ fun ScheduleFeed(
         ) {
             days.forEachIndexed { index, day ->
                 val on = index == selected
+                val dayStart = day.timeInMillis
+                val dayEnd = dayStart + 24L * 60L * 60L * 1000L
+                val dayCount = slots.count { slot ->
+                    slot.airingAtEpochSec * 1000L in dayStart until dayEnd
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = 56.dp)
                         .spacePress { selected = index }
                         .then(
                             if (on) {
@@ -211,7 +216,7 @@ fun ScheduleFeed(
                                 Modifier
                             },
                         )
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -223,7 +228,7 @@ fun ScheduleFeed(
                                 .uppercase(Locale.getDefault())
                         },
                         color = if (on) palette.text else palette.muted,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.6.sp,
                     )
@@ -231,15 +236,15 @@ fun ScheduleFeed(
                         day.get(Calendar.DAY_OF_MONTH).toString(),
                         color = if (on) palette.text else palette.muted,
                         fontWeight = FontWeight.Black,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                     )
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .height(2.dp)
-                            .width(if (on) 18.dp else 0.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (on) Color.White else Color.Transparent),
+                    Text(
+                        if (dayCount > 0) "$dayCount" else "–",
+                        color = if (on) palette.accent else palette.faint,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 3.dp),
                     )
                 }
             }
@@ -469,6 +474,7 @@ private fun ScheduleRow(
             Text(
                 buildString {
                     append("Ep ${slot.episode}")
+                    slot.anime.episodes?.takeIf { it > 0 }?.let { append("/$it") }
                     track?.let { append(" · ").append(it) }
                     append(" · ").append(timeLabel)
                     if (relative != timeLabel) append(" · ").append(relative)
