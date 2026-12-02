@@ -23,6 +23,7 @@ import site.anikitty.app.data.auth.SavedPassphraseStore
 import site.anikitty.app.data.auth.SessionStore
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
+import site.anikitty.app.data.net.ConnectivityMonitor
 import site.anikitty.app.data.local.AppDatabase
 import site.anikitty.app.data.server.DedicatedApiClient
 import site.anikitty.app.data.server.ServerConfig
@@ -88,6 +89,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             LogCategory.APP,
             "Started ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         )
+        ConnectivityMonitor.start(this)
         // Cast talks to Play services and is not needed for the first frame.
         CastStartup.start(this)
         // Disk hydrate off the first composition so Home never sync-reads JSON.

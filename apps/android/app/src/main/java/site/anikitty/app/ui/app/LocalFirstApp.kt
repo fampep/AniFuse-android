@@ -201,6 +201,7 @@ import site.anikitty.app.data.local.applyWatchImport
 import site.anikitty.app.data.local.readWatchProgressBackup
 import site.anikitty.app.data.local.shareWatchProgress
 import site.anikitty.app.data.local.watchImportSummary
+import site.anikitty.app.ui.components.OfflinePill
 import site.anikitty.app.ui.components.ProvideStageChrome
 import site.anikitty.app.ui.components.STAGE_EDGE_LEFT
 import site.anikitty.app.ui.components.STAGE_EDGE_RIGHT
@@ -1119,6 +1120,7 @@ fun LocalFirstApp(
         screen == Screen.Inbox ||
         screen == Screen.Upcoming ||
         screen == Screen.Forum ||
+        screen == Screen.Diagnostics ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -2526,6 +2528,7 @@ private fun DockOverlay(
             visible = showCastBar || castSnapshot != null,
             onExpand = onExpandCast,
         )
+        OfflinePill()
         KittyBottomNav(
             tabs = tabs,
             selectedId = selectedId,

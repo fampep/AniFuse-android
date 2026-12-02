@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -109,6 +110,21 @@ fun DiagnosticsPage(
                             label = "Copy",
                             onClick = {
                                 clipboard.setText(AnnotatedString(AppLog.toText(context)))
+                            },
+                        )
+                        SpaceChromeAction(
+                            label = "Share",
+                            onClick = {
+                                runCatching {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "AniFuse diagnostics")
+                                        putExtra(Intent.EXTRA_TEXT, AppLog.toText(context))
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(send, "Share diagnostics"),
+                                    )
+                                }
                             },
                         )
                     }
