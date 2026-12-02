@@ -50,8 +50,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -74,12 +77,15 @@ import java.util.concurrent.TimeUnit
 
 private enum class ChatState { SignedOut, Connecting, Live, Offline }
 
+private data class OnlineUser(val username: String, val avatarUrl: String)
+
 @Composable
 internal fun LiveChatPage(
     accountStore: AccountStore?,
     accountApi: AccountApi?,
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
+    bottomInset: Dp = 0.dp,
 ) {
     val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
@@ -98,6 +104,11 @@ internal fun LiveChatPage(
     var socket by remember { mutableStateOf<WebSocket?>(null) }
     var gifOpen by remember { mutableStateOf(false) }
     var gifs by remember { mutableStateOf<List<GifDto>>(emptyList()) }
+    var online by remember { mutableStateOf<List<OnlineUser>>(emptyList()) }
+    var typingUsers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var reactions by remember { mutableStateOf<Map<Long, Map<String, Int>>>(emptyMap()) }
+    var selectedMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
+    var typingJob by remember { mutableStateOf<Job?>(null) }
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
@@ -131,24 +142,66 @@ internal fun LiveChatPage(
                     }
 
                     override fun onMessage(webSocket: WebSocket, text: String) {
-                        val msg = runCatching {
-                            val o = JSONObject(text)
-                            ChatMessageDto(
-                                id = o.optLong("id"),
-                                userId = o.optLong("user_id"),
-                                username = o.optString("username").ifBlank { "guest" },
-                                body = o.optString("body"),
-                                createdAt = o.optString("created_at"),
-                                avatarUrl = o.optString("avatar_url"),
-                                gifUrl = o.optString("gif_url"),
-                            )
-                        }.getOrNull() ?: return
-                        scope.launch {
-                            messages = (messages + msg).distinctBy {
-                                if (it.id > 0) {
-                                    "id:${it.id}"
-                                } else {
-                                    "tmp:${it.createdAt}:${it.userId}:${it.body.hashCode()}"
+                        val root = runCatching { JSONObject(text) }.getOrNull() ?: return
+                        when (root.optString("type").lowercase()) {
+                            "presence" -> {
+                                val users = ArrayList<OnlineUser>()
+                                val arr = root.optJSONArray("users")
+                                if (arr != null) {
+                                    for (i in 0 until arr.length()) {
+                                        val row = arr.optJSONObject(i) ?: continue
+                                        val name = row.optString("username").trim()
+                                        if (name.isNotEmpty()) {
+                                            users += OnlineUser(name, row.optString("avatar_url"))
+                                        }
+                                    }
+                                }
+                                scope.launch { online = users }
+                            }
+                            "typing" -> {
+                                val name = root.optString("username").trim()
+                                if (name.isEmpty()) return
+                                val typing = root.optBoolean("typing")
+                                scope.launch {
+                                    typingUsers = if (typing) typingUsers + name else typingUsers - name
+                                    if (typing) {
+                                        delay(4500)
+                                        typingUsers = typingUsers - name
+                                    }
+                                }
+                            }
+                            "reaction" -> {
+                                val id = root.optLong("message_id")
+                                val emoji = root.optString("emoji").trim()
+                                if (id <= 0 || emoji.isEmpty()) return
+                                scope.launch {
+                                    val next = reactions.toMutableMap()
+                                    val counts = next[id].orEmpty().toMutableMap()
+                                    counts[emoji] = (counts[emoji] ?: 0) + 1
+                                    next[id] = counts
+                                    reactions = next
+                                }
+                            }
+                            else -> {
+                                val msg = runCatching {
+                                    ChatMessageDto(
+                                        id = root.optLong("id"),
+                                        userId = root.optLong("user_id"),
+                                        username = root.optString("username").ifBlank { "guest" },
+                                        body = root.optString("body"),
+                                        createdAt = root.optString("created_at"),
+                                        avatarUrl = root.optString("avatar_url"),
+                                        gifUrl = root.optString("gif_url"),
+                                    )
+                                }.getOrNull() ?: return
+                                scope.launch {
+                                    messages = (messages + msg).distinctBy {
+                                        if (it.id > 0) {
+                                            "id:${it.id}"
+                                        } else {
+                                            "tmp:${it.createdAt}:${it.userId}:${it.body.hashCode()}"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -195,6 +248,8 @@ internal fun LiveChatPage(
         if (body.isEmpty()) return
         if (socket?.send(JSONObject().put("body", body).toString()) == true) {
             draft = ""
+            typingJob?.cancel()
+            socket?.send(JSONObject().put("type", "typing").put("typing", false).toString())
         } else {
             statusLine = "Not connected — retry"
             state = ChatState.Offline
@@ -211,6 +266,34 @@ internal fun LiveChatPage(
         }
     }
 
+    fun notifyTyping() {
+        val live = socket ?: return
+        live.send(JSONObject().put("type", "typing").put("typing", true).toString())
+        typingJob?.cancel()
+        typingJob = scope.launch {
+            delay(1600)
+            live.send(JSONObject().put("type", "typing").put("typing", false).toString())
+        }
+    }
+
+    fun sendReaction(messageId: Long, emoji: String) {
+        if (messageId <= 0 || emoji.isBlank()) return
+        val sent = socket?.send(
+            JSONObject()
+                .put("type", "reaction")
+                .put("message_id", messageId)
+                .put("emoji", emoji)
+                .toString(),
+        ) == true
+        if (sent) {
+            val next = reactions.toMutableMap()
+            val counts = next[messageId].orEmpty().toMutableMap()
+            counts[emoji] = (counts[emoji] ?: 0) + 1
+            next[messageId] = counts
+            reactions = next
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -220,7 +303,10 @@ internal fun LiveChatPage(
         SpacePageHeader(
             title = "Community",
             subtitle = when {
-                state == ChatState.Live -> "Live room · ${messages.size} messages"
+                state == ChatState.Live -> buildString {
+                    if (online.isNotEmpty()) append("${online.size} online · ")
+                    append("${messages.size} messages")
+                }
                 state == ChatState.SignedOut -> "Sign in to join the room"
                 else -> "Live room"
             },
@@ -247,6 +333,28 @@ internal fun LiveChatPage(
                 }
             },
         )
+
+        if (state == ChatState.Live && online.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "ONLINE",
+                    color = palette.muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+                online.take(24).forEach { user ->
+                    OnlineChip(user)
+                }
+            }
+        }
 
         when (state) {
             ChatState.SignedOut -> Box(
@@ -309,6 +417,8 @@ internal fun LiveChatPage(
                         ChatMessageRow(
                             msg = msg,
                             own = msg.userId == accountStore?.userId,
+                            reactions = reactions[msg.id].orEmpty(),
+                            onSelect = { selectedMessage = msg },
                         )
                     }
                 }
@@ -340,6 +450,78 @@ internal fun LiveChatPage(
                     }
                 }
 
+                if (typingUsers.isNotEmpty()) {
+                    Text(
+                        typingUsers.take(3).joinToString(", ") { "@$it" } + " typing…",
+                        color = palette.muted,
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
+                    )
+                }
+
+                selectedMessage?.let { target ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 2.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Replying to @${target.username}",
+                                color = palette.muted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "Cancel",
+                                color = palette.faint,
+                                fontSize = 10.sp,
+                                modifier = Modifier
+                                    .spacePress { selectedMessage = null }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            listOf("😂", "❤️", "🔥", "👏", "✨").forEach { emoji ->
+                                Text(
+                                    emoji,
+                                    fontSize = 16.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .spacePress {
+                                            sendReaction(target.id, emoji)
+                                            selectedMessage = null
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                                )
+                            }
+                            Text(
+                                "Reply",
+                                color = palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .spacePress {
+                                        val mention = "@${target.username} "
+                                        if (!draft.startsWith(mention)) draft = mention + draft
+                                        selectedMessage = null
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -362,13 +544,18 @@ internal fun LiveChatPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp + bottomInset),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BasicTextField(
                         value = draft,
-                        onValueChange = { if (it.length <= 500) draft = it },
+                        onValueChange = {
+                            if (it.length <= 500) {
+                                draft = it
+                                if (it.isNotEmpty()) notifyTyping()
+                            }
+                        },
                         textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
                         cursorBrush = SolidColor(palette.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -444,7 +631,7 @@ internal fun LiveChatPage(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 72.dp, max = 112.dp)
+                                    .height(92.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .spacePress { sendGif(gif.url) },
                             )
@@ -458,7 +645,34 @@ internal fun LiveChatPage(
 }
 
 @Composable
-private fun ChatMessageRow(msg: ChatMessageDto, own: Boolean) {
+private fun OnlineChip(user: OnlineUser) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatAvatar(user.username, user.avatarUrl, size = 20.dp)
+        Spacer(Modifier.width(5.dp))
+        Text(
+            "@${user.username}",
+            color = palette.text,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ChatMessageRow(
+    msg: ChatMessageDto,
+    own: Boolean,
+    reactions: Map<String, Int> = emptyMap(),
+    onSelect: () -> Unit = {},
+) {
     val palette = LocalKittyPalette.current
     val name = msg.username.ifBlank { "guest" }
     Row(
@@ -474,6 +688,7 @@ private fun ChatMessageRow(msg: ChatMessageDto, own: Boolean) {
             modifier = Modifier
                 .fillMaxWidth(if (own) 0.82f else 0.86f)
                 .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 2.dp)
+                .spacePress(onSelect)
                 .padding(horizontal = 11.dp, vertical = 9.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -510,10 +725,28 @@ private fun ChatMessageRow(msg: ChatMessageDto, own: Boolean) {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .padding(top = 6.dp)
-                        .heightIn(max = 180.dp)
+                        .heightIn(min = 64.dp, max = 180.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp)),
                 )
+            }
+            if (reactions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.padding(top = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    reactions.entries.take(5).forEach { (emoji, count) ->
+                        Text(
+                            "$emoji $count",
+                            color = palette.muted,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.text.copy(alpha = 0.07f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
         }
         if (own) {
@@ -524,7 +757,7 @@ private fun ChatMessageRow(msg: ChatMessageDto, own: Boolean) {
 }
 
 @Composable
-private fun ChatAvatar(name: String, avatarUrl: String) {
+private fun ChatAvatar(name: String, avatarUrl: String, size: Dp = 30.dp) {
     val palette = LocalKittyPalette.current
     val color = remember(name) {
         val colors = listOf(
@@ -540,18 +773,18 @@ private fun ChatAvatar(name: String, avatarUrl: String) {
             widthPx = 96,
             heightPx = 96,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(30.dp).clip(CircleShape),
+            modifier = Modifier.size(size).clip(CircleShape),
         )
     } else {
         Box(
-            modifier = Modifier.size(30.dp).clip(CircleShape).background(color),
+            modifier = Modifier.size(size).clip(CircleShape).background(color),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 name.take(1).uppercase(),
                 color = Color.White,
                 fontWeight = FontWeight.Black,
-                fontSize = 12.sp,
+                fontSize = (size.value * 0.4f).sp,
             )
         }
     }

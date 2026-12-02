@@ -55,9 +55,11 @@ import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
@@ -1071,6 +1073,12 @@ fun LocalFirstApp(
                 FluentuiSystemIconsSearchSparkleOutline,
                 FluentuiSystemIconsSearchSparkleFilled,
             ),
+            KittyNavTab(
+                "chat",
+                "Chat",
+                Icons.Outlined.ChatBubbleOutline,
+                Icons.Filled.ChatBubble,
+            ),
             KittyNavTab("library", "Library", FluentuiSystemIconsBookmarkOutline, FluentuiSystemIconsBookmarkFilled),
             KittyNavTab("profile", "Profile", FluentuiSystemIconsPersonOutline, FluentuiSystemIconsPersonFilled),
         )
@@ -1495,7 +1503,7 @@ fun LocalFirstApp(
                 if (reducedTabs) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    val order = listOf("home", "discover", "search", "library", "profile", "store")
+                    val order = listOf("home", "discover", "search", "chat", "library", "profile", "store")
                     val forward = order.indexOf(targetState).coerceAtLeast(0) >=
                         order.indexOf(initialState).coerceAtLeast(0)
                     val dir = if (forward) 1 else -1
@@ -1577,11 +1585,18 @@ fun LocalFirstApp(
                     catalog = streamServers,
                     onBack = { tab = storeReturnTab },
                 )
+                "chat" -> LiveChatPage(
+                    accountStore = accountStore,
+                    accountApi = accountApi,
+                    onBack = { tab = "home" },
+                    onOpenAccount = { tab = "profile" },
+                    bottomInset = 92.dp,
+                )
                 "library" -> MySpaceFeed(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
-                    onOpenChat = { screen = Screen.Chat },
+                    onOpenChat = { tab = "chat" },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
@@ -1685,7 +1700,7 @@ fun LocalFirstApp(
                         forumUrl = "https://anikitty.moe/forum.html?ref=settings"
                         screen = Screen.Forum
                     },
-                    onOpenChat = { screen = Screen.Chat },
+                    onOpenChat = { tab = "chat" },
                     homeLayout = homeLayout,
                     accountStore = accountStore,
                     accountApi = accountApi,
