@@ -890,18 +890,18 @@ internal fun anipmPreferBrandOverPapa(
     brandHit: AnipmOriginHit?,
     papaHit: AnipmOriginHit?,
 ): AnipmOriginHit? {
-    if (brandHit == null) return papaHit
-    if (papaHit != null && anipmNeedsPapaFallback(brandHit.origin)) return papaHit
+    // Native Papa HLS is the reliable lane for ani.pm/anipm.pk mirrors; brand
+    // Settlar embeds are still kept as the affinity pin when Papa misses.
+    if (papaHit != null) return papaHit
     return brandHit
 }
 
-/** anipm.pk embeds are Settlar sessions; Papa's native HLS is the safer lane. */
+/** anipm.pk and Settlar-only brand edges need the Papa HLS lane. */
 internal fun anipmNeedsPapaFallback(origin: String): Boolean =
     origin.trimEnd('/').toHttpUrlOrNull()?.host?.lowercase() == "anipm.pk"
 
-/** Cancel the parallel Papa open once a brand native session is already in hand. */
-internal fun anipmShouldCancelPapa(brandHit: AnipmOriginHit?): Boolean =
-    brandHit != null && !anipmNeedsPapaFallback(brandHit.origin)
+/** Never cancel Papa: the brand response may only be a Settlar frame. */
+internal fun anipmShouldCancelPapa(brandHit: AnipmOriginHit?): Boolean = false
 
 /**
  * Brand Partner catalogue (`/api/partner/v1/…` on ani.nz / mirrors).
