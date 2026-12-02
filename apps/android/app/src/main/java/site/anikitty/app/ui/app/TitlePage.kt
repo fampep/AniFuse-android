@@ -705,7 +705,7 @@ internal fun TitleStage(
                         }
                         Spacer(Modifier.height(KittySpace.sm))
                     }
-                    // Floating glass action dock — Play owns the row; watchlist is a frosted twin.
+                    // One action rail: Watch, List, Share, Trailer, Sources.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -714,37 +714,51 @@ internal fun TitleStage(
                                 elevation = 20.dp,
                             )
                             .padding(11.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.weight(1.25f)) {
-                            PlayButton(
-                                label = playLabel,
-                                busy = resolving,
-                                busyLabel = status?.takeIf { resolving },
-                                fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
-                                onClick = onPlay,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
-                                .kittyGlassRail(
-                                    shape = RoundedCornerShape(18.dp),
-                                    elevation = 0.dp,
-                                )
-                                .spacePress { if (canEditList) listSheet = true else onMyList() },
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                if (listStatus != null) "On Watchlist" else "Add to Watchlist",
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                            Box(Modifier.width(212.dp)) {
+                                PlayButton(
+                                    label = playLabel,
+                                    busy = resolving,
+                                    busyLabel = status?.takeIf { resolving },
+                                    fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
+                                    onClick = onPlay,
+                                )
+                            }
+                            TitleAction(
+                                icon = if (listStatus != null) {
+                                    FluentuiSystemIconsBookmarkFilled
+                                } else {
+                                    FluentuiSystemIconsBookmarkOutline
+                                },
+                                label = if (listStatus != null) "On list" else "Watchlist",
+                                onClick = { if (canEditList) listSheet = true else onMyList() },
+                                modifier = Modifier.width(92.dp),
+                            )
+                            TitleAction(
+                                icon = FluentuiSystemIconsShareOutline,
+                                label = "Share",
+                                onClick = onShare,
+                                modifier = Modifier.width(86.dp),
+                            )
+                            if (trailerClick != null) {
+                                TitleAction(
+                                    icon = FluentuiSystemIconsPlayFilled,
+                                    label = "Trailer",
+                                    onClick = trailerClick,
+                                    modifier = Modifier.width(86.dp),
+                                )
+                            }
+                            TitleAction(
+                                icon = Icons.Outlined.Extension,
+                                label = "Sources",
+                                onClick = onSources,
+                                modifier = Modifier.width(92.dp),
                             )
                         }
                     }
@@ -760,28 +774,6 @@ internal fun TitleStage(
                         )
                     }
                     Spacer(Modifier.height(KittySpace.md))
-                    Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
-                        TitleAction(
-                            icon = FluentuiSystemIconsShareOutline,
-                            label = "Share",
-                            onClick = onShare,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (trailerClick != null) {
-                            TitleAction(
-                                icon = FluentuiSystemIconsPlayFilled,
-                                label = "Trailer",
-                                onClick = trailerClick,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        TitleAction(
-                            icon = Icons.Outlined.Extension,
-                            label = "Sources",
-                            onClick = onSources,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                     if (status != null && !resolving) {
                         Text(
                             status,

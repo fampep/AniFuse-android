@@ -243,6 +243,9 @@ fun ContinueWatchCard(
     onOpenTitle: () -> Unit = { onOpen(entry.episode.coerceAtLeast(1)) },
     onRemove: (() -> Unit)? = null,
     onMarkWatched: ((Int) -> Unit)? = null,
+    /** When set, the card joins a multi-select session instead of opening. */
+    onToggleSelect: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
     val cue = continueCue(entry, releasedEpisodes)
     if (cue == null && !showWithoutCue) return
@@ -295,12 +298,33 @@ fun ContinueWatchCard(
     }
     Column(
         modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(cardWidth))
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, palette.accent, shape)
+                } else {
+                    Modifier
+                },
+            )
             .combinedClickable(
                 onClick = {
-                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-                    onOpen(shown.episode)
+                    val toggle = onToggleSelect
+                    if (toggle != null) {
+                        KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                        toggle()
+                    } else {
+                        KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                        onOpen(shown.episode)
+                    }
                 },
-                onLongClick = { menu = true },
+                onLongClick = {
+                    val toggle = onToggleSelect
+                    if (toggle != null) {
+                        KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                        toggle()
+                    } else {
+                        menu = true
+                    }
+                },
             )
             .semantics {
                 contentDescription = continueCardDescription(entry.title, line, time)

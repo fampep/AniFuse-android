@@ -4,6 +4,7 @@
 package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -105,6 +107,8 @@ internal fun HistoryFeed(
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var librarySort by rememberSaveable { mutableStateOf("recent") }
     var confirmClear by remember { mutableStateOf(false) }
+    // Long-press a card to start selecting; tapping then toggles instead of opening.
+    var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
     LaunchedEffect(accessToken, storedUserId, pendingFavouriteStamp, history) {
         val token = accessToken
         if (token.isNullOrBlank()) {
@@ -197,6 +201,60 @@ internal fun HistoryFeed(
                     null
                 },
             )
+        }
+        val selectionCount = selected.size
+        if (selectionCount > 0) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF141418))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        "$selectionCount selected",
+                        color = KittyText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            val targets = history.filter { it.anilistId in selected }
+                            scope.launch {
+                                targets.forEach { entry ->
+                                    historyDao.markEpisode(summaryFrom(entry), entry.episode)
+                                }
+                                selected = emptySet()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Mark watched", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = {
+                            val ids = selected.toList()
+                            scope.launch {
+                                ids.forEach { historyDao.delete(it) }
+                                selected = emptySet()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Remove", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = { selected = emptySet() },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Done", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
         item {
             Row(
@@ -388,7 +446,21 @@ internal fun HistoryFeed(
                     )
                 }
                 lazyItems(rows, key = { "$prefix-${it.anilistId}" }) { entry ->
-                    HistoryRow(entry, aniList, historyDao, onOpen)
+                    HistoryRow(
+                        entry = entry,
+                        aniList = aniList,
+                        historyDao = historyDao,
+                        onOpen = onOpen,
+                        selectable = selected.isNotEmpty(),
+                        selected = entry.anilistId in selected,
+                        onToggleSelect = {
+                            selected = if (entry.anilistId in selected) {
+                                selected - entry.anilistId
+                            } else {
+                                selected + entry.anilistId
+                            }
+                        },
+                    )
                 }
             }
             historySections.forEach { (title, rows, prefix) ->
@@ -404,12 +476,17 @@ internal fun HistoryRow(
     aniList: AniListClient,
     historyDao: WatchHistoryDao,
     onOpen: (AnimeSummary) -> Unit,
+    selectable: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     ContinueWatchCard(
         entry = entry,
         fillWidth = true,
         showWithoutCue = true,
+        selected = selected,
+        onToggleSelect = if (selectable) (onToggleSelect ?: {}) else null,
         onOpen = {
             scope.launch {
                 onOpen(
