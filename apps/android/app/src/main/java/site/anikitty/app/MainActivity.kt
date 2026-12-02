@@ -15,6 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import site.anikitty.app.cast.CastHardwareVolume
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import site.anikitty.app.data.anilist.AniListCodeExchange
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.pair.PairOffer
 import site.anikitty.app.data.pair.parsePairUri
@@ -136,9 +139,21 @@ class MainActivity : AppCompatActivity() {
             return
         }
         runCatching {
-            oauthToken = AniListOAuth.parseRedirect(intent?.data, expectedState)
-                ?: error("No access token in AniList redirect")
+            val code = AniListOAuth.parseRedirect(intent?.data, expectedState)
+                ?: error("No authorization code in AniList redirect")
+            oauthToken = null
             oauthError = null
+            lifecycleScope.launch {
+                runCatching { AniListCodeExchange.exchange(code) }
+                    .onSuccess { token ->
+                        oauthToken = token
+                        oauthError = null
+                    }
+                    .onFailure { e ->
+                        oauthToken = null
+                        oauthError = e.message ?: "AniList exchange failed"
+                    }
+            }
         }.onFailure { e ->
             oauthToken = null
             oauthError = e.message ?: "AniList link failed"

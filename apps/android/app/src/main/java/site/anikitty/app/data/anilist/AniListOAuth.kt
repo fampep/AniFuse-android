@@ -36,7 +36,7 @@ object AniListOAuth {
         require(state.isNotBlank()) { "OAuth state required" }
         return Uri.parse(AUTHORIZE).buildUpon()
             .appendQueryParameter("client_id", clientId)
-            .appendQueryParameter("response_type", "token")
+            .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", APP_REDIRECT)
             .appendQueryParameter("state", state)
             .build()
@@ -134,7 +134,8 @@ object AniListOAuth {
         if (!returnedState.isNullOrBlank() && returnedState != expectedState) {
             error("AniList OAuth state mismatch")
         }
-        return map["access_token"]?.takeIf { it.isNotBlank() }
+        return map["code"]?.takeIf { it.isNotBlank() }
+            ?: map["access_token"]?.takeIf { it.isNotBlank() }
     }
 
     fun matchesCallback(intent: Intent?): Boolean {
