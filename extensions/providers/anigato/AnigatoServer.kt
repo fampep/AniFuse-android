@@ -226,8 +226,8 @@ internal fun anigatoPlaylistUrl(raw: String): String? {
     val text = raw.trim()
     if (text.isEmpty() || text.contains("..") || text.contains("\\")) return null
     val absolute = when {
-        text.startsWith("/api/stream/") -> "${AnigatoServer.ORIGIN}$text"
-        text.startsWith("${AnigatoServer.ORIGIN}/api/stream/") -> text
+        text.startsWith("/") -> "${AnigatoServer.ORIGIN}$text"
+        text.startsWith("${AnigatoServer.ORIGIN}/") -> text
         else -> return null
     }
     val uri = runCatching { URI(absolute) }.getOrNull() ?: return null
@@ -235,9 +235,17 @@ internal fun anigatoPlaylistUrl(raw: String): String? {
     if (uri.userInfo != null) return null
     if (!uri.host.equals("anigato.lol", ignoreCase = true)) return null
     val path = uri.rawPath ?: return null
-    if (!path.startsWith("/api/stream/")) return null
+    // The site moved the fast servers off /api/stream/ and onto its own
+    // /<id>/<ep>/<audio>/ and /m3/ playlist paths. Keep accepting both, plus a
+    // .m3u8 extension, and refuse everything else on the host.
+    val allowed = path.startsWith("/api/stream/") ||
+        path.startsWith("/m3/") ||
+        ANIGATO_PLAYLIST_PATH.matches(path)
+    if (!allowed) return null
     return absolute
 }
+
+private val ANIGATO_PLAYLIST_PATH = Regex("""^/\d+/\d+/(?:sub|dub)/.+\.m3u8$""")
 
 internal fun anigatoPlaylistBody(text: String): Boolean =
     text.trimStart().startsWith("#EXTM3U")

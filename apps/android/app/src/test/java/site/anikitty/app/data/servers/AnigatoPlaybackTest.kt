@@ -78,12 +78,27 @@ class AnigatoPlaybackTest {
     }
 
     @Test
-    fun playlistUrlStaysOnTheSiteStreamPath() {
+    fun playlistUrlStaysOnTheSiteStreamPaths() {
         assertEquals(
             "https://anigato.lol/api/stream/proxy?url=token",
             anigatoPlaylistUrl("/api/stream/proxy?url=token"),
         )
-        assertNull(anigatoPlaylistUrl("https://anigato.lol/20/1/sub/master.m3u8"))
+        // The fast servers moved to /<id>/<ep>/<audio>/ and /m3/ playlists.
+        assertEquals(
+            "https://anigato.lol/20/1/sub/master.m3u8?t=1",
+            anigatoPlaylistUrl("https://anigato.lol/20/1/sub/master.m3u8?t=1"),
+        )
+        assertEquals(
+            "https://anigato.lol/20/1/sub/vault/index.m3u8",
+            anigatoPlaylistUrl("/20/1/sub/vault/index.m3u8"),
+        )
+        assertEquals(
+            "https://anigato.lol/m3/20/1/sub/master.m3u8",
+            anigatoPlaylistUrl("/m3/20/1/sub/master.m3u8"),
+        )
+        assertNull(anigatoPlaylistUrl("https://anigato.lol/watch/20"))
+        assertNull(anigatoPlaylistUrl("https://anigato.lol/20/1/sub/master.mp4"))
+        assertNull(anigatoPlaylistUrl("https://evil.example/20/1/sub/master.m3u8"))
         assertNull(anigatoPlaylistUrl("https://evil.example/api/stream/proxy?url=1"))
         assertNull(anigatoPlaylistUrl("http://anigato.lol/api/stream/proxy?url=1"))
         assertNull(anigatoPlaylistUrl("https://user:pass@anigato.lol/api/stream/proxy?url=1"))
@@ -113,12 +128,22 @@ class AnigatoPlaybackTest {
         assertTrue(source?.hls == true)
         assertNull(
             anigatoPlayable(
-                url = "https://anigato.lol/20/1/sub/master.m3u8",
+                url = "https://anigato.lol/20/1/sub/master.mp4",
                 playlist = playlist,
                 dub = false,
                 tracks = emptyList(),
                 userAgent = AnigatoServer.USER_AGENT,
             ),
+        )
+        assertEquals(
+            "https://anigato.lol/20/1/sub/master.m3u8?t=1",
+            anigatoPlayable(
+                url = "https://anigato.lol/20/1/sub/master.m3u8?t=1",
+                playlist = playlist,
+                dub = false,
+                tracks = emptyList(),
+                userAgent = AnigatoServer.USER_AGENT,
+            )?.url,
         )
         assertNull(
             anigatoPlayable(
