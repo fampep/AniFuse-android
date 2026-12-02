@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -64,6 +63,8 @@ import site.anikitty.app.data.account.ACCOUNT_API_ORIGIN
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.ChatMessageDto
+import site.anikitty.app.data.account.GifDto
+import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyGlassRail
@@ -95,6 +96,8 @@ internal fun LiveChatPage(
     }
     var retryTick by remember { mutableIntStateOf(0) }
     var socket by remember { mutableStateOf<WebSocket?>(null) }
+    var gifOpen by remember { mutableStateOf(false) }
+    var gifs by remember { mutableStateOf<List<GifDto>>(emptyList()) }
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
@@ -182,11 +185,26 @@ internal fun LiveChatPage(
         }
     }
 
+    LaunchedEffect(gifOpen) {
+        if (!gifOpen || gifs.isNotEmpty()) return@LaunchedEffect
+        gifs = runCatching { accountApi?.searchGifs("").orEmpty() }.getOrDefault(emptyList())
+    }
+
     fun send() {
         val body = draft.trim()
         if (body.isEmpty()) return
         if (socket?.send(JSONObject().put("body", body).toString()) == true) {
             draft = ""
+        } else {
+            statusLine = "Not connected — retry"
+            state = ChatState.Offline
+        }
+    }
+
+    fun sendGif(url: String) {
+        if (url.isBlank()) return
+        if (socket?.send(JSONObject().put("gif_url", url).toString()) == true) {
+            gifOpen = false
         } else {
             statusLine = "Not connected — retry"
             state = ChatState.Offline
@@ -344,7 +362,6 @@ internal fun LiveChatPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .imePadding()
                         .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -371,6 +388,16 @@ internal fun LiveChatPage(
                     )
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
+                            "GIF",
+                            color = palette.muted,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .spacePress { gifOpen = true }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                        Text(
                             "Send",
                             color = if (draft.isBlank()) palette.muted else palette.accent,
                             fontWeight = FontWeight.Bold,
@@ -378,7 +405,7 @@ internal fun LiveChatPage(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .spacePress { send() }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                         if (draft.isNotEmpty()) {
                             Text(
@@ -387,6 +414,42 @@ internal fun LiveChatPage(
                                 fontSize = 9.sp,
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (gifOpen) {
+        KittyBottomSheet(title = "GIFs", onDismiss = { gifOpen = false }) {
+            if (gifs.isEmpty()) {
+                Text(
+                    "Loading trending GIFs…",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            } else {
+                gifs.chunked(3).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        row.forEach { gif ->
+                            KittyImage(
+                                url = gif.preview.ifBlank { gif.url },
+                                contentDescription = null,
+                                widthPx = 320,
+                                heightPx = 220,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 72.dp, max = 112.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .spacePress { sendGif(gif.url) },
+                            )
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
