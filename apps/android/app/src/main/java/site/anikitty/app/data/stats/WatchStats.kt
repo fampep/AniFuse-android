@@ -22,6 +22,7 @@ data class WatchStats(
     val activity: List<Int>,
     val streakDays: Int,
     val topShows: List<TopShow>,
+    val topGenres: List<Pair<String, Int>>,
     val recent: List<WatchHistoryEntity>,
 ) {
     val hours: Long get() = minutes / 60
@@ -94,6 +95,24 @@ fun computeWatchStats(
         .take(5)
         .map { TopShow(it.title, it.episode, it.coverImageUrl) }
 
+    val genreCounts = LinkedHashMap<String, Int>()
+    for (entry in history) {
+        val episodesForShow = entry.episode.coerceAtLeast(1)
+        entry.genres
+            .orEmpty()
+            .split('|')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .forEach { genre ->
+                genreCounts[genre] = (genreCounts[genre] ?: 0) + episodesForShow
+            }
+    }
+    val topGenres = genreCounts.entries
+        .sortedByDescending { it.value }
+        .take(6)
+        .map { it.key to it.value }
+
     val recent = history
         .sortedByDescending { it.updatedAtEpochMs }
         .take(5)
@@ -110,6 +129,7 @@ fun computeWatchStats(
         activity = buckets.toList(),
         streakDays = streak,
         topShows = topShows,
+        topGenres = topGenres,
         recent = recent,
     )
 }

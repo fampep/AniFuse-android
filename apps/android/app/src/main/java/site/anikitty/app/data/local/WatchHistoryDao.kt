@@ -9,6 +9,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 import site.anikitty.app.data.anilist.AnimeSummary
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Dao
 interface WatchHistoryDao {
@@ -74,6 +76,37 @@ interface WatchHistoryDao {
 
     @Query("SELECT COUNT(*) FROM watch_event")
     suspend fun eventCount(): Int
+
+    // ---- Daily rollup + genre affinity ----
+    @Query(
+        "INSERT INTO watch_daily(dayStartMs, episodes, minutes) " +
+            "VALUES(:day, :addedEpisodes, :addedMinutes) " +
+            "ON CONFLICT(dayStartMs) DO UPDATE SET " +
+            "episodes = episodes + :addedEpisodes, " +
+            "minutes = minutes + :addedMinutes",
+    )
+    suspend fun bumpDaily(day: Long, addedEpisodes: Int, addedMinutes: Int)
+
+    @Query("SELECT * FROM watch_daily WHERE dayStartMs >= :fromMs ORDER BY dayStartMs")
+    suspend fun dailySince(fromMs: Long): List<WatchDailyEntity>
+
+    @Query(
+        "INSERT INTO genre_affinity(genre, episodes, minutes, updatedAtMs) " +
+            "VALUES(:genre, :addedEpisodes, :addedMinutes, :updatedAt) " +
+            "ON CONFLICT(genre) DO UPDATE SET " +
+            "episodes = episodes + :addedEpisodes, " +
+            "minutes = minutes + :addedMinutes, " +
+            "updatedAtMs = :updatedAt",
+    )
+    suspend fun bumpGenre(
+        genre: String,
+        addedEpisodes: Int,
+        addedMinutes: Int,
+        updatedAt: Long,
+    )
+
+    @Query("SELECT * FROM genre_affinity ORDER BY episodes DESC LIMIT :limit")
+    suspend fun topGenres(limit: Int): List<GenreAffinityEntity>
 }
 
 /**
@@ -126,17 +159,38 @@ suspend fun WatchHistoryDao.markEpisode(anime: AnimeSummary, number: Int): Int? 
                 ?: if (total != null && nextEpisode > total) now else null,
         ),
     )
+    val watchedMinutes = anime.durationMinutes
+        ?: existing?.durationMinutes
+        ?: ((existing?.durationMs ?: 0L) / 60_000L).toInt()
     insertEvent(
         WatchEventEntity(
             anilistId = anime.id,
             episode = number,
             watchedAtEpochMs = now,
-            minutes = anime.durationMinutes
-                ?: existing?.durationMinutes
-                ?: ((existing?.durationMs ?: 0L) / 60_000L).toInt(),
+            minutes = watchedMinutes,
             listStatus = status,
         ),
     )
+    val dayStart = LocalDate.now()
+        .atStartOfDay(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+    bumpDaily(dayStart, addedEpisodes = 1, addedMinutes = watchedMinutes)
+    val genres = (anime.genres.takeIf { it.isNotEmpty() }?.joinToString("|")
+        ?: existing?.genres)
+        .orEmpty()
+        .split('|')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    for (genre in genres) {
+        bumpGenre(
+            genre = genre,
+            addedEpisodes = 1,
+            addedMinutes = watchedMinutes,
+            updatedAt = now,
+        )
+    }
     return (nextEpisode - 1).coerceAtLeast(0)
 }
 

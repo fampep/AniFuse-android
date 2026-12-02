@@ -21,8 +21,10 @@ import site.anikitty.app.data.download.EpisodeDownloadEntity
         ExtensionRecordEntity::class,
         SourceStateEntity::class,
         WatchEventEntity::class,
+        WatchDailyEntity::class,
+        GenreAffinityEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,6 +41,31 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sourceStateDao(): SourceStateDao
 
     companion object {
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `watch_daily` (
+                        `dayStartMs` INTEGER NOT NULL,
+                        `episodes` INTEGER NOT NULL,
+                        `minutes` INTEGER NOT NULL,
+                        PRIMARY KEY(`dayStartMs`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `genre_affinity` (
+                        `genre` TEXT NOT NULL,
+                        `episodes` INTEGER NOT NULL,
+                        `minutes` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`genre`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
         private val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -221,6 +248,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_10_11,
                     MIGRATION_11_12,
                     MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .fallbackToDestructiveMigration()
                 .build()

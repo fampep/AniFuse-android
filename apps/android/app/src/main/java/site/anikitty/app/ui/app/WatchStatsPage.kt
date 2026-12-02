@@ -91,6 +91,7 @@ fun WatchStatsPage(
             item { StatsGrid(stats) }
             item { ActivityCard(stats) }
             item { StatusCard(stats) }
+            item { GenresCard(stats) }
             item { TopShowsCard(stats) }
             item { RecentCard(stats.recent) }
         }
@@ -282,6 +283,59 @@ private fun StatusCard(stats: WatchStats) {
                 Text("$value", color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun GenresCard(stats: WatchStats) {
+    val palette = LocalKittyPalette.current
+    if (stats.topGenres.isEmpty()) return
+    val peak = stats.topGenres.maxOf { it.second }.coerceAtLeast(1)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text("TOP GENRES", style = KittyType.label, color = palette.muted)
+        Spacer(Modifier.height(10.dp))
+        stats.topGenres.forEach { (genre, count) ->
+            Row(
+                modifier = Modifier.padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    genre,
+                    color = palette.text,
+                    fontSize = 12.sp,
+                    modifier = Modifier.width(110.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.accent.copy(alpha = 0.12f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth((count.toFloat() / peak).coerceIn(0.06f, 1f))
+                            .background(palette.accent),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "$count",
+                    color = palette.faint,
+                    fontSize = 11.sp,
+                    modifier = Modifier.width(28.dp),
+                )
+            }
         }
     }
 }
