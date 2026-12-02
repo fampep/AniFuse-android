@@ -860,6 +860,23 @@ internal fun TitleStage(
                         },
                         episodeCount = maxEp,
                     )
+                    if (!movie && seriesFraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.accent.copy(alpha = 0.18f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(seriesFraction.coerceIn(0.02f, 1f))
+                                    .background(palette.accent),
+                            )
+                        }
+                    }
                 }
             }
             if (detailTab == "episodes") item(key = "episodes", contentType = "episodes") {
