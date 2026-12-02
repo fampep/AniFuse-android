@@ -115,18 +115,15 @@ fun KittyPageHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = site.anikitty.app.ui.theme.KittyType.title,
                 color = palette.text,
-                letterSpacing = (-0.4).sp,
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = site.anikitty.app.ui.theme.KittyType.body,
                     color = palette.muted,
-                    fontWeight = FontWeight.Medium,
                 )
             }
         }
@@ -146,7 +143,7 @@ fun KittyEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -183,8 +180,8 @@ fun KittyEmptyState(
                     containerColor = palette.accent,
                     contentColor = palette.onAccent,
                 ),
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
             ) {
                 Text(actionLabel, fontWeight = FontWeight.Bold, color = palette.onAccent)
             }
@@ -239,18 +236,18 @@ fun KittySectionHeading(
     ) {
         Box(
             modifier = Modifier
-                .padding(end = 10.dp)
-                .size(width = 3.dp, height = 22.dp)
+                .padding(end = 11.dp)
+                .size(width = 4.dp, height = 19.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(Color.White),
+                .background(Color.White.copy(alpha = 0.92f)),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 22.sp,
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Black,
                 color = LocalKittyPalette.current.text,
-                letterSpacing = (-0.6).sp,
+                letterSpacing = (-0.55).sp,
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -298,7 +295,7 @@ fun KittyPosterCard(
     width: Dp = 128.dp,
     subtitle: String? = null,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -366,14 +363,14 @@ fun KittyPosterCard(
         }
         Text(
             anime.title,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium,
             color = KittyText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
         )
         if (!subtitle.isNullOrBlank()) {
             Text(

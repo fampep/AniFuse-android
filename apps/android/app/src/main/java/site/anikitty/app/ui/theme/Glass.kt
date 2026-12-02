@@ -21,15 +21,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-val KittyGlassShape = RoundedCornerShape(24.dp)
-val KittyGlassShapeTight = RoundedCornerShape(16.dp)
+val KittyGlassShape = RoundedCornerShape(28.dp)
+val KittyGlassShapeTight = RoundedCornerShape(18.dp)
 val KittyGlassShapePill = RoundedCornerShape(999.dp)
 
 /** Floating dock / top chrome — translucent so artwork bleeds through. */
-val KittyDockFill = Color(0xD60A0A0C)
-val KittyDockStroke = Color(0x47FFFFFF)
-val KittyChromeFill = Color(0xD4121214)
-val KittyChromeStroke = Color(0x38FFFFFF)
+val KittyDockFill = Color(0xE80B0B0F)
+val KittyDockStroke = Color(0x40FFFFFF)
+val KittyChromeFill = Color(0xE60C0C10)
+val KittyChromeStroke = Color(0x30FFFFFF)
 
 /** Solid dark panel — no frosted sheen. */
 fun Modifier.kittyGlass(
@@ -45,12 +45,12 @@ fun Modifier.kittyGlass(
     )
     .clip(shape)
     .background(if (elevated) KittySurfaceElevated else KittySurface)
-    .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
+    .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
 
 fun Modifier.kittyGlassSoft(shape: Shape = KittyGlassShape): Modifier = this
     .clip(shape)
     .background(KittyGlass)
-    .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
 
 fun Modifier.kittyGlassField(shape: Shape = KittyGlassShapeTight): Modifier = this
     .clip(shape)
@@ -89,9 +89,9 @@ fun Modifier.kittyFloatingChrome(
     .background(
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.14f),
                 Color.Transparent,
-                Color.White.copy(alpha = 0.05f),
+                Color.White.copy(alpha = 0.04f),
             ),
         ),
     )
@@ -100,7 +100,7 @@ fun Modifier.kittyFloatingChrome(
         val inset = 10.dp.toPx()
         if (size.width > inset * 2f) {
             drawLine(
-                color = Color.White.copy(alpha = 0.18f),
+                color = Color.White.copy(alpha = 0.22f),
                 start = Offset(inset, 1.dp.toPx()),
                 end = Offset(size.width - inset, 1.dp.toPx()),
                 strokeWidth = 1.dp.toPx(),
@@ -125,16 +125,16 @@ fun Modifier.kittyGlassRail(
         spotColor = Color.Black.copy(alpha = 0.32f),
     )
     .clip(shape)
-    .background(Color(0xD6101012))
+    .background(Color(0xCC0E0E12))
     .background(
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.10f),
                 Color.Transparent,
             ),
         ),
     )
-    .border(0.5.dp, Color.White.copy(alpha = 0.20f), shape)
+    .border(0.8.dp, Color.White.copy(alpha = 0.16f), shape)
 
 /** Page atmosphere — dark glass gradient, or flat black in AMOLED mode. */
 @Composable
@@ -152,7 +152,7 @@ fun KittyAtmosphere(modifier: Modifier = Modifier) {
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.035f),
+                                    Color.White.copy(alpha = 0.030f),
                                     Color.Transparent,
                                 ),
                                 startY = 0f,
@@ -164,7 +164,7 @@ fun KittyAtmosphere(modifier: Modifier = Modifier) {
                             brush = Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.Black.copy(alpha = 0.55f),
+                                    Color.Black.copy(alpha = 0.60f),
                                 ),
                                 startY = size.height * 0.72f,
                                 endY = size.height,
@@ -172,7 +172,7 @@ fun KittyAtmosphere(modifier: Modifier = Modifier) {
                         )
                         // Hairline horizon under the status area.
                         drawLine(
-                            color = Color.White.copy(alpha = 0.06f),
+                            color = Color.White.copy(alpha = 0.05f),
                             start = Offset(0f, size.height * 0.02f),
                             end = Offset(size.width, size.height * 0.02f),
                             strokeWidth = 1f,

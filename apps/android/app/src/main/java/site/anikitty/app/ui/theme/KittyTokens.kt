@@ -25,41 +25,41 @@ val LocalDemoMode = staticCompositionLocalOf { false }
 object KittyType {
     /** Page hero: "Continue watching". */
     val display = TextStyle(
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
         fontWeight = FontWeight.Black,
-        letterSpacing = (-0.8).sp,
+        letterSpacing = (-1.0).sp,
     )
 
     /** Screen header title. */
     val title = TextStyle(
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontSize = 30.sp,
+        lineHeight = 35.sp,
         fontWeight = FontWeight.Black,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.9).sp,
     )
 
     /** Card and sheet titles. */
     val heading = TextStyle(
-        fontSize = 19.sp,
-        lineHeight = 24.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.35).sp,
     )
 
     /** Row and body copy. */
     val body = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Normal,
     )
 
     /** Eyebrows, section labels, chips. */
     val label = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontSize = 10.sp,
+        lineHeight = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.8.sp,
+        letterSpacing = 1.7.sp,
     )
 
     /** Times, counts, sizes — pair with tabular figures. */
@@ -82,22 +82,22 @@ object KittySpace {
 
 /** Corner radii. Chips and badges use [pill]. */
 object KittyRadius {
-    val sm = 10.dp
-    val md = 14.dp
-    val lg = 16.dp
-    val feature = 24.dp
-    val button = 18.dp
-    val sheet = 24.dp
-    val search = 16.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 20.dp
+    val feature = 28.dp
+    val button = 20.dp
+    val sheet = 28.dp
+    val search = 18.dp
     val pill = 999.dp
 }
 
 /** Shadow depth for cards and sheets. Flat pages stay at [none]. */
 object KittyElevation {
     val none = 0.dp
-    val card = 6.dp
-    val raised = 12.dp
-    val sheet = 16.dp
+    val card = 8.dp
+    val raised = 14.dp
+    val sheet = 20.dp
 }
 
 /**

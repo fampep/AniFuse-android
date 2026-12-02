@@ -254,7 +254,7 @@ fun ContinueWatchCard(
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
     val view = LocalView.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(24.dp)
     var frame by remember(entry.anilistId, shown.episode) { mutableStateOf<EpisodeFrame?>(null) }
     var menu by remember(entry.anilistId) { mutableStateOf(false) }
     LaunchedEffect(entry.anilistId, shown.episode) {

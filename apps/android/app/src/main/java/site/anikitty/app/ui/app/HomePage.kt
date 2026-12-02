@@ -125,17 +125,27 @@ internal fun HomeBar(
                 "ANIFUSE",
                 color = ink,
                 fontWeight = FontWeight.Black,
-                fontSize = 30.sp,
-                letterSpacing = (-1.3).sp,
+                fontSize = 32.sp,
+                letterSpacing = (-1.5).sp,
                 maxLines = 1,
             )
+            val today = remember {
+                java.time.LocalDate.now()
+                    .format(
+                        java.time.format.DateTimeFormatter
+                            .ofPattern("EEE d MMM")
+                            .withLocale(java.util.Locale.getDefault()),
+                    )
+                    .uppercase(java.util.Locale.getDefault())
+            }
             Text(
-                "Tonight",
+                "TONIGHT · $today",
                 color = palette.muted,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                letterSpacing = 1.2.sp,
-                modifier = Modifier.padding(top = 3.dp),
+                fontSize = 10.sp,
+                letterSpacing = 1.5.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         // Brand + SpaceHeaderChrome cluster — same floating grammar as Search / Title / Settings.

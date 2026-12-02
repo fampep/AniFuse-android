@@ -1629,32 +1629,33 @@ internal fun SettingsHubRow(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(15.dp))
                         .background(Color.White.copy(alpha = 0.08f))
                         .background(
                             Brush.verticalGradient(
                                 listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
                             ),
                         )
-                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(15.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(21.dp))
                 }
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(15.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
                     color = palette.text,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
+                    letterSpacing = (-0.1).sp,
                 )
                 Text(
                     detail,
                     color = palette.muted,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1663,7 +1664,7 @@ internal fun SettingsHubRow(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = palette.faint,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

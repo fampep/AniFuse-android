@@ -175,7 +175,7 @@ fun SpacePageHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -197,11 +197,22 @@ fun SpacePageHeader(
                 .padding(start = if (onBack != null) 10.dp else 8.dp, end = 8.dp),
         ) {
             if (!eyebrow.isNullOrBlank()) {
-                Text(
-                    eyebrow.uppercase(),
-                    style = site.anikitty.app.ui.theme.KittyType.label,
-                    color = palette.muted,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 14.dp, height = 2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(palette.text.copy(alpha = 0.65f)),
+                    )
+                    Text(
+                        eyebrow.uppercase(),
+                        style = site.anikitty.app.ui.theme.KittyType.label,
+                        color = palette.muted,
+                    )
+                }
             }
             Text(
                 text = title,
@@ -232,7 +243,7 @@ fun SpaceHeaderChrome(
     Row(
         modifier = Modifier
             .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 12.dp)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 5.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         content = content,
@@ -258,10 +269,11 @@ fun SpaceChromeAction(
         },
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
+        letterSpacing = 0.1.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 42.dp)
             .then(
                 if (selected) {
                     Modifier
@@ -279,7 +291,7 @@ fun SpaceChromeAction(
                     Modifier
                 },
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }
 
@@ -415,7 +427,7 @@ fun SpaceCard(
             .padding(horizontal = 20.dp)
             .then(if (onClick != null) Modifier.spacePress(onClick, grabFocus) else Modifier)
             .kittyFloatingChrome(shape = SpaceShape, elevation = 10.dp)
-            .padding(15.dp),
+            .padding(18.dp),
         content = content,
     )
 }
@@ -437,8 +449,9 @@ fun SpaceChip(
         color = text,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 13.sp,
+        letterSpacing = 0.1.sp,
         modifier = Modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .then(
                 if (selected) {
                     Modifier
@@ -450,6 +463,6 @@ fun SpaceChip(
                 },
             )
             .spacePress(onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 15.dp, vertical = 9.dp),
     )
 }

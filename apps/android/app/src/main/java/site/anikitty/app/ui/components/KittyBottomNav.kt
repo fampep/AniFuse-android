@@ -81,8 +81,8 @@ private fun dockColors(): DockColors {
     // ink stays light so Home → dock → Title share one gravity system.
     return DockColors(
         // Translucent selected fill — not a solid white paint chip.
-        selected = Color.White.copy(alpha = 0.18f),
-        idle = Color(0xFF8A8A8A),
+        selected = Color.White.copy(alpha = 0.16f),
+        idle = Color(0xFF9A9AA4),
         ink = Color.White,
     )
 }
@@ -112,16 +112,16 @@ fun KittyBottomNav(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val tabWidth = 56.dp
+        val tabWidth = 58.dp
         Box(
             modifier = Modifier
                 .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
-                .height(60.dp)
+                .height(64.dp)
                 .kittyFloatingChrome(
                     shape = shape,
                     elevation = if (nightDock) 26.dp else 16.dp,
                 )
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 7.dp),
         ) {
             if (tabs.isNotEmpty()) {
                 val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
@@ -143,7 +143,7 @@ fun KittyBottomNav(
                         .width(tabWidth)
                         .fillMaxHeight()
                         .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(21.dp))
                         .background(dock.selected)
                         .background(
                             Brush.verticalGradient(
@@ -154,7 +154,7 @@ fun KittyBottomNav(
                                 ),
                             ),
                         )
-                        .border(0.5.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(22.dp)),
+                        .border(0.6.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(21.dp)),
                 )
             }
             Row(
@@ -169,7 +169,7 @@ fun KittyBottomNav(
                         label = "navTint",
                     )
                     val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1f,
+                        targetValue = if (selected) 1.08f else 1f,
                         animationSpec = if (reduced) {
                             snap()
                         } else {
@@ -221,12 +221,26 @@ fun KittyBottomNav(
                                     ),
                             )
                         } else {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.icon,
-                                contentDescription = null,
-                                tint = tint,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.icon,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(3.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) dock.ink else Color.Transparent,
+                                        ),
+                                )
+                            }
                         }
                     }
                 }
