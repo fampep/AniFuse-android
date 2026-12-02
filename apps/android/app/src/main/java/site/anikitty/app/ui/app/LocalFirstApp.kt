@@ -1546,7 +1546,6 @@ fun LocalFirstApp(
                 "library" -> MySpaceFeed(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
-                    onOpenSnapshots = { screen = Screen.Snapshots },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
@@ -1637,6 +1636,7 @@ fun LocalFirstApp(
                     onOpenBuilds = { screen = Screen.Builds },
                     onOpenDiagnostics = { screen = Screen.Diagnostics },
                     onOpenStats = { screen = Screen.Stats },
+                    onOpenSnapshots = { screen = Screen.Snapshots },
                     onOpenProviders = { screen = Screen.Providers },
                     openAccountTick = openAccountTick,
                     onOpenLibrary = { filter ->
