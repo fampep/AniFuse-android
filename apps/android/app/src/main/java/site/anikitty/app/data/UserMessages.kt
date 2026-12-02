@@ -13,8 +13,19 @@ fun friendlyFailure(raw: String?): String {
             "AniList is busy. Wait a moment and try again."
         "timeout" in lower || "timed out" in lower ||
             "failed to connect" in lower || "unable to resolve" in lower ||
-            "network" in lower || "connection reset" in lower ->
+            "unknown host" in lower || "network" in lower ||
+            "connection reset" in lower || "broken pipe" in lower ||
+            "socket" in lower || "econnrefused" in lower || "econnreset" in lower ->
             "No connection. Check the network and try again."
+        "ssl" in lower || "certificate" in lower || "cert path" in lower ->
+            "Secure connection failed. Try again in a moment."
+        "cleartext" in lower ->
+            "This source needs a secure connection and cannot be opened here."
+        "just a moment" in lower || "challenge-platform" in lower ||
+            "cf-browser-verification" in lower ->
+            "The site is checking the browser. Try again in a moment."
+        "invalid_boot_token" in lower ->
+            "This source changed its login. Pick another source or update the app."
         msg.startsWith("All installed providers failed") && msg.length > 160 ->
             "None of the sources have this episode. Try again in a moment."
         "is blocked by the site" in lower -> msg.take(180)
@@ -22,9 +33,13 @@ fun friendlyFailure(raw: String?): String {
             "This source is blocked by the site. Try another source."
         "http 404" in lower || " 404" in lower ->
             "That page was not found."
+        SERVER_ERROR.containsMatchIn(lower) ->
+            "This source is having trouble. Try another source."
         else -> msg.take(160)
     }
 }
+
+private val SERVER_ERROR = Regex("""\b5\d{2}\b""")
 
 /** "1 ep" or "12 eps". */
 fun episodeCountLabel(count: Int): String = if (count == 1) "1 ep" else "$count eps"
