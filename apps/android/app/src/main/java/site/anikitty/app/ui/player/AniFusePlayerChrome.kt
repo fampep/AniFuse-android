@@ -356,8 +356,8 @@ internal fun AniFusePlayerChrome(
         if (showNext) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(top = 112.dp, end = 12.dp)
                     .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 16.dp)
                     .spacePress(onClick = onNext)
                     .padding(horizontal = 12.dp, vertical = 9.dp),
