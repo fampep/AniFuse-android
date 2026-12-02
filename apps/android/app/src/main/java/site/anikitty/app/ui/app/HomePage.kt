@@ -123,7 +123,14 @@ internal fun HomeBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Brand is the hero; "Tonight" is the supporting beat.
-        Column(modifier = Modifier.weight(1f)) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            PrismMark(
+                modifier = Modifier.size(30.dp),
+                glow = false,
+                contentDescription = null,
+            )
+            Spacer(Modifier.size(10.dp))
+            Column {
             Text(
                 "ANIFUSE",
                 color = ink,
@@ -150,6 +157,7 @@ internal fun HomeBar(
                 maxLines = 1,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            }
         }
         // Brand + SpaceHeaderChrome cluster — same floating grammar as Search / Title / Settings.
         SpaceHeaderChrome {
