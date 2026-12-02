@@ -161,7 +161,7 @@ internal fun LiveChatPage(
                             }
                             "typing" -> {
                                 val name = root.optString("username").trim()
-                                if (name.isEmpty()) return
+                                if (name.isEmpty() || name == accountStore?.username) return
                                 val typing = root.optBoolean("typing")
                                 scope.launch {
                                     typingUsers = if (typing) typingUsers + name else typingUsers - name
@@ -279,20 +279,13 @@ internal fun LiveChatPage(
 
     fun sendReaction(messageId: Long, emoji: String) {
         if (messageId <= 0 || emoji.isBlank()) return
-        val sent = socket?.send(
+        socket?.send(
             JSONObject()
                 .put("type", "reaction")
                 .put("message_id", messageId)
                 .put("emoji", emoji)
                 .toString(),
-        ) == true
-        if (sent) {
-            val next = reactions.toMutableMap()
-            val counts = next[messageId].orEmpty().toMutableMap()
-            counts[emoji] = (counts[emoji] ?: 0) + 1
-            next[messageId] = counts
-            reactions = next
-        }
+        )
     }
 
     Column(
