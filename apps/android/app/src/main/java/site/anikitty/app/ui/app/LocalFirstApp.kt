@@ -3049,7 +3049,7 @@ private fun HomeFeed(
                     .distinctBy { it.id }
                     .take(homeAdaptive.shelfTake)
                 // Upcoming moved to its own screen; the home shelves stay playable.
-                val upcomingItems = emptyList<AnimeSummary>()
+                val upcomingItems = upcoming
                 val listedIds = history.mapNotNull { entry ->
                     entry.anilistId.takeIf { !entry.listStatus.isNullOrBlank() }
                 }.toSet()
@@ -3238,6 +3238,19 @@ private fun HomeFeed(
                                             subById = seasonSubById,
                                             dubById = seasonDubById,
                                             releasedById = releasedEpisodes,
+                                        )
+                                    }
+                                }
+                                if (upcomingItems.isNotEmpty()) item(key = "upcoming", contentType = "posters") {
+                                    HomeBlock(
+                                        title = "Upcoming",
+                                        subtitle = "${upcomingItems.size} not aired yet",
+                                        onMore = onOpenUpcoming,
+                                    ) {
+                                        HomePosterRow(
+                                            items = upcomingItems,
+                                            onOpen = openCatalog,
+                                            captions = upcomingDates,
                                         )
                                     }
                                 }
