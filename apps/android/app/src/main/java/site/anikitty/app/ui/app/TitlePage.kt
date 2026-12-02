@@ -285,10 +285,8 @@ internal fun TitleStage(
         val target = pendingTabJump ?: return@LaunchedEffect
         if (target != detailTab) return@LaunchedEffect
         pendingTabJump = null
-        // Items before the tab bar: hero, play + synopsis on phones.
-        var index = 1
-        if (!television) index += 1
-        if (!television && target == "details") index += 1
+        // Items before the tab bar: hero, play, overview (phone only).
+        val index = if (television) 1 else 3
         runCatching { listState.animateScrollToItem(index) }
     }
     val stuck by remember {
@@ -352,6 +350,12 @@ internal fun TitleStage(
         // Landscape/tablet needs a shorter, horizontal hero; the stacked phone
         // layout overflows and clips the poster on a 360dp-tall window.
         val wideHero = !television && (maxWidth > maxHeight || maxWidth >= 700.dp)
+        // Keep tablet content readable instead of stretching rows edge to edge.
+        val contentGutter = if (wideHero) {
+            ((maxWidth - 760.dp) / 2).coerceAtLeast(16.dp)
+        } else {
+            16.dp
+        }
         val bannerHeight = if (television) {
             (maxHeight * 0.42f).coerceIn(240.dp, 300.dp)
         } else if (wideHero) {
@@ -791,63 +795,10 @@ internal fun TitleStage(
                 }
                 Column(
                     modifier = Modifier.padding(
-                        horizontal = KittySpace.md,
+                        horizontal = contentGutter,
                         vertical = KittySpace.md,
                     ),
                 ) {
-                    // Glass density strip — genres + airing share Home/Settings chrome grammar.
-                    val airing = detail.nextAiring
-                    if (detail.genres.isNotEmpty() || airing != null) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .kittyFloatingChrome(
-                                    shape = RoundedCornerShape(22.dp),
-                                    elevation = 14.dp,
-                                )
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (detail.genres.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "GENRES",
-                                        color = palette.muted,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.sp,
-                                        letterSpacing = 1.6.sp,
-                                        modifier = Modifier.padding(end = 2.dp),
-                                    )
-                                    detail.genres.take(8).forEach { genre ->
-                                        SpaceChip(
-                                            label = genre,
-                                            selected = false,
-                                            onClick = { onOpenGenre(genre) },
-                                        )
-                                    }
-                                }
-                            }
-                            airing?.let { next ->
-                                Text(
-                                    "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
-                                    color = palette.muted,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier
-                                        .kittyGlassRail(
-                                            shape = RoundedCornerShape(999.dp),
-                                            elevation = 0.dp,
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(KittySpace.sm))
-                    }
                     // Primary action card — one full-width watch, then a
                     // four-up row of secondary destinations.
                     Column(
@@ -934,7 +885,57 @@ internal fun TitleStage(
                     }
                 }
             }
-            if (detailTab == "details") item(key = "synopsis", contentType = "copy") {
+            item(key = "overview", contentType = "copy") {
+                val airing = detail.nextAiring
+                if (detail.genres.isNotEmpty() || airing != null) {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = contentGutter)
+                            .fillMaxWidth()
+                            .kittyFloatingChrome(
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = 12.dp,
+                            )
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        if (detail.genres.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "GENRES",
+                                    color = palette.muted,
+                                    style = site.anikitty.app.ui.theme.KittyType.label,
+                                )
+                                detail.genres.take(8).forEach { genre ->
+                                    SpaceChip(
+                                        label = genre,
+                                        selected = false,
+                                        onClick = { onOpenGenre(genre) },
+                                    )
+                                }
+                            }
+                        }
+                        airing?.let { next ->
+                            Text(
+                                "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
+                                color = palette.muted,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                modifier = Modifier
+                                    .kittyGlassRail(
+                                        shape = RoundedCornerShape(999.dp),
+                                        elevation = 0.dp,
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(KittySpace.sm))
+                }
                 if (detailLoading && detail.description.isNullOrBlank()) {
                     Column(Modifier.padding(KittySpace.md)) {
                         repeat(3) {
