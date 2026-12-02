@@ -27,6 +27,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,6 +88,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -953,24 +955,67 @@ private fun CloudSyncBlock(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(row, key = { "cloud-${it.key}" }, contentType = { "poster" }) { card ->
-                            SpacePoster(
-                                title = card.title,
-                                imageUrl = card.imageUrl,
-                                subtitle = card.subtitle,
-                                progress = card.progress,
-                                selected = card.anime.id in selection.ids,
-                                selecting = selection.active,
-                                onClick = {
-                                    if (selection.active) selection.onToggle(card.anime.id)
-                                    else onOpen(card.anime)
-                                },
-                                onLongClick = { selection.onStart(card.anime.id) },
-                            )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val tablet = maxWidth >= 700.dp
+                        if (tablet) {
+                            val gap = 12.dp
+                            val cell = (maxWidth - 40.dp - gap) / 2
+                            Column(
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                row.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(gap),
+                                    ) {
+                                        pair.forEach { card ->
+                                            SpacePoster(
+                                                title = card.title,
+                                                imageUrl = card.imageUrl,
+                                                subtitle = card.subtitle,
+                                                progress = card.progress,
+                                                selected = card.anime.id in selection.ids,
+                                                selecting = selection.active,
+                                                onClick = {
+                                                    if (selection.active) {
+                                                        selection.onToggle(card.anime.id)
+                                                    } else {
+                                                        onOpen(card.anime)
+                                                    }
+                                                },
+                                                onLongClick = { selection.onStart(card.anime.id) },
+                                                widthOverride = cell,
+                                                heightOverride = cell * 0.58f,
+                                            )
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(Modifier.width(cell))
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(row, key = { "cloud-${it.key}" }, contentType = { "poster" }) { card ->
+                                    SpacePoster(
+                                        title = card.title,
+                                        imageUrl = card.imageUrl,
+                                        subtitle = card.subtitle,
+                                        progress = card.progress,
+                                        selected = card.anime.id in selection.ids,
+                                        selecting = selection.active,
+                                        onClick = {
+                                            if (selection.active) selection.onToggle(card.anime.id)
+                                            else onOpen(card.anime)
+                                        },
+                                        onLongClick = { selection.onStart(card.anime.id) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1338,10 +1383,12 @@ private fun SpacePoster(
     selected: Boolean = false,
     selecting: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    widthOverride: Dp? = null,
+    heightOverride: Dp? = null,
 ) {
     val palette = LocalKittyPalette.current
-    val width = if (wide) 180.dp else 140.dp
-    val height = if (wide) 102.dp else 80.dp
+    val width = widthOverride ?: if (wide) 180.dp else 140.dp
+    val height = heightOverride ?: if (wide) 102.dp else 80.dp
     val frame by animateColorAsState(
         if (selected) palette.text else Color.Transparent,
         tween(KittyMotion.duration(160)),

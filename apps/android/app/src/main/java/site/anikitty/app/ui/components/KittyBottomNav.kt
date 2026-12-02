@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -104,6 +105,7 @@ fun KittyBottomNav(
     val view = LocalView.current
     val reduced = prefersReducedMotion()
     val nightDock = LocalKittyPalette.current.dark
+    val showLabels = LocalConfiguration.current.screenWidthDp >= 700
     val dock = dockColors()
     val shape = RoundedCornerShape(30.dp)
     Box(
@@ -113,11 +115,11 @@ fun KittyBottomNav(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val tabWidth = 58.dp
+        val tabWidth = if (showLabels) 78.dp else 58.dp
         Box(
             modifier = Modifier
                 .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
-                .height(64.dp)
+                .height(if (showLabels) 70.dp else 64.dp)
                 .kittyFloatingChrome(
                     shape = shape,
                     elevation = if (nightDock) 26.dp else 16.dp,
@@ -204,34 +206,45 @@ fun KittyBottomNav(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (tab.id == profileTabId && !profileImageUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(profileImageUrl)
-                                    .size(64)
-                                    .build(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = if (selected) 1.5.dp else 0.dp,
-                                        color = if (selected) dock.ink else Color.Transparent,
-                                        shape = CircleShape,
-                                    ),
-                            )
-                        } else {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (tab.id == profileTabId && !profileImageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(profileImageUrl)
+                                        .size(64)
+                                        .build(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = if (selected) 1.5.dp else 0.dp,
+                                            color = if (selected) dock.ink else Color.Transparent,
+                                            shape = CircleShape,
+                                        ),
+                                )
+                            } else {
                                 Icon(
                                     imageVector = if (selected) tab.selectedIcon else tab.icon,
                                     contentDescription = null,
                                     tint = tint,
                                     modifier = Modifier.size(24.dp),
                                 )
+                            }
+                            if (showLabels) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    tab.label,
+                                    color = tint,
+                                    fontSize = if (selected) 10.sp else 9.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            } else {
                                 Spacer(Modifier.height(3.dp))
                                 Box(
                                     modifier = Modifier
