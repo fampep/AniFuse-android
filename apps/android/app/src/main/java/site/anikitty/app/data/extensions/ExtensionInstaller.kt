@@ -4,6 +4,8 @@
 package site.anikitty.app.data.extensions
 
 import kotlinx.coroutines.Dispatchers
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -47,6 +49,7 @@ class ExtensionInstaller(
             fetchPublished(installed)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
+            AppLog.warn(LogCategory.SOURCES, "Extension update failed for ${installed.id}", e)
             error(explainInstallFailure(e))
         }
         require(remote.id == installed.id) { "Update published a different id" }
@@ -109,10 +112,18 @@ class ExtensionInstaller(
             if (err is kotlinx.coroutines.CancellationException) throw err
             last = err
         }
-        error(
-            explainInstallFailure(
-                last ?: IllegalStateException("anikitty-extension.json not found on that GitHub repo"),
-            ),
+        val failure = explainInstallFailure(
+            last ?: IllegalStateException("anikitty-extension.json not found on that GitHub repo"),
         )
+        val host = urls.firstOrNull()
+            ?.substringAfter("://", "")
+            ?.substringBefore("/")
+            .orEmpty()
+        AppLog.warn(
+            LogCategory.SOURCES,
+            "Extension install failed${if (host.isBlank()) "" else " on $host"}: $failure",
+            last,
+        )
+        error(failure)
     }
 }
