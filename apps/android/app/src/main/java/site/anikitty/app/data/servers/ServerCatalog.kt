@@ -243,9 +243,9 @@ class ServerCatalog(
             // A warm source from a previously selected site or the other audio
             // track must not override what the viewer picked.
             val name = source.serverName
-            val providerOk = name.isNullOrBlank() ||
-                name.equals(wanted.name, ignoreCase = true) ||
-                name.equals(wanted.id, ignoreCase = true)
+            val providerOk = !name.isNullOrBlank() &&
+                (name.equals(wanted.name, ignoreCase = true) ||
+                    name.equals(wanted.id, ignoreCase = true))
             val audioOk = source.audioLanguage.isNullOrBlank() ||
                 source.audioLanguage.equals(wantedAudio, ignoreCase = true)
             providerOk && audioOk
