@@ -114,6 +114,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.anikitty.app.BuildConfig
+import site.anikitty.app.data.diagnostics.AppLog
+import site.anikitty.app.data.diagnostics.LogCategory
+import site.anikitty.app.data.diagnostics.LogLevel
 import site.anikitty.app.data.anifuse.AnifuseApi
 import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.data.anifuse.AnifuseHealth
@@ -1412,6 +1415,12 @@ private fun SettingsHubBody(
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
     var query by rememberSaveable { mutableStateOf("") }
+    // Surface a crash the moment Settings opens rather than burying it.
+    val crashPending = remember {
+        AppLog.snapshot().any {
+            it.category == LogCategory.CRASH && it.level == LogLevel.Error
+        }
+    }
 
     val entries = listOf(
         HubEntry(
@@ -1518,7 +1527,11 @@ private fun SettingsHubBody(
             group = "About",
             icon = Icons.Outlined.BugReport,
             title = "Diagnostics",
-            detail = "Recent sources, updates and crashes",
+            detail = if (crashPending) {
+                "Last run ended unexpectedly — tap to view"
+            } else {
+                "Recent sources, updates and crashes"
+            },
             action = {
                 val open = onOpenDiagnostics
                 if (open != null) open() else onOpen("data")
