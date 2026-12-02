@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,13 +81,14 @@ fun ScheduleFeed(
     followedEpisodes: Map<Int, Int> = emptyMap(),
     inProgressIds: Set<Int> = emptySet(),
 ) {
-    val days = remember { upcomingDays(5) }
+    val days = remember { upcomingDays(7) }
     var selected by remember { mutableIntStateOf(0) }
     var slots by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     var onlyMine by remember { mutableStateOf(false) }
+    var audio by rememberSaveable { mutableStateOf("all") }
     var reloadTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(reloadTick) {
@@ -119,7 +123,7 @@ fun ScheduleFeed(
     ) {
         SpacePageHeader(
             title = "Schedule",
-            subtitle = "The next five days",
+            subtitle = if (loading) "This week" else "This week · ${slots.size} releases",
             onBack = if (showBack) onBack else null,
             eyebrow = "AIRING",
             trailing = {
@@ -145,6 +149,38 @@ fun ScheduleFeed(
                 }
             },
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp)
+                .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 8.dp)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf("all" to "All", "sub" to "Sub", "dub" to "Dub").forEach { (id, label) ->
+                val on = audio == id
+                Text(
+                    label,
+                    color = if (on) palette.text else palette.muted,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .then(
+                            if (on) {
+                                Modifier.background(palette.text.copy(alpha = 0.12f))
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .spacePress { audio = id }
+                        .padding(vertical = 10.dp),
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,20 +286,25 @@ fun ScheduleFeed(
             ) { day ->
                 val start = days[day].timeInMillis
                 val end = start + 24L * 60L * 60L * 1000L
+                fun allowed(slot: AiringSlot): Boolean {
+                    val track = when (audio) {
+                        "dub" -> (slot.dubEpisodes ?: 0) >= slot.episode
+                        "sub" -> slot.subEpisodes == null || (slot.subEpisodes ?: 0) >= slot.episode
+                        else -> true
+                    }
+                    val mine = !onlyMine || followedEpisodes.containsKey(slot.anime.id)
+                    return track && mine
+                }
                 val daySlots = slots.filter { slot ->
                     val ms = slot.airingAtEpochSec * 1000L
-                    val onDay = ms in start until end
-                    val mine = !onlyMine || followedEpisodes.containsKey(slot.anime.id)
-                    onDay && mine
-                }
+                    ms in start until end && allowed(slot)
+                }.sortedBy { it.airingAtEpochSec }
                 if (daySlots.isEmpty()) {
                     val nextIndex = days.indices.firstOrNull { index ->
                         index != day && slots.any { slot ->
                             val ms = slot.airingAtEpochSec * 1000L
                             val dayStart = days[index].timeInMillis
-                            val onDay = ms in dayStart until dayStart + 24L * 60L * 60L * 1000L
-                            val mine = !onlyMine || followedEpisodes.containsKey(slot.anime.id)
-                            onDay && mine
+                            ms in dayStart until dayStart + 24L * 60L * 60L * 1000L && allowed(slot)
                         }
                     }
                     val dayName = nextIndex?.let { index ->
@@ -291,25 +332,41 @@ fun ScheduleFeed(
                         },
                     )
                 } else {
+                    val grouped = daySlots.groupBy { scheduleSection(it.airingAtEpochSec) }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxHeight()
                             .widthIn(max = 1000.dp)
                             .align(Alignment.CenterHorizontally),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomInset),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        items(daySlots, key = { "${it.anime.id}-${it.episode}-${it.airingAtEpochSec}" }) { slot ->
-                            ScheduleRow(
-                                slot,
-                                clock.format(Date(slot.airingAtEpochSec * 1000L)),
-                                catchUpLabel(
-                                    slot.episode,
-                                    followedEpisodes[slot.anime.id],
-                                    inProgress = slot.anime.id in inProgressIds,
-                                ),
-                                onOpen,
-                            )
+                        grouped.forEach { (section, sectionSlots) ->
+                            item(key = "section-$section") {
+                                Text(
+                                    section,
+                                    color = LocalKittyPalette.current.muted,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.4.sp,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(
+                                sectionSlots,
+                                key = { "${it.anime.id}-${it.episode}-${it.airingAtEpochSec}" },
+                            ) { slot ->
+                                ScheduleRow(
+                                    slot,
+                                    clock.format(Date(slot.airingAtEpochSec * 1000L)),
+                                    catchUpLabel(
+                                        slot.episode,
+                                        followedEpisodes[slot.anime.id],
+                                        inProgress = slot.anime.id in inProgressIds,
+                                    ),
+                                    onOpen,
+                                )
+                            }
                         }
                     }
                 }
@@ -337,92 +394,103 @@ private fun ScheduleRow(
     listLabel: String?,
     onOpen: (AnimeSummary, Int) -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val palette = LocalKittyPalette.current
+    val now = System.currentTimeMillis() / 1000L
+    val relative = airingLabel(slot.airingAtEpochSec, now, timeLabel)
+    val hasDub = (slot.dubEpisodes ?: 0) >= slot.episode
+    val hasSub = (slot.subEpisodes ?: 0) >= slot.episode
+    val dot = when {
+        hasDub -> Color(0xFF5DBBE4)
+        hasSub -> Color(0xFF7BD88F)
+        else -> palette.accent
+    }
+    val track = when {
+        hasDub && hasSub -> "Sub · Dub"
+        hasDub -> "Dub"
+        hasSub -> "Sub"
+        else -> null
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.text.copy(alpha = 0.035f))
             .spacePress { onOpen(slot.anime, slot.episode) }
-            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
-            .padding(10.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KittyImage(
-            url = slot.anime.coverImageUrl,
-            contentDescription = null,
-            widthPx = 144,
-            heightPx = 204,
-            contentScale = ContentScale.Crop,
+        Box(
             modifier = Modifier
-                .width(48.dp)
-                .height(68.dp)
-                .clip(RoundedCornerShape(10.dp)),
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        val now = System.currentTimeMillis() / 1000L
-        val relative = airingLabel(slot.airingAtEpochSec, now, timeLabel)
-        val aired = slot.airingAtEpochSec + 60 < now
+                .width(86.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(9.dp)),
+        ) {
+            KittyImage(
+                url = slot.anime.bannerImageUrl ?: slot.anime.coverImageUrl,
+                contentDescription = null,
+                widthPx = 480,
+                heightPx = 270,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dot),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    slot.anime.title,
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!listLabel.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        listLabel,
+                        color = palette.accent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
-                slot.anime.title,
-                color = LocalKittyPalette.current.text,
-                fontWeight = FontWeight.Bold,
+                buildString {
+                    append("Ep ${slot.episode}")
+                    track?.let { append(" · ").append(it) }
+                    append(" · ").append(timeLabel)
+                    if (relative != timeLabel) append(" · ").append(relative)
+                },
+                color = palette.muted,
+                fontSize = 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                "Episode ${slot.episode}",
-                color = LocalKittyPalette.current.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (!listLabel.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    listLabel,
-                    color = LocalKittyPalette.current.page,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(LocalKittyPalette.current.text)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            if (relative != timeLabel) {
-                Text(
-                    relative,
-                    color = LocalKittyPalette.current.page,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(LocalKittyPalette.current.text)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            } else if (aired) {
-                Text(
-                    "Aired",
-                    color = LocalKittyPalette.current.muted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            Text(
-                timeLabel,
-                color = if (aired) LocalKittyPalette.current.muted else LocalKittyPalette.current.text,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (aired) LocalKittyPalette.current.hairline else LocalKittyPalette.current.text.copy(alpha = 0.12f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
+    }
+}
+
+private fun scheduleSection(epochSec: Long): String {
+    val hour = Calendar.getInstance()
+        .apply { timeInMillis = epochSec * 1000L }
+        .get(Calendar.HOUR_OF_DAY)
+    return when (hour) {
+        in 0..5 -> "LATE NIGHT"
+        in 6..11 -> "MORNING"
+        in 12..16 -> "AFTERNOON"
+        in 17..20 -> "EVENING"
+        else -> "NIGHT"
     }
 }
 
