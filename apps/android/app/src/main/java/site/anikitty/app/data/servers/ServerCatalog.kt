@@ -232,6 +232,7 @@ class ServerCatalog(
         audio: String,
     ): List<PlayableSource> {
         val wanted = selectedResolver().server
+        val wantedAudio = requestedAudioLanguage(audio)
         return takeProbedWarm(
             anilistId = anilistId,
             episode = episode,
@@ -239,12 +240,15 @@ class ServerCatalog(
             diskRecall = { liveSources.recall(anilistId, episode, audio) },
             onDiskMiss = { liveSources.forget(anilistId, episode, audio) },
         ).filter { source ->
-            // A warm source from a previously selected site must not override
-            // the provider the viewer picked in Sources.
+            // A warm source from a previously selected site or the other audio
+            // track must not override what the viewer picked.
             val name = source.serverName
-            name.isNullOrBlank() ||
+            val providerOk = name.isNullOrBlank() ||
                 name.equals(wanted.name, ignoreCase = true) ||
                 name.equals(wanted.id, ignoreCase = true)
+            val audioOk = source.audioLanguage.isNullOrBlank() ||
+                source.audioLanguage.equals(wantedAudio, ignoreCase = true)
+            providerOk && audioOk
         }
     }
 
