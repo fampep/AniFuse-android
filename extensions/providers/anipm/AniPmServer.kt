@@ -889,10 +889,19 @@ internal fun anipmNoNativeSession(code: Int): Boolean =
 internal fun anipmPreferBrandOverPapa(
     brandHit: AnipmOriginHit?,
     papaHit: AnipmOriginHit?,
-): AnipmOriginHit? = brandHit ?: papaHit
+): AnipmOriginHit? {
+    if (brandHit == null) return papaHit
+    if (papaHit != null && anipmNeedsPapaFallback(brandHit.origin)) return papaHit
+    return brandHit
+}
+
+/** anipm.pk embeds are Settlar sessions; Papa's native HLS is the safer lane. */
+internal fun anipmNeedsPapaFallback(origin: String): Boolean =
+    origin.trimEnd('/').toHttpUrlOrNull()?.host?.lowercase() == "anipm.pk"
 
 /** Cancel the parallel Papa open once a brand native session is already in hand. */
-internal fun anipmShouldCancelPapa(brandHit: AnipmOriginHit?): Boolean = brandHit != null
+internal fun anipmShouldCancelPapa(brandHit: AnipmOriginHit?): Boolean =
+    brandHit != null && !anipmNeedsPapaFallback(brandHit.origin)
 
 /**
  * Brand Partner catalogue (`/api/partner/v1/…` on ani.nz / mirrors).
