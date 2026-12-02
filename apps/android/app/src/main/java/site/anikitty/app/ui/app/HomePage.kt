@@ -527,16 +527,6 @@ internal fun HomeFeatured(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (resumeEp != null) {
-                    Text(
-                        "Continue episode $resumeEp",
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.2.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
                 Text(
                     heroCardMeta(anime),
                     color = Color.White.copy(alpha = 0.68f),
