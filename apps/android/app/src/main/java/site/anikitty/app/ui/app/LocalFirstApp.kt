@@ -1383,6 +1383,7 @@ fun LocalFirstApp(
                 ContinueAllPage(
                     history = history,
                     releasedEpisodes = releasedById,
+                    historyDao = historyDao,
                     onBack = { screen = Screen.Tabs },
                     onOpen = { entry, episode ->
                         scope.launch { openHistory(entry, episode, autoPlay = true) }

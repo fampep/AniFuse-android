@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -49,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.anikitty.app.data.local.ContinueHidden
+import site.anikitty.app.data.local.WatchEventEntity
+import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.continueCue
 import site.anikitty.app.data.local.continueQueue
@@ -161,11 +165,28 @@ fun ContinueAllPage(
     onMarkWatched: (WatchHistoryEntity, Int) -> Unit,
     onOpenTitle: (WatchHistoryEntity) -> Unit = { entry -> onOpen(entry, entry.episode) },
     releasedEpisodes: Map<Int, Int> = emptyMap(),
+    historyDao: WatchHistoryDao? = null,
 ) {
     val palette = LocalKittyPalette.current
     val hidden = ContinueHidden.ids
     val queue = remember(history, hidden, releasedEpisodes) {
         continueQueue(history, hidden, releasedEpisodes)
+    }
+    val historyById = remember(history) { history.associateBy { it.anilistId } }
+    var tab by rememberSaveable { mutableStateOf("progress") }
+    var events by remember { mutableStateOf<List<WatchEventEntity>>(emptyList()) }
+    var eventsLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(tab, history.size) {
+        if (tab != "history") return@LaunchedEffect
+        eventsLoading = true
+        events = runCatching { historyDao?.recentEvents(400) }.getOrNull().orEmpty()
+        eventsLoading = false
+    }
+    val showingHistory = tab == "history"
+    val historyRows = remember(events, historyById) {
+        events.mapNotNull { event ->
+            historyById[event.anilistId]?.let { entry -> entry to event }
+        }.distinctBy { (entry, event) -> entry.anilistId to event.episode }
     }
     Box(modifier = Modifier.fillMaxSize()) {
         KittyAtmosphere()
@@ -175,14 +196,20 @@ fun ContinueAllPage(
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             SpacePageHeader(
-                title = "Continue",
-                subtitle = if (queue.isEmpty()) "Nothing in progress" else "Most recent first",
+                title = if (showingHistory) "History" else "Continue",
+                subtitle = when {
+                    showingHistory && historyRows.isEmpty() -> "No finished episodes yet"
+                    showingHistory -> "Every episode you finished"
+                    queue.isEmpty() -> "Nothing in progress"
+                    else -> "Most recent first"
+                },
                 onBack = onBack,
-                eyebrow = "QUEUE",
+                eyebrow = if (showingHistory) "WATCH LOG" else "QUEUE",
                 trailing = {
-                    if (queue.isNotEmpty()) {
+                    val count = if (showingHistory) historyRows.size else queue.size
+                    if (count > 0) {
                         Text(
-                            "${queue.size}",
+                            "$count",
                             color = palette.text,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
@@ -195,7 +222,28 @@ fun ContinueAllPage(
                     }
                 },
             )
-            if (queue.isEmpty()) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SpaceChip(
+                    label = "In progress",
+                    selected = !showingHistory,
+                    onClick = { tab = "progress" },
+                )
+                SpaceChip(
+                    label = "History",
+                    selected = showingHistory,
+                    onClick = { tab = "history" },
+                )
+            }
+            if (showingHistory) {
+                WatchHistoryLog(
+                    rows = historyRows,
+                    loading = eventsLoading,
+                    onOpen = onOpen,
+                )
+            } else if (queue.isEmpty()) {
                 KittyEmptyState(
                     title = "Nothing in progress",
                     body = "Start an episode and it lands here. Finished series stay off this list.",
@@ -231,6 +279,137 @@ fun ContinueAllPage(
         }
     }
 }
+
+@Composable
+private fun WatchHistoryLog(
+    rows: List<Pair<WatchHistoryEntity, WatchEventEntity>>,
+    loading: Boolean,
+    onOpen: (WatchHistoryEntity, Int) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    if (rows.isEmpty()) {
+        KittyEmptyState(
+            title = if (loading) "Reading your log…" else "No history yet",
+            body = if (loading) {
+                "Recent episodes will appear here."
+            } else {
+                "Finish an episode and it lands here with the date and time."
+            },
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
+        )
+        return
+    }
+    val grouped = rows.groupBy { historyDayLabel(it.second.watchedAtEpochMs) }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        grouped.forEach { (day, dayRows) ->
+            item(key = "day-$day") {
+                Text(
+                    day,
+                    color = palette.muted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                )
+            }
+            items(dayRows, key = { "event-${it.second.id}" }) { (entry, event) ->
+                HistoryRow(
+                    entry = entry,
+                    event = event,
+                    onClick = { onOpen(entry, event.episode) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(
+    entry: WatchHistoryEntity,
+    event: WatchEventEntity,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.text.copy(alpha = 0.045f))
+            .spacePress(onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(8.dp)),
+        ) {
+            KittyImage(
+                url = entry.coverImageUrl,
+                contentDescription = null,
+                widthPx = 180,
+                heightPx = 270,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                entry.title,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "Episode ${event.episode}",
+                color = palette.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+            )
+            Text(
+                buildString {
+                    append(historyTimeLabel(event.watchedAtEpochMs))
+                    if (event.minutes > 0) {
+                        append(" · ")
+                        append("${event.minutes} min")
+                    }
+                },
+                color = palette.faint,
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
+        }
+        Icon(
+            Icons.Filled.PlayArrow,
+            contentDescription = "Play episode ${event.episode}",
+            tint = palette.accent,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+private fun historyDayLabel(epochMs: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val date = java.time.Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now(zone)
+    return when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+    }
+}
+
+private fun historyTimeLabel(epochMs: Long): String =
+    java.time.Instant.ofEpochMilli(epochMs)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalTime()
+        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
