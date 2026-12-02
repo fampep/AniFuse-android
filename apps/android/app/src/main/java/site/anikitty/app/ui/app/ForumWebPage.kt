@@ -86,11 +86,14 @@ fun ForumWebPage(
                 eyebrow = "TALK",
                 trailing = {
                     SpaceHeaderChrome {
-                        SpaceChromeAction("Browser") {
-                            runCatching {
-                                uriHandler.openUri("https://anikitty.moe/forum.html?ref=app")
-                            }
-                        }
+                        SpaceChromeAction(
+                            label = "Browser",
+                            onClick = {
+                                runCatching {
+                                    uriHandler.openUri("https://anikitty.moe/forum.html?ref=app")
+                                }
+                            },
+                        )
                     }
                 },
             )
