@@ -71,6 +71,13 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/** Per-title hosted counts merged from every provider's latest feed. */
+data class ScheduleAvailability(
+    val subById: Map<Int, Int> = emptyMap(),
+    val dubById: Map<Int, Int> = emptyMap(),
+    val sourcesById: Map<Int, Int> = emptyMap(),
+)
+
 @Composable
 fun ScheduleFeed(
     aniList: AniListClient,
@@ -81,6 +88,7 @@ fun ScheduleFeed(
     bottomInset: Dp = 12.dp,
     followedEpisodes: Map<Int, Int> = emptyMap(),
     inProgressIds: Set<Int> = emptySet(),
+    subDubLoader: (suspend () -> ScheduleAvailability)? = null,
 ) {
     val days = remember { upcomingDays(7) }
     var selected by remember { mutableIntStateOf(0) }
@@ -91,6 +99,7 @@ fun ScheduleFeed(
     var onlyMine by remember { mutableStateOf(false) }
     var audio by rememberSaveable { mutableStateOf("all") }
     var reloadTick by remember { mutableIntStateOf(0) }
+    var availability by remember { mutableStateOf(ScheduleAvailability()) }
 
     LaunchedEffect(reloadTick) {
         if (demo) {
@@ -114,6 +123,26 @@ fun ScheduleFeed(
         loading = false
     }
 
+    LaunchedEffect(reloadTick) {
+        val loader = subDubLoader ?: return@LaunchedEffect
+        if (demo) return@LaunchedEffect
+        availability = runCatching { loader() }.getOrDefault(ScheduleAvailability())
+    }
+
+    val displaySlots = remember(slots, availability) {
+        slots.map { slot ->
+            val sub = maxOf(slot.subEpisodes ?: 0, availability.subById[slot.anime.id] ?: 0)
+                .takeIf { it > 0 }
+            val dub = maxOf(slot.dubEpisodes ?: 0, availability.dubById[slot.anime.id] ?: 0)
+                .takeIf { it > 0 }
+            if (sub == slot.subEpisodes && dub == slot.dubEpisodes) {
+                slot
+            } else {
+                slot.copy(subEpisodes = sub, dubEpisodes = dub)
+            }
+        }
+    }
+
     LookState.ensure(androidx.compose.ui.platform.LocalContext.current)
     val palette = LocalKittyPalette.current
     Column(
@@ -124,7 +153,7 @@ fun ScheduleFeed(
     ) {
         SpacePageHeader(
             title = "Schedule",
-            subtitle = if (loading) "This week" else "This week · ${slots.size} releases",
+            subtitle = if (loading) "This week" else "This week · ${displaySlots.size} releases",
             onBack = if (showBack) onBack else null,
             eyebrow = "AIRING",
             trailing = {
@@ -194,7 +223,7 @@ fun ScheduleFeed(
                 val on = index == selected
                 val dayStart = day.timeInMillis
                 val dayEnd = dayStart + 24L * 60L * 60L * 1000L
-                val dayCount = slots.count { slot ->
+                val dayCount = displaySlots.count { slot ->
                     slot.airingAtEpochSec * 1000L in dayStart until dayEnd
                 }
                 Column(
@@ -267,7 +296,7 @@ fun ScheduleFeed(
                     )
                 }
             }
-            error != null && slots.isEmpty() -> KittyEmptyState(
+            error != null && displaySlots.isEmpty() -> KittyEmptyState(
                 title = "Couldn't load schedule",
                 body = error ?: "Check your connection and try again.",
                 actionLabel = "Try again",
@@ -301,13 +330,13 @@ fun ScheduleFeed(
                     val mine = !onlyMine || followedEpisodes.containsKey(slot.anime.id)
                     return track && mine
                 }
-                val daySlots = slots.filter { slot ->
+                val daySlots = displaySlots.filter { slot ->
                     val ms = slot.airingAtEpochSec * 1000L
                     ms in start until end && allowed(slot)
                 }.sortedBy { it.airingAtEpochSec }
                 if (daySlots.isEmpty()) {
                     val nextIndex = days.indices.firstOrNull { index ->
-                        index != day && slots.any { slot ->
+                        index != day && displaySlots.any { slot ->
                             val ms = slot.airingAtEpochSec * 1000L
                             val dayStart = days[index].timeInMillis
                             ms in dayStart until dayStart + 24L * 60L * 60L * 1000L && allowed(slot)
@@ -370,7 +399,8 @@ fun ScheduleFeed(
                                         followedEpisodes[slot.anime.id],
                                         inProgress = slot.anime.id in inProgressIds,
                                     ),
-                                    onOpen,
+                                    sources = availability.sourcesById[slot.anime.id] ?: 0,
+                                    onOpen = onOpen,
                                 )
                             }
                         }
@@ -398,6 +428,7 @@ private fun ScheduleRow(
     slot: AiringSlot,
     timeLabel: String,
     listLabel: String?,
+    sources: Int = 0,
     onOpen: (AnimeSummary, Int) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
@@ -466,6 +497,16 @@ private fun ScheduleRow(
                         color = palette.accent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.5.sp,
+                        maxLines = 1,
+                    )
+                }
+                if (sources > 0) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        "$sources src",
+                        color = palette.faint,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 9.sp,
                         maxLines = 1,
                     )
                 }

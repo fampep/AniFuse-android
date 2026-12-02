@@ -29,6 +29,8 @@ object LatestSubDubLedger {
         val dubSlots: List<AiringSlot>,
         val subById: Map<Int, Int>,
         val dubById: Map<Int, Int>,
+        /** Number of distinct provider feeds that reported this AniList id. */
+        val sourcesById: Map<Int, Int> = emptyMap(),
     ) {
         val isEmpty: Boolean get() = subSlots.isEmpty() && dubSlots.isEmpty() &&
             subById.isEmpty() && dubById.isEmpty()
@@ -122,6 +124,7 @@ object LatestSubDubLedger {
             var sub: Int = 0,
             var dub: Int = 0,
             var imageUrl: String? = null,
+            val providers: MutableSet<String> = linkedSetOf(),
         )
         val byId = LinkedHashMap<Int, Acc>()
         for (hint in hints) {
@@ -131,6 +134,7 @@ object LatestSubDubLedger {
             val acc = byId.getOrPut(anime.id) {
                 Acc(anime = anime.copy(coverImageUrl = anime.coverImageUrl ?: hint.imageUrl))
             }
+            acc.providers += hint.provider
             hint.sub?.takeIf { it > 0 }?.let { acc.sub = maxOf(acc.sub, it) }
             hint.dub?.takeIf { it > 0 }?.let { acc.dub = maxOf(acc.dub, it) }
             if (acc.imageUrl == null && !hint.imageUrl.isNullOrBlank()) {
@@ -140,11 +144,13 @@ object LatestSubDubLedger {
         }
         val subById = HashMap<Int, Int>(byId.size)
         val dubById = HashMap<Int, Int>(byId.size)
+        val sourcesById = HashMap<Int, Int>(byId.size)
         val subSlots = ArrayList<AiringSlot>(byId.size)
         val dubSlots = ArrayList<AiringSlot>(byId.size)
         for ((id, acc) in byId) {
             if (acc.sub > 0) subById[id] = acc.sub
             if (acc.dub > 0) dubById[id] = acc.dub
+            if (acc.providers.isNotEmpty()) sourcesById[id] = acc.providers.size
             if (acc.sub <= 0 && acc.dub <= 0) continue
             val anime = acc.anime.copy(coverImageUrl = acc.anime.coverImageUrl ?: acc.imageUrl)
             val slot = AiringSlot(
@@ -166,6 +172,7 @@ object LatestSubDubLedger {
             dubSlots = dubSlots.take(railLimit),
             subById = subById,
             dubById = dubById,
+            sourcesById = sourcesById,
         )
     }
 

@@ -1177,6 +1177,18 @@ fun LocalFirstApp(
                     onOpen = { anime, episode -> openDetail(anime, episode) },
                     followedEpisodes = followedEpisodes,
                     inProgressIds = inProgressIds,
+                    subDubLoader = {
+                        val snapshot = site.anikitty.app.data.anifuse.LatestSubDubLedger.collect(
+                            api = anifuseApi,
+                            aniList = aniList,
+                            anikotoLatest = { streamServers.anikotoLatestUpdates(kind = "all") },
+                        )
+                        ScheduleAvailability(
+                            subById = snapshot.subById,
+                            dubById = snapshot.dubById,
+                            sourcesById = snapshot.sourcesById,
+                        )
+                    },
                 )
                 }
                 DockOverlay(
