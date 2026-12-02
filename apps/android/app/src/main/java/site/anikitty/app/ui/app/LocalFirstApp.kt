@@ -3080,6 +3080,7 @@ private fun HomeFeed(
                 }
     val pageBrush = kittyPageBrush(LookState.look != "amoled")
     Box(modifier = Modifier.fillMaxSize().background(pageBrush)) {
+        FlameHomeBackdrop()
         when {
             loading && trending.isEmpty() -> {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -3333,6 +3334,7 @@ private fun HomeFeed(
                                     HomeBlock(
                                         title = "Continue watching",
                                         subtitle = "${continueWatching.size} in progress",
+                                        eyebrow = "BACK TO THE FLAME",
                                         onMore = onSeeAllContinue,
                                     ) {
                                         ContinueWatchRow(

@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -126,7 +127,7 @@ internal fun HomeBar(
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             PrismMark(
                 modifier = Modifier.size(30.dp),
-                glow = false,
+                glow = true,
                 contentDescription = null,
             )
             Spacer(Modifier.size(10.dp))
@@ -148,15 +149,21 @@ internal fun HomeBar(
                     )
                     .uppercase(java.util.Locale.getDefault())
             }
-            Text(
-                "TONIGHT · $today",
-                color = palette.muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                letterSpacing = 1.5.sp,
-                maxLines = 1,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 4.dp),
-            )
+            ) {
+                FlameGlyph(modifier = Modifier.size(9.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    "TONIGHT · $today",
+                    color = palette.accent,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.5.sp,
+                    maxLines = 1,
+                )
+            }
             }
         }
         // Brand + SpaceHeaderChrome cluster — same floating grammar as Search / Title / Settings.
@@ -261,12 +268,12 @@ private fun HomeQuickLink(
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
                     listOf(
-                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.05f),
+                        palette.accent.copy(alpha = 0.10f),
                         androidx.compose.ui.graphics.Color.Transparent,
                     ),
                 ),
             )
-            .border(0.8.dp, palette.hairline, shape)
+            .border(0.8.dp, palette.accent.copy(alpha = 0.20f), shape)
             .spacePress(onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -275,14 +282,21 @@ private fun HomeQuickLink(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(palette.text.copy(alpha = 0.08f))
-                .border(0.6.dp, palette.text.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            FlameGold.copy(alpha = 0.24f),
+                            palette.accent.copy(alpha = 0.12f),
+                        ),
+                    ),
+                )
+                .border(0.6.dp, palette.accent.copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 icon,
                 contentDescription = null,
-                tint = palette.text,
+                tint = palette.accent,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -329,6 +343,9 @@ internal fun HomeFeatured(
     val pages = items.take(8)
     if (pages.isEmpty()) return
     val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    val accent = palette.accent
+    val onAccent = palette.onAccent
     val homeAdaptive = LocalHomeAdaptive.current
     val compact = homeAdaptive.maxWidth < 600.dp
     val heroAutoplay = context.getSharedPreferences("anikitty_home", android.content.Context.MODE_PRIVATE)
@@ -366,6 +383,32 @@ internal fun HomeFeatured(
                 alignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize(),
             )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            FlameEmber.copy(alpha = 0.30f),
+                            accent.copy(alpha = 0.10f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.88f, size.height * 0.18f),
+                        radius = size.width * 0.72f,
+                    ),
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            FlameGold.copy(alpha = 0.75f),
+                            FlameEmber.copy(alpha = 0.55f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    start = Offset(0f, size.height - 1f),
+                    end = Offset(size.width, size.height - 1f),
+                    strokeWidth = 1.5.dp.toPx(),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -375,7 +418,7 @@ internal fun HomeFeatured(
                             0.28f to Color.Transparent,
                             0.55f to Color.Transparent,
                             0.78f to Color.Black.copy(alpha = 0.55f),
-                            1f to Color(0xFF05070B),
+                            1f to Color(0xFF120603),
                         ),
                     ),
             )
@@ -421,6 +464,19 @@ internal fun HomeFeatured(
                     )
                     .fillMaxWidth()
                     .stageFrosted(RoundedCornerShape(if (compact) 18.dp else 22.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xCC1A0B05),
+                                Color(0xE605070B),
+                            ),
+                        ),
+                    )
+                    .border(
+                        0.8.dp,
+                        FlameEmber.copy(alpha = 0.38f),
+                        RoundedCornerShape(if (compact) 18.dp else 22.dp),
+                    )
                     .spacePress { onOpen(anime) }
                     .padding(
                         horizontal = if (compact) 12.dp else 16.dp,
@@ -428,10 +484,12 @@ internal fun HomeFeatured(
                     ),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlameGlyph(modifier = Modifier.size(10.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         heading.uppercase(),
-                        color = Color(0xFFA1A1A1),
-                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         letterSpacing = 1.4.sp,
                         modifier = Modifier.weight(1f),
@@ -439,8 +497,8 @@ internal fun HomeFeatured(
                     if (onViewAll != null) {
                         Text(
                             "View all",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             modifier = Modifier.spacePress(onViewAll),
                         )
@@ -470,41 +528,68 @@ internal fun HomeFeatured(
                     )
                 }
                 if (resumeEp != null) {
-                    val pill = RoundedCornerShape(999.dp)
-                    Row(
-                        modifier = Modifier
-                            .padding(top = 8.dp)
-                            .clip(pill)
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.30f), pill)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            "Continue E$resumeEp",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.2.sp,
-                        )
-                    }
+                    Text(
+                        "Continue episode $resumeEp",
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.2.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
                 Text(
                     heroCardMeta(anime),
-                    color = Color(0xFFA1A1A1),
+                    color = Color.White.copy(alpha = 0.68f),
                     fontWeight = FontWeight.Medium,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(FlameGold, accent, FlameEmber),
+                                ),
+                            )
+                            .spacePress { onWatch(anime) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = onAccent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (resumeEp != null) "Continue E$resumeEp" else "Watch now",
+                            color = onAccent,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Text(
+                        "Details",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                            .spacePress { onOpen(anime) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -531,33 +616,12 @@ internal fun HomeTrendingReels(
     val palette = LocalKittyPalette.current
     val ring = listOf(items.take(12)).first()
     Column(modifier = Modifier.fillMaxWidth().padding(top = KittySpace.md)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Trending reels",
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                letterSpacing = (-0.3).sp,
-                modifier = Modifier.weight(1f),
-            )
-            if (onViewAll != null) {
-                Text(
-                    "View all",
-                    color = palette.text.copy(alpha = 0.72f),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
-                        .spacePress(onViewAll)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                )
-            }
-        }
+        FlameHeading(
+            title = "Trending reels",
+            subtitle = "What the flame is feeding right now",
+            eyebrow = "ON FIRE",
+            onMore = onViewAll,
+        )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -573,7 +637,7 @@ internal fun HomeTrendingReels(
                         modifier = Modifier
                             .size(74.dp)
                             .kittyFloatingChrome(shape = CircleShape, elevation = 12.dp)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.88f), CircleShape)
+                            .border(1.5.dp, palette.accent.copy(alpha = 0.88f), CircleShape)
                             .padding(3.dp)
                             .clip(CircleShape),
                         contentAlignment = Alignment.Center,
@@ -653,11 +717,12 @@ private fun heroMeta(anime: AnimeSummary): String {
 internal fun HomeBlock(
     title: String,
     subtitle: String? = null,
+    eyebrow: String? = null,
     onMore: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.padding(top = KittySpace.lg)) {
-        KittySectionHeading(title = title, subtitle = subtitle, onMore = onMore)
+        FlameHeading(title = title, subtitle = subtitle, eyebrow = eyebrow, onMore = onMore)
         Spacer(modifier = Modifier.height(KittySpace.sm))
         content()
     }
@@ -1424,37 +1489,32 @@ internal fun HomeLatestEpisodes(
             .padding(horizontal = if (inset) 16.dp else 0.dp)
             .padding(top = 22.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Recently Updated",
-                color = palette.text,
-                fontWeight = FontWeight.Black,
-                fontSize = 20.sp,
-                letterSpacing = (-0.5).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Row(
-                modifier = Modifier
-                    .stageFrosted(RoundedCornerShape(999.dp))
-                    .padding(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HomeAudioChip(label = "Sub", selected = audio == "sub") {
-                    audioPref = "sub"
-                    prefs.edit().putString("audio", "sub").apply()
-                }
-                HomeAudioChip(
-                    label = "Dub",
-                    selected = audio == "dub",
-                    enabled = dubSlots.isNotEmpty(),
+        FlameHeading(
+            title = "Recently Updated",
+            subtitle = "Fresh episodes, sub and dub",
+            eyebrow = "HOT OFF THE LINE",
+            trailing = {
+                Row(
+                    modifier = Modifier
+                        .stageFrosted(RoundedCornerShape(999.dp))
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    audioPref = "dub"
-                    prefs.edit().putString("audio", "dub").apply()
+                    HomeAudioChip(label = "Sub", selected = audio == "sub") {
+                        audioPref = "sub"
+                        prefs.edit().putString("audio", "sub").apply()
+                    }
+                    HomeAudioChip(
+                        label = "Dub",
+                        selected = audio == "dub",
+                        enabled = dubSlots.isNotEmpty(),
+                    ) {
+                        audioPref = "dub"
+                        prefs.edit().putString("audio", "dub").apply()
+                    }
                 }
-            }
-        }
+            },
+        )
         Spacer(modifier = Modifier.height(12.dp))
         if (active.isEmpty()) {
             Text(
@@ -1500,10 +1560,11 @@ private fun HomeAudioChip(
     onClick: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
     Text(
         label,
         color = when {
-            selected -> Color.Black
+            selected -> palette.onAccent
             enabled -> Color.White.copy(alpha = 0.78f)
             else -> palette.faint
         },
@@ -1511,8 +1572,13 @@ private fun HomeAudioChip(
         fontSize = 12.sp,
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) Color.White else Color.Transparent)
+            .clip(shape)
+            .background(if (selected) palette.accent else Color.White.copy(alpha = 0.05f))
+            .border(
+                0.8.dp,
+                if (selected) palette.accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.10f),
+                shape,
+            )
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
@@ -1851,29 +1917,46 @@ internal fun HomeShelfChips(
     ) {
         items(HomeShelf.entries, key = { it.name }, contentType = { "shelf" }) { shelf ->
             val on = shelf == selected
-            Column(
+            val shape = RoundedCornerShape(999.dp)
+            Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clip(shape)
+                    .background(
+                        if (on) {
+                            Brush.horizontalGradient(listOf(FlameGold, palette.accent, FlameEmber))
+                        } else {
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.07f),
+                                    Color.White.copy(alpha = 0.03f),
+                                ),
+                            )
+                        },
+                    )
+                    .border(
+                        0.8.dp,
+                        if (on) palette.accent.copy(alpha = 0.70f) else palette.hairline,
+                        shape,
+                    )
                     .spacePress { onSelect(shelf) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    shelf.label,
-                    color = if (on) palette.text else palette.muted,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .height(2.dp)
-                        .width(if (on) 22.dp else 0.dp)
-                        .clip(CircleShape)
-                        .background(if (on) Color.White else Color.Transparent),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (on) {
+                        FlameGlyph(modifier = Modifier.size(11.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                    }
+                    Text(
+                        shelf.label,
+                        color = if (on) palette.onAccent else palette.text.copy(alpha = 0.82f),
+                        fontWeight = if (on) FontWeight.Black else FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
