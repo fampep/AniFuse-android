@@ -5971,7 +5971,10 @@ fun PlayerScreen(
                     // selected embedded track's name when it has one, not a
                     // stale global Sub/Dub label.
                     val selectedTrack = audioOptions
-                        .firstOrNull { it.id == selectedAudioId }
+                        .firstOrNull {
+                            it.id == selectedAudioId ||
+                                (selectedAudioId == "auto" && it.selectedByPlayer)
+                        }
                         ?.label
                         ?.substringBefore(" ·")
                         ?.trim()
