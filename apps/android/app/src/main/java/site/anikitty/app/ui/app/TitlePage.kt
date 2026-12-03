@@ -1131,6 +1131,14 @@ internal fun TitleStage(
                             .padding(bottom = 8.dp),
                     )
                 }
+                TitleInfoFacts(
+                    detail = detail,
+                    episodeCount = maxEp,
+                    availability = anipmAudio,
+                    modifier = Modifier
+                        .padding(horizontal = contentGutter)
+                        .padding(bottom = 6.dp),
+                )
             }
             }
             stickyHeader(key = "detail-tabs") {
@@ -1254,7 +1262,7 @@ internal fun TitleStage(
                         }
                     }
                 } else {
-                    AboutAnimeBlock(detail, audioAvailability, onOpenGenre, tenraiAnime)
+                    AboutAnimeBlock(detail, onOpenGenre, tenraiAnime)
                 }
             }
             val tenraiThemes = tenraiExtras?.themes
@@ -2313,13 +2321,58 @@ private fun Synopsis(text: String) {
     }
 }
 
+/** ani.pm-style fact rows: type, year, episodes, sub/dub counts, status, studio. */
+@Composable
+private fun TitleInfoFacts(
+    detail: AnimeSummary,
+    episodeCount: Int,
+    availability: AnipmEpisodeAvailability?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    val rows = buildList {
+        formatName(detail.format)?.let { add("Type" to it) }
+        detail.seasonYear?.let { add("Year" to "$it") }
+        episodeCount.takeIf { it > 0 }?.let { add("Episodes" to "$it") }
+        availability?.subCount?.takeIf { it > 0 }?.let { add("Subbed" to "$it episodes") }
+        availability?.dubCount?.takeIf { it > 0 }?.let { add("Dubbed" to "$it episodes") }
+        detail.statusLabel()?.let { add("Status" to it) }
+        detail.studios.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { studios ->
+            add("Studio" to studios.joinToString(", "))
+        }
+    }
+    if (rows.isEmpty()) return
+    Column(modifier.fillMaxWidth()) {
+        rows.forEach { (label, value) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    "$label:",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.width(76.dp),
+                )
+                Text(
+                    value,
+                    color = palette.text,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
 private data class SeasonChoice(
     val label: String,
     val selected: Boolean,
     val relation: AnimeRelation? = null,
-)
-
-/**
+)/**
  * AniList season switcher only: PREQUEL/SEQUEL TV/ONA chain from [seasonTabs].
  * TMDB season lists are never shown here — TMDB stays for banner / logo / stills.
  */
@@ -2442,7 +2495,7 @@ private fun EpisodeBlock(
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var episodeView by rememberSaveable(detail.id) { mutableStateOf("cards") }
+    var episodeView by rememberSaveable(detail.id) { mutableStateOf("grid") }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
@@ -3381,29 +3434,11 @@ private fun PeopleRow(title: String, people: List<AnimePerson>, onOpen: (AnimePe
 @Composable
 private fun AboutAnimeBlock(
     detail: AnimeSummary,
-    audioAvailability: site.anikitty.app.data.servers.AnikotoAudioAvailability? = null,
     onOpenGenre: (String) -> Unit = {},
     tenrai: TenraiAnime? = null,
 ) {
     val palette = LocalKittyPalette.current
-    val episodeCount = detail.releasedEpisodeCount().takeIf { it > 0 } ?: detail.episodes
-    val scrapeLabel = audioAvailability?.label()?.takeIf { it.isNotBlank() }
-    val episodeValue = when {
-        !scrapeLabel.isNullOrBlank() -> scrapeLabel
-        detail.format.equals("MOVIE", true) -> "1"
-        tenrai?.episodes != null -> "${tenrai.episodes}"
-        episodeCount != null && episodeCount > 0 -> "$episodeCount"
-        else -> null
-    }
-    val studios = detail.studios.filter { it.isNotBlank() }
-    val studioValue = when {
-        studios.isEmpty() -> null
-        studios.size <= 2 -> studios.joinToString(" ")
-        else -> studios.take(2).joinToString(" ") + " +${studios.size - 2} more"
-    }
     val compact = listOfNotNull(
-        detail.statusLabel()?.let { "Status" to it },
-        episodeValue?.let { "Episodes" to it },
         tenrai?.score?.let { "Score" to String.format(Locale.US, "%.2f", it) }
             ?: detail.scoreLabel()?.let { "Score" to it },
         detail.airedRangeLabel()?.let { "Aired" to it },
@@ -3421,7 +3456,6 @@ private fun AboutAnimeBlock(
     )
     val wide = listOfNotNull(
         detail.nativeTitle?.takeIf { it.isNotBlank() }?.let { "Native" to it },
-        studioValue?.let { "Studios" to it },
     )
     if (compact.isEmpty() && wide.isEmpty() && detail.genres.isEmpty()) return
     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm)) {
