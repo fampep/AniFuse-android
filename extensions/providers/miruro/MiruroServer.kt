@@ -283,7 +283,7 @@ class MiruroServer(
     private suspend fun ensureCookie(): String {
         if (cfCookie.isNotBlank()) return cfCookie
         val cleared = runCatching { cfClearance.clear(SITE) }.getOrNull() ?: return ""
-        if (cleared == null || cleared.cookies.isEmpty()) return ""
+        if (cleared.cookies.isEmpty()) return ""
         cfCookie = cleared.cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }
         return cfCookie
     }

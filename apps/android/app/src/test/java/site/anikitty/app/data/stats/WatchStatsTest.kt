@@ -39,7 +39,7 @@ class WatchStatsTest {
                 entry(1, "A", 10, today),
                 entry(2, "B", 5, today.minusDays(1), status = "COMPLETED"),
             ),
-            now = now,
+            nowMs = now,
             zone = zone,
         )
         assertEquals(2, stats.shows)
