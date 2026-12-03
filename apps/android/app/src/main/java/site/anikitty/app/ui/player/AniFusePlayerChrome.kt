@@ -43,7 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -506,7 +506,7 @@ internal fun AniFusePlayerChrome(
                 )
                 if (showPrevious && wide) {
                     Vjs10BarIcon(
-                        icon = Icons.AutoMirrored.Outlined.SkipPrevious,
+                        icon = Icons.Outlined.SkipPrevious,
                         description = "Previous episode",
                         onClick = onPrevious,
                     )
