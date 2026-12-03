@@ -5,6 +5,7 @@
 
 package site.anikitty.app.ui.player
 
+import site.anikitty.app.R
 import android.Manifest
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -5119,7 +5120,7 @@ fun PlayerScreen(
         if (player != null && error == null && !castScreenUp) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    PlayerView(ctx, null, 0, R.style.PlayerViewTexture).apply {
                         useController = false
                         isFocusable = false
                         isFocusableInTouchMode = false
