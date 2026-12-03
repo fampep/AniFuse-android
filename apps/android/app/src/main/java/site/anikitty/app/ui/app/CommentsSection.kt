@@ -25,6 +25,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -107,11 +120,44 @@ internal fun CommentsSection(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        KittySectionHeading(
-            title = (if (filterEpisode != null) "Episode $filterEpisode comments" else "Comments") +
-                (if (comments.isEmpty()) "" else " · ${comments.size}"),
-            padded = false,
-        )
+        // Spec header: "Comments 248" with the Top / Newest sort pill.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Comments",
+                color = palette.text,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 24.sp,
+                letterSpacing = (-0.5).sp,
+            )
+            if (comments.isNotEmpty()) {
+                Text(
+                    "${comments.size}",
+                    color = palette.text,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (commentSort == "top") "Top  ▾" else "Newest  ▾",
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .spacePress {
+                        commentSort = if (commentSort == "top") "new" else "top"
+                        sortPrefs.edit().putString("sort_$anilistId", commentSort).apply()
+                    }
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF292929)))
         if (episode != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScopeChip(
@@ -128,22 +174,12 @@ internal fun CommentsSection(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .kittyGlassRail(shape = RoundedCornerShape(18.dp), elevation = 0.dp)
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                if (accountStore?.signedIn == true) {
-                    "Post as @${accountStore.username.orEmpty()}"
-                } else {
-                    "Sign in to your AniFuse account to join the thread"
-                },
-                color = palette.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileMark(imageUrl = accountStore?.avatarUrl, size = 44.dp)
+            Spacer(Modifier.width(12.dp))
             BasicTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 2000) draft = it },
@@ -153,15 +189,17 @@ internal fun CommentsSection(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                 ),
-                cursorBrush = SolidColor(palette.accent),
+                cursorBrush = SolidColor(site.anikitty.app.ui.theme.KittyGreen),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF101010))
+                    .border(1.dp, Color(0xFF292929), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 decorationBox = { inner ->
                     if (draft.isEmpty()) {
                         Text(
-                            "Share a take… mark spoilers below",
+                            if (accountStore?.signedIn == true) "Add a comment…" else "Sign in to join the thread",
                             color = palette.muted.copy(alpha = 0.7f),
                             fontSize = 15.sp,
                         )
@@ -169,6 +207,7 @@ internal fun CommentsSection(
                     inner()
                 },
             )
+          }
             if (draft.length >= 1_600) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -187,25 +226,37 @@ internal fun CommentsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (spoiler) "Spoiler on" else "Spoiler off",
-                    color = if (spoiler) palette.text else palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
+                Row(
                     modifier = Modifier
-                        .spacePress { spoiler = !spoiler }
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                )
-                Text(
-                    if (busy) "Posting…" else "Post",
-                    color = if (draft.isBlank() || accountStore?.signedIn != true) {
-                        palette.muted
-                    } else {
-                        palette.text
-                    },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                        .padding(start = 14.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Flag,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        "Spoiler",
+                        color = palette.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+                    )
+                    site.anikitty.app.ui.components.KittySwitch(
+                        checked = spoiler,
+                        onCheckedChange = { spoiler = it },
+                    )
+                }
+                val canPost = draft.isNotBlank() && accountStore?.signedIn == true && !busy
+                Box(
                     modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (canPost) Color.White else Color(0xFF1C1C1C))
+                        .semantics { contentDescription = if (busy) "Posting" else "Post comment" }
                         .spacePress {
                             val api = accountApi ?: return@spacePress
                             val token = accountStore?.sessionToken
@@ -238,9 +289,16 @@ internal fun CommentsSection(
                                 }
                                 busy = false
                             }
-                        }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = null,
+                        tint = if (canPost) Color.Black else Color(0xFF707070),
+                        modifier = Modifier.size(20.dp).padding(start = 2.dp),
+                    )
+                }
             }
         }
 
@@ -257,26 +315,6 @@ internal fun CommentsSection(
             )
         }
 
-        if (comments.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScopeChip(
-                    label = "Newest",
-                    selected = commentSort == "new",
-                    onClick = {
-                        commentSort = "new"
-                        sortPrefs.edit().putString("sort_$anilistId", "new").apply()
-                    },
-                )
-                ScopeChip(
-                    label = "Top",
-                    selected = commentSort == "top",
-                    onClick = {
-                        commentSort = "top"
-                        sortPrefs.edit().putString("sort_$anilistId", "top").apply()
-                    },
-                )
-            }
-        }
         val shownComments = when (commentSort) {
             "top" -> comments.sortedWith(
                 compareByDescending<CommentDto> { it.likes }.thenByDescending { it.createdAt },
@@ -378,6 +416,12 @@ private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/**
+ * Spec comment: avatar, "name · 2h", body (or a #1C1C1C "Spoiler · tap to
+ * reveal" block), then a heart that turns green when liked, Reply, and
+ * Report or Delete. Replies are @mentions; the backend has no parent id, so
+ * there is no nested thread line yet.
+ */
 @Composable
 private fun CommentCard(
     comment: CommentDto,
@@ -391,110 +435,126 @@ private fun CommentCard(
     onReply: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 8.dp)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = 8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        ProfileMark(imageUrl = comment.avatarUrl, size = 40.dp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ProfileMark(imageUrl = comment.avatarUrl, size = 28.dp)
                 Text(
-                    "@${comment.username}",
+                    comment.username,
                     color = palette.text,
                     fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                )
+                Text(
+                    listOfNotNull(
+                        commentAge(comment.createdAt),
+                        comment.episode?.let { "EP $it" },
+                    ).joinToString(" · ", prefix = " · "),
+                    color = palette.muted,
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (comment.spoiler) {
-                    Text("SPOILER", color = palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (showBody) {
+                CommentBody(comment.body)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1C1C1C))
+                        .spacePress(onReveal)
+                        .padding(vertical = 16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        "Spoiler · tap to reveal",
+                        color = palette.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
-                comment.episode?.let { ep ->
-                    Text("Ep $ep", color = palette.muted, fontSize = 11.sp)
+            }
+            if (showBody && comment.gifUrl.isNotBlank()) {
+                AsyncImage(
+                    model = comment.gifUrl,
+                    contentDescription = "Attached GIF",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0xFF292929), RoundedCornerShape(12.dp)),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .then(if (canInteract) Modifier.spacePress(onLike) else Modifier)
+                        .semantics {
+                            contentDescription = if (comment.liked) {
+                                "Liked, ${comment.likes} likes"
+                            } else {
+                                "Like, ${comment.likes} likes"
+                            }
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (comment.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = null,
+                        tint = if (comment.liked) site.anikitty.app.ui.theme.KittyGreen else palette.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        "${comment.likes}",
+                        color = palette.muted,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
-                Text(
-                    commentAge(comment.createdAt),
-                    color = palette.muted,
-                    fontSize = 11.sp,
-                )
-            }
-        }
-        if (showBody) {
-            CommentBody(comment.body)
-        } else {
-            Text(
-                "Spoiler hidden — tap to reveal",
-                color = palette.muted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .spacePress(onReveal)
-                    .padding(vertical = 6.dp),
-            )
-        }
-        if (showBody && comment.gifUrl.isNotBlank()) {
-            AsyncImage(
-                model = comment.gifUrl,
-                contentDescription = "Attached GIF",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth(0.62f)
-                    .height(140.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(0.5.dp, palette.hairline, RoundedCornerShape(12.dp)),
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (comment.liked) "♥ ${comment.likes}" else "♡ ${comment.likes}",
-                color = if (comment.liked) palette.text else palette.muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .then(if (canInteract) Modifier.spacePress(onLike) else Modifier)
-                    .padding(vertical = 4.dp),
-            )
-            if (canInteract && !mine) {
-                Text(
-                    "Reply",
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .spacePress(onReply)
-                        .padding(vertical = 4.dp),
-                )
-                Text(
-                    "Report",
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .spacePress(onReport)
-                        .padding(vertical = 4.dp),
-                )
-            }
-            if (mine && canInteract) {
-                Text(
-                    "Delete",
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .spacePress(onDelete)
-                        .padding(vertical = 4.dp),
-                )
+                if (canInteract && !mine) {
+                    CommentAction("Reply", onReply)
+                    CommentAction("Report", onReport)
+                }
+                if (mine && canInteract) {
+                    CommentAction("Delete", onDelete)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun CommentAction(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = LocalKittyPalette.current.muted,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .spacePress(onClick)
+            .padding(vertical = 6.dp),
+    )
 }
 
 /**
