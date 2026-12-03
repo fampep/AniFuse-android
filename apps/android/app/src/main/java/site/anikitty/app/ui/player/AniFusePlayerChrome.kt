@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
@@ -68,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -117,6 +119,7 @@ internal fun AniFusePlayerChrome(
     mediaHeaders: Map<String, String> = emptyMap(),
     previewEngine: PreviewFrameEngine? = null,
     onBack: () -> Unit,
+    onBackgroundTap: () -> Unit,
     onLock: () -> Unit,
     onSettings: () -> Unit,
     onPlayPause: () -> Unit,
@@ -151,6 +154,14 @@ internal fun AniFusePlayerChrome(
     val controlW = 36.dp
 
     BoxWithConstraints(modifier.fillMaxSize()) {
+        // Tapping the video while the chrome is up hides it. Keeping this
+        // inside the chrome (not the stage gesture layer) lets the real
+        // buttons above it receive their taps.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onBackgroundTap() } },
+        )
         val wide = maxWidth >= 700.dp
         val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
         val playSize = when {

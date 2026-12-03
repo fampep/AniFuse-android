@@ -4865,7 +4865,8 @@ fun PlayerScreen(
                     else -> false
                 }
             }
-            .pointerInput(controlsLocked) {
+            .pointerInput(controlsLocked, controlsVisible) {
+                if (controlsVisible) return@pointerInput
                 detectTapGestures(
                     onTap = {
                         if (controlsLocked) {
@@ -4891,10 +4892,12 @@ fun PlayerScreen(
                     },
                 )
             }
-            .pointerInput(controlsLocked, panel) {
-                // Subs / Size / … are sticky for dismiss, but they still scroll —
-                // never install theater volume/brightness/scrub while a menu is open.
+            .pointerInput(controlsLocked, panel, controlsVisible) {
+                // The visible chrome owns its buttons; the stage gestures only
+                // run while the chrome is down. This is what made the transport
+                // and Sources buttons feel dead.
                 if (playerMenuBlocksTheaterGestures(panel)) return@pointerInput
+                if (controlsVisible) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val start = down.position
@@ -5798,6 +5801,7 @@ fun PlayerScreen(
                         mediaHeaders = source?.headers.orEmpty(),
                         previewEngine = previewEngine,
                         onBack = { leaveTheater() },
+                        onBackgroundTap = { controlsVisible = false },
                         onLock = {
                             controlsLocked = true
                             panel = PlayerMenuPage.None
