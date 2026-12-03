@@ -2340,6 +2340,26 @@ private fun EpisodeBlock(
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
+            if (fillerCount > 0) {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.accent),
+                    )
+                    Text(
+                        "$fillerCount filler · marked with a dot",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(KittySpace.sm))
         if (shownSlides.isNotEmpty()) {
