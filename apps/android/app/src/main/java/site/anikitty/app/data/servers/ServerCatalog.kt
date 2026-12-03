@@ -371,7 +371,8 @@ class ServerCatalog(
                 }
             val affinityBoost =
                 if (affinity != null && resolver.server.id.equals(affinity.providerId, true)) 250 else 0
-            hostScore + affinityHostBoost + affinityBoost
+            hostScore + affinityHostBoost + affinityBoost +
+                ProviderStats.score(resolver.server.name)
         }
         val errors = java.util.Collections.synchronizedList(ArrayList<String>())
         val showLabel = titleHint?.trim()?.take(48)?.takeIf { it.isNotEmpty() }

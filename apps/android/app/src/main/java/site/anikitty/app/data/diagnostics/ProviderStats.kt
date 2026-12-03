@@ -52,6 +52,22 @@ object ProviderStats {
         }.sortedWith(compareByDescending<ProviderStat> { it.wins }.thenByDescending { it.attempts })
     }
 
+    /**
+     * Provider health for resolver ordering. Zero until there is enough
+     * evidence; then wins raise it and slow providers sink. Capped so one
+     * hot streak cannot outrank the viewer's selected provider.
+     */
+    fun score(name: String): Int {
+        val key = name.trim().ifBlank { "Provider" }
+        return synchronized(lock) {
+            val row = stats[key] ?: return@synchronized 0
+            if (row.attempts < 2) return@synchronized 0
+            val winRate = row.wins * 100 / row.attempts
+            val avg = if (row.attempts == 0) 0L else row.totalMs / row.attempts
+            (winRate * 2 - (avg / 120).toInt()).coerceIn(-80, 160)
+        }
+    }
+
     fun clear() {
         synchronized(lock) { stats.clear() }
     }
