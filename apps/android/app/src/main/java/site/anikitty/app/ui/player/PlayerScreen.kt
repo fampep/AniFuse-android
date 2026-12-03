@@ -4382,6 +4382,7 @@ fun PlayerScreen(
         PlayerMenuRow(
             label = "Audio Tracks",
             value = audioOptions.firstOrNull { it.id == selectedAudioId }?.label
+                ?: audioOptions.firstOrNull { it.selectedByPlayer }?.label
                 ?: if (audio == "dub") "Dub" else "Sub",
             icon = Icons.Outlined.Translate,
             showChevron = true,
@@ -5851,8 +5852,6 @@ fun PlayerScreen(
                 // Opening a menu hides chrome under PlayerMenuFrame.
                 val phoneChrome = !television && panel == PlayerMenuPage.None
                 if (phoneChrome) {
-                    val res = shortQuality(qualityLabel)
-                    val mode = if (audio == "dub") "DUB" else "SUB"
                     // The chip should agree with the Audio sheet: show the
                     // selected embedded track's name when it has one, not a
                     // stale global Sub/Dub label.
@@ -5866,7 +5865,7 @@ fun PlayerScreen(
                                 !it.equals("Audio", ignoreCase = true) &&
                                 !it.startsWith("Track", ignoreCase = true)
                         }
-                    val audioDisplay = selectedTrack ?: mode
+                    val audioDisplay = selectedTrack ?: if (audio == "dub") "Dub" else "Sub"
                     val subsAgeHint = remember(
                         librarySubtitles,
                         captionsLoading,
