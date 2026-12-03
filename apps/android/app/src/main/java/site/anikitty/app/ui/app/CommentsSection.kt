@@ -34,6 +34,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.Icons
+import site.anikitty.app.ui.components.KittyEmptyState
+import site.anikitty.app.ui.components.KittyErrorState
+import site.anikitty.app.ui.components.KittyShimmerBox
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -96,12 +101,18 @@ internal fun CommentsSection(
     }
     val filterEpisode = if (scopeAll) null else episode
 
-    LaunchedEffect(anilistId, filterEpisode, accountStore?.sessionToken) {
+    var loading by remember(anilistId, episode) { mutableStateOf(true) }
+    var loadFailed by remember(anilistId, episode) { mutableStateOf(false) }
+    var reloadTick by remember(anilistId, episode) { mutableStateOf(0) }
+    LaunchedEffect(anilistId, filterEpisode, accountStore?.sessionToken, reloadTick) {
         if (accountApi == null) {
             status = "Comments unavailable"
+            loading = false
             return@LaunchedEffect
         }
         status = null
+        loading = true
+        loadFailed = false
         comments = runCatching {
             accountApi.listComments(
                 anilistId = anilistId,
@@ -109,9 +120,10 @@ internal fun CommentsSection(
                 token = accountStore?.sessionToken,
             )
         }.getOrElse {
-            status = it.message ?: "Could not load comments"
+            loadFailed = true
             emptyList()
         }
+        loading = false
     }
 
     Column(
@@ -142,11 +154,9 @@ internal fun CommentsSection(
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                if (commentSort == "top") "Top  ▾" else "Newest  ▾",
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+            // Sort pill from the preview: sort icon, label, chevron.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .spacePress {
                         commentSort = if (commentSort == "top") "new" else "top"
@@ -154,8 +164,28 @@ internal fun CommentsSection(
                     }
                     .clip(RoundedCornerShape(999.dp))
                     .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.Sort,
+                    contentDescription = null,
+                    tint = palette.text,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    if (commentSort == "top") "Top" else "Newest",
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = palette.text,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF292929)))
         if (episode != null) {
@@ -306,12 +336,27 @@ internal fun CommentsSection(
             Text(status.orEmpty(), color = palette.muted, fontSize = 12.sp)
         }
 
-        if (comments.isEmpty() && status == null) {
-            Text(
-                "No comments yet — start the thread.",
-                color = palette.muted,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(vertical = 8.dp),
+        when {
+            loading && comments.isEmpty() -> repeat(3) {
+                // Skeleton thread row: avatar, name line, two body lines.
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    KittyShimmerBox(Modifier.size(44.dp), shape = RoundedCornerShape(999.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KittyShimmerBox(Modifier.width(140.dp).height(14.dp), shape = RoundedCornerShape(6.dp))
+                        KittyShimmerBox(Modifier.fillMaxWidth().height(12.dp), shape = RoundedCornerShape(6.dp))
+                        KittyShimmerBox(Modifier.fillMaxWidth(0.7f).height(12.dp), shape = RoundedCornerShape(6.dp))
+                    }
+                }
+            }
+            loadFailed && comments.isEmpty() -> KittyErrorState(
+                title = "Couldn't load comments",
+                body = "Check your connection and try again.",
+                onRetry = { reloadTick++ },
+            )
+            comments.isEmpty() && status == null -> KittyEmptyState(
+                title = "No comments yet",
+                body = "Start the thread for this episode.",
             )
         }
 
