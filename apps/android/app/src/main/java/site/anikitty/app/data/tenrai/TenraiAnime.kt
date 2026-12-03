@@ -19,6 +19,7 @@ internal data class TenraiAnime(
     val popularity: Int?,
     val members: Int?,
     val favorites: Int?,
+    val episodes: Int?,
     val source: String?,
     val rating: String?,
     val broadcast: String?,
@@ -65,6 +66,7 @@ internal object TenraiAnimeStore {
                 popularity = data.optInt("popularity", 0).takeIf { it > 0 },
                 members = data.optInt("members", 0).takeIf { it > 0 },
                 favorites = data.optInt("favorites", 0).takeIf { it > 0 },
+                episodes = data.optInt("episodes", 0).takeIf { it > 0 },
                 source = data.optString("source").trim()
                     .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                 rating = data.optString("rating").trim()

@@ -132,6 +132,8 @@ import site.anikitty.app.data.tenrai.TenraiStaffEntry
 import site.anikitty.app.data.tenrai.TenraiThemes
 import site.anikitty.app.data.tenrai.TenraiLink
 import site.anikitty.app.data.tenrai.TenraiVideo
+import site.anikitty.app.data.animethemes.AnimeThemeClip
+import site.anikitty.app.data.animethemes.AnimeThemesClient
 import site.anikitty.app.data.tenrai.TenraiReview
 import site.anikitty.app.data.tenrai.TenraiReviews
 import site.anikitty.app.data.tenrai.TenraiVoiceActor
@@ -308,6 +310,15 @@ internal fun TitleStage(
         if (tenraiExtras != null) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiExtras = runCatching { TenraiExtrasStore.load(malId) }.getOrNull()
+    }
+    var themeClips by remember(detail.id) { mutableStateOf<List<AnimeThemeClip>>(emptyList()) }
+    var themeTried by remember(detail.id) { mutableStateOf(false) }
+    var playingTheme by remember(detail.id) { mutableStateOf<AnimeThemeClip?>(null) }
+    LaunchedEffect(detail.id, detailTab, detail.malId) {
+        if (detailTab != "details" || themeTried) return@LaunchedEffect
+        val malId = detail.malId ?: return@LaunchedEffect
+        themeTried = true
+        themeClips = runCatching { AnimeThemesClient.themes(malId) }.getOrDefault(emptyList())
     }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
         if (detailTab != "characters" || tenraiCharacters.isNotEmpty()) {
@@ -1249,7 +1260,7 @@ internal fun TitleStage(
             val tenraiThemes = tenraiExtras?.themes
             if (detailTab == "details" && tenraiThemes != null) {
                 item(key = "themes", contentType = "themes") {
-                    ThemeSection(tenraiThemes)
+                    ThemeSection(tenraiThemes, themeClips) { playingTheme = it }
                 }
             }
             val malStaff = tenraiExtras?.staff.orEmpty()
@@ -1317,7 +1328,12 @@ internal fun TitleStage(
                     PeopleRow("Cast", castWithVoice) { person = it to "character" }
                 }
             }
-            if (detailTab == "details" && !detailLoading && detail.staff.isNotEmpty()) {
+            if (
+                detailTab == "details" &&
+                !detailLoading &&
+                detail.staff.isNotEmpty() &&
+                tenraiExtras?.staff.isNullOrEmpty()
+            ) {
                 item(key = "staff", contentType = "people") {
                     PeopleRow("Staff", detail.staff) { person = it to "staff" }
                 }
@@ -1436,7 +1452,11 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (detailTab == "details" && (detail.scoreDistribution.isNotEmpty() || detail.rankings.isNotEmpty())) {
+            if (
+                detailTab == "details" &&
+                tenraiExtras?.stats == null &&
+                (detail.scoreDistribution.isNotEmpty() || detail.rankings.isNotEmpty())
+            ) {
                 item(key = "stats", contentType = "stats") {
                     ScoreBreakdown(detail)
                 }
@@ -1737,6 +1757,10 @@ internal fun TitleStage(
                 },
             )
         }
+    }
+
+    playingTheme?.let { clip ->
+        ThemePlayerDialog(clip = clip, onDismiss = { playingTheme = null })
     }
 
     episodeSheet?.let { slide ->
@@ -3367,6 +3391,7 @@ private fun AboutAnimeBlock(
     val episodeValue = when {
         !scrapeLabel.isNullOrBlank() -> scrapeLabel
         detail.format.equals("MOVIE", true) -> "1"
+        tenrai?.episodes != null -> "${tenrai.episodes}"
         episodeCount != null && episodeCount > 0 -> "$episodeCount"
         else -> null
     }
@@ -3379,15 +3404,15 @@ private fun AboutAnimeBlock(
     val compact = listOfNotNull(
         detail.statusLabel()?.let { "Status" to it },
         episodeValue?.let { "Episodes" to it },
-        detail.scoreLabel()?.let { "AniList score" to it },
-        tenrai?.score?.let { "MAL score" to String.format(Locale.US, "%.2f", it) },
+        tenrai?.score?.let { "Score" to String.format(Locale.US, "%.2f", it) }
+            ?: detail.scoreLabel()?.let { "Score" to it },
         detail.airedRangeLabel()?.let { "Aired" to it },
         tenrai?.broadcast?.let { "Broadcast" to it },
-        detail.popularity?.takeIf { it > 0 }?.let {
+        (tenrai?.popularity ?: detail.popularity)?.takeIf { it > 0 }?.let {
             "Popularity" to "%,d".format(it)
         },
         tenrai?.rank?.let { "Rank" to "#$it" },
-        detail.favourites?.takeIf { it > 0 }?.let {
+        (tenrai?.favorites ?: detail.favourites)?.takeIf { it > 0 }?.let {
             "Favorites" to compactCount(it)
         },
         tenrai?.members?.let { "Members" to compactCount(it) },
@@ -3546,35 +3571,118 @@ private fun ScoreBreakdown(detail: AnimeSummary) {
 }
 
 @Composable
-private fun ThemeSection(themes: TenraiThemes) {
+private fun ThemeSection(
+    themes: TenraiThemes,
+    clips: List<AnimeThemeClip> = emptyList(),
+    onPlay: (AnimeThemeClip) -> Unit = {},
+) {
     val palette = LocalKittyPalette.current
     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
         KittySectionHeading(title = "Themes", padded = false)
         Spacer(Modifier.height(KittySpace.sm))
-        themes.openings.take(8).forEach { line -> ThemeLine("OP", line) }
-        if (themes.openings.size > 8) {
+        if (clips.isNotEmpty()) {
+            clips.forEach { clip -> ThemeClipRow(clip, onPlay) }
+            Spacer(Modifier.height(4.dp))
             Text(
-                "+${themes.openings.size - 8} more openings",
-                color = palette.muted,
+                "Tap a theme to play · AnimeThemes.moe",
+                color = palette.muted.copy(alpha = 0.7f),
                 fontSize = 10.sp,
-                modifier = Modifier.padding(start = 34.dp, top = 2.dp),
+            )
+        } else {
+            themes.openings.take(8).forEach { line -> ThemeLine("OP", line) }
+            if (themes.openings.size > 8) {
+                Text(
+                    "+${themes.openings.size - 8} more openings",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(start = 34.dp, top = 2.dp),
+                )
+            }
+            themes.endings.take(8).forEach { line -> ThemeLine("ED", line) }
+            if (themes.endings.size > 8) {
+                Text(
+                    "+${themes.endings.size - 8} more endings",
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(start = 34.dp, top = 2.dp),
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Openings and endings · MyAnimeList",
+                color = palette.muted.copy(alpha = 0.7f),
+                fontSize = 10.sp,
             )
         }
-        themes.endings.take(8).forEach { line -> ThemeLine("ED", line) }
-        if (themes.endings.size > 8) {
+    }
+}
+
+@Composable
+private fun ThemeClipRow(clip: AnimeThemeClip, onPlay: (AnimeThemeClip) -> Unit) {
+    val palette = LocalKittyPalette.current
+    val video = clip.bestVideo
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (video != null) Modifier.spacePress { onPlay(clip) } else Modifier,
+            )
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(KittyRadius.pill))
+                .background(palette.accent.copy(alpha = 0.16f))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
             Text(
-                "+${themes.endings.size - 8} more endings",
-                color = palette.muted,
+                clip.label,
+                color = palette.accent,
                 fontSize = 10.sp,
-                modifier = Modifier.padding(start = 34.dp, top = 2.dp),
+                fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Openings and endings · MyAnimeList",
-            color = palette.muted.copy(alpha = 0.7f),
-            fontSize = 10.sp,
-        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                clip.songTitle ?: "Theme",
+                color = palette.text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                clip.artist,
+                clip.entries.firstOrNull { !it.nsfw }?.episodes?.let { "eps $it" },
+                video?.resolution?.let { "${it}p" },
+                video?.takeIf { it.creditless }?.let { "NC" },
+            ).joinToString("  ·  ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (video != null) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = "Play ${clip.label}",
+                tint = palette.accent,
+                modifier = Modifier.size(22.dp),
+            )
+        } else {
+            Text(
+                "no clip",
+                color = palette.muted,
+                fontSize = 10.sp,
+            )
+        }
     }
 }
 
