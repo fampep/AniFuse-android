@@ -297,7 +297,7 @@ internal fun AniFusePlayerChrome(
                 onUnavailable = onCastUnavailable,
                 modifier = Modifier.size(40.dp),
             )
-            if (onPip != null) {
+            if (onPip != null && wide) {
                 Vjs10IconDisc(
                     icon = Icons.Outlined.PictureInPicture,
                     description = "Picture in picture",
@@ -313,13 +313,15 @@ internal fun AniFusePlayerChrome(
                     tint = Color.White,
                 )
             }
-            Vjs10IconDisc(
-                icon = Icons.Outlined.Lock,
-                description = "Lock controls",
-                onClick = onLock,
-                tint = Color.White,
-            )
-            if (onDownload != null) {
+            if (wide) {
+                Vjs10IconDisc(
+                    icon = Icons.Outlined.Lock,
+                    description = "Lock controls",
+                    onClick = onLock,
+                    tint = Color.White,
+                )
+            }
+            if (onDownload != null && wide) {
                 Vjs10IconDisc(
                     icon = Icons.Outlined.Download,
                     description = "Download",
