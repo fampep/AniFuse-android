@@ -794,12 +794,13 @@ fun PlayerScreen(
     }
 
     DisposableEffect(theater) {
-        val previous = activity?.requestedOrientation
         activity?.requestedOrientation = playerRequestedOrientation(television, theater)
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
-            activity?.requestedOrientation =
-                previous ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // The main app is a portrait layout; only the theater rotates.
+            // Restoring UNSPECIFIED left the title page stranded landscape
+            // with the floating nav over the primary CTA.
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
