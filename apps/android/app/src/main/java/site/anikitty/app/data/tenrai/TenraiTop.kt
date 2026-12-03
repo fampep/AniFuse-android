@@ -34,6 +34,8 @@ internal object TenraiTopStore {
 
     suspend fun byPopularity(limit: Int = 12): List<TenraiTopItem> = top("bypopularity", limit)
 
+    suspend fun chart(filter: String, limit: Int = 36): List<TenraiTopItem> = top(filter, limit)
+
     private suspend fun top(filter: String, limit: Int): List<TenraiTopItem> {
         if (limit <= 0) return emptyList()
         val key = "$filter:$limit"

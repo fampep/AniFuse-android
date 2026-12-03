@@ -167,6 +167,7 @@ fun DiscoverFeed(
     onOpenGenre: (String) -> Unit,
     onOpenRandom: (AnimeSummary) -> Unit,
     onOpenSearch: () -> Unit = {},
+    onOpenChart: (String) -> Unit = {},
     bottomInset: Dp = 96.dp,
 ) {
     val palette = LocalKittyPalette.current
@@ -460,6 +461,7 @@ fun DiscoverFeed(
                             label = tenraiSeasonLabel,
                             items = tenraiSeasonItems,
                             onOpen = { openTitle(it) },
+                            onMore = { onOpenChart("season") },
                         )
                     }
                 }
@@ -467,8 +469,10 @@ fun DiscoverFeed(
                     item(key = "tenrai-upcoming") {
                         TenraiSeasonRail(
                             label = "Top upcoming",
+                            subtitle = "Not yet aired · MAL",
                             items = tenraiUpcomingItems,
                             onOpen = { openTitle(it) },
+                            onMore = { onOpenChart("upcoming") },
                         )
                     }
                 }
@@ -805,6 +809,8 @@ private fun TenraiSeasonRail(
     label: String,
     items: List<AnimeSummary>,
     onOpen: (AnimeSummary) -> Unit,
+    subtitle: String = "MAL seasonal · Tenrai",
+    onMore: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     Column(Modifier.padding(top = 18.dp, bottom = 4.dp)) {
@@ -822,10 +828,13 @@ private fun TenraiSeasonRail(
                     fontSize = 18.sp,
                 )
                 Text(
-                    "MAL seasonal · Tenrai",
+                    subtitle,
                     color = palette.muted,
                     fontSize = 11.sp,
                 )
+            }
+            if (onMore != null) {
+                SpaceChip(label = "See all", selected = false, onClick = onMore)
             }
         }
         Spacer(Modifier.height(8.dp))

@@ -260,6 +260,7 @@ private sealed class Screen {
     data object Snapshots : Screen()
     data object PeopleSearch : Screen()
     data class Person(val malId: Int) : Screen()
+    data class Browse(val chart: String) : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -303,6 +304,7 @@ fun LocalFirstApp(
     var storeReturnTab by rememberSaveable { mutableStateOf("profile") }
     var screen by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var personBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
+    var browseBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var searchGenre by remember { mutableStateOf<String?>(null) }
     var libraryFilter by rememberSaveable { mutableStateOf("all") }
     var homeShelfName by rememberSaveable { mutableStateOf(HomeShelf.All.name) }
@@ -1156,6 +1158,7 @@ fun LocalFirstApp(
         screen == Screen.Chat ||
         screen == Screen.PeopleSearch ||
         screen is Screen.Person ||
+        screen is Screen.Browse ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1168,6 +1171,7 @@ fun LocalFirstApp(
         when {
             screen is Screen.Detail -> popDetailOrTabs()
             screen is Screen.Person -> screen = personBack
+            screen is Screen.Browse -> screen = browseBack
             screen == Screen.PeopleSearch -> screen = Screen.Tabs
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
@@ -1547,6 +1551,10 @@ fun LocalFirstApp(
                     onOpen = { anime, ep -> openDetail(anime, ep) },
                     onOpenSearch = { tab = "search" },
                     onOpenDiscover = { tab = "discover" },
+                    onOpenChart = { chart ->
+                        browseBack = screen
+                        screen = Screen.Browse(chart)
+                    },
                     onOpenGenre = { genre ->
                         searchGenre = genre
                         tab = "search"
@@ -1590,6 +1598,10 @@ fun LocalFirstApp(
                     },
                     onOpenRandom = { anime -> openDetail(anime, null) },
                     onOpenSearch = { tab = "search" },
+                    onOpenChart = { chart ->
+                        browseBack = screen
+                        screen = Screen.Browse(chart)
+                    },
                     bottomInset = 100.dp,
                 )
                 "search" -> SearchFeed(
@@ -2460,6 +2472,14 @@ fun LocalFirstApp(
                 },
             )
         }
+        is Screen.Browse -> {
+            BrowsePage(
+                chart = current.chart,
+                aniList = aniList,
+                onBack = { screen = browseBack },
+                onOpen = { anime -> openDetail(anime) },
+            )
+        }
         is Screen.Detail -> {
             TitleDetailScreen(
                 anime = current.anime,
@@ -2748,6 +2768,7 @@ private fun HomeFeed(
     onOpen: (AnimeSummary, Int?) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenDiscover: () -> Unit = {},
+    onOpenChart: (String) -> Unit = {},
     onOpenGenre: (String) -> Unit,
     onOpenSchedule: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -3314,6 +3335,9 @@ private fun HomeFeed(
                             HomeBlock(
                                 title = tenraiSeasonLabel.ifBlank { "This season" },
                                 subtitle = "MAL seasonal · Tenrai",
+                                onMore = {
+                                    onOpenChart("season")
+                                },
                             ) {
                                 HomePosterRow(
                                     items = tenraiSeasonItems,
@@ -3327,6 +3351,9 @@ private fun HomeFeed(
                             HomeBlock(
                                 title = tenraiTopLabel.ifBlank { "Top airing" },
                                 subtitle = "MAL top charts · Tenrai",
+                                onMore = {
+                                    onOpenChart("airing")
+                                },
                             ) {
                                 HomePosterRow(
                                     items = tenraiTopItems,

@@ -98,6 +98,8 @@ data class AnimePerson(
     val voiceActor: String? = null,
     val voiceActorId: Int? = null,
     val voiceActorImageUrl: String? = null,
+    /** MAL character id, when Tenrai matched this cast row. */
+    val characterMalId: Int? = null,
 )
 
 @Immutable

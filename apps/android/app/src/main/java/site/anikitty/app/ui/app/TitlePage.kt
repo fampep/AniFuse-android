@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -40,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -122,6 +124,7 @@ import site.anikitty.app.data.tenrai.TenraiAnimeStore
 import site.anikitty.app.data.tenrai.TenraiArc
 import site.anikitty.app.data.tenrai.TenraiCharacter
 import site.anikitty.app.data.tenrai.TenraiCharacters
+import site.anikitty.app.data.tenrai.TenraiCharacterFull
 import site.anikitty.app.data.tenrai.TenraiExtras
 import site.anikitty.app.data.tenrai.TenraiExtrasStore
 import site.anikitty.app.data.tenrai.TenraiStats
@@ -404,19 +407,25 @@ internal fun TitleStage(
                 return if (reordered == straight) listOf(straight) else listOf(straight, reordered)
             }
             val byName = HashMap<String, TenraiVoiceActor>()
+            val charIdByName = HashMap<String, Int>()
             tenraiCharacters.forEach { character ->
+                if (character.malId > 0) {
+                    keys(character.name).forEach { key -> charIdByName.putIfAbsent(key, character.malId) }
+                }
                 val actor = character.japaneseVoiceActor ?: return@forEach
                 keys(character.name).forEach { key -> byName.putIfAbsent(key, actor) }
             }
             cast.map { person ->
                 val actor = keys(person.name).firstNotNullOfOrNull { byName[it] }
-                if (actor == null) {
+                val characterId = keys(person.name).firstNotNullOfOrNull { charIdByName[it] }
+                if (actor == null && characterId == null) {
                     person
                 } else {
                     person.copy(
-                        voiceActor = actor.name,
-                        voiceActorId = actor.malId.takeIf { it > 0 },
-                        voiceActorImageUrl = actor.imageUrl,
+                        voiceActor = actor?.name,
+                        voiceActorId = actor?.malId?.takeIf { it > 0 },
+                        voiceActorImageUrl = actor?.imageUrl,
+                        characterMalId = characterId,
                     )
                 }
             }
@@ -1670,6 +1679,15 @@ internal fun TitleStage(
                 }
             }
             Spacer(Modifier.height(KittySpace.md))
+            val characterMalId = who.characterMalId
+            if (kind == "character" && characterMalId != null) {
+                CharacterMalSheet(
+                    malId = characterMalId,
+                    onOpenPerson = onOpenPerson,
+                    onOpenMalTitle = onOpenMalTitle,
+                )
+                Spacer(Modifier.height(KittySpace.sm))
+            }
             SpaceChip(
                 label = "AniList",
                 selected = false,
@@ -3639,6 +3657,174 @@ private fun MalStatCell(label: String, value: Int, modifier: Modifier = Modifier
             fontSize = 9.sp,
             maxLines = 1,
         )
+    }
+}
+
+/** MAL character detail: bio, animeography and every credited voice actor. */
+@Composable
+private fun CharacterMalSheet(
+    malId: Int,
+    onOpenPerson: ((Int) -> Unit)?,
+    onOpenMalTitle: (Int) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    var info by remember(malId) { mutableStateOf<TenraiCharacterFull?>(null) }
+    LaunchedEffect(malId) {
+        info = runCatching { TenraiCharacters.full(malId) }.getOrNull()
+    }
+    val current = info
+    if (current == null) {
+        Text(
+            "Loading MAL profile…",
+            color = palette.muted,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(vertical = 6.dp),
+        )
+        return
+    }
+    Column(
+        modifier = Modifier
+            .heightIn(max = 480.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+    if (current.kanji != null || current.nicknames.isNotEmpty()) {
+        Text(
+            listOfNotNull(
+                current.kanji,
+                current.nicknames.take(3).joinToString(" · ").takeIf { it.isNotBlank() },
+            ).joinToString("  ·  "),
+            color = palette.muted,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+    }
+    current.favorites?.let { favorites ->
+        Text(
+            "★ ${compactCount(favorites)} favorites on MAL",
+            color = palette.muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
+    current.about?.let { about ->
+        Text(
+            about,
+            color = palette.text.copy(alpha = 0.8f),
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(KittySpace.md))
+    }
+    if (current.animeography.isNotEmpty()) {
+        Text(
+            "Animeography · ${current.animeography.size}",
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        current.animeography.take(8).forEach { role ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spacePress { onOpenMalTitle(role.animeMalId) }
+                    .padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KittyImage(
+                    url = role.animeImageUrl,
+                    contentDescription = null,
+                    widthPx = 120,
+                    heightPx = 180,
+                    modifier = Modifier
+                        .width(34.dp)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        role.animeTitle,
+                        color = palette.text,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (role.role.isNotBlank()) {
+                        Text(
+                            role.role,
+                            color = palette.muted,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        if (current.animeography.size > 8) {
+            Text(
+                "+${current.animeography.size - 8} more roles",
+                color = palette.muted,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(start = 44.dp, top = 2.dp),
+            )
+        }
+        Spacer(Modifier.height(KittySpace.md))
+    }
+    if (current.voices.isNotEmpty()) {
+        Text(
+            "Voice actors · ${current.voices.size}",
+            color = palette.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        current.voices.take(8).forEach { va ->
+            val open = onOpenPerson
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (open != null && va.personMalId > 0) {
+                            Modifier.spacePress { open(va.personMalId) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        va.personName,
+                        color = palette.text,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        listOfNotNull(
+                            va.language.takeIf { it.isNotBlank() },
+                            va.animeTitle,
+                        ).joinToString("  ·  "),
+                        color = palette.muted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (current.voices.size > 8) {
+            Text(
+                "+${current.voices.size - 8} more",
+                color = palette.muted,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
     }
 }
 

@@ -955,7 +955,7 @@ private fun RangeBlock(
 }
 
 @Composable
-private fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Unit) {
+internal fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Unit) {
     val palette = LocalKittyPalette.current
     val releasing = anime.status.equals("RELEASING", true)
     val artShape = RoundedCornerShape(14.dp)
