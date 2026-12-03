@@ -32,10 +32,9 @@ class AniListCache(context: Context) {
         val file = fileFor(key)
         if (!file.isFile) return null
         val at = file.lastModified()
-        if (now - at > ttlMs) {
-            file.delete()
-            return null
-        }
+        // Expired is a miss, not a delete: the body stays on disk as the
+        // offline fallback (getStale) until the entry cap trims it.
+        if (now - at > ttlMs) return null
         val body = runCatching { file.readText() }.getOrNull() ?: return null
         return body.also { memory[key] = Entry(it, at) }
     }
@@ -151,6 +150,6 @@ class AniListCache(context: Context) {
         const val TTL_MEDIA_MS = 6 * 60 * 60 * 1000L
         /** Short so a 5-minute background pull is often a cache hit. */
         const val TTL_LIST_MS = 2 * 60 * 1000L
-        private const val MAX_ENTRIES = 120
+        private const val MAX_ENTRIES = 400
     }
 }

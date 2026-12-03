@@ -845,7 +845,16 @@ class AniListClient(
             .put("query", graphql)
             .put("variables", JSONObject().put("id", id))
             .toString()
-        val body = execute(payload, accessToken)
+        val body = try {
+            execute(payload, accessToken)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Offline: the last saved detail page (public fields only).
+            val stale = cache?.getStale(cacheKey) ?: throw e
+            val media = JSONObject(stale).optJSONObject("data")?.optJSONObject("Media")
+                ?: throw e
+            return@withContext parseMedia(media, detail = true)
+        }
         // List status stays on this response. The disk copy is the public document
         // so a later shelf open does not skip the cache just because someone is signed in.
         cache?.put(cacheKey, publicCatalogBody(body))
@@ -986,7 +995,13 @@ class AniListClient(
             .put("query", graphql)
             .put("variables", JSONObject(variables))
             .toString()
-        val body = execute(payload, accessToken = null)
+        val body = try {
+            execute(payload, accessToken = null)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Offline: paint the last good page instead of an error.
+            cache?.getStale(cacheKey) ?: throw e
+        }
         cache?.putList(cacheKey, body)
         val media = JSONObject(body)
             .getJSONObject("data")

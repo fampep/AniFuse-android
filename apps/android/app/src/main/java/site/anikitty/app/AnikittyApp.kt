@@ -81,6 +81,9 @@ class AnikittyApp : Application(), ImageLoaderFactory {
                     .maxSizeBytes(256L * 1024L * 1024L)
                     .build()
             }
+            // Posters and banners are immutable per URL: serve the disk copy
+            // even when the CDN says no-cache, so they still paint offline.
+            .respectCacheHeaders(false)
             .allowHardware(true)
             .crossfade(120)
             .components {
