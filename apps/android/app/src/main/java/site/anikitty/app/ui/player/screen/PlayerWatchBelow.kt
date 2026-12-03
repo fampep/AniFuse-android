@@ -128,7 +128,7 @@ internal fun PlayerWatchBelow(
                         textAlign = TextAlign.End,
                         modifier = Modifier
                             .spacePress(onExpandTheater)
-                            .padding(start = 12.dp, vertical = 6.dp),
+                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
                     )
                 }
                 if (!isMovie && positionFraction.isFinite() && positionFraction > 0.02f) {
