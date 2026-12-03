@@ -175,6 +175,16 @@ data class AnimeSummary(
     val isFavourite: Boolean = false,
     /** True when this payload came from the richer Media(id) query. */
     val detailLoaded: Boolean = false,
+    /** Alternate titles from MAL (display only, never used for stream matching). */
+    val altTitles: List<String> = emptyList(),
+    /** MAL themes and demographics that are not already AniList genres. */
+    val malThemes: List<String> = emptyList(),
+    val malScore: Double? = null,
+    val malRank: Int? = null,
+    /** MAL sequels/prequels, only filled when AniList has no relations of its own. */
+    val malRelations: List<site.anikitty.app.data.tenrai.MalRelation> = emptyList(),
+    /** True once Tenrai metadata has been folded in. */
+    val tenraiMerged: Boolean = false,
 ) {
     /** Titles to try when mapping a watch page / search (romaji first — matches Anikoto). */
     fun searchTitles(): List<String> =

@@ -72,6 +72,16 @@ internal object TenraiHttp {
             .build()
     }
 
+    /** Disk-cache-only read (stale allowed). Never opens a socket, never counts against the limiter. */
+    fun peek(url: String): String? = runCatching {
+        val request = Request.Builder().url(url)
+            .cacheControl(CacheControl.Builder().onlyIfCached().maxStale(30, TimeUnit.DAYS).build())
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
+
     /** Blocking GET for new call sites already on an IO dispatcher. Null on any failure. */
     fun getString(url: String): String? = runCatching {
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -176,7 +186,7 @@ internal class TenraiRetryInterceptor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (request.method != "GET") return chain.proceed(request)
+        if (request.method != "GET" || request.cacheControl.onlyIfCached) return chain.proceed(request)
         if (breaker.isOpen()) return fallbackOrStale(chain, request)
 
         var retries429 = 0

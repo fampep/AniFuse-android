@@ -5,11 +5,10 @@ package site.anikitty.app.data.tenrai
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
-/** The MAL fields AniList does not keep: rank, members, source, broadcast, background. */
+/** The MAL fields AniList does not keep: rank, members, source, broadcast, background, alt titles, themes. */
 internal data class TenraiAnime(
     val malId: Int,
     val score: Double?,
@@ -26,14 +25,49 @@ internal data class TenraiAnime(
     val season: String?,
     val year: Int?,
     val moreInfo: String?,
+    val titleEnglish: String? = null,
+    val titleJapanese: String? = null,
+    /** MAL synonyms plus any non-default alternate title, deduplicated. */
+    val titleSynonyms: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val themes: List<String> = emptyList(),
+    val demographics: List<String> = emptyList(),
+    val studios: List<String> = emptyList(),
+    /** Anime-only relations (sequels, prequels, side stories…); manga adaptations are dropped. */
+    val relations: List<MalRelation> = emptyList(),
+    /** MAL large cover, used only when AniList has none. */
+    val coverUrl: String? = null,
+)
+
+/** One related anime on MAL. Opened through the existing MAL-id resolver, not an AniList id. */
+@androidx.compose.runtime.Immutable
+data class MalRelation(
+    val malId: Int,
+    val title: String,
+    val relation: String,
+    val imageUrl: String? = null,
 )
 
 internal object TenraiAnimeStore {
     private const val BASE = TENRAI_BASE
-    private const val USER_AGENT =
-        "AniFuse/1.0 (https://anikitty.moe; Android metadata client)"
     private const val TTL_MS = 6 * 60 * 60 * 1000L
     private val cache = ConcurrentHashMap<Int, Pair<Long, TenraiAnime>>()
+
+    /** Memory, then the disk HTTP cache. Never touches the network, so it is safe per card. */
+    suspend fun cached(malId: Int): TenraiAnime? {
+        if (malId <= 0) return null
+        cache[malId]?.let { (at, value) ->
+            if (System.currentTimeMillis() - at <= TTL_MS) return value
+        }
+        return withContext(Dispatchers.IO) {
+            val body = TenraiHttp.peek("$BASE/anime/$malId/full")
+                ?: TenraiHttp.peek("$TENRAI_FALLBACK_BASE/anime/$malId/full")
+                ?: return@withContext null
+            val data = runCatching { JSONObject(body).optJSONObject("data") }.getOrNull()
+                ?: return@withContext null
+            parseTenraiAnime(data, malId).also { cache[malId] = System.currentTimeMillis() to it }
+        }
+    }
 
     suspend fun load(malId: Int): TenraiAnime? {
         if (malId <= 0) return null
@@ -42,50 +76,99 @@ internal object TenraiAnimeStore {
             cache.remove(malId)
         }
         return withContext(Dispatchers.IO) {
-            val request = Request.Builder()
-                .url("$BASE/anime/$malId/full")
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "application/json")
-                .build()
-            val body = runCatching {
-                TenraiHttp.client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext null
-                    response.body?.string()
-                }
-            }.getOrNull() ?: return@withContext null
+            val body = TenraiHttp.getString("$BASE/anime/$malId/full")
+                ?: return@withContext null
             val data = runCatching {
                 JSONObject(body).optJSONObject("data")
             }.getOrNull() ?: return@withContext null
-            val parsed = TenraiAnime(
-                malId = data.optInt("mal_id", malId),
-                score = data.optDouble("score", Double.NaN)
-                    .takeIf { !it.isNaN() && it > 0.0 },
-                scoredBy = data.optInt("scored_by", 0).takeIf { it > 0 },
-                rank = data.optInt("rank", 0).takeIf { it > 0 },
-                popularity = data.optInt("popularity", 0).takeIf { it > 0 },
-                members = data.optInt("members", 0).takeIf { it > 0 },
-                favorites = data.optInt("favorites", 0).takeIf { it > 0 },
-                episodes = data.optInt("episodes", 0).takeIf { it > 0 },
-                source = data.optString("source").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                rating = data.optString("rating").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                broadcast = data.optJSONObject("broadcast")
-                    ?.optString("string")
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() && !it.equals("null", true) }
-                    ?: data.optString("broadcast").trim()
-                        .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                background = data.optString("background").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                season = data.optString("season").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                year = data.optInt("year", 0).takeIf { it > 0 },
-                moreInfo = data.optString("moreinfo").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-            )
+            val parsed = parseTenraiAnime(data, malId)
             cache[malId] = System.currentTimeMillis() to parsed
             parsed
         }
     }
+}
+
+private fun JSONObject.clean(key: String): String? =
+    optString(key).trim().takeIf { it.isNotEmpty() && !it.equals("null", true) }
+
+private fun JSONObject.names(key: String): List<String> {
+    val rows = optJSONArray(key) ?: return emptyList()
+    val out = ArrayList<String>(rows.length())
+    for (i in 0 until rows.length()) {
+        val name = rows.optJSONObject(i)?.clean("name") ?: continue
+        if (name !in out) out += name
+    }
+    return out
+}
+
+/** Parses the `data` object of `/anime/{id}/full` (Jikan v4 shape). Pure, unit-tested. */
+internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
+    val synonyms = LinkedHashSet<String>()
+    data.optJSONArray("title_synonyms")?.let { rows ->
+        for (i in 0 until rows.length()) rows.optString(i).trim().takeIf { it.isNotEmpty() }?.let(synonyms::add)
+    }
+    var english = data.clean("title_english")
+    var japanese = data.clean("title_japanese")
+    data.optJSONArray("titles")?.let { rows ->
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val title = row.clean("title") ?: continue
+            when (row.optString("type")) {
+                "English" -> if (english == null) english = title
+                "Japanese" -> if (japanese == null) japanese = title
+                "Default" -> Unit
+                else -> synonyms += title
+            }
+        }
+    }
+    val relations = ArrayList<MalRelation>()
+    data.optJSONArray("relations")?.let { groups ->
+        for (i in 0 until groups.length()) {
+            val group = groups.optJSONObject(i) ?: continue
+            val label = group.clean("relation") ?: continue
+            val entries = group.optJSONArray("entry") ?: continue
+            for (j in 0 until entries.length()) {
+                val entry = entries.optJSONObject(j) ?: continue
+                if (!entry.optString("type").equals("anime", true)) continue
+                val id = entry.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
+                val name = entry.clean("name") ?: continue
+                if (relations.any { it.malId == id }) continue
+                relations += MalRelation(
+                    malId = id,
+                    title = name,
+                    relation = label,
+                    imageUrl = entry.optJSONObject("images")?.optJSONObject("jpg")
+                        ?.let { it.clean("large_image_url") ?: it.clean("image_url") },
+                )
+            }
+        }
+    }
+    val genres = data.names("genres") + data.names("explicit_genres")
+    return TenraiAnime(
+        malId = data.optInt("mal_id", malId),
+        score = data.optDouble("score", Double.NaN).takeIf { !it.isNaN() && it > 0.0 },
+        scoredBy = data.optInt("scored_by", 0).takeIf { it > 0 },
+        rank = data.optInt("rank", 0).takeIf { it > 0 },
+        popularity = data.optInt("popularity", 0).takeIf { it > 0 },
+        members = data.optInt("members", 0).takeIf { it > 0 },
+        favorites = data.optInt("favorites", 0).takeIf { it > 0 },
+        episodes = data.optInt("episodes", 0).takeIf { it > 0 },
+        source = data.clean("source"),
+        rating = data.clean("rating"),
+        broadcast = data.optJSONObject("broadcast")?.clean("string") ?: data.clean("broadcast"),
+        background = data.clean("background"),
+        season = data.clean("season"),
+        year = data.optInt("year", 0).takeIf { it > 0 },
+        moreInfo = data.clean("moreinfo"),
+        titleEnglish = english,
+        titleJapanese = japanese,
+        titleSynonyms = synonyms.toList(),
+        genres = genres,
+        themes = data.names("themes"),
+        demographics = data.names("demographics"),
+        studios = data.names("studios"),
+        relations = relations,
+        coverUrl = data.optJSONObject("images")?.optJSONObject("jpg")
+            ?.let { it.clean("large_image_url") ?: it.clean("image_url") },
+    )
 }
