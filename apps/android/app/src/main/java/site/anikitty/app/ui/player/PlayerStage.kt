@@ -6,20 +6,21 @@ package site.anikitty.app.ui.player
 import android.content.pm.ActivityInfo
 
 /**
- * Television always opens immersive AniFuse chrome.
- * Phone opens the portrait watch page (video + episodes/comments) unless
- * [savedTheater] is true after the user expands fullscreen.
+ * Television always opens immersive AniFuse chrome. Phone opens the portrait
+ * watch page (video + episodes/comments) unless [savedTheater] is true after
+ * the user expands fullscreen.
  */
 internal fun playerOpensInTheater(television: Boolean, savedTheater: Boolean): Boolean =
     if (television) true else savedTheater
 
 /**
- * Fullscreen chrome locks landscape. The split watch page stays portrait so
- * the episode rail and comments can sit under the 16:9 stage.
+ * The split watch page stays portrait. The fullscreen theater follows the
+ * sensor so the viewer can hold the phone either way; TV stays landscape.
  */
 internal fun playerRequestedOrientation(television: Boolean, theater: Boolean): Int =
     when {
-        television || theater -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        television -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        theater -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
         else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
 

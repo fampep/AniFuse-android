@@ -33,7 +33,7 @@ class PlayerStageTest {
             playerRequestedOrientation(television = false, theater = false),
         )
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR,
             playerRequestedOrientation(television = false, theater = true),
         )
     }
