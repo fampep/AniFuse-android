@@ -94,6 +94,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Check
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyGreen
@@ -724,6 +726,7 @@ internal fun SettingsFeed(
     // linkTick bumps after save/clear so Compose re-reads prefs-backed isLinked.
     val isLinked = linkTick.let { aniListAuth.isLinked }
     var page by rememberSaveable { mutableStateOf("hub") }
+    var extensionQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(openAccountTick) {
         if (openAccountTick > 0) page = "account"
     }
@@ -1032,145 +1035,102 @@ internal fun SettingsFeed(
                     item { HomeLayoutSettings(homeLayout) }
                 }
                 "sources" -> {
-                    item {
+                    // Extensions page after the approved preview. Display only: the
+                    // rows, toggles, select and uninstall call the same catalog APIs.
+                    val enabledCount = sourceRows.count { catalog.extensions.isEnabled(it.id) }
+                    val coldCount = sourceRows.count { server ->
+                        catalog.extensions.isEnabled(server.id) &&
+                            (server.id.lowercase() in coldKeys || server.name.trim().lowercase() in coldKeys)
+                    }
+                    val healthyCount = enabledCount - coldCount
+                    val needle = extensionQuery.trim()
+                    val shownRows = if (needle.isEmpty()) {
+                        sourceRows
+                    } else {
+                        sourceRows.filter { it.name.contains(needle, ignoreCase = true) }
+                    }
+                    item(key = "ext-header") {
                         SpacePageHeader(
-                            title = "Sources",
-                            subtitle = sourcesPageSubtitle(
-                                resolvers
-                                    .filter { it.server.id in catalog.bundledIds }
-                                    .map { it.server.name },
-                            ),
+                            title = "Extensions",
+                            subtitle = "${sourceRows.size} installed · $healthyCount healthy",
                             onBack = { page = "hub" },
-                            eyebrow = "RESOLVERS",
-                            trailing = {
-                                SpaceHeaderChrome {
-                                    SpaceChromeAction("Store", onClick = onOpenStore)
-                                    SpaceChromeAction(
-                                        "Enable all",
-                                        onClick = {
-                                            catalog.extensions.enableAll()
-                                            extensionStatus = "All live sites and extensions enabled"
-                                        },
-                                    )
-                                }
-                            },
                         )
                     }
+                    item(key = "ext-search") {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ExtensionSearchField(extensionQuery) { extensionQuery = it }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ExtensionTab("Installed", selected = true, modifier = Modifier.weight(1f)) {}
+                                ExtensionTab("Available", selected = false, modifier = Modifier.weight(1f)) {
+                                    onOpenStore()
+                                }
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(KittySurfaces.hairline))
+                        }
+                    }
+                    item(key = "ext-stats") {
+                        val shape = RoundedCornerShape(KittyRadius.md)
+                        Row(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(KittySurfaces.card)
+                                .border(1.dp, KittySurfaces.hairline, shape)
+                                .padding(vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ProfileStat(sourceRows.size.toString(), "Installed")
+                            StatDivider()
+                            ProfileStat(healthyCount.toString(), "Healthy")
+                            StatDivider()
+                            ProfileStat((sourceRows.size - enabledCount).toString(), "Off")
+                        }
+                    }
                     if (extensionStatus != null) {
-                        item {
+                        item(key = "ext-status") {
                             SpaceStatusChip(extensionStatus!!)
                         }
                     }
-                    lazyItems(sourceRows, key = { it.id }) { server ->
-                        val selected = server.id == selectedId
-                        val isExtension = installedExt.any { it.id == server.id }
-                        val isBundled = server.id in catalog.bundledSiteIds
-                        val isEnabled = catalog.extensions.isEnabled(server.id)
-                        val cold = server.id.lowercase() in coldKeys ||
-                            server.name.trim().lowercase() in coldKeys
-                        Column(
-                            modifier = Modifier
-                                .padding(horizontal = 20.dp)
-                                .fillMaxWidth()
-                                .kittyFloatingChrome(
-                                    shape = RoundedCornerShape(16.dp),
-                                    elevation = if (selected && isEnabled) 14.dp else 8.dp,
-                                )
-                                .then(
-                                    if (isEnabled) {
-                                        Modifier.spacePress { catalog.select(server.id) }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .semantics {
-                                    contentDescription = sourceRowDescription(server.name, isExtension, selected)
-                                }
-                                .then(
-                                    if (selected && isEnabled) {
-                                        Modifier.border(0.5.dp, palette.accent, RoundedCornerShape(16.dp))
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(14.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ExtensionIcon(
-                                    iconUrl = server.iconUrl,
-                                    contentDescription = null,
-                                    size = 40.dp,
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            server.name,
-                                            color = palette.text,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics { },
-                                        )
-                                        when {
-                                            selected && isEnabled -> {
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    "ACTIVE",
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(palette.accent)
-                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        .clearAndSetSemantics { },
-                                                    color = palette.onAccent,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp,
-                                                )
-                                            }
-                                            cold && isEnabled -> {
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    "COLD",
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(palette.text.copy(alpha = 0.1f))
-                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        .clearAndSetSemantics { },
-                                                    color = palette.faint,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp,
-                                                )
-                                            }
-                                            !isEnabled -> {
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    "DISABLED",
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(palette.text.copy(alpha = 0.1f))
-                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        .clearAndSetSemantics { },
-                                                    color = palette.faint,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        when {
-                                            isBundled && cold -> "Live site · cooled after a hard fail"
-                                            isBundled -> "Live site · in the race"
+                    item(key = "ext-list") {
+                        if (shownRows.isEmpty()) {
+                            site.anikitty.app.ui.components.KittyEmptyState(
+                                title = if (needle.isEmpty()) "No extensions yet" else "No match for “$needle”",
+                                body = "Installed extensions and live sites show up here.",
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                actionLabel = "Open the store",
+                                onAction = onOpenStore,
+                            )
+                        } else {
+                            SettingsGroup(title = "Installed") {
+                                shownRows.forEachIndexed { index, server ->
+                                    if (index > 0) SettingsDivider()
+                                    val manifest = installedExt.firstOrNull { it.id == server.id }
+                                    val isExtension = manifest != null
+                                    val isBundled = server.id in catalog.bundledSiteIds
+                                    val isEnabled = catalog.extensions.isEnabled(server.id)
+                                    val cold = server.id.lowercase() in coldKeys ||
+                                        server.name.trim().lowercase() in coldKeys
+                                    ExtensionRow(
+                                        server = server,
+                                        version = manifest?.version,
+                                        kind = when {
+                                            isBundled -> "Live site"
                                             isExtension -> "Extension"
                                             else -> "Source"
                                         },
-                                        color = palette.faint,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.clearAndSetSemantics { },
-                                    )
-                                }
-                                if (isBundled || isExtension) {
-                                    KittySwitch(
-                                        checked = isEnabled,
-                                        onCheckedChange = { enabled ->
+                                        active = server.id == selectedId && isEnabled,
+                                        enabled = isEnabled,
+                                        cold = cold,
+                                        toggleable = isBundled || isExtension,
+                                        onSelect = { if (isEnabled) catalog.select(server.id) },
+                                        onToggle = { enabled ->
                                             catalog.extensions.setEnabled(server.id, enabled)
                                             extensionStatus = if (enabled) {
                                                 "${server.name} is back in the failover chain"
@@ -1178,26 +1138,28 @@ internal fun SettingsFeed(
                                                 "${server.name} won't be used until you enable it again"
                                             }
                                         },
+                                        onUninstall = if (isExtension) {
+                                            {
+                                                catalog.uninstallExtension(server.id)
+                                                extensionStatus = "Removed ${server.name}"
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
                             }
-                            Text(
-                                server.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.muted,
-                                modifier = Modifier.padding(top = 8.dp).clearAndSetSemantics { },
-                            )
-                            if (isExtension) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                TextButton(
-                                    onClick = {
-                                        catalog.uninstallExtension(server.id)
-                                        extensionStatus = "Removed ${server.name}"
-                                    },
-                                    contentPadding = PaddingValues(0.dp),
-                                ) {
-                                    Text("Uninstall", color = palette.muted, fontSize = 12.sp)
-                                }
+                        }
+                    }
+                    item(key = "ext-footer") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        ) {
+                            ExtensionFooterPill("Add repository", Icons.Rounded.Add, onOpenStore)
+                            ExtensionFooterPill("Enable all", null) {
+                                catalog.extensions.enableAll()
+                                extensionStatus = "All live sites and extensions enabled"
                             }
                         }
                     }
@@ -1527,8 +1489,8 @@ private fun SettingsHubBody(
         HubEntry(
             group = "Extensions",
             icon = Icons.Outlined.Extension,
-            title = "Sources & store",
-            detail = sourceName,
+            title = "Extensions",
+            detail = "Active: $sourceName",
             action = { onOpen("sources") },
         ),
         HubEntry(
@@ -2531,4 +2493,172 @@ private fun stripAniListAbout(raw: String?): String {
         .joinToString(" ") { it.trim() }
         .replace(Regex("\\s{2,}"), " ")
         .trim()
+}
+
+/** Search box on the Extensions page: #101010, hairline, magnifier. */
+@Composable
+private fun ExtensionSearchField(query: String, onQuery: (String) -> Unit) {
+    val palette = LocalKittyPalette.current
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text("Search extensions", color = palette.faint) },
+        leadingIcon = {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.muted)
+        },
+        shape = RoundedCornerShape(KittyRadius.md),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = palette.text,
+            unfocusedTextColor = palette.text,
+            focusedBorderColor = KittyMono.Ash,
+            unfocusedBorderColor = KittySurfaces.hairline,
+            focusedContainerColor = KittySurfaces.card,
+            unfocusedContainerColor = KittySurfaces.card,
+            cursorColor = KittyGreen,
+        ),
+    )
+}
+
+/** Pill tab: solid white with black type when selected, quiet grey otherwise. */
+@Composable
+private fun ExtensionTab(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .spacePress(onClick)
+            .clip(shape)
+            .background(if (selected) KittyMono.White else Color.Transparent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) KittyMono.Black else KittyMono.Silver,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 15.sp,
+        )
+    }
+}
+
+/**
+ * One extension: icon tile, name, "vX · kind · status" with a green health
+ * dot (grey when cooled or off), and the green toggle. Tapping an enabled row
+ * makes it the active source.
+ */
+@Composable
+private fun ExtensionRow(
+    server: site.anikitty.app.data.servers.StreamServer,
+    version: String?,
+    kind: String,
+    active: Boolean,
+    enabled: Boolean,
+    cold: Boolean,
+    toggleable: Boolean,
+    onSelect: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onUninstall: (() -> Unit)?,
+) {
+    val palette = LocalKittyPalette.current
+    val status = when {
+        !enabled -> "Off"
+        cold -> "Unreachable"
+        active -> "Active"
+        else -> "Healthy"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .spacePress(onSelect)
+            .semantics(mergeDescendants = true) {
+                contentDescription = sourceRowDescription(server.name, kind == "Extension", active) + ", $status"
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(KittyRadius.sm))
+                .background(KittySurfaces.raised)
+                .border(1.dp, KittySurfaces.hairline, RoundedCornerShape(KittyRadius.sm)),
+            contentAlignment = Alignment.Center,
+        ) {
+            ExtensionIcon(iconUrl = server.iconUrl, contentDescription = null, size = 28.dp)
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                server.name,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    listOfNotNull(version?.let { "v$it" }, kind, status).joinToString(" · "),
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Box(
+                    Modifier
+                        .padding(start = 6.dp)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (enabled && !cold) KittyGreen else KittyMono.Ash),
+                )
+            }
+            if (onUninstall != null) {
+                Text(
+                    "Uninstall",
+                    color = palette.faint,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .spacePress(onUninstall)
+                        .padding(vertical = 4.dp),
+                )
+            }
+        }
+        if (toggleable) {
+            KittySwitch(checked = enabled, onCheckedChange = onToggle)
+        }
+    }
+}
+
+@Composable
+private fun ExtensionFooterPill(
+    label: String,
+    icon: ImageVector?,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .spacePress(onClick)
+            .clip(shape)
+            .border(1.dp, KittyMono.Line, shape)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
 }
