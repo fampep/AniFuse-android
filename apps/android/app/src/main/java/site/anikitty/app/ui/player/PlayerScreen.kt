@@ -5761,23 +5761,13 @@ fun PlayerScreen(
                                 warmReady = castWarmReady && !isCasting,
                             )
                         } else {
-                            glassTheaterStatusWithShadow(
-                                baseParts = listOfNotNull(
-                                    source?.serverName?.takeIf { it.isNotBlank() },
-                                    "$res · $mode",
-                                    abrFailoverStatusPill(abrPhase),
-                                    subtitleAttachStatusPill(ccPhase),
-                                    abrPathStatusPill(
-                                        abrNetwork,
-                                        source?.url?.let { playableHost(it) }
-                                            ?.takeIf { it.isNotBlank() }
-                                            ?.let { PlaybackHostHealth.latencyMs(it) },
-                                    ),
-                                ),
-                                shadowReady = shadowReadyNow(),
-                                standbyLatencyMs = PlaybackHostHealth.latencyMs(shadowHost.orEmpty()),
-                                prefetchHot = shadowPrefetchHot,
-                            )
+                            // Keep the top chip to the three things a viewer
+                            // needs: provider, quality and audio. ABR / path /
+                            // standby telemetry lives in Sources, one tap away.
+                            listOfNotNull(
+                                source?.serverName?.takeIf { it.isNotBlank() },
+                                "$res · $mode",
+                            ).joinToString(" · ")
                         },
                         playing = playing,
                         speedLabel = speedLabel(playbackSpeed),
