@@ -5727,25 +5727,9 @@ fun PlayerScreen(
             }
         }
 
-        val reducedChrome = prefersReducedMotion()
-        AnimatedVisibility(
-            visible = !inPip && theater && !controlsLocked && (controlsVisible || error != null || panel != PlayerMenuPage.None),
-            enter = if (reducedChrome) {
-                fadeIn(snap())
-            } else {
-                fadeIn(tween(110, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(130, easing = FastOutSlowInEasing)) { it / 14 } +
-                    scaleIn(tween(130, easing = FastOutSlowInEasing), initialScale = 0.985f)
-            },
-            exit = if (reducedChrome) {
-                fadeOut(snap())
-            } else {
-                fadeOut(tween(80)) +
-                    slideOutVertically(tween(90)) { it / 18 } +
-                    scaleOut(tween(90), targetScale = 0.99f)
-            },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val chromeVisible = !inPip && theater && !controlsLocked &&
+            (controlsVisible || error != null || panel != PlayerMenuPage.None)
+        if (chromeVisible) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // Phone theater (local + cast): AniFuse glass chrome only.
                 // Opening a menu hides chrome under PlayerMenuFrame.
