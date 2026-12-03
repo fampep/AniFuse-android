@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.components.EpisodeSearchField
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.PlayerChrome
@@ -170,75 +171,6 @@ internal fun EpisodeSectionControls(
     }
 }
 
-@Composable
-private fun EpisodeSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(999.dp)
-    val keyboard = LocalSoftwareKeyboardController.current
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-        ),
-        cursorBrush = SolidColor(PlayerChrome.Accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-        modifier = modifier
-            .height(48.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
-        decorationBox = { inner ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.45f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
-                        Text(
-                            "Search episodes",
-                            color = Color.White.copy(alpha = 0.40f),
-                            fontSize = 14.sp,
-                        )
-                    }
-                    inner()
-                }
-                if (query.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button) { onQueryChange("") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = "Clear episode search",
-                            tint = Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        },
-    )
-}
 
 @Composable
 private fun EpisodeRangeChip(

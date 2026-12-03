@@ -120,6 +120,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.anikitty.app.ui.components.EpisodeCardRow
 import site.anikitty.app.ui.components.EpisodeCardSkeletonRow
+import site.anikitty.app.ui.components.EpisodeSearchField
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.HeroBanner
 import site.anikitty.app.ui.components.StageProgressBar
@@ -2148,11 +2149,25 @@ private fun EpisodeBlock(
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
     var asList by rememberSaveable(detail.id) { mutableStateOf(false) }
-    val shownSlides = remember(slides, hideFiller, episode) {
-        if (hideFiller) {
+    var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
+    var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
+    val shownSlides = remember(slides, hideFiller, episode, episodeQuery, newestFirst) {
+        var rows = if (hideFiller) {
             slides.filter { it.number == episode || it.marker != "FILLER" }
         } else {
             slides
+        }
+        val query = episodeQuery.trim()
+        if (query.isNotEmpty()) {
+            rows = rows.filter { slide ->
+                slide.number.toString().contains(query, ignoreCase = true) ||
+                    slide.title.contains(query, ignoreCase = true)
+            }
+        }
+        if (newestFirst) {
+            rows.sortedByDescending { it.number }
+        } else {
+            rows.sortedBy { it.number }
         }
     }
     val choices = remember(detail.id, seasonTabs) {
@@ -2180,6 +2195,22 @@ private fun EpisodeBlock(
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EpisodeSearchField(
+                    query = episodeQuery,
+                    onQueryChange = { episodeQuery = it },
+                    modifier = Modifier.weight(1f),
+                )
+                SpaceChip(
+                    label = if (newestFirst) "Newest" else "Oldest",
+                    selected = newestFirst,
+                    onClick = { newestFirst = !newestFirst },
+                )
+            }
             if (choices.size > 1) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -2301,7 +2332,7 @@ private fun EpisodeBlock(
             }
         }
         Spacer(Modifier.height(KittySpace.sm))
-        if (slides.isNotEmpty()) {
+        if (shownSlides.isNotEmpty()) {
             if (asList) {
                 EpisodeListColumn(
                     slides = shownSlides,
@@ -2325,6 +2356,13 @@ private fun EpisodeBlock(
                     onToggleWatched = onToggleWatched,
                 )
             }
+        } else if (episodeQuery.isNotBlank()) {
+            Text(
+                "No episodes match \"${episodeQuery.trim()}\"",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
+            )
         }
         if (!episodeNote.isNullOrBlank()) {
             Text(
