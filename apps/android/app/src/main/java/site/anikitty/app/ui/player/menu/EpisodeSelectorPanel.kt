@@ -299,14 +299,14 @@ internal fun EpisodeSelectorPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-            val jumpShape = RoundedCornerShape(14.dp)
+            val jumpShape = RoundedCornerShape(999.dp)
             BasicTextField(
                 value = jump,
                 onValueChange = { next -> if (next.all(Char::isDigit) && next.length <= 4) jump = next },
                 textStyle = TextStyle(
                     color = PlayerChrome.Paper,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 cursorBrush = SolidColor(PlayerChrome.Paper),
                 keyboardOptions = KeyboardOptions(
@@ -317,46 +317,49 @@ internal fun EpisodeSelectorPanel(
                 singleLine = true,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 40.dp)
                     .playerFocusCue(jumpShape)
                     .clip(jumpShape)
                     .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), jumpShape)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.16f), jumpShape)
                     .focusRequester(jumpFocus),
                 decorationBox = { inner ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 40.dp)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (jump.isEmpty()) {
                             Text(
-                                "Jump to episode",
-                                color = Color.White.copy(alpha = 0.35f),
-                                fontSize = 14.sp,
+                                "Episode",
+                                color = Color.White.copy(alpha = 0.42f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                         inner()
                     }
                 },
             )
+            val goShape = RoundedCornerShape(999.dp)
             Box(
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .playerFocusCue(RoundedCornerShape(14.dp))
-                    .clip(RoundedCornerShape(14.dp))
+                    .heightIn(min = 40.dp)
+                    .playerFocusCue(goShape)
+                    .clip(goShape)
                     .background(PlayerChrome.Accent)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.55f), goShape)
                     .clickable(onClick = ::commitJump)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "Go",
                     color = PlayerChrome.Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
                 )
             }
         }

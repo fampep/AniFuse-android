@@ -3214,21 +3214,36 @@ private fun ArcMenuChip(
 @Composable
 private fun JumpField(value: String, onValue: (String) -> Unit, onGo: () -> Unit) {
     val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
     BasicTextField(
         value = value,
-        onValueChange = { next -> if (next.all { it.isDigit() }) onValue(next) },
-        textStyle = TextStyle(color = palette.text, fontSize = 13.sp),
+        onValueChange = { next ->
+            if (next.length <= 4 && next.all { it.isDigit() }) onValue(next)
+        },
+        textStyle = TextStyle(
+            color = palette.text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onGo() }),
         singleLine = true,
         modifier = Modifier
-            .width(72.dp)
-            .defaultMinSize(minHeight = 44.dp)
-            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .width(84.dp)
+            .defaultMinSize(minHeight = 40.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape),
         decorationBox = { inner ->
-            Box(contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text("Ep", color = palette.muted, fontSize = 13.sp)
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text("Ep", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 inner()
             }
         },
