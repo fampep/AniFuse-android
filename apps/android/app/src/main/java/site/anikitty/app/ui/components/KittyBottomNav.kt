@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -78,14 +77,12 @@ private data class DockColors(
 
 @Composable
 private fun dockColors(): DockColors {
-    // Floating capsule always sits on Space kittyFloatingChrome (dark glass) —
-    // ink stays light so Home → dock → Title share one gravity system.
-    val accent = LocalKittyPalette.current.accent
+    // Selected tab is a solid white pill. Icons invert to black so the dock
+    // stays readable on the dark glass capsule.
     return DockColors(
-        // Website accent behind the selected tab, still translucent glass.
-        selected = accent.copy(alpha = 0.22f),
+        selected = Color.White,
         idle = LocalKittyPalette.current.muted,
-        ink = Color.White,
+        ink = Color.Black,
     )
 }
 
@@ -149,17 +146,7 @@ fun KittyBottomNav(
                         .fillMaxHeight()
                         .padding(horizontal = 2.dp)
                         .clip(RoundedCornerShape(21.dp))
-                        .background(dock.selected)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.28f),
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.08f),
-                                ),
-                            ),
-                        )
-                        .border(0.6.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(21.dp)),
+                        .background(dock.selected),
                 )
             }
             Row(

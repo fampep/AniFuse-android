@@ -237,14 +237,14 @@ fun KittySectionHeading(
         Box(
             modifier = Modifier
                 .padding(end = 11.dp)
-                .size(width = 4.dp, height = 19.dp)
+                .size(width = 3.dp, height = 16.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(Color.White.copy(alpha = 0.92f)),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 21.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Black,
                 color = LocalKittyPalette.current.text,
                 letterSpacing = (-0.55).sp,
