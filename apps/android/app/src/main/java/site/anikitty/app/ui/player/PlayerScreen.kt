@@ -1010,7 +1010,7 @@ fun PlayerScreen(
     // Flix) with no selected track. Auto now clears both the language
     // preference and any leftover override; explicit track picks still win
     // through applyAudioSelection.
-    LaunchedEffect(trackSelector, audio, selectedAudioId) {
+    LaunchedEffect(trackSelector, audio, selectedAudioId, source?.url) {
         val selector = trackSelector ?: return@LaunchedEffect
         val next = selector.buildUponParameters()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
