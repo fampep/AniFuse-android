@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  */
 @OptIn(UnstableApi::class)
 internal object PlaybackHttp {
-    private val base: OkHttpClient = OkHttpClient.Builder()
+    private val base: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
