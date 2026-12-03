@@ -24,6 +24,7 @@ import android.util.Rational
 import android.widget.Toast
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -5120,7 +5121,7 @@ fun PlayerScreen(
         if (player != null && error == null && !castScreenUp) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx, null, 0, R.style.PlayerViewTexture).apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView).apply {
                         useController = false
                         isFocusable = false
                         isFocusableInTouchMode = false

@@ -14,11 +14,4 @@
     <style name="Theme.AniKitty.CastButton" parent="Theme.AniKitty">
         <item name="mediaRouteButtonTint">#FFFFFF</item>
     </style>
-
-    <!-- A TextureView keeps ExoPlayer inside the normal view hierarchy so the
-         Compose theater chrome above it receives taps. SurfaceView sits on its
-         own layer and swallowed every transport button. -->
-    <style name="PlayerViewTexture" parent="">
-        <item name="surface_type">texture_view</item>
-    </style>
 </resources>
