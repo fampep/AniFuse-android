@@ -305,8 +305,8 @@ class AniPmServer(
     }
 
     /**
-     * anipm.pk's core JSON returns the MAL id (plus per-track episode counts)
-     * by AniList id without Partner lookup. It is the cheapest trustworthy
+     * AniPm's core JSON returns the MAL id (plus per-track episode counts) by
+     * AniList id without Partner lookup. It is the cheapest trustworthy
      * bootstrap, so a denied Partner edge cannot delay a playable title.
      */
     private suspend fun anipmCoreInfo(anilistId: Int): AnipmCoreInfo? {
