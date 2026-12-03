@@ -93,7 +93,7 @@ fun Modifier.stageGlassPlate(
     elevation = if (elevated) 18.dp else 10.dp,
 )
 
-/** Progress fill that reads as a white light bar on charcoal. */
+/** Progress fill: the muted green accent on a #292929 track. Flat, no glow. */
 @Composable
 fun StageProgressBar(
     fraction: Float,
@@ -122,7 +122,7 @@ fun StageProgressBar(
                 .fillMaxHeight()
                 .fillMaxWidth(animated)
                 .clip(shape)
-                .background(site.anikitty.app.ui.theme.KittyAccent),
+                .background(site.anikitty.app.ui.theme.KittyGreen),
         )
     }
 }

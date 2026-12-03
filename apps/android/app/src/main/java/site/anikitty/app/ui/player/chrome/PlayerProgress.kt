@@ -347,7 +347,7 @@ internal fun NextEpisodePrompt(
             )
             Text(
                 "Up next",
-                color = PlayerChrome.Faint,
+                color = site.anikitty.app.ui.theme.KittyGreen,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,

@@ -33,6 +33,8 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.KittyElevation
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
@@ -98,6 +100,41 @@ fun KittyBadge(
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+/**
+ * AniList-style score: "82%" on a solid black chip over the poster. Scores of
+ * 75% and up get the green dot; the rest a grey one. Pass AniList's 0–100 score.
+ */
+@Composable
+fun KittyScoreBadge(
+    score: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(KittyRadius.xs)
+    val high = score >= 75
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xE6080808))
+            .border(0.5.dp, if (high) KittyGreen.copy(alpha = 0.55f) else Color(0xFF292929), shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(5.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (high) KittyGreen else Color(0xFF707070)),
+        )
+        Text(
+            "$score%",
+            color = if (high) KittyGreen else Color.White,
+            style = KittyType.chip.copy(fontSize = 10.sp, lineHeight = 13.sp),
+            maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
 }
 
 @Composable

@@ -38,6 +38,27 @@ object KittyMono {
     val Hairline = Color.White.copy(alpha = 0.22f)
 }
 
+/**
+ * The one accent. Muted green, used sparingly: progress fills, score badges,
+ * "Next episode" labels, and focus/active indicators. Never a surface, never a
+ * gradient, never a whole button.
+ */
+val KittyGreen = Color(0xFF5DB98A)
+
+/** Green at low alpha for a focus ring or a score badge backing. */
+val KittyGreenSoft = Color(0x295DB98A)
+
+/**
+ * Layered surfaces. Page → card → raised → pressed, split by #292929 hairlines.
+ */
+object KittySurfaces {
+    val page = KittyMono.Black
+    val card = KittyMono.Coal
+    val raised = KittyMono.Carbon
+    val pressed = KittyMono.Graphite
+    val hairline = KittyMono.Line
+}
+
 val KittyInk = KittyMono.Black
 val KittyPage = KittyMono.Black
 val KittySurface = KittyMono.Coal
@@ -101,8 +122,9 @@ object PlayerChrome {
     val DiscStroke = KittyMono.Hairline
     val DiscLarge = KittyMono.Graphite
     val Accent = KittyAccent
-    val Progress = KittyAccent
-    val ProgressGlow = Color.White.copy(alpha = 0.35f)
+    /** Played part of the seek bar. The green accent, flat. */
+    val Progress = KittyGreen
+    val ProgressGlow = KittyGreen.copy(alpha = 0.35f)
     val TrackGlass = KittyMono.Line
     val MarkerIntro = Color.White.copy(alpha = 0.55f)
     val MarkerCredits = Paper.copy(alpha = 0.35f)

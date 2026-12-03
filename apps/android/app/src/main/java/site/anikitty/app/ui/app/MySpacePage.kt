@@ -1618,9 +1618,9 @@ private fun FavoriteRow(
                 }
                 if (score != null) {
                     val scoreColor = when {
-                        score > 75 -> Color(0xFFFFFFFF)
+                        score > 75 -> site.anikitty.app.ui.theme.KittyGreen
                         score > 50 -> Color(0xFFA1A1A1)
-                        else -> palette.text
+                        else -> Color(0xFF707070)
                     }
                     Box(
                         modifier = Modifier

@@ -62,6 +62,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -145,30 +147,71 @@ fun KittyEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    KittyStateCard(
+        title = title,
+        body = body,
+        modifier = modifier,
+        actionLabel = actionLabel,
+        onAction = onAction,
+        error = false,
+    )
+}
+
+/** Same card as [KittyEmptyState], for a failed load. The retry is the one action. */
+@Composable
+fun KittyErrorState(
+    title: String = "Couldn't load this",
+    body: String = "Check your connection and try again.",
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+) {
+    KittyStateCard(
+        title = title,
+        body = body,
+        modifier = modifier,
+        actionLabel = if (onRetry != null) "Try again" else null,
+        onAction = onRetry,
+        error = true,
+    )
+}
+
+/**
+ * Flat #101010 card with a #292929 hairline, the mascot, a tight Miro-style
+ * title, a muted body and one white pill action that springs on press.
+ */
+@Composable
+private fun KittyStateCard(
+    title: String,
+    body: String,
+    modifier: Modifier,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+    error: Boolean,
+) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.sheet)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .kittyFloatingChrome(shape = shape, elevation = 16.dp)
-            .padding(horizontal = 22.dp, vertical = 28.dp),
+            .clip(shape)
+            .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+            .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape)
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         KittyFace(
-            modifier = Modifier.size(64.dp),
-            waving = true,
+            modifier = Modifier.size(56.dp),
+            waving = !error,
             contentDescription = null,
         )
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             title,
             color = palette.text,
-            fontWeight = FontWeight.Black,
-            fontSize = 20.sp,
-            letterSpacing = (-0.4).sp,
+            style = site.anikitty.app.ui.theme.KittyType.heading,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             body,
             color = palette.muted,
@@ -176,50 +219,62 @@ fun KittyEmptyState(
             textAlign = TextAlign.Center,
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = onAction,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = palette.onAccent,
-                ),
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-            ) {
-                Text(actionLabel, fontWeight = FontWeight.Bold, color = palette.onAccent)
-            }
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                actionLabel,
+                color = site.anikitty.app.ui.theme.KittyMono.Black,
+                style = site.anikitty.app.ui.theme.KittyType.chip.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                modifier = Modifier
+                    .spacePress(onAction)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(site.anikitty.app.ui.theme.KittyMono.White)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            )
         }
     }
 }
 
+/** Skeleton block: flat #151515 with a soft grey sweep. Still when motion is reduced. */
 @Composable
 fun KittyShimmerBox(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(14.dp),
 ) {
-    val palette = LocalKittyPalette.current
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
+    val base = modifier
+        .clip(shape)
+        .background(site.anikitty.app.ui.theme.KittySurfaces.raised)
+    if (reduced) {
+        Box(base)
+        return
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
+        initialValue = -0.3f,
+        targetValue = 1.3f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = FastOutSlowInEasing),
+            animation = tween(1200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "shimmerShift",
     )
     Box(
-        modifier = modifier
-            .kittyFloatingChrome(shape = shape, elevation = 8.dp)
-            .background(
-                Brush.horizontalGradient(
-                    0f to Color.Transparent,
-                    (shift - 0.25f).coerceIn(0f, 1f) to Color.Transparent,
-                    shift to palette.text.copy(alpha = if (palette.dark) 0.16f else 0.10f),
-                    (shift + 0.25f).coerceIn(0f, 1f) to Color.Transparent,
-                    1f to Color.Transparent,
-                ),
-            ),
+        modifier = base.drawWithCache {
+            onDrawBehind {
+                val x = size.width * shift
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            site.anikitty.app.ui.theme.KittySurfaces.pressed,
+                            Color.Transparent,
+                        ),
+                        startX = x - size.width * 0.35f,
+                        endX = x + size.width * 0.35f,
+                    ),
+                )
+            }
+        },
     )
 }
 
@@ -258,10 +313,8 @@ fun KittySectionHeading(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
+                style = site.anikitty.app.ui.theme.KittyType.section,
                 color = LocalKittyPalette.current.text,
-                letterSpacing = (-0.55).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -296,16 +349,17 @@ fun KittySectionHeading(
 
 @Composable
 private fun SeeAllAction(title: String, onMore: () -> Unit) {
+    // AniList-style "View all" link: quiet, right-aligned, springs on press.
     Text(
-        "See all",
+        "View all",
         color = LocalKittyPalette.current.muted,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
+        style = site.anikitty.app.ui.theme.KittyType.chip,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clearAndSetSemantics { contentDescription = "See all $title" }
+            .clearAndSetSemantics { contentDescription = "View all $title" }
             .spacePress(onMore)
-            .padding(start = 8.dp),
+            .wrapContentHeight(Alignment.CenterVertically)
+            .padding(start = 12.dp),
     )
 }
 
@@ -367,12 +421,13 @@ fun KittyPosterCard(
     width: Dp = 128.dp,
     subtitle: String? = null,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.poster)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(140, easing = FastOutSlowInEasing),
+        targetValue = if (pressed && !reduced) site.anikitty.app.ui.theme.KittyMotion.pressScale else 1f,
+        animationSpec = site.anikitty.app.ui.theme.KittySpring.press(),
         label = "posterPress",
     )
     var menu by remember { mutableStateOf(false) }
@@ -396,7 +451,9 @@ fun KittyPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .kittyFloatingChrome(shape = shape, elevation = 12.dp),
+                .clip(shape)
+                .background(site.anikitty.app.ui.theme.KittySurfaces.raised)
+                .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape),
         ) {
             KittyImage(
                 url = anime.coverImageUrl,
@@ -423,71 +480,90 @@ fun KittyPosterCard(
                     },
                 ),
             )
-            anime.scoreLabel()?.let { score ->
-                KittyBadge(
-                    label = score,
-                    onDark = true,
+            anime.averageScore?.takeIf { it > 0 }?.let { score ->
+                KittyScoreBadge(
+                    score = score,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp),
                 )
             }
         }
+        // AniList density: two-line title, then "TV • 12 eps" on one quiet line.
         Text(
             anime.title,
             modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
-            maxLines = 1,
+            maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium,
+            style = site.anikitty.app.ui.theme.KittyType.cardTitle,
             color = KittyText,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
         )
-        if (!subtitle.isNullOrBlank()) {
+        val facts = subtitle?.takeIf { it.isNotBlank() } ?: posterFacts(anime)
+        if (facts.isNotBlank()) {
             Text(
-                subtitle,
+                facts,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall,
+                style = site.anikitty.app.ui.theme.KittyType.meta,
                 color = KittyFaint,
+                modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
             )
-        } else {
-            anime.format?.let { format ->
-                Text(
-                    format,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = KittyFaint,
-                )
-            }
         }
     }
+}
+
+/** "TV • 12 eps" from AniList's format and episode count. */
+internal fun posterFacts(anime: AnimeSummary): String {
+    val format = anime.format?.replace('_', ' ')?.let { raw ->
+        when (raw.uppercase()) {
+            "TV", "OVA", "ONA" -> raw.uppercase()
+            "TV SHORT" -> "TV Short"
+            else -> raw.lowercase().replaceFirstChar { it.uppercase() }
+        }
+    }
+    val eps = anime.episodes?.takeIf { it > 0 }?.let { if (it == 1) "1 ep" else "$it eps" }
+    return listOfNotNull(format, eps).joinToString(" • ")
 }
 
 @Composable
 fun KittyPosterSkeletonRow(title: String = "Loading") {
     Column(modifier = Modifier.padding(top = 24.dp)) {
         KittySectionHeading(title = title, subtitle = "Loading titles…")
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            userScrollEnabled = false,
         ) {
             items(6) {
+                // Same footprint as KittyPosterCard: poster, two title lines, facts.
                 Column(modifier = Modifier.width(118.dp)) {
                     KittyShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.poster),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     KittyShimmerBox(
                         modifier = Modifier
-                            .fillMaxWidth(0.88f)
+                            .fillMaxWidth(0.92f)
                             .height(10.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    KittyShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.6f)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    KittyShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(8.dp),
                         shape = RoundedCornerShape(4.dp),
                     )
                 }

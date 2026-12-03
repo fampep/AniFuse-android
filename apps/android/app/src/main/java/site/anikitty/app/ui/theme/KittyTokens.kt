@@ -6,6 +6,9 @@ package site.anikitty.app.ui.theme
 import android.provider.Settings
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +65,38 @@ object KittyType {
         letterSpacing = 1.7.sp,
     )
 
+    /** Section heads: "Continue watching", "Popular this season". */
+    val section = TextStyle(
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.3).sp,
+    )
+
+    /** Card titles under posters; two lines max. */
+    val cardTitle = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.05).sp,
+    )
+
+    /** Facts under a card title: "TV • 12 eps", studio, airing countdown. */
+    val meta = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.1.sp,
+    )
+
+    /** Chips and pills: EP n, genre, sub/dub. */
+    val chip = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.2.sp,
+    )
+
     /** Times, counts, sizes — pair with tabular figures. */
     val mono = TextStyle(
         fontSize = 12.sp,
@@ -73,15 +108,28 @@ object KittyType {
 
 /** Spacing steps used by cards, rows, and page gutters. */
 object KittySpace {
+    val xxs = 2.dp
     val xs = 4.dp
     val sm = 8.dp
+    val smd = 12.dp
     val md = 16.dp
+    val mdl = 20.dp
     val lg = 24.dp
     val xl = 32.dp
+    val xxl = 48.dp
+
+    /** Page gutter on phones. Rows, headers and grids all start here. */
+    val gutter = 16.dp
+    /** Gap between posters in a shelf or grid. */
+    val cardGap = 12.dp
+    /** Gap between page sections. */
+    val section = 28.dp
 }
 
 /** Corner radii. Chips and badges use [pill]. */
 object KittyRadius {
+    val xs = 6.dp
+    val poster = 10.dp
     val sm = 12.dp
     val md = 16.dp
     val lg = 20.dp
@@ -110,6 +158,11 @@ object KittyMotion {
     const val slow = 320
     val ease: Easing = FastOutSlowInEasing
 
+    /** Press dip: controls sink to this scale while held, then spring back. */
+    const val pressScale = 0.96f
+    /** Chips and tabs dip a little deeper so the spring reads on small targets. */
+    const val chipPressScale = 0.92f
+
     @Composable
     fun duration(millis: Int): Int {
         val scale = Settings.Global.getFloat(
@@ -120,4 +173,14 @@ object KittyMotion {
         if (scale == 0f) return 0
         return (millis * scale).toInt().coerceAtLeast(0)
     }
+}
+
+/**
+ * Shared springs. Presses are quick and lively; layout moves (dock pill, tab
+ * indicator, sheet) are softer. Reduced motion should use `snap()` instead.
+ */
+object KittySpring {
+    fun <T> press(): SpringSpec<T> = spring(dampingRatio = 0.55f, stiffness = 700f)
+    fun <T> toggle(): SpringSpec<T> = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)
+    fun <T> layout(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
 }

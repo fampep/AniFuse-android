@@ -140,7 +140,7 @@ fun GlassScrubber(
             else -> Color(0xFF707070)
         }
     }
-    val playhead = remember { Color.White }
+    val playhead = remember { site.anikitty.app.ui.theme.KittyGreen }
     var focused by remember { mutableStateOf(false) }
     var latestFraction by remember { mutableFloatStateOf(clamped) }
     val markerEdges = remember(skipTimes, durationMs) {
@@ -327,22 +327,6 @@ fun GlassScrubber(
 
             val progressW = size.width * animatedProgress
             if (progressW > 0f) {
-                if (!thin && !vjs) {
-                    // Soft bloom under the white rail so the playhead reads luminous.
-                    val bloomH = trackH * 2.4f
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0f),
-                                Color.White.copy(alpha = if (scrubbing) 0.28f else 0.16f),
-                                Color.White.copy(alpha = 0f),
-                            ),
-                        ),
-                        topLeft = Offset(0f, cy - bloomH / 2f),
-                        size = Size(progressW, bloomH),
-                        cornerRadius = CornerRadius(bloomH / 2f, bloomH / 2f),
-                    )
-                }
                 drawRoundRect(
                     color = played,
                     topLeft = Offset(0f, cy - trackH / 2f),

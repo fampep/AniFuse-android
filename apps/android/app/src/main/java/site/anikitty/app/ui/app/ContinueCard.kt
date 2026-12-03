@@ -462,7 +462,7 @@ fun ContinueWatchCard(
         append(epLabel)
         if (percent != null) {
             append(" · ")
-            withStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent)) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = site.anikitty.app.ui.theme.KittyGreen)) {
                 append("$percent%")
             }
         }
