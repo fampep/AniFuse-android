@@ -814,9 +814,7 @@ class AniListClient(
                 .put("query", graphql)
                 .put("variables", JSONObject().put("ids", JSONArray(chunk)))
                 .toString()
-            val body = runCatching { execute(payload, null) }
-                .onFailure { android.util.Log.w("AniFuseMAL", "mediaByMalIds failed (${chunk.size})", it) }
-                .getOrNull() ?: continue
+            val body = runCatching { execute(payload, null) }.getOrNull() ?: continue
             val media = JSONObject(body)
                 .optJSONObject("data")
                 ?.optJSONObject("Page")

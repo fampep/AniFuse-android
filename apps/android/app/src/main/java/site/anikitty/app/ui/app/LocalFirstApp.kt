@@ -2850,15 +2850,11 @@ private fun HomeFeed(
             val mapped = aniList.mediaByMalIds(season.items.map { it.malId })
             val byMal = mapped.associateBy { it.malId }
             val list = season.items.mapNotNull { byMal[it.malId] }
-            android.util.Log.i(
-                "AniFuseMAL",
-                "season rail label=${season.label} mal=${season.items.size} mapped=${list.size}",
-            )
             if (list.isNotEmpty()) {
                 tenraiSeasonLabel = season.label
                 tenraiSeasonItems = list
             }
-        }.onFailure { android.util.Log.w("AniFuseMAL", "season rail failed", it) }
+        }
     }
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
@@ -2867,10 +2863,6 @@ private fun HomeFeed(
             val mapped = aniList.mediaByMalIds(top.map { it.malId })
             val byMal = mapped.associateBy { it.malId }
             val list = top.mapNotNull { byMal[it.malId] }
-            android.util.Log.i(
-                "AniFuseMAL",
-                "top rail mal=${top.size} mapped=${list.size}",
-            )
             if (list.isNotEmpty()) {
                 tenraiTopLabel = "Top airing"
                 tenraiTopItems = list
