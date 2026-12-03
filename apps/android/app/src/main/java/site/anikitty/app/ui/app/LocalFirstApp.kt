@@ -121,6 +121,7 @@ import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.tenrai.TenraiSeasonStore
+import site.anikitty.app.data.tenrai.withTenrai
 import site.anikitty.app.data.tenrai.TenraiTopStore
 import site.anikitty.app.data.episodeCountLabel
 import site.anikitty.app.data.friendlyFailure
@@ -3903,6 +3904,16 @@ private fun TitleDetailScreen(
     // Keyed by anime.id so related/season navigation never reuses prior episode/audio/comments.
     var detail by remember(anime.id) {
         mutableStateOf(site.anikitty.app.data.demo.DemoLibrary.find(anime.id) ?: anime)
+    }
+    // Tenrai (MAL) fills only what AniList left empty; silent when Tenrai is down.
+    // Re-merges into whatever `detail` is now, so a late AniList Media(id) never loses it.
+    LaunchedEffect(detail.id, detail.malId, detail.tenraiMerged) {
+        if (detail.tenraiMerged) return@LaunchedEffect
+        val malId = detail.malId?.takeIf { it > 0 } ?: return@LaunchedEffect
+        val meta = runCatching {
+            site.anikitty.app.data.tenrai.TenraiAnimeStore.load(malId)
+        }.getOrNull() ?: return@LaunchedEffect
+        detail = detail.withTenrai(meta)
     }
     var episode by remember(anime.id) { mutableIntStateOf(initialEpisode ?: 1) }
     var epJump by remember(anime.id) { mutableStateOf("") }

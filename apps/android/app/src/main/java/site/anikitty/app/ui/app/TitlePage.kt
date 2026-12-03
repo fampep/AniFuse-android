@@ -1430,6 +1430,19 @@ internal fun TitleStage(
                     )
                 }
             }
+            // MAL sequels/prequels (Tenrai) only when AniList has none of its own.
+            if (detailTab == "info" && related.isEmpty() && detail.malRelations.isNotEmpty()) {
+                item(key = "mal-related", contentType = "posters") {
+                    PosterLane(
+                        title = "Related",
+                        cards = detail.malRelations.map { rel ->
+                            LaneCard(rel.malId, rel.title, rel.imageUrl, rel.relation.uppercase()) {
+                                onOpenMalTitle(rel.malId)
+                            }
+                        },
+                    )
+                }
+            }
             val picks = detail.recommendations.filter { it.id != detail.id }
             val fromTmdb = art?.suggestions.orEmpty().filter { suggestion ->
                 suggestion.anilistId != detail.id && picks.none { it.id == suggestion.anilistId }
@@ -3522,6 +3535,9 @@ private fun AboutAnimeBlock(
     )
     val wide = listOfNotNull(
         detail.nativeTitle?.takeIf { it.isNotBlank() }?.let { "Native" to it },
+        // MAL alternate titles and themes (via Tenrai). Quiet text facts, not chips.
+        detail.altTitles.takeIf { it.isNotEmpty() }?.let { "Also known as" to it.take(3).joinToString(" · ") },
+        detail.malThemes.takeIf { it.isNotEmpty() }?.let { "Themes" to it.take(6).joinToString(" · ") },
     )
     if (compact.isEmpty() && wide.isEmpty() && detail.genres.isEmpty()) return
     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm)) {

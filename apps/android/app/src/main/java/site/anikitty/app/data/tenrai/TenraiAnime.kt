@@ -4,6 +4,8 @@
 package site.anikitty.app.data.tenrai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -52,6 +54,7 @@ internal object TenraiAnimeStore {
     private const val BASE = TENRAI_BASE
     private const val TTL_MS = 6 * 60 * 60 * 1000L
     private val cache = ConcurrentHashMap<Int, Pair<Long, TenraiAnime>>()
+    private val locks = ConcurrentHashMap<Int, Mutex>()
 
     /** Memory, then the disk HTTP cache. Never touches the network, so it is safe per card. */
     suspend fun cached(malId: Int): TenraiAnime? {
@@ -69,8 +72,13 @@ internal object TenraiAnimeStore {
         }
     }
 
+    /** One request per title even when the page and a shelf ask at the same moment. */
     suspend fun load(malId: Int): TenraiAnime? {
         if (malId <= 0) return null
+        return locks.getOrPut(malId) { Mutex() }.withLock { loadLocked(malId) }
+    }
+
+    private suspend fun loadLocked(malId: Int): TenraiAnime? {
         cache[malId]?.let { (at, value) ->
             if (System.currentTimeMillis() - at <= TTL_MS) return value
             cache.remove(malId)
