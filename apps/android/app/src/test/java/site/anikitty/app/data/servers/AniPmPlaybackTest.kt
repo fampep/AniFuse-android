@@ -456,6 +456,15 @@ class AniPmPlaybackTest {
     }
 
     @Test
+    fun flixJarIsSharedAcrossProviders() {
+        FlixCookieJar.jar.seed("https://flixcloud.cc", mapOf("session" to "shared"))
+        val cookies = FlixCookieJar.jar.loadForRequest(
+            "https://flixcloud.cc/e/example".toHttpUrl(),
+        )
+        assertTrue(cookies.any { it.name == "session" && it.value == "shared" })
+    }
+
+    @Test
     fun transientNetworkMissDoesNotPoisonOrigin() {
         assertFalse(isHardProviderFailure(AniPmServer.TRANSIENT))
         assertTrue(isHardProviderFailure(AniPmServer.BLOCKED))

@@ -1006,7 +1006,7 @@ class MemoryCookieJar : CookieJar {
  * flixcloud.cc, so a clearance/session cookie harvested by one provider is
  * reused by the other instead of starting a cold embed every time.
  */
-internal object FlixCookieJar {
+object FlixCookieJar {
     val jar = MemoryCookieJar()
 }
 
