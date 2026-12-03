@@ -436,6 +436,9 @@ fun PlayerScreen(
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(0f) }
     var playAttempt by remember { mutableIntStateOf(0) }
+    // Automatic retries once failover is exhausted; reset when playback runs.
+    var autoRetries by remember(episode) { mutableIntStateOf(0) }
+    var retryCountdown by remember { mutableStateOf<Int?>(null) }
     // Race-dock health first so SoftReplace / peer walks open on a hot CDN,
     // not resolve-order luck after a dead rung.
     var playlist by remember(sources) {
@@ -5644,13 +5647,37 @@ fun PlayerScreen(
                 .padding(top = 10.dp, start = 8.dp, end = 8.dp),
         )
 
+        LaunchedEffect(ready, playing) {
+            if (ready && playing) autoRetries = 0
+        }
         if (error != null) {
+            LaunchedEffect(error, autoRetries) {
+                retryCountdown = null
+                if (isCasting || autoRetries >= PLAYER_AUTO_RETRY_MAX) return@LaunchedEffect
+                val wait = playerRetryDelayMs(autoRetries + 1)
+                var left = wait
+                while (left > 0) {
+                    retryCountdown = ((left + 999) / 1000).toInt()
+                    val step = left.coerceAtMost(1_000L)
+                    delay(step)
+                    left -= step
+                }
+                retryCountdown = null
+                autoRetries++
+                AppLog.warn(LogCategory.PLAYER, "Auto retry $autoRetries after ${wait}ms")
+                error = null
+                ready = false
+                playAttempt++
+            }
             val servers = playlist.map { it.serverName ?: playableHost(it.url) }
             PlayerErrorCard(
                 error = error!!,
                 television = television,
                 serverName = source?.serverName ?: source?.url?.let { playableHost(it) },
                 otherServers = otherServerCount(servers, sourceIndex),
+                retryInSeconds = retryCountdown,
+                attempt = autoRetries + 1,
+                maxAttempts = PLAYER_AUTO_RETRY_MAX,
                 onRetry = {
                     error = null
                     ready = false

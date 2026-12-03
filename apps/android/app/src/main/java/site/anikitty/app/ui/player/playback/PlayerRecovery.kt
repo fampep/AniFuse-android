@@ -33,3 +33,25 @@ internal fun scrubPlayerErrorDetail(message: String?): String =
         .replace(TokenPattern, "$1=…")
         .trim()
         .take(140)
+
+/** Automatic retries after the existing failover has given up. */
+internal const val PLAYER_AUTO_RETRY_MAX = 3
+private const val PLAYER_RETRY_BASE_MS = 1_500L
+private const val PLAYER_RETRY_CAP_MS = 12_000L
+
+/**
+ * Capped exponential backoff with jitter for the [attempt]th (1-based)
+ * automatic retry: 1.5s, 3s, 6s … capped at 12s, each plus up to 30%
+ * random jitter so many clients don't hammer a recovering CDN together.
+ * This only runs once CDN/source failover is exhausted, so it never
+ * delays a failover hop.
+ */
+internal fun playerRetryDelayMs(
+    attempt: Int,
+    random: kotlin.random.Random = kotlin.random.Random.Default,
+): Long {
+    val step = attempt.coerceIn(1, 16) - 1
+    val base = (PLAYER_RETRY_BASE_MS shl step).coerceAtMost(PLAYER_RETRY_CAP_MS)
+    val jitter = (base * 0.3 * random.nextDouble()).toLong()
+    return base + jitter
+}

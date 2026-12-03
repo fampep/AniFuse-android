@@ -39,4 +39,20 @@ class PlayerRecoveryTest {
         assertFalse(out.contains("abc123"))
         assertFalse(out.contains("zzz"))
     }
+
+    @Test
+    fun retryBackoffDoublesWithJitterAndCaps() {
+        val noJitter = object : kotlin.random.Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+        }
+        assertEquals(1_500L, playerRetryDelayMs(1, noJitter))
+        assertEquals(3_000L, playerRetryDelayMs(2, noJitter))
+        assertEquals(6_000L, playerRetryDelayMs(3, noJitter))
+        assertEquals(12_000L, playerRetryDelayMs(9, noJitter))
+        repeat(50) {
+            val d = playerRetryDelayMs(2)
+            assert(d in 3_000L..3_900L)
+        }
+        assertEquals(3, PLAYER_AUTO_RETRY_MAX)
+    }
 }
