@@ -232,20 +232,29 @@ fun KittySectionHeading(
     onMore: (() -> Unit)? = null,
     /** Shown on the subtitle line when it fits, otherwise on a quieter line under it. */
     note: String? = null,
+    mark: Boolean = true,
+    /** Home shelves put See all on the count line so the title does not lose width. */
+    moreBesideSubtitle: Boolean = false,
 ) {
+    val openMore = onMore
+    val moreOnSubtitle = moreBesideSubtitle &&
+        openMore != null &&
+        (!subtitle.isNullOrBlank() || !note.isNullOrBlank())
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (padded) Modifier.padding(horizontal = 16.dp) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(end = 11.dp)
-                .size(width = 3.dp, height = 16.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(Color.White.copy(alpha = 0.92f)),
-        )
+        if (mark) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 11.dp)
+                    .size(width = 3.dp, height = 16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.92f)),
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
@@ -253,37 +262,51 @@ fun KittySectionHeading(
                 fontWeight = FontWeight.Black,
                 color = LocalKittyPalette.current.text,
                 letterSpacing = (-0.55).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank() || !note.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
-                if (note.isNullOrBlank()) {
-                    Text(
-                        subtitle.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalKittyPalette.current.muted,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    FittingSubtitle(primary = subtitle.orEmpty(), note = note)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (note.isNullOrBlank()) {
+                            Text(
+                                subtitle.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LocalKittyPalette.current.muted,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            FittingSubtitle(primary = subtitle.orEmpty(), note = note)
+                        }
+                    }
+                    if (moreOnSubtitle && openMore != null) {
+                        SeeAllAction(title = title, onMore = openMore)
+                    }
                 }
             }
         }
-        if (onMore != null) {
-            Text(
-                "See all",
-                color = LocalKittyPalette.current.muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clearAndSetSemantics { contentDescription = "See all $title" }
-                    .spacePress(onMore)
-                    .padding(start = 8.dp),
-            )
+        if (openMore != null && !moreOnSubtitle) {
+            SeeAllAction(title = title, onMore = openMore)
         }
     }
+}
+
+@Composable
+private fun SeeAllAction(title: String, onMore: () -> Unit) {
+    Text(
+        "See all",
+        color = LocalKittyPalette.current.muted,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clearAndSetSemantics { contentDescription = "See all $title" }
+            .spacePress(onMore)
+            .padding(start = 8.dp),
+    )
 }
 
 /**

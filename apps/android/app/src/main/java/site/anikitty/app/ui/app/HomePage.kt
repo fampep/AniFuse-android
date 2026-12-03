@@ -696,7 +696,14 @@ internal fun HomeBlock(
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.padding(top = KittySpace.lg)) {
-        KittySectionHeading(title = title, subtitle = subtitle, note = note, onMore = onMore)
+        KittySectionHeading(
+            title = title,
+            subtitle = subtitle,
+            note = note,
+            onMore = onMore,
+            mark = false,
+            moreBesideSubtitle = true,
+        )
         Spacer(modifier = Modifier.height(KittySpace.sm))
         content()
     }
