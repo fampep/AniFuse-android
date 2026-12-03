@@ -549,14 +549,25 @@ fun SearchFeed(
                 if (!showingResults && recent.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
-                            Text(
-                                "Recent",
-                                color = palette.muted,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                                letterSpacing = 1.2.sp,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Recent",
+                                    color = palette.muted,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 1.2.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SpaceChromeAction(
+                                    label = "Clear",
+                                    onClick = { persistRecent(emptyList()) },
+                                )
+                            }
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -567,7 +578,6 @@ fun SearchFeed(
                                         runSearch(saved)
                                     }
                                 }
-                                SpaceChip("Clear", selected = true) { persistRecent(emptyList()) }
                             }
                         }
                     }
