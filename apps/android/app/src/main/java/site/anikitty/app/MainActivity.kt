@@ -42,7 +42,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // Phone/tablet chrome is a portrait layout. The theater overrides this
         // to sensor landscape while it is active, and restores portrait on exit.
-        if (!selectsTelevision(this)) {
+        if (!selectsTelevision(
+                resources.getBoolean(R.bool.is_television),
+                resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK,
+            )
+        ) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         }
         enableEdgeToEdge(

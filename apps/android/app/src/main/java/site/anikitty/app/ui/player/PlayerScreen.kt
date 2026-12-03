@@ -5761,12 +5761,12 @@ fun PlayerScreen(
                                 warmReady = castWarmReady && !isCasting,
                             )
                         } else {
-                            // Keep the top chip to the three things a viewer
-                            // needs: provider, quality and audio. ABR / path /
-                            // standby telemetry lives in Sources, one tap away.
+                            // Provider + track only; the selected quality is the
+                            // green chip beside it, so repeating 1080p here
+                            // just made the top bar noisy.
                             listOfNotNull(
                                 source?.serverName?.takeIf { it.isNotBlank() },
-                                "$res · $mode",
+                                mode,
                             ).joinToString(" · ")
                         },
                         playing = playing,
