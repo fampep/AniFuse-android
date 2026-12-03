@@ -211,6 +211,7 @@ internal fun TitleStage(
     onOpenUrl: (String) -> Unit,
     onOpenPerson: ((Int) -> Unit)? = null,
     onOpenMalTitle: (Int) -> Unit = {},
+    onOpenCharacter: ((Int) -> Unit)? = null,
     onOpenRelated: (AnimeSummary) -> Unit,
     onOpenRelation: (AnimeRelation) -> Unit,
     onOpenGenre: (String) -> Unit,
@@ -1701,6 +1702,18 @@ internal fun TitleStage(
                     onOpenMalTitle = onOpenMalTitle,
                 )
                 Spacer(Modifier.height(KittySpace.sm))
+                val openCharacter = onOpenCharacter
+                if (openCharacter != null) {
+                    SpaceChip(
+                        label = "Full profile",
+                        selected = false,
+                        onClick = {
+                            person = null
+                            openCharacter(characterMalId)
+                        },
+                    )
+                    Spacer(Modifier.height(KittySpace.sm))
+                }
             }
             SpaceChip(
                 label = "AniList",

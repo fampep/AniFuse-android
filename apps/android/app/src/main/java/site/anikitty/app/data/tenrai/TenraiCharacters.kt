@@ -41,6 +41,7 @@ internal data class TenraiCharacterFull(
     val malId: Int,
     val name: String,
     val kanji: String?,
+    val imageUrl: String?,
     val nicknames: List<String>,
     val favorites: Int?,
     val about: String?,
@@ -192,6 +193,11 @@ internal object TenraiCharacters {
                 name = data.optString("name").trim().ifEmpty { "Character" },
                 kanji = data.optString("name_kanji").trim()
                     .takeIf { it.isNotEmpty() && !it.equals("null", true) },
+                imageUrl = data.optJSONObject("images")
+                    ?.optJSONObject("jpg")
+                    ?.optString("image_url")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
                 nicknames = nicknames,
                 favorites = data.optInt("favorites", 0).takeIf { it > 0 },
                 about = data.optString("about").trim()

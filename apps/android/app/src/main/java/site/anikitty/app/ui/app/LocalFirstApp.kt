@@ -260,6 +260,7 @@ private sealed class Screen {
     data object Snapshots : Screen()
     data object PeopleSearch : Screen()
     data class Person(val malId: Int) : Screen()
+    data class Character(val malId: Int) : Screen()
     data class Browse(val chart: String) : Screen()
 }
 
@@ -304,6 +305,7 @@ fun LocalFirstApp(
     var storeReturnTab by rememberSaveable { mutableStateOf("profile") }
     var screen by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var personBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
+    var characterBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var browseBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var searchGenre by remember { mutableStateOf<String?>(null) }
     var libraryFilter by rememberSaveable { mutableStateOf("all") }
@@ -1158,6 +1160,7 @@ fun LocalFirstApp(
         screen == Screen.Chat ||
         screen == Screen.PeopleSearch ||
         screen is Screen.Person ||
+        screen is Screen.Character ||
         screen is Screen.Browse ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
@@ -1171,6 +1174,7 @@ fun LocalFirstApp(
         when {
             screen is Screen.Detail -> popDetailOrTabs()
             screen is Screen.Person -> screen = personBack
+            screen is Screen.Character -> screen = characterBack
             screen is Screen.Browse -> screen = browseBack
             screen == Screen.PeopleSearch -> screen = Screen.Tabs
             screen == Screen.Continue || screen == Screen.Schedule ||
@@ -2480,6 +2484,19 @@ fun LocalFirstApp(
                 onOpen = { anime -> openDetail(anime) },
             )
         }
+        is Screen.Character -> {
+            CharacterPage(
+                malId = current.malId,
+                aniList = aniList,
+                onBack = { screen = characterBack },
+                onOpenAnime = { anime -> openDetail(anime) },
+                onOpenMalTitle = { openMalTitle(it) },
+                onOpenPerson = { personId ->
+                    personBack = screen
+                    screen = Screen.Person(personId)
+                },
+            )
+        }
         is Screen.Detail -> {
             TitleDetailScreen(
                 anime = current.anime,
@@ -2504,6 +2521,10 @@ fun LocalFirstApp(
                     screen = Screen.Person(malId)
                 },
                 onOpenMalTitle = { openMalTitle(it) },
+                onOpenCharacter = { malId ->
+                    characterBack = screen
+                    screen = Screen.Character(malId)
+                },
                 onOpenGenre = { genre ->
                     searchGenre = genre
                     detailBackStack = emptyList()
@@ -3815,6 +3836,7 @@ private fun TitleDetailScreen(
     onOpenRelated: (AnimeSummary) -> Unit,
     onOpenPerson: (Int) -> Unit,
     onOpenMalTitle: (Int) -> Unit,
+    onOpenCharacter: (Int) -> Unit,
     onOpenGenre: (String) -> Unit,
     aniListAuth: AniListAuthStore,
     aniListSync: AniListSync,
@@ -4410,6 +4432,7 @@ private fun TitleDetailScreen(
         onOpenUrl = { openUrl(it) },
         onOpenPerson = onOpenPerson,
         onOpenMalTitle = onOpenMalTitle,
+        onOpenCharacter = onOpenCharacter,
         onOpenRelated = onOpenRelated,
         onOpenRelation = { season ->
             onOpenRelated(
