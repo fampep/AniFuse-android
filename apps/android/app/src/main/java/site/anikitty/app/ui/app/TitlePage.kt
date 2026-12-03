@@ -2176,6 +2176,11 @@ private fun EpisodeBlock(
     val fillerCount = slides.count { it.marker == "FILLER" }
     val fillerSuffix = if (fillerCount > 0) " · $fillerCount filler" else ""
     val watchedSuffix = if (watchedThrough > 0) " · $watchedThrough watched" else ""
+    val matchSuffix = if (episodeQuery.isNotBlank()) {
+        " · ${shownSlides.size} ${if (shownSlides.size == 1) "match" else "matches"}"
+    } else {
+        ""
+    }
     val currentLabel = choices.firstOrNull { it.selected }?.label
         ?: choices.firstOrNull()?.label
         ?: detail.seasonLabel()
@@ -2183,8 +2188,9 @@ private fun EpisodeBlock(
         KittySectionHeading(
             title = "Episodes",
             subtitle = when {
-                !currentLabel.isNullOrBlank() -> "$currentLabel · $maxEp$fillerSuffix$watchedSuffix"
-                else -> "$maxEp$fillerSuffix$watchedSuffix"
+                !currentLabel.isNullOrBlank() ->
+                    "$currentLabel · $maxEp$fillerSuffix$watchedSuffix$matchSuffix"
+                else -> "$maxEp$fillerSuffix$watchedSuffix$matchSuffix"
             },
         )
         // Floating glass browse dock — seasons, ranges, Sub/Dub, and jump share hero grammar.
@@ -2357,12 +2363,25 @@ private fun EpisodeBlock(
                 )
             }
         } else if (episodeQuery.isNotBlank()) {
-            Text(
-                "No episodes match \"${episodeQuery.trim()}\"",
-                color = palette.muted,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "No episodes match \"${episodeQuery.trim()}\"",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                SpaceChip(
+                    label = "Clear",
+                    selected = false,
+                    onClick = { episodeQuery = "" },
+                )
+            }
         }
         if (!episodeNote.isNullOrBlank()) {
             Text(
