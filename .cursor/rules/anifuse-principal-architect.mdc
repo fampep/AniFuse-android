@@ -18,18 +18,23 @@ Never push AniFuse to GitHub. Forgejo is the only remote.
 
 ## Design rules
 
-Black and white only. No light theme. Artwork is the only colour. No orange, green, or other accent chrome.
+Black-and-white base with small, restrained green accents. Artwork carries the colour. One muted green token, `KittyGreen` `#5DB98A`, used sparingly and only for: progress fills, score badges, `Next episode` labels, and focus/active indicators. No purple, blue, pink, orange or other hues, and no colourful gradients. No light theme.
 
 - Glass only on some chrome. Docks, control bars, range chips, and pills are flat: a solid white pill, or solid black with a white hairline. No frosted Video.js pill. No mirror sheen.
 - The home dock is a solid white pill. The playing episode is a white pill with black type, the same chip as `EP n`.
 - Presses spring. Reduced motion stays still.
-- Borrow layout, spacing, type, cards, navigation and motion from ReAnimate, AniList and Miro, never their colour:
+- Borrow layout, spacing, type, cards, navigation and motion from ReAnimate, AniList and Miro:
+  - Colour from these sites never comes along except the one muted green above.
   - ReAnimate: search first, spotlight hero with facts, title → episode → watch in three taps, comments under the list.
   - AniList: dense poster cards with score %, `Ep n airing in …`, studio, `Format • n eps`, genre chips; section heads with a `View all` link; ranked lists.
   - Miro: big tight display type, generous 20–24dp rounded cards, chunky pill buttons, one primary action per view, stat callouts.
 - Phone playback stays on the portrait watch page. Fullscreen is a button. It must not open theater by itself.
 - Theater controls are the same flat black dock, not a frosted overlay.
-- Palette (nothing else): `#080808` `#101010` `#151515` `#1C1C1C` `#292929` `#707070` `#A1A1A1` `#FFFFFF`.
+- Palette (nothing else): `#080808` `#101010` `#151515` `#1C1C1C` `#292929` `#707070` `#A1A1A1` `#FFFFFF`, plus the one green accent `#5DB98A`.
+- Surfaces layer page `#080808` → card `#101010` → raised `#151515` → pressed/selected `#1C1C1C`, separated by `#292929` hairlines.
+- Spacing is a 4/8dp scale (4, 8, 12, 16, 24, 32). Type steps come from `KittyType`; no raw font sizes in new code.
+- Every list and grid has a skeleton loading state, an empty state and an error state with a retry.
+- Presses, toggles, tabs and chips spring (`KittySpring`). Reduced motion stays still.
 
 ## Principal architect
 
