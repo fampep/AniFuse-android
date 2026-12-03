@@ -89,7 +89,7 @@ fun GlassScrubber(
         targetValue = if (scrubbing && !reduced) {
             when {
                 vjs -> 1.15f
-                thin -> 1.28f
+                thin -> 1.14f
                 else -> 1.42f
             }
         } else {
@@ -301,8 +301,8 @@ fun GlassScrubber(
 
             val bufferedW = size.width * buffered.coerceIn(0f, 1f)
             if (bufferedW > 0f) {
-                if (vjs) {
-                    // .vjs-load-progress — flat blue-gray rail
+                if (vjs || thin) {
+                    // Flat grey buffered rail (spec: grey buffered, no glass).
                     drawRoundRect(
                         color = bufferedColor,
                         topLeft = Offset(0f, cy - trackH / 2f),
@@ -348,7 +348,7 @@ fun GlassScrubber(
                         "credits" -> Color.White.copy(alpha = 0.32f)
                         else -> Color.White.copy(alpha = 0.22f)
                     }
-                    drawRoundRect(
+                    if (!thin) drawRoundRect(
                         color = marker,
                         topLeft = Offset(left, cy - trackH / 2f),
                         size = Size(w, trackH),
@@ -376,8 +376,8 @@ fun GlassScrubber(
                 // video.js play-progress :before circle ≈ 0.9em at progress font-size
                 vjs && scrubbing -> 5.5.dp
                 vjs -> 4.5.dp
-                thin && scrubbing -> 5.5.dp
-                thin -> 4.5.dp
+                thin && scrubbing -> 8.dp
+                thin -> 7.dp
                 scrubbing -> 8.dp
                 else -> 7.dp
             }

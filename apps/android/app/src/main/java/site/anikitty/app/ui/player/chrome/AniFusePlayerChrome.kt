@@ -4,7 +4,6 @@
 package site.anikitty.app.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -14,12 +13,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +25,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import site.anikitty.app.ui.theme.KittyGreen
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,14 +42,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Lock
@@ -60,9 +52,10 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.Forward5
@@ -87,6 +80,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -153,6 +147,9 @@ internal fun AniFusePlayerChrome(
     onPip: (() -> Unit)? = null,
     onFullscreen: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
+    /** "Skip intro" etc. while a skip marker is active; shown in the bottom bar. */
+    skipLabel: String? = null,
+    onSkip: (() -> Unit)? = null,
 ) {
     val reduced = prefersReducedMotion()
     val barAlpha by animateFloatAsState(
@@ -160,8 +157,6 @@ internal fun AniFusePlayerChrome(
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
         label = "barAlpha",
     )
-    val barShape = RoundedCornerShape(22.dp)
-    val controlW = 36.dp
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Tapping the video while the chrome is up hides it. Keeping this
@@ -178,17 +173,16 @@ internal fun AniFusePlayerChrome(
         val wide = maxWidth >= 700.dp
         val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
         val playSize = when {
-            wide -> 92.dp
-            shortLandscape -> 66.dp
-            else -> 76.dp
+            wide -> 80.dp
+            shortLandscape -> 60.dp
+            else -> 68.dp
         }
         val playIcon = when {
             wide -> 44.dp
             shortLandscape -> 32.dp
             else -> 38.dp
         }
-        val haloSize = playSize + if (wide) 46.dp else 36.dp
-        val seekSize = if (wide) 60.dp else 50.dp
+        val seekSize = if (wide) 56.dp else 48.dp
         val dockMax = if (wide) 760.dp else 10000.dp
         val dockVPad = if (shortLandscape) 8.dp else 12.dp
         // Cinematic scrims — white chrome stays legible over bright scenes.
@@ -223,230 +217,180 @@ internal fun AniFusePlayerChrome(
                 ),
         )
 
-        // Top row: back (left) · title · Cast/PiP/FS (right — v10 narrow layout)
+        // Top row (approved fullscreen spec): back, title over
+        // "S1 · EP n · …", then cast, PiP, captions, settings and the
+        // outlined quality pill on the right. Flat white marks, no discs.
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Vjs10IconDisc(
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                description = "Back",
-                onClick = onBack,
-                tint = Color.White,
-            )
+            FlatTopIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
             Spacer(Modifier.width(8.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = if (wide) 16.sp else 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.1).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (showEpisodes) {
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "Choose episode",
-                            tint = Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = if (wide) 22.sp else 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.then(
+                        if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
+                    ),
+                )
                 val speedPart = speedLabel.trim()
                     .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
                 val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
-                // Homepage-preview chips: quality, episode, speed and state,
-                // each with the little status dot.
-                Row(
+                val meta = listOfNotNull(
+                    episodeLine.trim().takeIf { it.isNotEmpty() },
+                    statusPill.trim().takeIf { it.isNotEmpty() },
+                    speedPart,
+                    sleepPart,
+                    audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
+                ).joinToString(" · ")
+                Text(
+                    meta,
+                    color = Color(0xFFA1A1A1),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 5.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerStatusChip(
-                        label = qualityLabel.trim().ifBlank { "AUTO" },
-                        dot = Color.White,
-                    )
-                    PlayerStatusChip(label = episodeLine.trim(), dot = Color.White)
-                    if (speedPart != null) {
-                        PlayerStatusChip(label = speedPart, dot = Color.White)
-                    }
-                    if (sleepPart != null) {
-                        PlayerStatusChip(label = sleepPart, dot = Color.White)
-                    }
-                    if (!audioPill.isNullOrBlank() && onAudio != null) {
-                        // Audio is a first-class control, not a Settings detour.
-                        PlayerStatusChip(
-                            label = "Audio · ${audioPill.trim()}" + if (audioWarning) " !" else "",
-                            dot = Color.White,
-                            onClick = onAudio,
-                        )
-                    }
-                    if (statusPill.isNotBlank()) {
-                        // The source/status chip is the fastest way back to
-                        // Sources: tap it to switch provider, quality or audio.
-                        PlayerStatusChip(
-                            label = statusPill.trim(),
-                            dot = Color.White,
-                            onClick = onSources,
-                        )
-                    }
-                }
+                        .padding(top = 2.dp)
+                        .spacePress(onClick = if (audioWarning && onAudio != null) onAudio else onSources),
+                )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             CastRouteButton(
                 unavailable = castUnavailable,
                 onUnavailable = onCastUnavailable,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(44.dp),
             )
-            if (onPip != null && wide) {
-                Vjs10IconDisc(
-                    icon = Icons.Outlined.PictureInPicture,
-                    description = "Picture in picture",
-                    onClick = onPip,
-                    tint = Color.White,
-                )
+            if (onPip != null) {
+                FlatTopIcon(Icons.Outlined.PictureInPicture, "Picture in picture", onPip)
             }
-            if (onFullscreen != null) {
-                Vjs10IconDisc(
-                    icon = Icons.Outlined.FullscreenExit,
-                    description = "Exit full screen",
-                    onClick = onFullscreen,
-                    tint = Color.White,
-                )
-            }
+            FlatTopIcon(Icons.Outlined.ClosedCaption, "Subtitles", onSubtitles)
+            FlatTopIcon(Icons.Outlined.Settings, "Settings", onSettings)
             if (wide) {
-                Vjs10IconDisc(
-                    icon = Icons.Outlined.Lock,
-                    description = "Lock controls",
-                    onClick = onLock,
-                    tint = Color.White,
-                )
+                FlatTopIcon(Icons.Outlined.Lock, "Lock controls", onLock)
+                if (onDownload != null) {
+                    FlatTopIcon(Icons.Outlined.Download, "Download", onDownload)
+                }
             }
-            if (onDownload != null && wide) {
-                Vjs10IconDisc(
-                    icon = Icons.Outlined.Download,
-                    description = "Download",
-                    onClick = onDownload,
-                    tint = Color.White,
-                )
-            }
+            Text(
+                qualityLabel.trim().ifBlank { "Auto" },
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .spacePress(onClick = onQuality)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
         }
 
-        // Center transport — one white disc between 10-second seeks.
+        // Centre transport: flat white -10 / play-pause / +10, no glass.
         AnimatedVisibility(
-            visible = showCenterTransport && !playing && !scrubbing,
+            visible = showCenterTransport && !scrubbing,
             enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
             exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.94f),
             modifier = Modifier.align(Alignment.Center),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (wide) 72.dp else 48.dp),
             ) {
-                SeekDisc(
-                    icon = Icons.Outlined.Replay10,
+                FlatCenterIcon(
+                    icon = seekBackIcon(seekStepSeconds),
                     description = "Back ${seekStepSeconds}s",
                     onClick = onSeekBack,
-                    size = seekSize,
+                    iconSize = seekSize,
                 )
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(haloSize)
-                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
-                    )
-                    Box(
-                        Modifier
-                            .size(haloSize - 24.dp)
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(playSize)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .spacePress(onClick = onPlayPause),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.PlayArrow,
-                            contentDescription = "Play",
-                            tint = Color.Black,
-                            modifier = Modifier
-                                .size(playIcon)
-                                .graphicsLayer { translationX = 2.dp.toPx() },
-                        )
-                    }
-                }
-                SeekDisc(
-                    icon = Icons.Outlined.Forward10,
+                FlatCenterIcon(
+                    icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    description = if (playing) "Pause" else "Play",
+                    onClick = onPlayPause,
+                    iconSize = playSize,
+                )
+                FlatCenterIcon(
+                    icon = seekForwardIcon(seekStepSeconds),
                     description = "Forward ${seekStepSeconds}s",
                     onClick = onSeekForward,
-                    size = seekSize,
+                    iconSize = seekSize,
                 )
             }
         }
 
-        // Next episode stays one thumb away without crowding the transport bar.
+        // Edge chevron for the next episode.
         if (showNext) {
-            Row(
+            FlatCenterIcon(
+                icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                description = nextEpisodeNumber?.let { "Next episode $it" } ?: "Next episode",
+                onClick = onNext,
+                iconSize = 40.dp,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 112.dp, end = 12.dp)
-                    .flatPlayerDock(RoundedCornerShape(999.dp))
-                    .spacePress(onClick = onNext)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    nextEpisodeNumber?.let { "Next E$it" } ?: "Next",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.Outlined.SkipNext,
-                    contentDescription = "Next episode",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+                    .align(Alignment.CenterEnd)
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(end = 16.dp),
+            )
         }
 
-        // Transport dock — scrubber on its own line, actions underneath.
+        // Seek line + timestamps, then one flat black pill bar.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = dockMax)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = if (wide) 16.dp else 12.dp, vertical = dockVPad)
-                .graphicsLayer { alpha = barAlpha }
-                .flatPlayerDock(RoundedCornerShape(22.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(horizontal = if (wide) 24.dp else 16.dp, vertical = dockVPad)
+                .graphicsLayer { alpha = barAlpha },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            LiveTimeline(
+                player = player,
+                scrubbing = scrubbing,
+                scrubValue = scrubValue,
+                durationMs = durationMs,
+                skipTimes = skipTimes,
+                thumbnails = thumbnails,
+                mediaUrl = mediaUrl,
+                mediaHeaders = mediaHeaders,
+                previewEngine = previewEngine,
+                onScrub = onScrub,
+                onScrubFinished = onScrubFinished,
+                showClock = false,
+                thinScrubber = true,
+                vjsScrubber = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp),
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Intro chapter: green tick under the line with its label.
+                val intro = skipTimes.intro
+                if (intro != null && durationMs > 0) {
+                    val frac = (intro.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .width(40.dp)
+                            .offset(x = (maxWidth * frac - 20.dp).coerceIn(0.dp, maxWidth - 40.dp)),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(KittyGreen),
+                        )
+                        Text("Intro", color = Color(0xFFA1A1A1), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -457,105 +401,115 @@ internal fun AniFusePlayerChrome(
                     scrubValue = scrubValue,
                     durationMs = durationMs,
                     currentOnly = true,
-                    modifier = Modifier.padding(start = 6.dp),
                 )
-                LiveTimeline(
-                    player = player,
-                    scrubbing = scrubbing,
-                    scrubValue = scrubValue,
-                    durationMs = durationMs,
-                    skipTimes = skipTimes,
-                    thumbnails = thumbnails,
-                    mediaUrl = mediaUrl,
-                    mediaHeaders = mediaHeaders,
-                    previewEngine = previewEngine,
-                    onScrub = onScrub,
-                    onScrubFinished = onScrubFinished,
-                    showClock = false,
-                    thinScrubber = false,
-                    vjsScrubber = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(30.dp)
-                        .padding(horizontal = 6.dp),
-                )
-                LiveClockText(
-                    player = player,
-                    scrubbing = scrubbing,
-                    scrubValue = scrubValue,
-                    durationMs = durationMs,
-                    remainingOnly = true,
-                    modifier = Modifier.padding(end = 6.dp),
+                Spacer(Modifier.weight(1f))
+                Text(
+                    formatPlayerClock(durationMs),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
+            }
+            Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp),
+                    .height(if (shortLandscape) 60.dp else 68.dp)
+                    .flatPlayerDock(RoundedCornerShape(999.dp))
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Vjs10BarIcon(
-                    icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    description = if (playing) "Pause" else "Play",
-                    onClick = onPlayPause,
-                    width = 52.dp,
-                    iconSize = 26.dp,
-                    opticalPlayNudge = !playing,
-                )
-                Vjs10BarIcon(
-                    icon = Icons.Outlined.Replay10,
-                    description = "Back ${seekStepSeconds}s",
-                    onClick = onSeekBack,
-                )
-                Vjs10BarIcon(
-                    icon = Icons.Outlined.Forward10,
-                    description = "Forward ${seekStepSeconds}s",
-                    onClick = onSeekForward,
-                )
-                if (showPrevious && wide) {
-                    Vjs10BarIcon(
-                        icon = Icons.Outlined.SkipPrevious,
-                        description = "Previous episode",
-                        onClick = onPrevious,
-                    )
-                }
-                if (showEpisodes) {
-                    Vjs10BarIcon(
-                        icon = Icons.Outlined.VideoLibrary,
-                        description = "Episodes",
-                        onClick = onEpisodes,
-                    )
-                }
-                Vjs10BarIcon(
-                    icon = Icons.Outlined.SwapHoriz,
-                    description = "Sources",
-                    onClick = onSources,
-                )
-                Vjs10BarIcon(
-                    icon = Icons.Outlined.ClosedCaption,
-                    description = "Subtitles",
-                    onClick = onSubtitles,
-                )
-                if (onMute != null) {
-                    Vjs10BarIcon(
-                        icon = if (muted) {
-                            Icons.AutoMirrored.Outlined.VolumeOff
-                        } else {
-                            Icons.AutoMirrored.Outlined.VolumeUp
-                        },
-                        description = if (muted) "Unmute" else "Mute",
-                        onClick = onMute,
+                if (skipLabel != null && onSkip != null) {
+                    Text(
+                        skipLabel,
+                        color = Color.Black,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .spacePress(onClick = onSkip)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Vjs10BarIcon(
-                    icon = Icons.Outlined.Settings,
-                    description = "Settings",
-                    onClick = onSettings,
-                )
+                if (showEpisodes) {
+                    DockPill("Episodes", onClick = onEpisodes)
+                }
+                if (showNext) {
+                    DockPill(
+                        nextEpisodeNumber?.let { "Next EP $it" } ?: "Next",
+                        onClick = onNext,
+                        trailing = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    )
+                }
+                if (onFullscreen != null) {
+                    FlatTopIcon(Icons.Outlined.FullscreenExit, "Exit full screen", onFullscreen)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun FlatTopIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun FlatCenterIcon(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(iconSize + 16.dp)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
+private fun DockPill(label: String, onClick: () -> Unit, trailing: ImageVector? = null) {
+    Row(
+        modifier = Modifier
+            .spacePress(onClick = onClick)
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+            .padding(start = 18.dp, end = if (trailing != null) 10.dp else 18.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        if (trailing != null) {
+            Icon(trailing, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+        }
+    }
+}
+
+internal fun seekBackIcon(step: Int): ImageVector = when (step) {
+    5 -> Icons.Rounded.Replay5
+    30 -> Icons.Rounded.Replay30
+    else -> Icons.Rounded.Replay10
+}
+
+internal fun seekForwardIcon(step: Int): ImageVector = when (step) {
+    5 -> Icons.Rounded.Forward5
+    30 -> Icons.Rounded.Forward30
+    else -> Icons.Rounded.Forward10
 }
 
 /** Whether the Plex-style transport should show previous / next episode discs. */
@@ -564,125 +518,9 @@ internal fun chromeShowsPreviousEpisode(showEpisodes: Boolean, episode: Int): Bo
 
 internal fun chromeShowsNextEpisode(showNext: Boolean): Boolean = showNext
 
-@Composable
-private fun Vjs10BarIcon(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    width: Dp = 36.dp,
-    iconSize: Dp = 22.dp,
-    opticalPlayNudge: Boolean = false,
-) {
-    Box(
-        modifier = Modifier
-            .width(width)
-            .fillMaxHeight()
-            .spacePress(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = Color.White,
-            modifier = Modifier
-                .size(iconSize)
-                .then(
-                    if (opticalPlayNudge) {
-                        Modifier.graphicsLayer { translationX = 1.5.dp.toPx() }
-                    } else {
-                        Modifier
-                    },
-                ),
-        )
-    }
-}
 
-@Composable
-private fun Vjs10IconDisc(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    tint: Color,
-    size: Dp = 40.dp,
-) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .flatPlayerDock(CircleShape)
-            .spacePress(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
 
-/** Round glass twin used either side of the big play disc. */
-@Composable
-private fun SeekDisc(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    size: Dp = 52.dp,
-) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .flatPlayerDock(CircleShape)
-            .spacePress(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = Color.White,
-            modifier = Modifier.size(if (size >= 58.dp) 28.dp else 24.dp),
-        )
-    }
-}
 
-/** Tiny homepage-style chip with a status dot. */
-@Composable
-private fun PlayerStatusChip(
-    label: String,
-    dot: Color,
-    onClick: (() -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier
-            .flatPlayerDock(RoundedCornerShape(999.dp))
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(dot),
-        )
-        Text(
-            label,
-            color = Color.White.copy(alpha = 0.86f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        if (onClick != null) {
-            Text(
-                "›",
-                color = Color.White.copy(alpha = 0.45f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
 
 /** Solid black chrome. No frost, no sheen. */
 private fun Modifier.flatPlayerDock(shape: Shape): Modifier = this
@@ -705,11 +543,15 @@ internal fun PortraitStageDock(
     onPlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
-    onNext: (() -> Unit)?,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     onFullscreen: () -> Unit,
+    qualityLabel: String,
+    onQuality: () -> Unit,
+    castUnavailable: String?,
+    onCastUnavailable: (String) -> Unit,
     modifier: Modifier = Modifier,
+    bufferedFraction: Float = 0f,
 ) {
     val fraction = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -725,6 +567,7 @@ internal fun PortraitStageDock(
     ) {
         FlatScrubber(
             fraction = fraction,
+            buffered = bufferedFraction,
             enabled = durationMs > 0L,
             onScrub = onScrub,
             onScrubFinished = onScrubFinished,
@@ -753,30 +596,32 @@ internal fun PortraitStageDock(
                 iconSize = 28.dp,
             )
             DockIcon(
-                icon = when (seekStepSeconds) {
-                    5 -> Icons.Rounded.Replay5
-                    30 -> Icons.Rounded.Replay30
-                    else -> Icons.Rounded.Replay10
-                },
+                icon = seekBackIcon(seekStepSeconds),
                 description = "Back $seekStepSeconds seconds",
                 onClick = onSeekBack,
             )
             DockIcon(
-                icon = when (seekStepSeconds) {
-                    5 -> Icons.Rounded.Forward5
-                    30 -> Icons.Rounded.Forward30
-                    else -> Icons.Rounded.Forward10
-                },
+                icon = seekForwardIcon(seekStepSeconds),
                 description = "Forward $seekStepSeconds seconds",
                 onClick = onSeekForward,
             )
-            if (onNext != null) {
-                DockIcon(
-                    icon = Icons.Outlined.SkipNext,
-                    description = "Next episode",
-                    onClick = onNext,
-                )
-            }
+            // Same marks as fullscreen: cast, outlined quality pill, fullscreen.
+            CastRouteButton(
+                unavailable = castUnavailable,
+                onUnavailable = onCastUnavailable,
+                modifier = Modifier.size(48.dp),
+            )
+            Text(
+                qualityLabel.trim().ifBlank { "Auto" },
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .spacePress(onClick = onQuality)
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+            )
             DockIcon(
                 icon = Icons.Rounded.Fullscreen,
                 description = "Fullscreen",
@@ -813,6 +658,7 @@ private fun DockIcon(
 @Composable
 private fun FlatScrubber(
     fraction: Float,
+    buffered: Float = 0f,
     enabled: Boolean,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
@@ -848,14 +694,22 @@ private fun FlatScrubber(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val thumb = 12.dp
+        val thumb = 14.dp
         val travel = (maxWidth - thumb).coerceAtLeast(0.dp)
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(3.dp)
                 .clip(track)
-                .background(Color.White.copy(alpha = 0.24f)),
+                .background(Color.White.copy(alpha = 0.28f)),
+        )
+        // Grey buffered rail, same as the fullscreen seek line.
+        Box(
+            Modifier
+                .fillMaxWidth(buffered.coerceIn(0f, 1f))
+                .height(3.dp)
+                .clip(track)
+                .background(Color.White.copy(alpha = 0.42f)),
         )
         Box(
             Modifier

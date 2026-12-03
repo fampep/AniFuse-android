@@ -5847,6 +5847,8 @@ fun PlayerScreen(
                             panel = PlayerMenuPage.Speed
                             controlsVisible = true
                         },
+                        skipLabel = activeSkip?.first?.let { skipActionDescription(it) },
+                        onSkip = activeSkip?.second?.let { iv -> { skipTo(iv.endMs) } },
                         onNext = { goNextEpisode() },
                         subsAgeHint = subsAgeHint,
                         onScrub = {
@@ -6189,7 +6191,10 @@ fun PlayerScreen(
                 },
             )
         }
-        if (!inPip && activeSkip != null && panel == PlayerMenuPage.None) {
+        // Phone theater with the chrome up shows Skip intro inside the flat
+        // bottom bar (approved fullscreen spec), so the floating chip waits.
+        val skipInDock = theater && !television && controlsVisible && !controlsLocked
+        if (!inPip && activeSkip != null && panel == PlayerMenuPage.None && !skipInDock) {
             val (kind, iv) = activeSkip
             val chromeUp = theater && controlsVisible && !controlsLocked
             val avoidNextCard = nearEndOffer || showEndAutoplay
@@ -6258,14 +6263,6 @@ fun PlayerScreen(
                         stageChrome = true
                         stagePoke++
                     },
-                    onNext = if (onNextEpisode != null && episode < totalEpisodes) {
-                        {
-                            goNextEpisode()
-                            stageChrome = true
-                        }
-                    } else {
-                        null
-                    },
                     onScrub = {
                         scrubbing = true
                         scrubValue = it
@@ -6293,6 +6290,19 @@ fun PlayerScreen(
                         stagePoke++
                     },
                     onFullscreen = { enterTheater() },
+                    qualityLabel = shortQuality(qualityLabel),
+                    onQuality = {
+                        // Menus live in fullscreen; open it on the quality page.
+                        enterTheater()
+                        sourcePanelFocus = false
+                        panel = PlayerMenuPage.Quality
+                        controlsVisible = true
+                    },
+                    castUnavailable = castRouteReason,
+                    onCastUnavailable = { castHint = it },
+                    bufferedFraction = activePlayer?.let { p ->
+                        if (durationMs > 0L) (p.bufferedPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+                    } ?: 0f,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PlayerWatchBelow(
