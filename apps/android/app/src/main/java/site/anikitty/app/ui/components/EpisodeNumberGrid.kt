@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.spacePress
@@ -63,26 +65,24 @@ fun EpisodeNumberGrid(
                         slide.number <= watchedThrough &&
                         slide.number != current
                     val filler = slide.marker == "FILLER"
+                    val cellShape = if (selected) RoundedCornerShape(999.dp) else shape
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1.4f)
-                            .clip(shape)
+                            .padding(horizontal = if (selected) 1.dp else 0.dp)
+                            .clip(cellShape)
                             .background(
                                 when {
-                                    selected -> palette.accent
+                                    selected -> Color.White
                                     watched -> Color.White.copy(alpha = 0.04f)
                                     else -> Color.White.copy(alpha = 0.08f)
                                 },
                             )
                             .border(
                                 width = 0.5.dp,
-                                color = if (selected) {
-                                    Color.White.copy(alpha = 0.55f)
-                                } else {
-                                    Color.White.copy(alpha = 0.16f)
-                                },
-                                shape = shape,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.16f),
+                                shape = cellShape,
                             )
                             .spacePress { onPick(slide.number) },
                         contentAlignment = Alignment.Center,
@@ -90,13 +90,25 @@ fun EpisodeNumberGrid(
                         Text(
                             slide.number.toString(),
                             color = when {
-                                selected -> palette.onAccent
+                                selected -> Color.Black
                                 watched -> palette.muted
                                 else -> palette.text
                             },
                             fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (watched) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp)
+                                    .height(2.dp)
+                                    .background(Color.White.copy(alpha = 0.55f)),
+                            )
+                        }
                         if (slide.number in subEpisodes || slide.number in dubEpisodes) {
                             Row(
                                 modifier = Modifier

@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -666,11 +665,11 @@ private fun EpisodeNumberCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = if (selected) RoundedCornerShape(999.dp) else RoundedCornerShape(12.dp)
     val reduced = prefersReducedMotion()
     val background by animateColorAsState(
         when {
-            selected -> PlayerChrome.Accent
+            selected -> Color.White
             watched -> Color.White.copy(alpha = 0.04f)
             else -> Color.White.copy(alpha = 0.08f)
         },
@@ -678,18 +677,18 @@ private fun EpisodeNumberCell(
         label = "epCellBg",
     )
     val border = when {
-        selected -> Color.White.copy(alpha = 0.55f)
-        watched -> Color.White.copy(alpha = 0.16f)
+        selected -> Color.White
         else -> Color.White.copy(alpha = 0.16f)
     }
     val foreground = when {
-        selected -> PlayerChrome.Ink
+        selected -> Color.Black
         watched -> PlayerChrome.Faint
         else -> PlayerChrome.Paper.copy(alpha = 0.92f)
     }
     Box(
         modifier = modifier
             .height(44.dp)
+            .padding(horizontal = if (selected) 2.dp else 0.dp)
             .menuInitialFocus(enabled = selected)
             .playerFocusCue(shape)
             .clip(shape)
@@ -701,45 +700,45 @@ private fun EpisodeNumberCell(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (watched && !selected) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = foreground,
-                    modifier = Modifier.size(12.dp),
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-            }
-            Text(
-                "$number",
-                color = foreground,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 14.sp,
+        Text(
+            "$number",
+            color = foreground,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 14.sp,
+            maxLines = 1,
+        )
+        if (filler) {
+            Box(
+                modifier = Modifier
+                    .align(if (selected) Alignment.TopCenter else Alignment.TopEnd)
+                    .padding(top = 4.dp, end = if (selected) 0.dp else 5.dp)
+                    .size(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (selected) Color.Black else Color.White.copy(alpha = 0.7f)),
             )
-            if (filler) {
-                Spacer(modifier = Modifier.width(2.dp))
-                Text(
-                    "F",
-                    color = foreground.copy(alpha = 0.65f),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                )
-            }
         }
-        if (progress > 0f) {
+        if (watched && !selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(Color.White.copy(alpha = 0.55f)),
+            )
+        }
+        if (progress > 0.02f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(PlayerChrome.Ink.copy(alpha = 0.22f)),
+                    .background(Color.Black.copy(alpha = 0.18f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(progress.coerceIn(0.04f, 1f))
-                        .background(PlayerChrome.Ink),
+                        .background(Color.Black),
                 )
             }
         }
