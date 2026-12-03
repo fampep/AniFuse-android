@@ -69,8 +69,12 @@ internal object TenraiAnimeStore {
                     .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                 rating = data.optString("rating").trim()
                     .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                broadcast = data.optString("broadcast").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
+                broadcast = data.optJSONObject("broadcast")
+                    ?.optString("string")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() && !it.equals("null", true) }
+                    ?: data.optString("broadcast").trim()
+                        .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                 background = data.optString("background").trim()
                     .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                 season = data.optString("season").trim()

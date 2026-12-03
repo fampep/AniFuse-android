@@ -51,11 +51,18 @@ internal data class TenraiStaffEntry(
     val positions: String,
 )
 
+internal data class TenraiVideo(
+    val title: String,
+    val youtubeId: String?,
+    val url: String?,
+)
+
 internal data class TenraiExtras(
     val themes: TenraiThemes?,
     val stats: TenraiStats?,
     val recommendations: List<TenraiRecommendation>,
     val staff: List<TenraiStaffEntry> = emptyList(),
+    val videos: List<TenraiVideo> = emptyList(),
 )
 
 /**
@@ -89,11 +96,15 @@ internal object TenraiExtrasStore {
                 val staffTask = async {
                     runCatching { fetchStaff(malId) }.getOrDefault(emptyList())
                 }
+                val videosTask = async {
+                    runCatching { fetchVideos(malId) }.getOrDefault(emptyList())
+                }
                 val extras = TenraiExtras(
                     themes = themesTask.await(),
                     stats = statsTask.await(),
                     recommendations = recsTask.await(),
                     staff = staffTask.await(),
+                    videos = videosTask.await(),
                 )
                 if (extras.themes != null || extras.stats != null || extras.staff.isNotEmpty()) {
                     cache[malId] = System.currentTimeMillis() to extras
@@ -192,6 +203,35 @@ internal object TenraiExtrasStore {
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() },
                 positions = positions.joinToString(", "),
+            )
+        }
+        return out
+    }
+
+    private fun fetchVideos(malId: Int): List<TenraiVideo> {
+        val data = get("$BASE/anime/$malId/videos")?.optJSONObject("data") ?: return emptyList()
+        val rows = data.optJSONArray("promo") ?: return emptyList()
+        val out = ArrayList<TenraiVideo>(rows.length())
+        for (i in 0 until rows.length()) {
+            if (out.size >= 6) break
+            val row = rows.optJSONObject(i) ?: continue
+            val trailer = row.optJSONObject("trailer") ?: continue
+            val embed = trailer.optString("embed_url").trim()
+            val fromEmbed = Regex("/embed/([A-Za-z0-9_-]{6,})")
+                .find(embed)
+                ?.groupValues
+                ?.getOrNull(1)
+            val youtubeId = trailer.optString("youtube_id").trim()
+                .takeIf { it.isNotEmpty() && !it.equals("null", true) }
+                ?: fromEmbed
+            val url = trailer.optString("url").trim()
+                .takeIf { it.isNotEmpty() && !it.equals("null", true) }
+                ?: youtubeId?.let { "https://www.youtube.com/watch?v=$it" }
+            if (youtubeId == null && url == null) continue
+            out += TenraiVideo(
+                title = row.optString("title").trim().ifEmpty { "Promo video" },
+                youtubeId = youtubeId,
+                url = url,
             )
         }
         return out

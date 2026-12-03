@@ -130,6 +130,7 @@ import site.anikitty.app.data.tenrai.TenraiExtrasStore
 import site.anikitty.app.data.tenrai.TenraiStats
 import site.anikitty.app.data.tenrai.TenraiStaffEntry
 import site.anikitty.app.data.tenrai.TenraiThemes
+import site.anikitty.app.data.tenrai.TenraiVideo
 import site.anikitty.app.data.tenrai.TenraiReview
 import site.anikitty.app.data.tenrai.TenraiReviews
 import site.anikitty.app.data.tenrai.TenraiVoiceActor
@@ -1253,6 +1254,12 @@ internal fun TitleStage(
             if (detailTab == "details" && malStaff.isNotEmpty()) {
                 item(key = "mal-staff", contentType = "people") {
                     MalStaffSection(malStaff, onOpenPerson)
+                }
+            }
+            val malVideos = tenraiExtras?.videos.orEmpty()
+            if (detailTab == "details" && malVideos.isNotEmpty()) {
+                item(key = "mal-videos", contentType = "videos") {
+                    MalVideoRow(malVideos, onOpenUrl)
                 }
             }
             val gallery = galleryTiles(art)
@@ -3605,6 +3612,72 @@ private fun MalStaffSection(
             color = palette.muted.copy(alpha = 0.7f),
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun MalVideoRow(videos: List<TenraiVideo>, onOpenUrl: (String) -> Unit) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
+        KittySectionHeading(title = "Videos", padded = false)
+        Spacer(Modifier.height(KittySpace.sm))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            videos.forEach { video ->
+                val url = video.url ?: return@forEach
+                Column(
+                    modifier = Modifier
+                        .width(196.dp)
+                        .spacePress { onOpenUrl(url) },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.text.copy(alpha = 0.06f)),
+                    ) {
+                        val thumb = video.youtubeId?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
+                        if (thumb != null) {
+                            AsyncImage(
+                                model = thumb,
+                                contentDescription = video.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Text(
+                            "▶ PV",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(KittyRadius.pill))
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(
+                        video.title,
+                        color = palette.text,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            "Promos · MyAnimeList",
+            color = palette.muted.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
