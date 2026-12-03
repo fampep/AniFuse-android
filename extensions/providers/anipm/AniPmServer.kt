@@ -120,21 +120,18 @@ class AniPmServer(
             brandLane = false,
             lastError = lastError,
         )
-        // Only wait on the side probe once Papa has actually missed, and only
-        // briefly: the brand lane still needs most of the resolve budget.
-        val trackSource = if (papaHit == null) {
-            core ?: withTimeoutOrNull(CORE_FALLBACK_AWAIT_MS) { coreProbe?.await() }
-        } else {
-            null
-        }
+        // The core probe runs alongside Papa. Use it even when Papa returned a
+        // playlist: a dub lane can exist but be video-only or past its released
+        // episode count. The core row is the authority for Sub/Dub availability,
+        // so prefer the other lane when the requested one has not landed.
+        val coreWait = if (papaHit == null) CORE_FALLBACK_AWAIT_MS else CORE_HIT_AWAIT_MS
+        val trackSource = core ?: withTimeoutOrNull(coreWait) { coreProbe?.await() }
         coreProbe?.cancel()
-        // If the core row says the requested track has not reached this
-        // episode, try the other track instead of failing the whole resolve.
         val trackFallback = trackSource != null &&
             !trackSource.hasTrack(lang, episode) &&
             trackSource.hasTrack(altLang, episode)
-        if (papaHit == null && trackFallback) {
-            papaHit = openFirstOnOrigins(
+        if (trackFallback) {
+            val altHit = openFirstOnOrigins(
                 origins = fallbackLive,
                 malId = malId,
                 episode = episode,
@@ -142,6 +139,7 @@ class AniPmServer(
                 brandLane = false,
                 lastError = lastError,
             )
+            if (altHit != null) papaHit = altHit
         }
         val brandHit = if (papaHit == null) {
             // Papa missed, so the brand is the only chance left. Do not cut it
@@ -781,6 +779,8 @@ class AniPmServer(
         )
         /** After Papa misses, wait at most this long for the side core probe. */
         const val CORE_FALLBACK_AWAIT_MS = 900L
+        /** After Papa wins, a short check still lets core reject a dead lane. */
+        const val CORE_HIT_AWAIT_MS = 450L
         /** WebView clearance budget — must finish before [BRAND_OPEN_TIMEOUT_MS]. */
         const val CF_CLEAR_BUDGET_MS = 4_000L
         const val USER_AGENT =
