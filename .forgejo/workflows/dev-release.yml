@@ -164,6 +164,8 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          # Optional crash reporting; empty secret = Sentry off.
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --build-cache --stacktrace
 
       - name: Commit version

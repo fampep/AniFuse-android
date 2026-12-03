@@ -112,6 +112,8 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         super.onCreate()
         AppLog.installCrashHandler(this)
         AppLog.loadPreviousCrash(this)
+        // No-op unless the build carries a Sentry DSN.
+        site.anikitty.app.data.diagnostics.CrashReporting.start(this)
         AppLog.info(
             LogCategory.APP,
             "Started ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",

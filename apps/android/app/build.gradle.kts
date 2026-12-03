@@ -66,6 +66,10 @@ android {
         val fanartApiKey = configValue("fanartApiKey", "FANART_API_KEY")
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         buildConfigField("String", "FANART_API_KEY", "\"$fanartApiKey\"")
+        // Crash reporting DSN: Gradle property `sentryDsn`, local.properties, or
+        // the SENTRY_DSN CI secret. Never committed; blank = Sentry stays off.
+        val sentryDsn = configValue("sentryDsn", "SENTRY_DSN")
+        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
 
     signingConfigs {
@@ -194,6 +198,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Crash reporting; initialised by hand only when a DSN is configured.
+    implementation("io.sentry:sentry-android-core:8.67.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
