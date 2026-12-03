@@ -9,7 +9,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
-import site.anikitty.app.data.servers.PlaybackHttp
 import java.util.concurrent.ConcurrentHashMap
 
 /** Opening/ending themes that AniList keeps only as free text, if at all. */
@@ -305,7 +304,7 @@ internal object TenraiExtrasStore {
             .header("Accept", "application/json")
             .build()
         return runCatching {
-            PlaybackHttp.client.newCall(request).execute().use { response ->
+            TenraiHttp.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 response.body?.string()?.let(::JSONObject)
             }

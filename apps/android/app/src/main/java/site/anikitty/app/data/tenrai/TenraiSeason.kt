@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
-import site.anikitty.app.data.servers.PlaybackHttp
 import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -60,7 +59,7 @@ internal object TenraiSeasonStore {
                 .header("Accept", "application/json")
                 .build()
             val body = runCatching {
-                PlaybackHttp.client.newCall(request).execute().use { response ->
+                TenraiHttp.client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext null
                     response.body?.string()
                 }

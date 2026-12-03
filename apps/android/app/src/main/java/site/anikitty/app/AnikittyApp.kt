@@ -31,6 +31,7 @@ import site.anikitty.app.data.server.DedicatedApiClient
 import site.anikitty.app.data.server.ServerConfig
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.data.servers.SubtitleLibrary
+import site.anikitty.app.data.tenrai.TenraiHttp
 
 class AnikittyApp : Application(), ImageLoaderFactory {
     lateinit var database: AppDatabase
@@ -116,6 +117,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             "Started ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         )
         ConnectivityMonitor.start(this)
+        TenraiHttp.init(cacheDir)
         // Anonymous install heartbeat for the public totals; never linked to an account.
         kotlin.concurrent.thread(name = "install-ping", isDaemon = true) {
             InstallIdentity.ping(this@AnikittyApp)

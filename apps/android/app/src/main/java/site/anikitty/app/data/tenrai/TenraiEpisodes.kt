@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
-import site.anikitty.app.data.servers.PlaybackHttp
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -114,7 +113,7 @@ internal object TenraiEpisodes {
             .header("Accept", "application/json")
             .build()
         return runCatching {
-            PlaybackHttp.client.newCall(request).execute().use { response ->
+            TenraiHttp.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 response.body?.string()
             }

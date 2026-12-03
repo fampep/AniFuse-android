@@ -1,11 +1,15 @@
 package site.anikitty.app.data.tenrai
 
 /**
- * Base URL for the MyAnimeList metadata API used across the app.
+ * Primary MyAnimeList metadata API: Tenrai (Jikan v4 response shapes, public,
+ * no key — 4 req/s and 120 req/min per IP). Metadata only: never a stream source.
  *
- * This is our own self-hosted Jikan instance (same v4 response shapes as the
- * public Jikan API). Swap this single constant to move every Tenrai-backed
- * surface — title facts, episodes, arcs, characters, voice actors, reviews and
- * seasonal rails — to another mirror.
+ * Every Tenrai-backed surface builds its URLs from this one constant and sends
+ * them through [TenraiHttp], which paces requests, honours Retry-After, caches
+ * on disk and falls back to [TENRAI_FALLBACK_BASE] when Tenrai (beta) is down.
+ * Never put an `X-Server-Key` in the app.
  */
-internal const val TENRAI_BASE = "https://anikitty.moe/jikan/v4"
+internal const val TENRAI_BASE = "https://api.tenrai.org/v1"
+
+/** Our own self-hosted Jikan v4 mirror — same shapes, used only when Tenrai fails. */
+internal const val TENRAI_FALLBACK_BASE = "https://anikitty.moe/jikan/v4"

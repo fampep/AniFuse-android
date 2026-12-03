@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
-import site.anikitty.app.data.servers.PlaybackHttp
 import java.util.concurrent.ConcurrentHashMap
 
 internal data class TenraiReview(
@@ -41,7 +40,7 @@ internal object TenraiReviews {
                 .header("Accept", "application/json")
                 .build()
             val body = runCatching {
-                PlaybackHttp.client.newCall(request).execute().use { response ->
+                TenraiHttp.client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext emptyList()
                     response.body?.string()
                 }
