@@ -57,7 +57,7 @@ internal data class AnimeThemeClip(
  * back to the text-only themes from Jikan.
  */
 internal object AnimeThemesClient {
-    private const val ENDPOINT = "https://api.animethemes.moe/graphql"
+    private const val ENDPOINT = "https://graphql.animethemes.moe/"
     private const val USER_AGENT =
         "AniFuse/1.0 (https://anikitty.moe; Android metadata client)"
     private const val TTL_MS = 6 * 60 * 60 * 1000L
@@ -81,7 +81,7 @@ internal object AnimeThemesClient {
                 episodes
                 nsfw
                 spoiler
-                videos { link mimetype resolution nc }
+                videos { nodes { link mimetype resolution nc } }
               }
             }
           }
@@ -148,7 +148,9 @@ internal object AnimeThemesClient {
                 for (e in 0 until entryRows.length()) {
                     val entry = entryRows.optJSONObject(e) ?: continue
                     val videos = ArrayList<AnimeThemeVideo>()
-                    entry.optJSONArray("videos")?.let { videoRows ->
+                    val videoNodes = entry.optJSONObject("videos")?.optJSONArray("nodes")
+                        ?: entry.optJSONArray("videos")
+                    videoNodes?.let { videoRows ->
                         for (v in 0 until videoRows.length()) {
                             val video = videoRows.optJSONObject(v) ?: continue
                             val link = video.optString("link").trim()
