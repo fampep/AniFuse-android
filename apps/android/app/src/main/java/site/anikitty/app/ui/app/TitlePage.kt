@@ -2515,6 +2515,7 @@ private fun EpisodeBlock(
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
     var episodeView by rememberSaveable(detail.id) { mutableStateOf("grid") }
+    var filtersOpen by rememberSaveable(detail.id) { mutableStateOf(false) }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     var unwatchedOnly by rememberSaveable(detail.id) { mutableStateOf(false) }
@@ -2594,8 +2595,16 @@ private fun EpisodeBlock(
                 else -> "$maxEp$fillerSuffix$watchedSuffix$matchSuffix"
             },
         )
-        // Floating glass browse dock — seasons, ranges, Sub/Dub, and jump share hero grammar.
+        // One dock, then the numbers. Search, jump, and rare filters stay behind Filters.
         Spacer(Modifier.height(KittySpace.sm))
+        val filterCount = listOf(
+            newestFirst,
+            unwatchedOnly,
+            hideFiller,
+            audioFilter != "all",
+            episodeQuery.isNotBlank(),
+            selectedArc != null,
+        ).count { it }
         Column(
             modifier = Modifier
                 .padding(horizontal = KittySpace.md)
@@ -2603,19 +2612,28 @@ private fun EpisodeBlock(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EpisodeSearchField(
-                    query = episodeQuery,
-                    onQueryChange = { episodeQuery = it },
-                    modifier = Modifier.weight(1f),
+                TitleSegment(
+                    options = listOf("sub" to "Sub", "dub" to "Dub"),
+                    selected = audio,
+                    onSelect = onAudio,
+                )
+                TitleSegment(
+                    options = listOf("grid" to "Grid", "list" to "List", "cards" to "Cards"),
+                    selected = episodeView,
+                    onSelect = { episodeView = it },
                 )
                 SpaceChip(
-                    label = if (newestFirst) "Newest" else "Oldest",
-                    selected = newestFirst,
-                    onClick = { newestFirst = !newestFirst },
+                    label = when {
+                        filtersOpen -> "Done"
+                        filterCount > 0 -> "Filters $filterCount"
+                        else -> "Filters"
+                    },
+                    selected = filtersOpen || filterCount > 0,
+                    onClick = { filtersOpen = !filtersOpen },
                 )
             }
             if (choices.size > 1) {
@@ -2666,103 +2684,79 @@ private fun EpisodeBlock(
                     }
                 }
             }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (filtersOpen) {
+                EpisodeSearchField(
+                    query = episodeQuery,
+                    onQueryChange = { episodeQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(
-                    modifier = Modifier
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    listOf("sub" to "Sub", "dub" to "Dub").forEach { (key, label) ->
-                        val selected = audio == key
-                        Text(
-                            label,
-                            color = if (selected) palette.onAccent else palette.muted,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) palette.accent else Color.Transparent)
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(
-                                            0.5.dp,
-                                            palette.accent.copy(alpha = 0.55f),
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .spacePress { onAudio(key) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                JumpField(epJump, onEpJump, onJumpCommit)
-                SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
-                if (arcs.isNotEmpty()) {
-                    ArcMenuChip(
-                        arcs = arcs,
-                        selected = selectedArc,
-                        onSelect = onSelectArc,
+                    SpaceChip(
+                        label = if (newestFirst) "Newest" else "Oldest",
+                        selected = newestFirst,
+                        onClick = { newestFirst = !newestFirst },
                     )
-                }
-                if (audioAvailability != null) {
-                    val subCount = audioAvailability.subCount
-                    val dubCount = audioAvailability.dubCount
-                    if (subCount > 0) {
+                    if (watchedThrough > 0) {
                         SpaceChip(
-                            label = "Sub only $subCount",
-                            selected = audioFilter == "sub",
-                            onClick = {
-                                audioFilter = if (audioFilter == "sub") "all" else "sub"
-                            },
+                            label = "Unwatched",
+                            selected = unwatchedOnly,
+                            onClick = { unwatchedOnly = !unwatchedOnly },
                         )
                     }
-                    if (dubCount > 0) {
+                    if (slides.any { it.marker == "FILLER" }) {
                         SpaceChip(
-                            label = "Dub only $dubCount",
-                            selected = audioFilter == "dub",
-                            onClick = {
-                                audioFilter = if (audioFilter == "dub") "all" else "dub"
-                            },
+                            label = if (hideFiller) "Show filler" else "Hide filler",
+                            selected = hideFiller,
+                            onClick = { hideFiller = !hideFiller },
                         )
                     }
+                    if (episode < maxEp) {
+                        SpaceChip(
+                            label = "Next",
+                            selected = false,
+                            onClick = { onPickEpisode(episode + 1) },
+                        )
+                    }
+                    if (arcs.isNotEmpty()) {
+                        ArcMenuChip(
+                            arcs = arcs,
+                            selected = selectedArc,
+                            onSelect = onSelectArc,
+                        )
+                    }
+                    if (audioAvailability != null) {
+                        val subCount = audioAvailability.subCount
+                        val dubCount = audioAvailability.dubCount
+                        if (subCount > 0) {
+                            SpaceChip(
+                                label = "Sub only $subCount",
+                                selected = audioFilter == "sub",
+                                onClick = {
+                                    audioFilter = if (audioFilter == "sub") "all" else "sub"
+                                },
+                            )
+                        }
+                        if (dubCount > 0) {
+                            SpaceChip(
+                                label = "Dub only $dubCount",
+                                selected = audioFilter == "dub",
+                                onClick = {
+                                    audioFilter = if (audioFilter == "dub") "all" else "dub"
+                                },
+                            )
+                        }
+                    }
                 }
-                SpaceChip(label = "Cards", selected = episodeView == "cards", onClick = {
-                    episodeView = "cards"
-                })
-                SpaceChip(label = "List", selected = episodeView == "list", onClick = {
-                    episodeView = "list"
-                })
-                SpaceChip(label = "Grid", selected = episodeView == "grid", onClick = {
-                    episodeView = "grid"
-                })
-                if (episode < maxEp) {
-                    SpaceChip(
-                        label = "Next",
-                        selected = false,
-                        onClick = { onPickEpisode(episode + 1) },
-                    )
-                }
-                if (watchedThrough > 0) {
-                    SpaceChip(
-                        label = "Unwatched",
-                        selected = unwatchedOnly,
-                        onClick = { unwatchedOnly = !unwatchedOnly },
-                    )
-                }
-                if (slides.any { it.marker == "FILLER" }) {
-                    SpaceChip(
-                        label = if (hideFiller) "Show filler" else "Hide filler",
-                        selected = hideFiller,
-                        onClick = { hideFiller = !hideFiller },
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    JumpField(epJump, onEpJump, onJumpCommit)
+                    SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
                 }
             }
             activeServer?.let { server ->
@@ -3142,6 +3136,38 @@ private fun KeywordRow(words: List<String>) {
             words.take(16).forEach { word ->
                 SpaceChip(label = word, selected = false, onClick = {})
             }
+        }
+    }
+}
+
+@Composable
+private fun TitleSegment(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (key, label) ->
+            val on = selected == key
+            Text(
+                label,
+                color = if (on) palette.onAccent else palette.muted,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (on) palette.accent else Color.Transparent)
+                    .spacePress { onSelect(key) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
         }
     }
 }
@@ -4448,7 +4474,7 @@ private fun TitleSectionTabs(
             "details" to "Details",
             "characters" to "Characters",
             "reviews" to "Reviews",
-            "recommendations" to "More like this",
+            "recommendations" to "Similar",
             "comments" to "Comments",
         ).forEach { (id, label) ->
             val active = selected == id
@@ -4466,25 +4492,10 @@ private fun TitleSectionTabs(
                 maxLines = 1,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 44.dp)
-                    .then(
-                        if (active) {
-                            Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.accent)
-                                .border(
-                                    0.5.dp,
-                                    palette.accent.copy(alpha = 0.55f),
-                                    RoundedCornerShape(999.dp),
-                                )
-                        } else {
-                            Modifier.kittyGlassRail(
-                                shape = RoundedCornerShape(999.dp),
-                                elevation = 0.dp,
-                            )
-                        },
-                    )
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (active) palette.accent else Color.Transparent)
                     .spacePress { onSelect(id) }
-                    .padding(horizontal = 15.dp, vertical = 11.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
     }

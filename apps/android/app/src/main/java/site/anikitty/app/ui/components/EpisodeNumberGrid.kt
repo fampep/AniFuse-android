@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,18 +69,18 @@ fun EpisodeNumberGrid(
                             .aspectRatio(1.4f)
                             .clip(shape)
                             .background(
-                                if (selected) {
-                                    palette.accent
-                                } else {
-                                    palette.text.copy(alpha = 0.06f)
+                                when {
+                                    selected -> palette.accent
+                                    watched -> Color.White.copy(alpha = 0.04f)
+                                    else -> Color.White.copy(alpha = 0.08f)
                                 },
                             )
                             .border(
-                                width = 0.8.dp,
+                                width = 0.5.dp,
                                 color = if (selected) {
-                                    palette.accent.copy(alpha = 0.55f)
+                                    Color.White.copy(alpha = 0.55f)
                                 } else {
-                                    palette.text.copy(alpha = 0.10f)
+                                    Color.White.copy(alpha = 0.16f)
                                 },
                                 shape = shape,
                             )
