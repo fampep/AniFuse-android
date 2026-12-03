@@ -25,10 +25,14 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyGreen
-import site.anikitty.app.ui.theme.KittyGreenSoft
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySurfaces
 
@@ -56,6 +59,10 @@ internal data class RoomSummary(
     val lastTime: String?,
     val online: Int?,
     val live: Boolean,
+    /** Room artwork from the backend; null falls back to the page artwork. */
+    val artworkUrl: String? = null,
+    /** Unread messages; the backend has none yet, so null hides the badge. */
+    val unread: Int? = null,
 )
 
 /** Rooms matching the search text (name or last message), case-insensitive. */
@@ -103,8 +110,8 @@ internal fun RoomsDirectory(
         modifier = modifier
             .fillMaxSize()
             .background(KittySurfaces.page),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item("head") {
             Column {
@@ -120,40 +127,52 @@ internal fun RoomsDirectory(
                 Text(
                     "Rooms",
                     color = Color.White,
-                    fontSize = 40.sp,
+                    fontSize = 32.sp,
+                    lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-1).sp,
+                    letterSpacing = (-0.8).sp,
                 )
                 Text(
                     if (signedIn) roomsSubtitle(rooms.size, onlineTotal) else "Sign in to join rooms",
                     color = KittyMono.Silver,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(top = 4.dp),
+                    fontSize = 15.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
             }
         }
         item("search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQuery,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("Search rooms", color = KittyMono.Ash) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = KittyMono.Silver) },
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = KittyMono.Ash,
-                    unfocusedBorderColor = KittySurfaces.hairline,
-                    focusedContainerColor = KittySurfaces.card,
-                    unfocusedContainerColor = KittySurfaces.card,
-                    cursorColor = KittyGreen,
-                ),
-            )
+            // Spec search: 40dp, #101010, #292929 hairline, 8dp radius.
+            val shape = RoundedCornerShape(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(shape)
+                    .background(KittySurfaces.card)
+                    .border(1.dp, KittyMono.Line, shape)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("Search rooms", color = KittyMono.Silver, fontSize = 15.sp)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQuery,
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                        cursorBrush = SolidColor(KittyGreen),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
         item("tabs") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 RoomsTab.entries.forEach { t ->
                     val selected = t == tab
                     val shape = RoundedCornerShape(999.dp)
@@ -161,7 +180,7 @@ internal fun RoomsDirectory(
                         t.label,
                         color = if (selected) Color.Black else Color.White,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         modifier = Modifier
                             .spacePress { onTab(t) }
                             .clip(shape)
@@ -169,10 +188,10 @@ internal fun RoomsDirectory(
                                 if (selected) {
                                     Modifier.background(Color.White)
                                 } else {
-                                    Modifier.border(1.dp, KittyMono.Line, shape)
+                                    Modifier.border(1.dp, KittyMono.Ash, shape)
                                 },
                             )
-                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
                     )
                 }
             }
@@ -196,7 +215,7 @@ internal fun RoomsDirectory(
             }
             else -> {
                 if (featured != null && query.isBlank()) {
-                    item("live") { LiveNowCard(featured, artworkUrl, onOpenRoom) }
+                    item("live") { LiveNowCard(featured, featured.artworkUrl ?: artworkUrl, onOpenRoom) }
                 }
                 if (shown.isEmpty()) {
                     item("empty") {
@@ -209,7 +228,7 @@ internal fun RoomsDirectory(
                     }
                 } else {
                     shown.forEach { room ->
-                        item("room-${room.name}") { RoomRow(room, artworkUrl, onOpenRoom) }
+                        item("room-${room.name}") { RoomRow(room, room.artworkUrl ?: artworkUrl, onOpenRoom) }
                     }
                 }
                 if (onRetry != null) {
@@ -231,11 +250,11 @@ internal fun RoomsDirectory(
 
 @Composable
 private fun LiveNowCard(room: RoomSummary, artworkUrl: String?, onJoin: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(130.dp)
             .clip(shape)
             .background(KittySurfaces.card)
             .border(0.5.dp, KittyMono.Line, shape)
@@ -261,21 +280,22 @@ private fun LiveNowCard(room: RoomSummary, artworkUrl: String?, onJoin: () -> Un
                     ),
             )
         }
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 11.dp, end = 9.dp, top = 11.dp, bottom = 9.dp)) {
+            // Spec chip: white LIVE on the muted green, 4dp radius.
             Text(
                 "LIVE",
-                color = KittyGreen,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                letterSpacing = 1.sp,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                letterSpacing = 0.6.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(KittyGreenSoft)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(KittyGreen.copy(alpha = 0.42f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
-            Spacer(Modifier.height(10.dp))
-            Text("Live now", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-            Text(room.name, color = KittyMono.Silver, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("Live now", color = Color.White, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+            Text(room.name, color = KittyMono.Silver, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (room.online != null) {
@@ -285,14 +305,14 @@ private fun LiveNowCard(room: RoomSummary, artworkUrl: String?, onJoin: () -> Un
                 Text(
                     "Join",
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
                     modifier = Modifier
+                        .spacePress(onJoin)
                         .clip(RoundedCornerShape(999.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
                         .background(KittyMono.Black.copy(alpha = 0.5f))
-                        .spacePress(onJoin)
-                        .padding(horizontal = 22.dp, vertical = 9.dp),
+                        .padding(horizontal = 16.dp, vertical = 5.dp),
                 )
             }
         }
@@ -301,7 +321,7 @@ private fun LiveNowCard(room: RoomSummary, artworkUrl: String?, onJoin: () -> Un
 
 @Composable
 private fun RoomRow(room: RoomSummary, artworkUrl: String?, onOpen: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -309,46 +329,52 @@ private fun RoomRow(room: RoomSummary, artworkUrl: String?, onOpen: () -> Unit) 
             .background(KittySurfaces.card)
             .border(0.5.dp, KittyMono.Line, shape)
             .spacePress(onOpen)
-            .padding(10.dp),
+            .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 100.dp, height = 104.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(width = 62.dp, height = 65.dp)
+                .clip(RoundedCornerShape(5.dp))
                 .background(KittySurfaces.raised),
             contentAlignment = Alignment.Center,
         ) {
             if (!artworkUrl.isNullOrBlank()) {
-                KittyImage(url = artworkUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), widthPx = 300, heightPx = 312)
+                KittyImage(url = artworkUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), widthPx = 186, heightPx = 196)
             } else {
-                Icon(Icons.Outlined.Forum, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.Forum, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(24.dp))
             }
         }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f).padding(end = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     room.name,
                     color = Color.White,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                room.lastTime?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+                room.lastTime?.let { Text(it, color = KittyMono.Silver, fontSize = 12.sp) }
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Spec: bold author, then the message, in one grey line.
                 Text(
-                    when {
-                        room.lastMessage != null && room.lastAuthor != null -> "${room.lastAuthor}: ${room.lastMessage}"
-                        room.lastMessage != null -> room.lastMessage
-                        else -> "No messages yet"
+                    buildAnnotatedString {
+                        if (room.lastMessage != null && room.lastAuthor != null) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Color(0xFFA1A1A1))) {
+                                append("${room.lastAuthor}: ")
+                            }
+                            append(room.lastMessage)
+                        } else {
+                            append(room.lastMessage ?: "No messages yet")
+                        }
                     },
                     color = KittyMono.Silver,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -356,6 +382,24 @@ private fun RoomRow(room: RoomSummary, artworkUrl: String?, onOpen: () -> Unit) 
                 if (room.online != null) {
                     Spacer(Modifier.width(8.dp))
                     OnlineCount(room.online)
+                }
+                val unread = room.unread
+                if (unread != null && unread > 0) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(21.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (unread > 99) "99+" else "$unread",
+                            color = Color.Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }
@@ -365,8 +409,8 @@ private fun RoomRow(room: RoomSummary, artworkUrl: String?, onOpen: () -> Unit) 
 @Composable
 private fun OnlineCount(count: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(KittyGreen))
+        Box(Modifier.size(6.dp).clip(CircleShape).background(KittyGreen))
         Spacer(Modifier.width(6.dp))
-        Text("$count online", color = KittyMono.Silver, fontSize = 14.sp)
+        Text("$count online", color = KittyMono.Silver, fontSize = 13.sp)
     }
 }
