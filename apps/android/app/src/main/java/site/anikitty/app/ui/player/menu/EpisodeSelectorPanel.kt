@@ -89,7 +89,6 @@ internal fun EpisodeSelectorPanel(
     fillerEpisodes: Set<Int> = emptySet(),
 ) {
     val total = totalEpisodes.coerceAtLeast(1)
-    val reduced = prefersReducedMotion()
     val rangeCount = ((total + EpisodePageSize - 1) / EpisodePageSize).coerceAtLeast(1)
     var browseRange by remember(total) {
         mutableIntStateOf(((episode - 1) / EpisodePageSize).coerceIn(0, rangeCount - 1))
@@ -381,29 +380,10 @@ internal fun EpisodeSelectorPanel(
                 ) { index ->
                     val start = index * EpisodePageSize + 1
                     val end = minOf(total, start + EpisodePageSize - 1)
-                    val selected = browseRange == index
-                    val background by animateColorAsState(
-                        if (selected) PlayerChrome.Accent else Color.White.copy(alpha = 0.08f),
-                        if (reduced) snap() else tween(180),
-                        label = "rangeBg",
-                    )
-                    val text by animateColorAsState(
-                        if (selected) PlayerChrome.Ink else PlayerChrome.Paper.copy(alpha = 0.8f),
-                        if (reduced) snap() else tween(180),
-                        label = "rangeText",
-                    )
-                    Text(
-                        "$start–$end",
-                        color = text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .playerFocusCue(RoundedCornerShape(12.dp))
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(background)
-                            .clickable { browseRange = index }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    PlayerFilterChip(
+                        label = "$start–$end",
+                        selected = browseRange == index,
+                        onClick = { browseRange = index },
                     )
                 }
             }
