@@ -67,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -127,19 +128,20 @@ internal fun HomeBar(
         // Brand is the hero; "Tonight" is the supporting beat.
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             PrismMark(
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(26.dp),
                 glow = false,
                 contentDescription = null,
             )
-            Spacer(Modifier.size(10.dp))
-            Column {
+            Spacer(Modifier.size(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
             Text(
                 "ANIFUSE",
                 color = ink,
                 fontWeight = FontWeight.Black,
-                fontSize = 32.sp,
-                letterSpacing = (-1.5).sp,
+                fontSize = 20.sp,
+                letterSpacing = (-0.4).sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             val today = remember {
                 java.time.LocalDate.now()
@@ -155,9 +157,10 @@ internal fun HomeBar(
                 color = palette.muted,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 10.sp,
-                letterSpacing = 1.5.sp,
+                letterSpacing = 1.1.sp,
                 maxLines = 1,
-                modifier = Modifier.padding(top = 4.dp),
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
             )
             }
         }
@@ -373,10 +376,10 @@ internal fun HomeFeatured(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.58f),
-                            0.22f to Color.Black.copy(alpha = 0.12f),
-                            0.52f to Color.Transparent,
-                            0.74f to Color.Black.copy(alpha = 0.52f),
+                            0f to Color.Black.copy(alpha = if (compact) 0.22f else 0.36f),
+                            0.28f to Color.Transparent,
+                            0.58f to Color.Black.copy(alpha = 0.18f),
+                            0.78f to Color.Black.copy(alpha = 0.62f),
                             1f to Color(0xFF05070B),
                         ),
                     ),
@@ -431,12 +434,16 @@ internal fun HomeFeatured(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                Row(
-                    modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    anime.episodes?.takeIf { it > 0 }?.let { HeroPill("$it Episodes") }
-                    anime.genres.take(2).forEach { genre -> HeroPill(genre) }
+                val episodeCount = anime.episodes?.takeIf { it > 0 }
+                val genres = if (compact) emptyList() else anime.genres.take(2)
+                if (episodeCount != null || genres.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        episodeCount?.let { HeroPill("$it Episodes") }
+                        genres.forEach { genre -> HeroPill(genre) }
+                    }
                 }
                 val synopsis = plainSynopsis(anime.description)
                 if (!synopsis.isNullOrBlank()) {
@@ -445,9 +452,9 @@ internal fun HomeFeatured(
                         color = Color.White.copy(alpha = 0.80f),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        maxLines = 3,
+                        maxLines = if (compact) 2 else 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 10.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 Row(
@@ -815,8 +822,8 @@ internal fun HomeSeasonalSection(
                 "Seasonal",
                 color = palette.text,
                 fontWeight = FontWeight.Black,
-                fontSize = 24.sp,
-                letterSpacing = (-0.7).sp,
+                fontSize = 20.sp,
+                letterSpacing = (-0.5).sp,
                 maxLines = 1,
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -1100,7 +1107,7 @@ private fun HomePosterCell(
             val score = anime.averageScore?.takeIf { it > 0 }
             if (score != null) {
                 Text(
-                    "★ $score",
+                    "★ %.1f".format(java.util.Locale.US, score / 10.0),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
@@ -1682,6 +1689,7 @@ private fun HomeLatestCell(
                 contentDescription = latestEpisodeDescription(anime.title, slot.episode, dub, ago)
             },
     ) {
+        val posterShape = RoundedCornerShape(14.dp)
         Box(modifier = Modifier.fillMaxWidth()) {
             KittyImage(
                 url = anime.coverImageUrl,
@@ -1691,9 +1699,14 @@ private fun HomeLatestCell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp)
+                    .kittyFloatingChrome(shape = posterShape, elevation = 12.dp)
                     .sharedPoster(anime.id),
             )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(posterShape),
+            ) {
             if (score != null) {
                 LatestOverlayChip(
                     label = "★ %.1f".format(java.util.Locale.US, score / 10.0),
@@ -1712,7 +1725,15 @@ private fun HomeLatestCell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.62f))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .drawBehind {
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.16f),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1741,6 +1762,7 @@ private fun HomeLatestCell(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+            }
             }
         }
         Text(
