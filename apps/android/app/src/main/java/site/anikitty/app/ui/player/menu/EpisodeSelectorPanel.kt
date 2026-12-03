@@ -49,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -63,7 +62,6 @@ import site.anikitty.app.ui.app.SpaceChromeIcon
 import site.anikitty.app.ui.components.EpisodeCarousel
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.theme.PlayerChrome
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
@@ -172,14 +170,14 @@ internal fun EpisodeSelectorPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Now-playing strip — Space floating glass + SpaceChromeIcon skip peers.
+        val dockShape = RoundedCornerShape(22.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 14.dp)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .kittyGlassRail(shape = dockShape, elevation = 0.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SpaceChromeIcon(
@@ -228,23 +226,21 @@ internal fun EpisodeSelectorPanel(
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 if (positionFraction > 0.02f) {
+                    val track = RoundedCornerShape(999.dp)
                     Box(
                         modifier = Modifier
                             .padding(top = 8.dp)
                             .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.12f)),
+                            .height(4.dp)
+                            .clip(track)
+                            .background(Color.Black)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.16f), track),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(positionFraction.coerceIn(0.04f, 1f))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.55f)),
-                                    ),
-                                ),
+                                .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
+                                .background(Color.White),
                         )
                     }
                 }
