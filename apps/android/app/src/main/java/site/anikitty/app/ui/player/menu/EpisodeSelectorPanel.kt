@@ -65,7 +65,7 @@ import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 private const val EpisodePageSize = 50
-private const val EpisodeGridColumns = 5
+private const val EpisodeGridColumns = 4
 
 /**
  * Episode sheet in AniFuse glass: now-playing header, then the same dock as
@@ -665,65 +665,51 @@ private fun EpisodeNumberCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = if (selected) RoundedCornerShape(999.dp) else RoundedCornerShape(12.dp)
+    // Same "EP n" pill as the watch page: white when playing, green dot when watched.
+    val shape = RoundedCornerShape(999.dp)
     val reduced = prefersReducedMotion()
     val background by animateColorAsState(
-        when {
-            selected -> Color.White
-            watched -> Color.White.copy(alpha = 0.04f)
-            else -> Color.White.copy(alpha = 0.08f)
-        },
+        if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.card,
         if (reduced) snap() else tween(160),
         label = "epCellBg",
     )
-    val border = when {
-        selected -> Color.White
-        else -> Color.White.copy(alpha = 0.16f)
-    }
+    val border = if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.hairline
     val foreground = when {
         selected -> Color.Black
-        watched -> PlayerChrome.Faint
-        else -> PlayerChrome.Paper.copy(alpha = 0.92f)
+        filler -> PlayerChrome.Faint
+        else -> PlayerChrome.Paper
     }
     Box(
         modifier = modifier
-            .height(44.dp)
-            .padding(horizontal = if (selected) 2.dp else 0.dp)
+            .height(40.dp)
             .menuInitialFocus(enabled = selected)
             .playerFocusCue(shape)
             .clip(shape)
             .background(background)
-            .border(0.5.dp, border, shape)
+            .border(1.dp, border, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = episodeCellDescription(number, selected, watched)
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            "$number",
-            color = foreground,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 14.sp,
-            maxLines = 1,
-        )
-        if (filler) {
-            Box(
-                modifier = Modifier
-                    .align(if (selected) Alignment.TopCenter else Alignment.TopEnd)
-                    .padding(top = 4.dp, end = if (selected) 0.dp else 5.dp)
-                    .size(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (selected) Color.Black else Color.White.copy(alpha = 0.7f)),
-            )
-        }
-        if (watched && !selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(Color.White.copy(alpha = 0.55f)),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (watched && !selected) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .size(7.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(site.anikitty.app.ui.theme.KittyGreen),
+                )
+            }
+            Text(
+                "EP $number",
+                color = foreground,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 0.2.sp,
+                maxLines = 1,
             )
         }
         if (progress > 0.02f) {
@@ -738,7 +724,7 @@ private fun EpisodeNumberCell(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(progress.coerceIn(0.04f, 1f))
-                        .background(Color.Black),
+                        .background(site.anikitty.app.ui.theme.KittyGreen),
                 )
             }
         }
