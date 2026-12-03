@@ -272,6 +272,9 @@ internal fun TitleStage(
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
         tenrai = runCatching { TenraiEpisodes.load(malId) }.getOrNull()
+    }
+    LaunchedEffect(detail.id, detail.malId) {
+        val malId = detail.malId ?: return@LaunchedEffect
         tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
     }
     // ani.pm core carries the per-episode Sub/Dub availability MAL lacks.
