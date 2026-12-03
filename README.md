@@ -1,4 +1,4 @@
-ï»¿<div align="center">
+<div align="center">
   <img src="docs/brand/anikitty-icon-512.png" alt="AniFuse" width="96" height="96">
 
   <h1>AniFuse</h1>
@@ -24,20 +24,20 @@
 
   <p>
     <a href="https://t.me/Anikittymoe">Telegram</a>
-    Â·
+    ·
     <a href="https://git.anikitty.moe/anifuse/anifuse-android/issues">Issues</a>
-    Â·
+    ·
     <a href="CONTRIBUTING.md">Contributing</a>
   </p>
 </div>
 
 > [!IMPORTANT]
-> **Canonical source is self-hosted Forgejo â€” not GitHub.**
+> **Canonical source is self-hosted Forgejo — not GitHub.**
 >
 > **Download site:** [https://anikitty.moe](https://anikitty.moe)  
 > **Source:** [https://git.anikitty.moe/anifuse/anifuse-android](https://git.anikitty.moe/anifuse/anifuse-android)
 >
-> Code, issues, PRs, Actions, and APK releases live on Forgejo. The marketing/download page is `anikitty.moe`. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** â€” do not treat it as current, and do not open PRs there.
+> Code, issues, PRs, Actions, and APK releases live on Forgejo. The marketing/download page is `anikitty.moe`. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="AniFuse Home on Pixel 8" width="220">
@@ -72,7 +72,7 @@ AniFuse is a **local-first Android client** (Kotlin, Jetpack Compose, Media3).
 | --- | --- |
 | Package | `site.anikitty.app` |
 | Deep link | `anikitty://` (kept so existing installs update in place) |
-| Account | AniList on device â€” there is no AniFuse account |
+| Account | AniList on device — there is no AniFuse account |
 | Streams | Live site extensions on the phone (bundled + store). Optional self-hosted resolve API on the same VPS |
 | Metadata | AniList catalog + self-hosted Jikan (MyAnimeList) + AnimeThemes + ani.pm |
 | Source | Self-hosted [Forgejo](https://git.anikitty.moe/anifuse/anifuse-android) (not GitHub) |
@@ -90,7 +90,7 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 | **Stable** | [anikitty.moe](https://anikitty.moe/builds.html) / [Forgejo releases](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
 | **Dev** | [anikitty.moe](https://anikitty.moe/builds.html) / [rolling APK](https://anikitty.moe/builds/AniFuse_dev.apk) | Auto-built on every push to `main`. Can break. |
 
-Inside the app: **Profile â†’ App** â†’ Stable or Dev. A newer build on the channel you picked shows up there, and the same page reads the public forge feed so **Building now** is visible before the APK lands.
+Inside the app: **Profile ? App** ? Stable or Dev. A newer build on the channel you picked shows up there, and the same page reads the public forge feed so **Building now** is visible before the APK lands.
 
 ---
 
@@ -107,7 +107,7 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 | **Charts** | MAL top airing, upcoming, popular, favourites, top movies, and any season since 2013 |
 | **Voice actor** | Filmography with All/Main/Supporting filter, staff credits, top-actor list |
 | **Character** | MAL bio, complete animeography and every credited voice actor |
-| **Player** | Media3 â€” Source / Quality / Audio card, failover, PiP, Cast |
+| **Player** | Media3 — Source / Quality / Audio card, failover, PiP, Cast |
 | **Library** | Week goal, AniList lists, continue row |
 | **Profile** | AniFuse account, GIF avatar/banner/bio editor, device list with IPs, stats, settings hub |
 
@@ -117,27 +117,27 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 
 ### Browse & library
 
-- **Home** â€” cinematic picks, continue watching, latest sub/dub shelves, plus MAL seasonal and top-airing rails
-- **Discover** â€” genre, year, season, format, status, score, plus MAL seasonal and top-upcoming rails
-- **Search** â€” AniList search, voice-actor search and MAL charts
-- **Charts** â€” MAL top airing, upcoming, popular, favourites and top movies, plus any season back to 2013
-- **Voice actors** â€” full filmography with an All/Main/Supporting filter, staff credits and a top-actor list
-- **Characters** â€” MAL character pages with bio, complete animeography and every credited voice actor
-- **Library** â€” watching / plan / completed, downloads, week goal, title filter and sort
-- **Episode lists** â€” filler episodes are marked from a built-in catalogue (Naruto, Shippuden, Bleach), with **Hide filler** and per-episode **Mark as filler/canon** for every other show
-- **Profile** â€” AniFuse account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), AniList link, one-tap setup presets, data report, look, player, extensions, builds
+- **Home** — cinematic picks, continue watching, latest sub/dub shelves, plus MAL seasonal and top-airing rails
+- **Discover** — genre, year, season, format, status, score, plus MAL seasonal and top-upcoming rails
+- **Search** — AniList search, voice-actor search and MAL charts
+- **Charts** — MAL top airing, upcoming, popular, favourites and top movies, plus any season back to 2013
+- **Voice actors** — full filmography with an All/Main/Supporting filter, staff credits and a top-actor list
+- **Characters** — MAL character pages with bio, complete animeography and every credited voice actor
+- **Library** — watching / plan / completed, downloads, week goal, title filter and sort
+- **Episode lists** — filler episodes are marked from a built-in catalogue (Naruto, Shippuden, Bleach), with **Hide filler** and per-episode **Mark as filler/canon** for every other show
+- **Profile** — AniFuse account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), AniList link, one-tap setup presets, data report, look, player, extensions, builds
 
 ### MAL metadata
 
 AniFuse runs its own Jikan instance (`https://anikitty.moe/jikan/v4`) so title pages are not limited to AniList's catalogue:
 
-- **Episodes** â€” MAL titles, synopses, air dates and episode scores; filler/recap flags; story-arc dropdown; **Sub only / Dub only** counts from ani.pm
-- **Facts** â€” status, episode count, score, aired dates, broadcast slot, popularity, rank, favourites, members, source, rating, studios and background
-- **Cast** â€” Japanese voice actors on every character card; tap the CV name for the actor, or the card for the full MAL character profile
-- **Staff** â€” key MAL credits with positions (director, script, music, character design)
-- **Reviews** â€” MAL reviews with scores and spoiler warnings
-- **Community** â€” MAL score histogram plus watching/completed/on-hold/dropped/planning counters
-- **Extras** â€” promo PVs, artwork strip, external links and a "MAL users recommend" lane
+- **Episodes** — MAL titles, synopses, air dates and episode scores; filler/recap flags; story-arc dropdown; **Sub only / Dub only** counts from ani.pm
+- **Facts** — status, episode count, score, aired dates, broadcast slot, popularity, rank, favourites, members, source, rating, studios and background
+- **Cast** — Japanese voice actors on every character card; tap the CV name for the actor, or the card for the full MAL character profile
+- **Staff** — key MAL credits with positions (director, script, music, character design)
+- **Reviews** — MAL reviews with scores and spoiler warnings
+- **Community** — MAL score histogram plus watching/completed/on-hold/dropped/planning counters
+- **Extras** — promo PVs, artwork strip, external links and a "MAL users recommend" lane
 
 ### Themes
 
@@ -146,7 +146,7 @@ The Themes section lists every OP/ED from MAL and, when a clip exists, plays it 
 ### Playback
 
 - Sub and dub, auto next, skip intro/outro when timings exist
-- Configurable seek step â€” double-tap and the seek buttons jump 5, 10, 15 or 30 seconds
+- Configurable seek step — double-tap and the seek buttons jump 5, 10, 15 or 30 seconds
 - Next-episode pill, lock shortcut and a CC button in the theater bar
 - Adaptive quality, instant source failover when a CDN dies
 - Picture-in-Picture and Chromecast when a route is available
@@ -155,7 +155,7 @@ The Themes section lists every OP/ED from MAL and, when a clip exists, plays it 
 
 ### Look
 
-- Black & white chrome Â· floating glass dock Â· Fluent icon set
+- Black & white chrome · floating glass dock · Fluent icon set
 - Artwork and stills carry colour; AMOLED look available in settings
 
 
@@ -165,7 +165,7 @@ AniList is optional and link-only. Linking brings in your lists, scores and watc
 progress; the AniFuse account owns the profile (GIF avatar, banner, bio) and the
 device list. Unlinking removes the AniList token from the sealed vault and stops
 background sync without signing out of AniFuse. Browsing, MAL metadata and playback
-work without an AniList account â€” linking only adds list and progress sync.
+work without an AniList account — linking only adds list and progress sync.
 
 The OAuth client must register **`anikitty://anilist`** as its redirect URL (implicit
 grant). Override the public client id with `anilistClientId` in `local.properties`
@@ -173,13 +173,13 @@ or `ANILIST_CLIENT_ID` in the environment when building.
 
 ### Account security
 
-- **Devices** â€” every sign-in is listed with its IP, client and last-seen time. Sign one device out, or sign every other device out, from **Profile â†’ Devices**. The account API stores session tokens hashed, so a database dump cannot be replayed.
-- **Encrypted at rest** â€” the vault and linked tokens use AES-256-GCM with associated data bound to the owner and purpose (`vault:<user>`, `link:<user>:<provider>`). Passwords use Argon2id (96 MiB, 4 passes) and are upgraded on the next login when older settings are found.
-- **On the phone** â€” the session lives in EncryptedSharedPreferences (Keystore-backed). Android backup is disabled so the encrypted session and watch data are never copied off-device by the OS; use **Profile â†’ Data report** to export/import deliberately.
+- **Devices** — every sign-in is listed with its IP, client and last-seen time. Sign one device out, or sign every other device out, from **Profile ? Devices**. The account API stores session tokens hashed, so a database dump cannot be replayed.
+- **Encrypted at rest** — the vault and linked tokens use AES-256-GCM with associated data bound to the owner and purpose (`vault:<user>`, `link:<user>:<provider>`). Passwords use Argon2id (96 MiB, 4 passes) and are upgraded on the next login when older settings are found.
+- **On the phone** — the session lives in EncryptedSharedPreferences (Keystore-backed). Android backup is disabled so the encrypted session and watch data are never copied off-device by the OS; use **Profile ? Data report** to export/import deliberately.
 
 ### Sources
 
-Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, â€¦) race with health-aware failover. Community extensions install from the in-app store or a manifest link and can be toggled one by one. Installed manifests and every on/off state live in the Room database, and **Settings â†’ Data report** shows the whole configuration, copies it, and exports/imports it as one JSON file so a new phone skips setup. The app plays URLs â€” it does not upload episodes.
+Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, …) race with health-aware failover. Community extensions install from the in-app store or a manifest link and can be toggled one by one. Installed manifests and every on/off state live in the Room database, and **Settings ? Data report** shows the whole configuration, copies it, and exports/imports it as one JSON file so a new phone skips setup. The app plays URLs — it does not upload episodes.
 
 ### Metadata stack
 
@@ -191,7 +191,7 @@ Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, â€¦) race 
 | **AnimeThemes** | playable OP/ED clips |
 | **TMDB** | artwork, stills and cast photos |
 
-The Jikan instance (`https://anikitty.moe/jikan/v4`) is self-hosted on the same VPS. A full MyAnimeList index runs in the background, new titles are synced weekly, and current-season data refreshes on a schedule. Titles outside the index are scraped on first request, so deep cuts still open.
+The Jikan instance (`https://anikitty.moe/jikan/v4`) is self-hosted on the same VPS. A full MyAnimeList index runs in the background, new titles are synced daily, and current-season data refreshes on a schedule. Titles outside the index are scraped on first request, so deep cuts still open.
 
 ---
 
@@ -204,13 +204,13 @@ Names follow [uBlock Origin](https://github.com/gorhill/uBlock/releases). Tag an
 | Stable | `x.y.z` | `1.2.13` | Manual: Release workflow with **stable**, or a commit message containing `[stable]` |
 | Dev / alpha | `x.y.zbN` | `1.2.13b0` | Automatic on every push to `main`. Prerelease. `b` counts up from `0` |
 
-After stable `1.2.12`, next dev builds are `1.2.13b0`, `1.2.13b1`, â€¦ Cutting stable publishes `1.2.13`, then `main` moves to `1.2.14b0`.
+After stable `1.2.12`, next dev builds are `1.2.13b0`, `1.2.13b1`, … Cutting stable publishes `1.2.13`, then `main` moves to `1.2.14b0`.
 
 Older builds used `1.2.12-dev.28` and a `v` on the tag. Those still install. Each numbered release attaches `AniFuse_<version>.apk`, signed with the same key so it installs over previous builds. Version name and code live in [`VERSION`](VERSION).
 
-Release bodies use admonitions (`WARNING` / `IMPORTANT` / `NOTE`) and the README shields above â€” not emoji section headers. Curated copy lives in [`docs/release-notes/`](docs/release-notes/). CI runs on **Forgejo Actions** (`.forgejo/workflows`).
+Release bodies use admonitions (`WARNING` / `IMPORTANT` / `NOTE`) and the README shields above — not emoji section headers. Curated copy lives in [`docs/release-notes/`](docs/release-notes/). CI runs on **Forgejo Actions** (`.forgejo/workflows`).
 
-The floating `dev` tag is only a moving download â€” not a version number.
+The floating `dev` tag is only a moving download — not a version number.
 
 ---
 
@@ -220,7 +220,7 @@ The floating `dev` tag is only a moving download â€” not a version number.
 | --- | --- |
 | Author guide | [`extensions/GUIDE.md`](extensions/GUIDE.md) |
 | Protocol | [`extensions/spec/PROTOCOL.md`](extensions/spec/PROTOCOL.md) |
-| Store | [`fampep/anikitty-extensions`](https://github.com/fampep/anikitty-extensions) Â· [`store/index.json`](https://github.com/fampep/anikitty-extensions/blob/main/store/index.json) |
+| Store | [`fampep/anikitty-extensions`](https://github.com/fampep/anikitty-extensions) · [`store/index.json`](https://github.com/fampep/anikitty-extensions/blob/main/store/index.json) |
 | Disclaimer | [`extensions/DISCLAIMER.md`](extensions/DISCLAIMER.md) |
 
 A link in the store is not fampep running that server. Community extensions stay with their authors.
@@ -248,14 +248,15 @@ git clone https://git.anikitty.moe/anifuse/anifuse-android.git
 
 ## Why not GitHub?
 
-AniFuse is self-hosted on **Forgejo** so development, issues, and APK distribution are not one DMCA notice or policy change away from disappearing. Hosting the forge ourselves keeps the dedicated source under our control. GitHub may still show an old fork or mirror for discovery â€” it is not the live project.
+AniFuse is self-hosted on **Forgejo** so development, issues, and APK distribution are not one DMCA notice or policy change away from disappearing. Hosting the forge ourselves keeps the dedicated source under our control. GitHub may still show an old fork or mirror for discovery — it is not the live project.
 
 ---
 
 ## License
 
-Copyright 2026 fampep Â· [Apache License 2.0](LICENSE)
+Copyright 2026 fampep · [Apache License 2.0](LICENSE)
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Questions and bugs â†’ [Forgejo issues](https://git.anikitty.moe/anifuse/anifuse-android/issues). Chat â†’ [Telegram](https://t.me/Anikittymoe). Support â†’ [Ko-fi](https://ko-fi.com/E6C820K9H8).
+Questions and bugs ? [Forgejo issues](https://git.anikitty.moe/anifuse/anifuse-android/issues). Chat ? [Telegram](https://t.me/Anikittymoe). Support ? [Ko-fi](https://ko-fi.com/E6C820K9H8).
+
