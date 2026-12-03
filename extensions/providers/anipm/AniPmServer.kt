@@ -46,7 +46,8 @@ import kotlin.coroutines.resumeWithException
  * Native Media3 HLS — soft brand `/api/session` race first (405/501 = Settlar
  * only, no demote), then AnimePapa Player API:
  * 2. `POST /api/session` `{ malId, episode }` → short-lived token
- * 3. Play `/playlists/{mal}_ep{n}/{sub|dub}.direct.pls?t=…`
+ * 3. Play `/playlists/{mal}_ep{n}/master.direct.pls?lang={sub|dub}&t=…`
+ *    (the `<lane>.direct.pls` fallback is video-only on remuxed titles)
  *
  * When a brand edge CF-challenges OkHttp, [cfClearance] loads the apex in a
  * hidden WebView, harvests `cf_clearance`, and seeds [jar] so Partner
@@ -501,8 +502,21 @@ class AniPmServer(
                 throw first
             }
         }
+        // Prefer the master: remuxed titles keep audio in a separate rendition
+        // and their `<lane>.direct.pls` is video-only. Older edges without a
+        // master fall back to the language media playlist.
+        var masterLane = true
         var mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
         var playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
+        if (masterLane && (
+                playlist.code == 404 ||
+                    (playlist.code in 200..299 && !anipmIsHls(playlist.text))
+                )
+        ) {
+            masterLane = false
+            mediaUrl = anipmDirectMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+            playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
+        }
         // Papa tokens are short-lived. A 401/403 is usually an expired session,
         // not a blocked origin; mint one fresh token before giving up. A 5xx is
         // usually an edge hiccup, so retry the playlist once either way.
@@ -515,7 +529,11 @@ class AniPmServer(
                     if (err is CancellationException) throw err
                     error(BLOCKED)
                 }
-                mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+                mediaUrl = if (masterLane) {
+                    anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+                } else {
+                    anipmDirectMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+                }
             }
             playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
         }
@@ -1340,7 +1358,22 @@ internal fun anipmMediaPlaylistUrl(
     token: String,
 ): String {
     val lane = if (lang.equals("dub", ignoreCase = true)) "dub" else "sub"
-    // Language media playlist — master.m3u8 children omit the session token.
+    // Papa's `<lane>.direct.pls` is the video track only when the title was
+    // remuxed with a separate audio rendition. The master advertises the
+    // matching audio playlist (audio_sub / audio_dub) and the single variant
+    // the site's own player loads. Without it, remuxed titles play silently.
+    return "$origin/playlists/${malId}_ep$episode/master.direct.pls?lang=$lane&t=${encToken(token)}"
+}
+
+/** Direct video-only media playlist, used when an edge has no master. */
+internal fun anipmDirectMediaPlaylistUrl(
+    origin: String,
+    malId: Int,
+    episode: Int,
+    lang: String,
+    token: String,
+): String {
+    val lane = if (lang.equals("dub", ignoreCase = true)) "dub" else "sub"
     return "$origin/playlists/${malId}_ep$episode/$lane.direct.pls?t=${encToken(token)}"
 }
 

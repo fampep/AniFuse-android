@@ -38,8 +38,12 @@ class HinataTvPlaybackTest {
         assertNull(hinataMalFromPapaEmbedUrl(null))
 
         assertEquals(
-            "https://animepapa.cyou/playlists/61990_ep1/sub.direct.pls?t=tok",
+            "https://animepapa.cyou/playlists/61990_ep1/master.direct.pls?lang=sub&t=tok",
             anipmMediaPlaylistUrl("https://animepapa.cyou", 61990, 1, "sub", "tok"),
+        )
+        assertEquals(
+            "https://animepapa.cyou/playlists/61990_ep1/sub.direct.pls?t=tok",
+            anipmDirectMediaPlaylistUrl("https://animepapa.cyou", 61990, 1, "sub", "tok"),
         )
         assertTrue(anipmIsHls("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nsub.direct.pls"))
     }

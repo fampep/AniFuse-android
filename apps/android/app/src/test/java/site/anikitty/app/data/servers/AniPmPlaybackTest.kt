@@ -389,11 +389,15 @@ class AniPmPlaybackTest {
         assertEquals(1_795_830_775_000L, anipmExpiresAtMs(1_795_830_775_000L))
         assertEquals(0L, anipmExpiresAtMs(0L))
         assertEquals(
-            "${AniPmServer.PAPA}/playlists/52991_ep1/sub.direct.pls?t=2.52991.1.tok",
+            "${AniPmServer.PAPA}/playlists/52991_ep1/master.direct.pls?lang=sub&t=2.52991.1.tok",
             anipmMediaPlaylistUrl(AniPmServer.PAPA, 52991, 1, "sub", "2.52991.1.tok"),
         )
         assertEquals(
-            "https://ani.nz/playlists/52991_ep1/dub.direct.pls?t=2.52991.1.tok",
+            "${AniPmServer.PAPA}/playlists/52991_ep1/sub.direct.pls?t=2.52991.1.tok",
+            anipmDirectMediaPlaylistUrl(AniPmServer.PAPA, 52991, 1, "sub", "2.52991.1.tok"),
+        )
+        assertEquals(
+            "https://ani.nz/playlists/52991_ep1/master.direct.pls?lang=dub&t=2.52991.1.tok",
             anipmMediaPlaylistUrl("https://ani.nz", 52991, 1, "dub", "2.52991.1.tok"),
         )
         assertTrue(anipmIsHls("#EXTM3U\n#EXTINF:4.0,\nseg.ts"))

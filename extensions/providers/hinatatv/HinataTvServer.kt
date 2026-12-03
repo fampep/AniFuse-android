@@ -81,8 +81,15 @@ class HinataTvServer(
         if (page.code !in 200..299) error(BLOCKED)
 
         val session = postSession(malId, episode, lang, embedRef)
-        val mediaUrl = anipmMediaPlaylistUrl(PAPA, malId, episode, lang, session.token)
-        val playlist = get(mediaUrl, mediaHeaders(PAPA, embedRef))
+        // Master first: Papa remuxes can keep audio in a separate rendition.
+        var mediaUrl = anipmMediaPlaylistUrl(PAPA, malId, episode, lang, session.token)
+        var playlist = get(mediaUrl, mediaHeaders(PAPA, embedRef))
+        if (playlist.code == 404 ||
+            (playlist.code in 200..299 && !anipmIsHls(playlist.text))
+        ) {
+            mediaUrl = anipmDirectMediaPlaylistUrl(PAPA, malId, episode, lang, session.token)
+            playlist = get(mediaUrl, mediaHeaders(PAPA, embedRef))
+        }
         if (hinataChallenged(playlist.code, playlist.text)) error(BLOCKED)
         if (playlist.code == 404) error(MISSING)
         if (playlist.code !in 200..299) error(BLOCKED)
