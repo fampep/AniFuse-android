@@ -94,6 +94,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Check
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittySurfaces
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -329,102 +334,122 @@ internal fun AniListProfileCard(
     val glassSyncLabel = cloudSyncStatusLabel(syncLabel, pendingPushCount)
     // Phase busy only — SYNC · N must not disable the Sync control.
     val syncing = cloudSyncIsBusy(syncLabel)
-    val onBanner = !auth.bannerUrl.isNullOrBlank()
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            SpaceLabel("PROFILE", padded = false)
-            Text(
-                text = "Logout",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                color = palette.muted,
+    val mean = if (auth.meanScore <= 0f) "—" else "%.1f".format(java.util.Locale.US, auth.meanScore / 10f)
+    // Spec profile header: artwork banner, avatar ring overlapping it, big
+    // name, "@name · AniList connected" with the green check, then four stat
+    // cards. Only AniList's own numbers are shown.
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(196.dp)) {
+            Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .spacePress(onSignOut),
-            )
-        }
-        val cardShape = RoundedCornerShape(18.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(cardShape)
-                .background(if (onBanner) Color(0xCC080808) else KittyGlass)
-                .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
-                .border(0.5.dp, if (onBanner) Color.White.copy(alpha = 0.08f) else palette.hairline, cardShape),
-        ) {
-            if (!auth.bannerUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = auth.bannerUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .graphicsLayer { alpha = 0.22f },
-                    contentScale = ContentScale.Crop,
-                )
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(KittySurfaces.raised),
+            ) {
+                if (!auth.bannerUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = auth.bannerUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .background(
-                            Brush.horizontalGradient(
-                                listOf(Color.Black.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.45f)),
+                            Brush.verticalGradient(
+                                0.5f to Color.Transparent,
+                                1f to KittySurfaces.page,
                             ),
                         ),
                 )
             }
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .align(Alignment.BottomStart)
+                    .padding(start = 20.dp)
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(KittySurfaces.page)
+                    .border(2.dp, Color.White, CircleShape)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .background(KittySurfaces.raised),
+                contentAlignment = Alignment.Center,
             ) {
                 if (!auth.avatarUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = auth.avatarUrl,
                         contentDescription = null,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(palette.surface),
+                        modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            name.take(1).uppercase(),
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = name,
-                        color = if (onBanner) Color.White else palette.text,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = glassSyncLabel,
-                        color = if (onBanner) Color.White.copy(alpha = if (syncing) 1f else 0.72f) else palette.muted,
-                        style = MaterialTheme.typography.labelSmall,
+                        name.take(1).uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 32.sp,
                     )
                 }
             }
+        }
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Text(
+                text = name,
+                color = palette.text,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                lineHeight = 36.sp,
+                letterSpacing = (-0.8).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "@$name · AniList connected",
+                    color = palette.muted,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(KittyGreen),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = KittyMono.Black,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+            Text(
+                text = glassSyncLabel,
+                color = if (syncing) palette.text else palette.faint,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ProfileStatCard(auth.animeCount.toString(), "Anime")
+            ProfileStatCard(auth.episodesWatched.toString(), "Episodes")
+            ProfileStatCard(if (auth.minutesWatched > 0) days.toString() else "—", "Days")
+            ProfileStatCard(mean, "Mean")
         }
         val aboutPlain = remember(auth.about) { stripAniListAbout(auth.about) }
         if (aboutPlain.isNotBlank()) {
@@ -436,26 +461,6 @@ internal fun AniListProfileCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-        }
-        SpaceLabel("STATS")
-        SpaceCard {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ProfileStat(auth.animeCount.toString(), "Anime")
-                    StatDivider()
-                    ProfileStat(auth.episodesWatched.toString(), "Episodes")
-                    StatDivider()
-                    ProfileStat(if (auth.minutesWatched > 0) days.toString() else "—", "Days")
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ProfileStat(auth.watchingCount.toString(), "Watching")
-                    StatDivider()
-                    ProfileStat(auth.completedCount.toString(), "Completed")
-                    StatDivider()
-                    ProfileStat(score, "Score")
-                }
-            }
         }
         SpaceLabel("LISTS")
         FlowRow(
@@ -479,6 +484,35 @@ internal fun AniListProfileCard(
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
+    }
+}
+
+/** Profile stat card: #101010 with a hairline, value over a muted label. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ProfileStatCard(value: String, label: String) {
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(shape)
+            .background(KittySurfaces.card)
+            .border(1.dp, KittySurfaces.hairline, shape)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            value,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            maxLines = 1,
+        )
+        Text(
+            label,
+            color = KittyMono.Silver,
+            fontSize = 12.sp,
+            maxLines = 1,
+        )
     }
 }
 
@@ -763,6 +797,17 @@ internal fun SettingsFeed(
         ) {
             when (current) {
                 "hub" -> {
+                    if (isLinked && !demo) {
+                        item(key = "profile-header") {
+                            AniListProfileCard(
+                                auth = aniListAuth,
+                                fallbackName = accountLabel,
+                                syncLabel = syncLabel,
+                                pendingPushCount = pendingPushCount,
+                                onOpenList = { onOpenLibrary(it) },
+                            )
+                        }
+                    }
                     item {
                         SpacePageHeader(
                             title = "Settings",
