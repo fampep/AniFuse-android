@@ -820,21 +820,21 @@ internal fun HomeSeasonalSection(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     Column(modifier = Modifier.padding(top = KittySpace.lg)) {
+        KittySectionHeading(
+            title = "Seasonal",
+            subtitle = if (items.isNotEmpty()) "${items.size}" else null,
+            note = if (items.isNotEmpty()) selected.label() else null,
+            onMore = onMore,
+            mark = false,
+            moreBesideSubtitle = true,
+        )
+        Spacer(modifier = Modifier.height(KittySpace.sm))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Seasonal",
-                color = palette.text,
-                fontWeight = FontWeight.Black,
-                fontSize = 20.sp,
-                letterSpacing = (-0.5).sp,
-                maxLines = 1,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
             LazyRow(
                 modifier = Modifier
                     .weight(1f)
@@ -872,21 +872,6 @@ internal fun HomeSeasonalSection(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
-            }
-            if (onMore != null) {
-                Text(
-                    "See all",
-                    color = palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .spacePress {
-                            KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-                            onMore()
-                        }
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                )
             }
             SeasonalScrollDisc(
                 enabled = listState.canScrollBackward,
