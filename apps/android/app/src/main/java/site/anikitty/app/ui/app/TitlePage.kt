@@ -1105,6 +1105,14 @@ internal fun TitleStage(
                 }
             }
             item(key = "overview", contentType = "copy") {
+                TitleInfoFacts(
+                    detail = detail,
+                    episodeCount = maxEp,
+                    availability = anipmAudio,
+                    modifier = Modifier
+                        .padding(horizontal = contentGutter)
+                        .padding(top = 4.dp, bottom = 6.dp),
+                )
                 if (detailLoading && detail.description.isNullOrBlank()) {
                     Column(Modifier.padding(KittySpace.md)) {
                         repeat(3) {
@@ -1131,14 +1139,6 @@ internal fun TitleStage(
                             .padding(bottom = 8.dp),
                     )
                 }
-                TitleInfoFacts(
-                    detail = detail,
-                    episodeCount = maxEp,
-                    availability = anipmAudio,
-                    modifier = Modifier
-                        .padding(horizontal = contentGutter)
-                        .padding(bottom = 6.dp),
-                )
             }
             }
             stickyHeader(key = "detail-tabs") {
@@ -2321,7 +2321,7 @@ private fun Synopsis(text: String) {
     }
 }
 
-/** ani.pm-style fact rows: type, year, episodes, sub/dub counts, status, studio. */
+/** Compact meta chips under the synopsis: score, year, episodes, format, genres. */
 @Composable
 private fun TitleInfoFacts(
     detail: AnimeSummary,
@@ -2330,38 +2330,41 @@ private fun TitleInfoFacts(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
-    val rows = buildList {
-        formatName(detail.format)?.let { add("Type" to it) }
-        detail.seasonYear?.let { add("Year" to "$it") }
-        episodeCount.takeIf { it > 0 }?.let { add("Episodes" to "$it") }
-        availability?.subCount?.takeIf { it > 0 }?.let { add("Subbed" to "$it episodes") }
-        availability?.dubCount?.takeIf { it > 0 }?.let { add("Dubbed" to "$it episodes") }
-        detail.statusLabel()?.let { add("Status" to it) }
-        detail.studios.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { studios ->
-            add("Studio" to studios.joinToString(", "))
+    val chips = buildList {
+        (detail.averageScore?.takeIf { it > 0 }?.let { it / 10.0 }).let { score ->
+            if (score != null) add("★ %.1f".format(java.util.Locale.US, score))
         }
+        detail.seasonYear?.let { add("$it") }
+        episodeCount.takeIf { it > 0 }?.let { add("$it Episodes") }
+        availability?.subCount?.takeIf { it > 0 }?.let { add("$it Sub") }
+        availability?.dubCount?.takeIf { it > 0 }?.let { add("$it Dub") }
+        formatName(detail.format)?.let { add(it) }
+        detail.genres.filter { it.isNotBlank() }.take(3).forEach { add(it) }
+        val extraGenres = detail.genres.count { it.isNotBlank() } - 3
+        if (extraGenres > 0) add("+$extraGenres")
     }
-    if (rows.isEmpty()) return
-    Column(modifier.fillMaxWidth()) {
-        rows.forEach { (label, value) ->
-            Row(
+    if (chips.isEmpty()) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        chips.forEach { label ->
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.Top,
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.text.copy(alpha = 0.08f))
+                    .border(0.7.dp, palette.text.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(
-                    "$label:",
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.width(76.dp),
-                )
-                Text(
-                    value,
-                    color = palette.text,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.weight(1f),
+                    label,
+                    color = palette.text.copy(alpha = 0.88f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
                 )
             }
         }
@@ -2495,7 +2498,7 @@ private fun EpisodeBlock(
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var episodeView by rememberSaveable(detail.id) { mutableStateOf("grid") }
+    var episodeView by rememberSaveable(detail.id) { mutableStateOf("cards") }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
@@ -4395,11 +4398,11 @@ private fun TitleSectionTabs(
     ) {
         listOf(
             "episodes" to "Episodes",
-            "details" to "About",
+            "details" to "Details",
             "characters" to "Characters",
             "reviews" to "Reviews",
+            "recommendations" to "More like this",
             "comments" to "Comments",
-            "recommendations" to "Recommendations",
         ).forEach { (id, label) ->
             val active = selected == id
             val shown = if (id == "episodes" && episodeCount > 0) {
