@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -129,7 +130,7 @@ internal fun CommentsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 12.dp)
+                .kittyGlassRail(shape = RoundedCornerShape(18.dp), elevation = 0.dp)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -361,17 +362,16 @@ private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalKittyPalette.current
     Text(
         label,
-        color = if (selected) palette.text else palette.muted,
+        color = if (selected) palette.onAccent else palette.text,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
         modifier = Modifier
-            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = if (selected) 6.dp else 0.dp)
-            .then(
-                if (selected) {
-                    Modifier.background(palette.accent.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
-                } else {
-                    Modifier
-                },
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) palette.accent else Color.White.copy(alpha = 0.08f))
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (selected) 0.55f else 0.16f),
+                RoundedCornerShape(999.dp),
             )
             .spacePress(onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),

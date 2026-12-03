@@ -141,6 +141,7 @@ import site.anikitty.app.data.tenrai.TenraiVoiceActor
 import site.anikitty.app.data.tenrai.TenraiEpisodeSet
 import site.anikitty.app.data.tenrai.TenraiEpisodes
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.anikitty.app.ui.components.EpisodeCardRow
@@ -236,10 +237,10 @@ internal fun TitleStage(
     var episodeSheet by remember(detail.id) { mutableStateOf<EpisodeSlide?>(null) }
     var listSheet by remember(detail.id) { mutableStateOf(false) }
     var detailTab by rememberSaveable(detail.id) {
-        mutableStateOf(if (openCommentsTab) "comments" else "episodes")
+        mutableStateOf("episodes")
     }
     LaunchedEffect(openCommentsTab, detail.id) {
-        if (openCommentsTab) detailTab = "comments"
+        if (openCommentsTab) detailTab = "episodes"
     }
     var episodeDetail by remember(detail.id) { mutableStateOf<EpisodeDetail?>(null) }
     var tmdbPersonId by remember(detail.id) { mutableStateOf<Int?>(null) }
@@ -307,7 +308,7 @@ internal fun TitleStage(
     }
     var tenraiExtras by remember(detail.id) { mutableStateOf<TenraiExtras?>(null) }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "details" && detailTab != "recommendations") return@LaunchedEffect
+        if (detailTab != "info") return@LaunchedEffect
         if (tenraiExtras != null) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiExtras = runCatching { TenraiExtrasStore.load(malId) }.getOrNull()
@@ -316,13 +317,13 @@ internal fun TitleStage(
     var themeTried by remember(detail.id) { mutableStateOf(false) }
     var playingTheme by remember(detail.id) { mutableStateOf<AnimeThemeClip?>(null) }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "details" || themeTried) return@LaunchedEffect
+        if (detailTab != "info" || themeTried) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
         themeTried = true
         themeClips = runCatching { AnimeThemesClient.themes(malId) }.getOrDefault(emptyList())
     }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "characters" || tenraiCharacters.isNotEmpty()) {
+        if (detailTab != "info" || tenraiCharacters.isNotEmpty()) {
             return@LaunchedEffect
         }
         val malId = detail.malId ?: return@LaunchedEffect
@@ -330,7 +331,7 @@ internal fun TitleStage(
             .getOrDefault(emptyList())
     }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "reviews" || tenraiReviews != null || reviewsLoading) {
+        if (detailTab != "info" || tenraiReviews != null || reviewsLoading) {
             return@LaunchedEffect
         }
         val malId = detail.malId ?: return@LaunchedEffect
@@ -455,8 +456,23 @@ internal fun TitleStage(
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val density = LocalDensity.current
     var pendingTabJump by remember(detail.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(openCommentsTab, detail.id) {
+        if (openCommentsTab) pendingTabJump = "comments"
+    }
     LaunchedEffect(pendingTabJump, detailTab, television) {
         val target = pendingTabJump ?: return@LaunchedEffect
+        if (target == "comments") {
+            pendingTabJump = null
+            repeat(8) {
+                val count = listState.layoutInfo.totalItemsCount
+                if (count > 4) {
+                    listState.animateScrollToItem(count - 1)
+                    return@LaunchedEffect
+                }
+                delay(40)
+            }
+            return@LaunchedEffect
+        }
         if (target != detailTab) return@LaunchedEffect
         pendingTabJump = null
         // Items before the tab bar: hero, play, overview (phone only).
@@ -1171,7 +1187,7 @@ internal fun TitleStage(
                     }
                 }
             }
-            if (detailTab == "episodes") item(key = "episodes", contentType = "episodes") {
+            if (detailTab != "info") item(key = "episodes", contentType = "episodes") {
                 if (detailLoading && episodeSlides.size <= 1 && detail.streamingEpisodes.isEmpty()) {
                     Column {
                         KittySectionHeading(title = "Episodes")
@@ -1213,7 +1229,7 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (detailTab == "episodes") {
+            if (detailTab != "info") {
                 val likeThis = detail.recommendations.filter { it.id != detail.id }.take(12)
                 if (related.isNotEmpty()) {
                     item(key = "episodes-related", contentType = "posters") {
@@ -1239,8 +1255,18 @@ internal fun TitleStage(
                         )
                     }
                 }
+                item(key = "comments", contentType = "comments") {
+                    CommentsSection(
+                        anilistId = detail.id.toLong(),
+                        episode = episode.takeIf { it > 0 },
+                        accountStore = accountStore,
+                        accountApi = accountApi,
+                        accountSync = accountSync,
+                        preferEpisodeScope = true,
+                    )
+                }
             }
-            if (detailTab == "characters") item(key = "characters", contentType = "people") {
+            if (detailTab == "info") item(key = "characters", contentType = "people") {
                 TitleCharacterGrid(
                     people = castWithVoice,
                     loading = detailLoading,
@@ -1248,7 +1274,7 @@ internal fun TitleStage(
                     onOpenVoiceActor = onOpenPerson,
                 )
             }
-            if (detailTab == "details") {
+            if (detailTab == "info") {
             item(key = "about", contentType = "about") {
                 if (detailLoading && !detail.detailLoaded) {
                     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md)) {
@@ -1274,19 +1300,19 @@ internal fun TitleStage(
                 }
             }
             val tenraiThemes = tenraiExtras?.themes
-            if (detailTab == "details" && tenraiThemes != null) {
+            if (detailTab == "info" && tenraiThemes != null) {
                 item(key = "themes", contentType = "themes") {
                     ThemeSection(tenraiThemes, themeClips) { playingTheme = it }
                 }
             }
             val malVideos = tenraiExtras?.videos.orEmpty()
-            if (detailTab == "details" && malVideos.isNotEmpty()) {
+            if (detailTab == "info" && malVideos.isNotEmpty()) {
                 item(key = "mal-videos", contentType = "videos") {
                     MalVideoRow(malVideos, onOpenUrl)
                 }
             }
             val malPictures = tenraiExtras?.pictures.orEmpty()
-            if (detailTab == "details" && malPictures.isNotEmpty()) {
+            if (detailTab == "info" && malPictures.isNotEmpty()) {
                 item(key = "mal-pictures", contentType = "gallery") {
                     MalPictureStrip(malPictures, onOpenUrl)
                 }
@@ -1301,25 +1327,25 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (detailTab == "details" && detail.tags.isNotEmpty()) {
+            if (detailTab == "info" && detail.tags.isNotEmpty()) {
                 item(key = "tags", contentType = "tags") {
                     KeywordRow(detail.tags)
                 }
             }
             }
-            if (detailTab == "details" && !art?.clips.isNullOrEmpty()) {
+            if (detailTab == "info" && !art?.clips.isNullOrEmpty()) {
                 item(key = "trailers", contentType = "trailers") {
                     TrailerRow(art?.clips.orEmpty(), onOpenUrl)
                 }
             }
             val malStaff = tenraiExtras?.staff.orEmpty()
-            if (detailTab == "details" && malStaff.isNotEmpty()) {
+            if (detailTab == "info" && malStaff.isNotEmpty()) {
                 item(key = "mal-staff", contentType = "people") {
                     MalStaffSection(malStaff, onOpenPerson)
                 }
             }
             if (
-                detailTab == "details" &&
+                detailTab == "info" &&
                 !detailLoading &&
                 detail.staff.isNotEmpty() &&
                 tenraiExtras?.staff.isNullOrEmpty()
@@ -1328,7 +1354,7 @@ internal fun TitleStage(
                     PeopleRow("Staff", detail.staff) { person = it to "staff" }
                 }
             }
-            if (detailTab == "details" && !art?.crew.isNullOrEmpty()) {
+            if (detailTab == "info" && !art?.crew.isNullOrEmpty()) {
                 item(key = "crew", contentType = "people") {
                     PeopleRow(
                         "Crew",
@@ -1339,7 +1365,7 @@ internal fun TitleStage(
                 }
             }
             val tmdbCast = art?.castList.orEmpty()
-            if (detailTab == "details" && tmdbCast.isNotEmpty()) {
+            if (detailTab == "info" && tmdbCast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
                     PeopleRow(
                         "Cast",
@@ -1359,17 +1385,17 @@ internal fun TitleStage(
                         )
                     }
                 }
-            } else if (detailTab == "details" && !detailLoading && cast.isNotEmpty()) {
+            } else if (detailTab == "info" && !detailLoading && cast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
                     PeopleRow("Cast", castWithVoice) { person = it to "character" }
                 }
             }
-            if (detailTab == "details" && !art?.providers.isNullOrEmpty()) {
+            if (detailTab == "info" && !art?.providers.isNullOrEmpty()) {
                 item(key = "watch", contentType = "watch") {
                     ProviderRow(art?.providers.orEmpty(), art?.providerLink, onOpenUrl)
                 }
             }
-            if (detailTab == "recommendations" && !art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
+            if (detailTab == "info" && !art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
                 item(key = "collection", contentType = "posters") {
                     PosterLane(
                         title = art?.collectionName ?: "Collection",
@@ -1392,7 +1418,7 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (detailTab == "recommendations" && related.isNotEmpty()) {
+            if (detailTab == "info" && related.isNotEmpty()) {
                 item(key = "related", contentType = "posters") {
                     PosterLane(
                         title = "Related",
@@ -1408,7 +1434,7 @@ internal fun TitleStage(
             val fromTmdb = art?.suggestions.orEmpty().filter { suggestion ->
                 suggestion.anilistId != detail.id && picks.none { it.id == suggestion.anilistId }
             }
-            if (detailTab == "recommendations" && (picks.isNotEmpty() || fromTmdb.isNotEmpty())) {
+            if (detailTab == "info" && (picks.isNotEmpty() || fromTmdb.isNotEmpty())) {
                 item(key = "recs", contentType = "posters") {
                     PosterLane(
                         title = "More like this",
@@ -1434,7 +1460,7 @@ internal fun TitleStage(
                 }
             }
             val malRecs = tenraiExtras?.recommendations.orEmpty()
-            if (detailTab == "recommendations" && malRecs.isNotEmpty()) {
+            if (detailTab == "info" && malRecs.isNotEmpty()) {
                 item(key = "mal-recs", contentType = "posters") {
                     PosterLane(
                         title = "MAL users recommend",
@@ -1452,7 +1478,7 @@ internal fun TitleStage(
                 }
             }
             if (
-                detailTab == "recommendations" &&
+                detailTab == "info" &&
                 related.isEmpty() &&
                 art?.collectionItems.isNullOrEmpty() &&
                 detail.recommendations.none { it.id != detail.id } &&
@@ -1469,7 +1495,7 @@ internal fun TitleStage(
                 }
             }
             if (
-                detailTab == "details" &&
+                detailTab == "info" &&
                 tenraiExtras?.stats == null &&
                 (detail.scoreDistribution.isNotEmpty() || detail.rankings.isNotEmpty())
             ) {
@@ -1478,12 +1504,12 @@ internal fun TitleStage(
                 }
             }
             val malStats = tenraiExtras?.stats
-            if (detailTab == "details" && malStats != null) {
+            if (detailTab == "info" && malStats != null) {
                 item(key = "mal-stats", contentType = "stats") {
                     MalCommunitySection(malStats)
                 }
             }
-            if (detailTab == "details") item(key = "links", contentType = "links") {
+            if (detailTab == "info") item(key = "links", contentType = "links") {
                 LinkRow(
                     detail = detail,
                     art = art,
@@ -1491,17 +1517,7 @@ internal fun TitleStage(
                     external = tenraiExtras?.links.orEmpty(),
                 )
             }
-            if (detailTab == "comments") item(key = "comments", contentType = "comments") {
-                CommentsSection(
-                    anilistId = detail.id.toLong(),
-                    episode = episode.takeIf { it > 0 },
-                    accountStore = accountStore,
-                    accountApi = accountApi,
-                    accountSync = accountSync,
-                    preferEpisodeScope = true,
-                )
-            }
-            if (detailTab == "reviews") item(key = "reviews", contentType = "reviews") {
+            if (detailTab == "info") item(key = "reviews", contentType = "reviews") {
                 TenraiReviewList(
                     reviews = tenraiReviews,
                     loading = reviewsLoading,
@@ -4434,11 +4450,7 @@ private fun TitleSectionTabs(
     val palette = LocalKittyPalette.current
     val tabs = listOf(
         "episodes" to "Episodes",
-        "details" to "Details",
-        "characters" to "Characters",
-        "reviews" to "Reviews",
-        "recommendations" to "Similar",
-        "comments" to "Comments",
+        "info" to "Info",
     )
     val selectedIndex = tabs.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val rowState = rememberLazyListState()
