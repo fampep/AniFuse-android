@@ -4,16 +4,11 @@
 package site.anikitty.app.ui.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,35 +114,26 @@ internal fun PlayerWatchBelow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (!isMovie && onPickEpisode != null && episode < total) {
+                        Text(
+                            "Next",
+                            color = palette.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .spacePress { onPickEpisode(episode + 1) }
+                                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                        )
+                    }
                     Text(
                         "Fullscreen",
                         color = palette.muted,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
-                        textAlign = TextAlign.End,
                         modifier = Modifier
                             .spacePress(onExpandTheater)
                             .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
                     )
-                }
-                if (!isMovie && positionFraction.isFinite() && positionFraction > 0.02f) {
-                    val track = RoundedCornerShape(999.dp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .height(4.dp)
-                            .clip(track)
-                            .background(Color.Black)
-                            .border(0.5.dp, Color.White.copy(alpha = 0.16f), track),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(Color.White),
-                        )
-                    }
                 }
             }
         }

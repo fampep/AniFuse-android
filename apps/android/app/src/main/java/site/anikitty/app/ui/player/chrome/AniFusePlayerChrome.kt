@@ -15,6 +15,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -66,6 +68,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -681,46 +685,70 @@ private fun Modifier.flatPlayerDock(shape: Shape): Modifier = this
     .border(0.5.dp, Color.White.copy(alpha = 0.28f), shape)
 
 /**
- * Controls for the 16:9 phone stage. Stays on the video. Fullscreen is a
- * button, not the default layout.
+ * Controls for the 16:9 phone stage. Time, seek, and next stay on the video.
+ * Fullscreen is a button, not the default layout.
  */
 @Composable
 internal fun PortraitStageDock(
     playing: Boolean,
-    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    seekStepSeconds: Int,
     onPlayPause: () -> Unit,
+    onSeekBack: () -> Unit,
+    onSeekForward: () -> Unit,
+    onNext: (() -> Unit)?,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: (Float) -> Unit,
     onFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val fraction = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .flatPlayerDock(shape)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        val track = RoundedCornerShape(999.dp)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(track)
-                .background(Color.White.copy(alpha = 0.16f)),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .background(Color.White),
+            Text(
+                formatPlayerClock(positionMs),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlatScrubber(
+                fraction = fraction,
+                enabled = durationMs > 0L,
+                onScrub = onScrub,
+                onScrubFinished = onScrubFinished,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+            )
+            Text(
+                formatPlayerClock(durationMs),
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
             )
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
+            DockMark("-$seekStepSeconds", "Back $seekStepSeconds seconds", onSeekBack)
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -734,7 +762,22 @@ internal fun PortraitStageDock(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
+            DockMark("+$seekStepSeconds", "Forward $seekStepSeconds seconds", onSeekForward)
+            if (onNext != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .spacePress(onNext),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.SkipNext,
+                        contentDescription = "Next episode",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -749,5 +792,83 @@ internal fun PortraitStageDock(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DockMark(label: String, description: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .semantics { contentDescription = description }
+            .spacePress(onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun FlatScrubber(
+    fraction: Float,
+    enabled: Boolean,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shown = fraction.coerceIn(0f, 1f)
+    val track = RoundedCornerShape(999.dp)
+    BoxWithConstraints(
+        modifier
+            .height(22.dp)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun at(x: Float): Float {
+                        val width = size.width.toFloat()
+                        if (width <= 0f) return 0f
+                        return (x / width).coerceIn(0f, 1f)
+                    }
+                    var latest = at(down.position.x)
+                    onScrub(latest)
+                    down.consume()
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        latest = at(change.position.x)
+                        onScrub(latest)
+                    }
+                    onScrubFinished(latest)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val thumb = 8.dp
+        val travel = (maxWidth - thumb).coerceAtLeast(0.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(track)
+                .background(Color.White.copy(alpha = 0.16f)),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth(shown)
+                .height(3.dp)
+                .clip(track)
+                .background(Color.White),
+        )
+        Box(
+            Modifier
+                .padding(start = travel * shown)
+                .size(thumb)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
     }
 }

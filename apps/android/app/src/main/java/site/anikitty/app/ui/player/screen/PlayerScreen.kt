@@ -794,8 +794,9 @@ fun PlayerScreen(
         delay(12_000)
         showAudioSwitch = false
     }
-    LaunchedEffect(stageChrome, playing, theater) {
-        if (!stageChrome || !playing || theater) return@LaunchedEffect
+    var stagePoke by remember { mutableIntStateOf(0) }
+    LaunchedEffect(stageChrome, playing, theater, scrubbing, stagePoke) {
+        if (!stageChrome || !playing || theater || scrubbing) return@LaunchedEffect
         delay(2_800)
         stageChrome = false
     }
@@ -6267,15 +6268,65 @@ fun PlayerScreen(
                         detectTapGestures(onTap = { stageChrome = !stageChrome })
                     },
             ) {
-                if (stageChrome || !playing) {
+                if (stageChrome || !playing || scrubbing) {
                     PortraitStageDock(
                         playing = playing,
-                        progress = if (durationMs > 0L) {
-                            (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        positionMs = if (scrubbing && durationMs > 0L) {
+                            (scrubValue * durationMs).toLong()
                         } else {
-                            0f
+                            positionMs
                         },
-                        onPlayPause = { toggleOnScreen() },
+                        durationMs = durationMs,
+                        seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
+                        onPlayPause = {
+                            toggleOnScreen()
+                            stageChrome = true
+                            stagePoke++
+                        },
+                        onSeekBack = {
+                            seekBy(-seekStepMs.toLong(), revealControls = false)
+                            stageChrome = true
+                            stagePoke++
+                        },
+                        onSeekForward = {
+                            seekBy(seekStepMs.toLong(), revealControls = false)
+                            stageChrome = true
+                            stagePoke++
+                        },
+                        onNext = if (onNextEpisode != null && episode < totalEpisodes) {
+                            {
+                                goNextEpisode()
+                                stageChrome = true
+                            }
+                        } else {
+                            null
+                        },
+                        onScrub = {
+                            scrubbing = true
+                            scrubValue = it
+                            stageChrome = true
+                        },
+                        onScrubFinished = { fraction ->
+                            val p = activePlayer
+                            val raw = (fraction * durationMs).toLong()
+                            val target = if (p != null) {
+                                safeSeekTarget(raw, p.duration, durationMs)
+                            } else {
+                                raw.coerceAtLeast(0L)
+                            }
+                            seekPlayerCastAware(p, castHelper, target)
+                            val seekStamp = System.currentTimeMillis()
+                            phoneSeekArmedAt = seekStamp
+                            if (isCasting) castSeekArmedAt = seekStamp
+                            playhead.ms = target
+                            positionMs = target
+                            resumeAtMs = target
+                            didSeekStart = false
+                            allowHistoryFallback = false
+                            scrubbing = false
+                            stageChrome = true
+                            stagePoke++
+                        },
                         onFullscreen = { enterTheater() },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
