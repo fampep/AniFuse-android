@@ -370,11 +370,6 @@ private fun GifPickerDialog(
                             modifier = Modifier
                                 .height(96.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
-                                    ),
-                                )
                                 .clickable { onPick(gif.url) },
                             contentAlignment = Alignment.Center,
                         ) {

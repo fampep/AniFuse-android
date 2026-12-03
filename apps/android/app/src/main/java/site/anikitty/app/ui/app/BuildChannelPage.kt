@@ -316,8 +316,8 @@ fun BuildChannelPage(onBack: () -> Unit) {
                     "●",
                     color = when {
                         loading -> palette.faint
-                        healthy -> Color(0xFF3DDC84)
-                        else -> Color(0xFFFF9F1C)
+                        healthy -> Color(0xFFFFFFFF)
+                        else -> Color(0xFFA1A1A1)
                     },
                     fontSize = 9.sp,
                 )
@@ -350,8 +350,8 @@ fun BuildChannelPage(onBack: () -> Unit) {
                     val buildingNow = pulse.building != null
                     val dotColor = when {
                         buildingNow -> palette.accent
-                        active.status == "success" -> Color(0xFF3DDC84)
-                        active.status == "failure" || active.status == "cancelled" -> Color(0xFFFF5C5C)
+                        active.status == "success" -> Color(0xFFFFFFFF)
+                        active.status == "failure" || active.status == "cancelled" -> Color(0xFF707070)
                         else -> palette.muted
                     }
                     val activeTitle = active.title.ifBlank {
@@ -678,11 +678,6 @@ private fun ChannelCard(
                     Modifier
                         .clip(shape)
                         .background(palette.accent)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-                            ),
-                        )
                         .border(0.6.dp, palette.accent.copy(alpha = 0.60f), shape)
                 } else {
                     Modifier.kittyFloatingChrome(shape = shape, elevation = 10.dp)

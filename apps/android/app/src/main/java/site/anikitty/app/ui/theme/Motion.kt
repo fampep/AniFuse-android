@@ -36,10 +36,9 @@ fun prefersReducedMotion(): Boolean {
 /** Soft moving highlight used while a poster, banner, or row is still loading. */
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
-    val palette = LocalKittyPalette.current
     val reduced = prefersReducedMotion()
-    val base = if (palette.dark) Color(0xFF151515) else Color(0xFFE6E6E3)
-    val highlight = if (palette.dark) Color(0xFF2E2E2E) else Color(0xFFF7F7F5)
+    val base = KittyMono.Carbon
+    val highlight = KittyMono.Line
     val labeled = modifier.semantics { contentDescription = "Loading" }
     if (reduced) {
         androidx.compose.foundation.layout.Box(labeled.background(base))

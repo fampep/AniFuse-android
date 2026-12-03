@@ -542,7 +542,7 @@ fun ExtensionStoreFeed(
                                         modifier = Modifier
                                             .clip(pulseShape)
                                             .background(
-                                                if (selected) Color(0xE6101012) else Color(0xCC141416),
+                                                if (selected) Color(0xE6101010) else Color(0xCC151515),
                                             )
                                             .background(
                                                 Brush.verticalGradient(

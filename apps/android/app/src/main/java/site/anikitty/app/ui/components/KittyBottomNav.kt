@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,6 +60,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
@@ -70,25 +73,29 @@ data class KittyNavTab(
 )
 
 private data class DockColors(
+    val surface: Color,
     val selected: Color,
+    val selectedInk: Color,
     val idle: Color,
     val ink: Color,
 )
 
 @Composable
 private fun dockColors(): DockColors {
-    // Selected tab is a solid white pill. Icons invert to black so the dock
-    // stays readable on the dark glass capsule.
+    // The home dock is a solid white pill. The selected tab is a black pill
+    // with white ink; idle tabs are #707070 on white. No frost, no sheen.
     return DockColors(
-        selected = Color.White,
-        idle = LocalKittyPalette.current.muted,
-        ink = Color.Black,
+        surface = KittyMono.White,
+        selected = KittyMono.Black,
+        selectedInk = KittyMono.White,
+        idle = KittyMono.Ash,
+        ink = KittyMono.Black,
     )
 }
 
 /**
- * Floating glass capsule. Shared Space gravity with Home/Title chrome,
- * with a spring-driven white pill under the selected tab.
+ * Flat white dock pill. A black pill springs under the selected tab and each
+ * tab dips on press, then springs back. Reduced motion snaps.
  */
 @Composable
 fun KittyBottomNav(
@@ -101,12 +108,11 @@ fun KittyBottomNav(
 ) {
     val view = LocalView.current
     val reduced = prefersReducedMotion()
-    val nightDock = LocalKittyPalette.current.dark
     val wide = LocalConfiguration.current.screenWidthDp >= 700
     // Labels are always on: the floating dock stays minimal but every
     // destination is readable without guessing the icon.
     val dock = dockColors()
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -118,11 +124,16 @@ fun KittyBottomNav(
         Box(
             modifier = Modifier
                 .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
-                .height(if (wide) 76.dp else 72.dp)
-                .kittyFloatingChrome(
+                .height(if (wide) 72.dp else 66.dp)
+                .shadow(
+                    elevation = 12.dp,
                     shape = shape,
-                    elevation = if (nightDock) 26.dp else 16.dp,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.6f),
+                    spotColor = Color.Black.copy(alpha = 0.45f),
                 )
+                .clip(shape)
+                .background(dock.surface)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
             if (tabs.isNotEmpty()) {
@@ -145,7 +156,7 @@ fun KittyBottomNav(
                         .width(tabWidth)
                         .fillMaxHeight()
                         .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(21.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(dock.selected),
                 )
             }
@@ -156,12 +167,19 @@ fun KittyBottomNav(
                 tabs.forEach { tab ->
                     val selected = tab.id == selectedId
                     val tint by animateColorAsState(
-                        targetValue = if (selected) dock.ink else dock.idle,
+                        targetValue = if (selected) dock.selectedInk else dock.idle,
                         animationSpec = if (reduced) snap() else tween(160),
                         label = "navTint",
                     )
+                    val tabInteraction = remember { MutableInteractionSource() }
+                    val pressed by tabInteraction.collectIsPressedAsState()
                     val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
+                        targetValue = when {
+                            reduced -> 1f
+                            pressed -> 0.9f
+                            selected -> 1.04f
+                            else -> 1f
+                        },
                         animationSpec = if (reduced) {
                             snap()
                         } else {
@@ -182,7 +200,7 @@ fun KittyBottomNav(
                                 contentDescription = tab.label
                             }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = tabInteraction,
                                 indication = null,
                                 onClick = {
                                     if (!selected) KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
@@ -212,7 +230,7 @@ fun KittyBottomNav(
                                         .clip(CircleShape)
                                         .border(
                                             width = if (selected) 1.5.dp else 0.dp,
-                                            color = if (selected) dock.ink else Color.Transparent,
+                                            color = if (selected) dock.selectedInk else Color.Transparent,
                                             shape = CircleShape,
                                         ),
                                 )
@@ -228,7 +246,8 @@ fun KittyBottomNav(
                             Text(
                                 tab.label,
                                 color = tint,
-                                fontSize = if (selected) 10.sp else 9.sp,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.1.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                             )
@@ -251,7 +270,7 @@ fun KittySideNav(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dock = dockColors()
+    // The side rail is the black dock: white pill on focus/selection, black ink on it.
     val palette = LocalKittyPalette.current
     val view = LocalView.current
     val sideShape = RoundedCornerShape(22.dp)
@@ -286,10 +305,10 @@ fun KittySideNav(
                     .fillMaxWidth()
                     .onFocusChanged { focused = it.hasFocus }
                     .clip(shape)
-                    .background(if (focused || selected) dock.selected else Color.Transparent)
+                    .background(if (focused || selected) KittyMono.White else Color.Transparent)
                     .border(
                         width = if (selected && !focused) 1.dp else 0.dp,
-                        color = if (selected && !focused) dock.selected else Color.Transparent,
+                        color = if (selected && !focused) KittyMono.White else Color.Transparent,
                         shape = shape,
                     )
                     .clickable {
@@ -303,12 +322,12 @@ fun KittySideNav(
                 Icon(
                     imageVector = if (selected) tab.selectedIcon else tab.icon,
                     contentDescription = null,
-                    tint = if (focused || selected) dock.ink else dock.idle,
+                    tint = if (focused || selected) KittyMono.Black else KittyMono.Silver,
                     modifier = Modifier.size(22.dp),
                 )
                 Text(
                     tab.label,
-                    color = if (focused || selected) dock.ink else dock.idle,
+                    color = if (focused || selected) KittyMono.Black else KittyMono.Silver,
                     fontSize = 15.sp,
                     fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -329,8 +348,8 @@ fun KittyRoundIconButton(
             .size(42.dp)
             .spacePress(onClick)
             .clip(CircleShape)
-            .background(Color(0xE6141418))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+            .background(KittyMono.Black)
+            .border(0.5.dp, KittyMono.Hairline, CircleShape),
         contentAlignment = Alignment.Center,
         content = { content() },
     )

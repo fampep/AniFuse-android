@@ -327,11 +327,6 @@ internal fun CastMiniControllerBar(
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White.copy(alpha = 0.08f))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
-                            ),
-                        )
                         .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
                 ) {
                     if (!snapshot.coverImageUrl.isNullOrBlank()) {

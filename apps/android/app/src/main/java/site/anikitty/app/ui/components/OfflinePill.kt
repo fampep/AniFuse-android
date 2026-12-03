@@ -57,7 +57,7 @@ fun OfflinePill(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFFC46B)),
+                    .background(Color(0xFFA1A1A1)),
             )
             Text(
                 "No connection — showing saved data",

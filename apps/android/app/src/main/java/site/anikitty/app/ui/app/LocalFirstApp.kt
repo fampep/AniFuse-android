@@ -4558,7 +4558,7 @@ private fun KittySearchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF0E1016))
+            .background(Color(0xFF101010))
             .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape)
             .clickable(onClick = onClick)
             .padding(8.dp),
@@ -4572,7 +4572,7 @@ private fun KittySearchRow(
                 .width(72.dp)
                 .aspectRatio(0.7f)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF141416)),
+                .background(Color(0xFF151515)),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -4848,7 +4848,7 @@ private fun PersonRow(title: String, people: List<site.anikitty.app.data.anilist
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1E1E20))
+                            .background(Color(0xFF1C1C1C))
                             .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape),
                         contentScale = ContentScale.Crop,
                     )

@@ -472,7 +472,7 @@ private fun PreviewTabletPortrait() = MenuPreview(sheet = false)
 
 @Composable
 private fun MenuPreview(sheet: Boolean) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1A))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF1C1C1C))) {
         PlayerMenuFrame(
             theater = !sheet,
             page = PlayerMenuPage.Root,

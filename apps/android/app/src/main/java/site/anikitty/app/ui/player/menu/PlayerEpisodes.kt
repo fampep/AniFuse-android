@@ -212,7 +212,7 @@ private fun EpisodeRangeChip(
                 expanded = open,
                 onDismissRequest = { open = false },
                 shape = RoundedCornerShape(16.dp),
-                containerColor = Color(0xFF16171C),
+                containerColor = Color(0xFF151515),
             ) {
                 blocks.forEachIndexed { index, range ->
                     DropdownMenuItem(
@@ -437,12 +437,7 @@ internal fun PlayerValueCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xCC101012))
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-                ),
-            )
+            .background(Color(0xCC101010))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -621,7 +616,7 @@ private fun ActionCircle(
                     if (active) {
                         Color.White.copy(alpha = 0.94f)
                     } else {
-                        Color(0xCC141416)
+                        Color(0xCC151515)
                     },
                 )
                 .background(

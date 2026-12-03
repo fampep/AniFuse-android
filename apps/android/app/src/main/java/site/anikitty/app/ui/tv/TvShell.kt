@@ -89,9 +89,9 @@ private data class TvDestination(
     val label: String,
 )
 
-private val TvInk = Color(0xFF0A0A0A)
-private val TvText = Color(0xFFEDEDED)
-private val TvMuted = Color(0xFFEDEDED).copy(alpha = 0.75f)
+private val TvInk = Color(0xFF080808)
+private val TvText = Color(0xFFFFFFFF)
+private val TvMuted = Color(0xFFA1A1A1)
 private val TvChip = Color.White.copy(alpha = 0.14f)
 
 /**

@@ -5390,7 +5390,7 @@ fun PlayerScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC101012))
+                            .background(Color(0xCC101010))
                             .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -6380,7 +6380,7 @@ fun PlayerScreen(
                 scaleY = playerBackPose.scale
             }
             .offset { androidx.compose.ui.unit.IntOffset(0, dismissY.toInt()) }
-            .background(Color(0xFF0B0C0E)),
+            .background(Color(0xFF080808)),
     ) {
         // AniFuse fullscreen chrome only — old page bar / 16:9 card / shelf gone.
         VideoStage(modifier = Modifier.weight(1f).then(stageModifier))

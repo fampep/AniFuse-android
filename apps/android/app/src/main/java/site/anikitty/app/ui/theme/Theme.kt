@@ -22,31 +22,46 @@ import site.anikitty.app.R
 
 /**
  * AniFuse canvas — strictly monochrome. Artwork supplies the colour;
- * chrome stays black, white, and grey.
+ * chrome only ever uses the eight steps in [KittyMono].
  */
-val KittyInk = Color(0xFF05070B)
-val KittyPage = Color(0xFF05070B)
-val KittySurface = Color(0xFF0E1016)
-val KittySurfaceElevated = Color(0xFF141821)
-val KittyGlass = Color(0xFF0B0E14)
-val KittyGlassStrong = Color(0xFF161B24)
-val KittyText = Color(0xFFF1F1F2)
-val KittyMuted = Color(0xFF8B8F9A)
-val KittyFaint = Color(0xFF5F6470)
-val KittyDisabled = Color(0xFF4A4F5A)
-val KittyOutline = Color(0xFF232833)
-val KittyOutlineSoft = Color(0xFF232833)
+object KittyMono {
+    val Black = Color(0xFF080808)
+    val Coal = Color(0xFF101010)
+    val Carbon = Color(0xFF151515)
+    val Graphite = Color(0xFF1C1C1C)
+    val Line = Color(0xFF292929)
+    val Ash = Color(0xFF707070)
+    val Silver = Color(0xFFA1A1A1)
+    val White = Color(0xFFFFFFFF)
+
+    /** Hairline on a solid black dock or control bar. */
+    val Hairline = Color.White.copy(alpha = 0.22f)
+}
+
+val KittyInk = KittyMono.Black
+val KittyPage = KittyMono.Black
+val KittySurface = KittyMono.Coal
+val KittySurfaceElevated = KittyMono.Carbon
+val KittyGlass = KittyMono.Coal
+val KittyGlassStrong = KittyMono.Graphite
+val KittyText = KittyMono.White
+val KittyMuted = KittyMono.Silver
+val KittyFaint = KittyMono.Ash
+val KittyDisabled = KittyMono.Ash
+val KittyOutline = KittyMono.Line
+val KittyOutlineSoft = KittyMono.Line
 
 /** Selected controls are solid white with ink text. No hue accent. */
-val KittyAccent = Color.White
-val KittyAccentGlow = Color.White
-val KittyOnAccent = Color.Black
+val KittyAccent = KittyMono.White
+val KittyAccentGlow = KittyMono.White
+val KittyOnAccent = KittyMono.Black
 
-val KittyNavPillSurface = Color(0xFF0B0E14)
-val KittyNavPillBorder = Color(0xFF232833)
-val KittyNavPillSelected = KittyAccent
-val KittyNavPillSelectedContent = KittyOnAccent
-val KittyNavPillContent = Color(0xFF8B8F9A)
+/** The home dock is a solid white pill; the selected tab is a black pill. */
+val KittyNavPillSurface = KittyMono.White
+val KittyNavPillBorder = KittyMono.White
+val KittyNavPillSelected = KittyMono.Black
+val KittyNavPillSelectedContent = KittyMono.White
+val KittyNavPillContent = KittyMono.Ash
 
 val KittyAmbientWash = Color.Transparent
 
@@ -57,38 +72,38 @@ val KittyPageFlatBrush: Brush
     )
 
 /**
- * Soft-black atmosphere. A one-step lift at the top, still monochrome.
- * Artwork stays the only source of colour.
+ * One grey step at the top fading to the page. Still inside the palette;
+ * artwork stays the only source of colour.
  */
 val KittyPageGlassBrush: Brush
     get() = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF12161F),
-            Color(0xFF0B0E14),
-            Color(0xFF070A10),
-            Color(0xFF05070B),
-        ),
+        0f to KittyMono.Coal,
+        0.35f to KittyMono.Black,
+        1f to KittyMono.Black,
     )
 
 fun kittyPageBrush(glass: Boolean): Brush =
     if (glass) KittyPageGlassBrush else KittyPageFlatBrush
 
 object PlayerChrome {
-    val Paper = Color(0xFFF5F7FA)
-    val Ink = Color(0xFF000000)
-    val Graphite = Paper.copy(alpha = 0.72f)
-    val Faint = Paper.copy(alpha = 0.42f)
-    val Smoke = Color(0xCC000000)
-    val Sheet = Color(0xF2151515)
-    val SheetStroke = Color(0xFF292929)
-    val RowSelected = Color.White.copy(alpha = 0.12f)
-    val Disc = Color(0xFF1A1A1A)
-    val DiscStroke = Color.White.copy(alpha = 0.16f)
-    val DiscLarge = Color(0xFF222222)
+    val Paper = KittyMono.White
+    val Ink = KittyMono.Black
+    val Graphite = KittyMono.Silver
+    val Faint = KittyMono.Ash
+    val Smoke = Color(0xCC080808)
+    /** Control bars are flat: solid black with a white hairline. */
+    val Sheet = KittyMono.Carbon
+    val SheetStroke = KittyMono.Line
+    val Bar = KittyMono.Black
+    val BarStroke = KittyMono.Hairline
+    val RowSelected = KittyMono.Graphite
+    val Disc = KittyMono.Coal
+    val DiscStroke = KittyMono.Hairline
+    val DiscLarge = KittyMono.Graphite
     val Accent = KittyAccent
     val Progress = KittyAccent
     val ProgressGlow = Color.White.copy(alpha = 0.35f)
-    val TrackGlass = Color(0xFF2C2C2C)
+    val TrackGlass = KittyMono.Line
     val MarkerIntro = Color.White.copy(alpha = 0.55f)
     val MarkerCredits = Paper.copy(alpha = 0.35f)
     val MarkerRecap = Paper.copy(alpha = 0.45f)
@@ -112,23 +127,11 @@ val KittyDarkPalette = KittyPalette(
     text = KittyText,
     muted = KittyMuted,
     faint = KittyFaint,
-    surface = Color(0xFF0E1016),
+    surface = KittySurface,
     hairline = KittyOutlineSoft,
     accent = KittyAccent,
     onAccent = KittyOnAccent,
     dark = true,
-)
-
-val KittyLightPalette = KittyPalette(
-    page = Color(0xFFF3F3F1),
-    text = Color(0xFF141414),
-    muted = Color(0xFF5E5E5E),
-    faint = Color(0xFF8A8A8A),
-    surface = Color(0xFFFFFFFF),
-    hairline = Color(0x14141414),
-    accent = Color(0xFF141414),
-    onAccent = Color(0xFFFFFFFF),
-    dark = false,
 )
 
 val LocalKittyPalette = staticCompositionLocalOf { KittyDarkPalette }
@@ -144,7 +147,12 @@ private val DarkColors = darkColorScheme(
     onSurface = KittyText,
     onSurfaceVariant = KittyMuted,
     outline = KittyOutline,
-    error = Color(0xFFE8E8E8),
+    error = KittyMono.White,
+    surfaceVariant = KittySurfaceElevated,
+    outlineVariant = KittyOutline,
+    surfaceContainer = KittySurface,
+    surfaceContainerHigh = KittySurfaceElevated,
+    surfaceContainerHighest = KittyGlassStrong,
 )
 
 /** Brand type — the same Plus Jakarta Sans family the website uses. */
@@ -263,13 +271,14 @@ private val KittyTypography = Typography(
 fun AniKittyTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     LookState.ensure(context)
-    // AniFuse is a black-and-white product. System light mode does not
-    // introduce a second palette or a coloured accent.
+    // AniFuse is a black-and-white product. There is no light theme: system
+    // light mode does not introduce a second palette or a coloured accent.
     val glassLook = LookState.look != "amoled"
     val palette = KittyDarkPalette.copy(
         accent = KittyAccent,
         onAccent = KittyOnAccent,
-        surface = if (glassLook) KittySurface else Color(0xFF101010),
+        surface = KittySurface,
+        dark = true,
     )
     CompositionLocalProvider(LocalKittyPalette provides palette) {
         MaterialTheme(

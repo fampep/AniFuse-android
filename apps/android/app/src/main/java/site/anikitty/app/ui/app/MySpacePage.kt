@@ -1618,8 +1618,8 @@ private fun FavoriteRow(
                 }
                 if (score != null) {
                     val scoreColor = when {
-                        score > 75 -> Color(0xFF4CAF50)
-                        score > 50 -> Color(0xFFFFC107)
+                        score > 75 -> Color(0xFFFFFFFF)
+                        score > 50 -> Color(0xFFA1A1A1)
                         else -> palette.text
                     }
                     Box(

@@ -2,12 +2,12 @@
 <resources>
     <!-- AppCompat parent required so MediaRouteButton / Cast dialogs inflate cleanly. -->
     <style name="Theme.AniKitty" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">#05070B</item>
-        <item name="android:statusBarColor">#05070B</item>
-        <item name="android:navigationBarColor">#05070B</item>
+        <item name="android:windowBackground">#080808</item>
+        <item name="android:statusBarColor">#080808</item>
+        <item name="android:navigationBarColor">#080808</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="colorPrimary">#FFFFFF</item>
-        <item name="colorPrimaryDark">#05070B</item>
+        <item name="colorPrimaryDark">#080808</item>
         <item name="colorAccent">#FFFFFF</item>
     </style>
 

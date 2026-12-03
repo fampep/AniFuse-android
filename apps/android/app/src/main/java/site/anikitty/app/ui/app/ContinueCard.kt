@@ -526,7 +526,7 @@ fun ContinueWatchCard(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF151A23), Color(0xFF0B0E14)),
+                                listOf(Color(0xFF151515), Color(0xFF101010)),
                             ),
                         ),
                     contentAlignment = Alignment.Center,
@@ -578,12 +578,7 @@ fun ContinueWatchCard(
                     letterSpacing = 0.5.sp,
                     modifier = Modifier
                         .clip(epShape)
-                        .background(Color(0xE6101012))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                            ),
-                        )
+                        .background(Color(0xE6101010))
                         .border(1.dp, Color.White.copy(alpha = 0.28f), epShape)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .clearAndSetSemantics { },

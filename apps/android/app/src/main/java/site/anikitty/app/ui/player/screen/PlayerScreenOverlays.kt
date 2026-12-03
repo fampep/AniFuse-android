@@ -170,7 +170,7 @@ internal fun PlayerVolumeHint(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFFF5252)),
+                .background(Color(0xFFFFFFFF)),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -182,7 +182,7 @@ internal fun PlayerVolumeHint(
         Spacer(Modifier.width(8.dp))
         Text(
             "Turn up ›",
-            color = Color(0xFFFF9F43),
+            color = Color(0xFFFFFFFF),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
         )
@@ -209,7 +209,7 @@ internal fun PlayerNoAudioHint(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFFF9F43)),
+                .background(Color(0xFFFFFFFF)),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -221,7 +221,7 @@ internal fun PlayerNoAudioHint(
         Spacer(Modifier.width(8.dp))
         Text(
             "Change source ›",
-            color = Color(0xFFFF9F43),
+            color = Color(0xFFFFFFFF),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
         )

@@ -219,7 +219,7 @@ internal fun HistoryFeed(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF0E1016))
+                        .background(Color(0xFF101010))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -334,8 +334,8 @@ internal fun HistoryFeed(
                     cursorColor = KittyText,
                     focusedBorderColor = Color.White.copy(alpha = 0.28f),
                     unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
-                    focusedContainerColor = Color(0xFF0E1016),
-                    unfocusedContainerColor = Color(0xFF0E1016),
+                    focusedContainerColor = Color(0xFF101010),
+                    unfocusedContainerColor = Color(0xFF101010),
                 ),
                 shape = RoundedCornerShape(16.dp),
             )

@@ -147,7 +147,7 @@ internal fun SeekPreview(
                                 .fillMaxWidth()
                                 .height(cardHeight)
                                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                                .background(Color(0xCC101012)),
+                                .background(Color(0xCC101010)),
                         ) {
                             Crossfade(
                                 targetState = if (frame != null) frameKey else Long.MIN_VALUE,

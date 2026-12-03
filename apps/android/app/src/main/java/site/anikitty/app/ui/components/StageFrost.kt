@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -25,25 +24,16 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import site.anikitty.app.ui.theme.LocalKittyPalette
 
 internal val LocalStageHaze = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalStageBackPose = compositionLocalOf { StageBackPose.Rest }
 
 private val NightFrost = HazeStyle(
-    backgroundColor = Color(0xFF101010),
-    tint = HazeTint(Color(0xB3101010)),
-    blurRadius = 28.dp,
-    noiseFactor = 0.08f,
+    backgroundColor = Color(0xFF080808),
+    tint = HazeTint(Color(0xCC080808)),
+    blurRadius = 24.dp,
+    noiseFactor = 0f,
     fallbackTint = HazeTint(Color(0xE6101010)),
-)
-
-private val DayFrost = HazeStyle(
-    backgroundColor = Color(0xFFF7F7F5),
-    tint = HazeTint(Color.White.copy(alpha = 0.55f)),
-    blurRadius = 28.dp,
-    noiseFactor = 0.04f,
-    fallbackTint = HazeTint(Color.White.copy(alpha = 0.94f)),
 )
 
 /**
@@ -71,30 +61,23 @@ internal fun Modifier.stageHazeSource(): Modifier {
 }
 
 /**
- * Real backdrop blur on API 31+ when the device is not low-RAM.
- * Older releases and low-RAM phones get the monochrome scrim instead of a hole.
+ * The one glass surface left in AniFuse. Use it only on chrome that floats over
+ * artwork at the top of a page (a header cluster over a hero). Docks and control
+ * bars never use it: they are flat. Real backdrop blur on API 31+ when the
+ * device is not low-RAM; otherwise a solid #080808 scrim. No sheen, no light variant.
  */
 @Composable
 internal fun Modifier.stageFrosted(shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val night = LocalKittyPalette.current.dark
     val state = LocalStageHaze.current
     val blur = frostBlurEnabled()
     val frosted = if (state != null) {
-        this.clip(shape).hazeEffect(state, if (night) NightFrost else DayFrost) {
+        this.clip(shape).hazeEffect(state, NightFrost) {
             blurEnabled = blur
         }
     } else {
-        this.clip(shape).background(if (night) StageGlassFill else Color.White.copy(alpha = 0.96f))
+        this.clip(shape).background(StageGlassFill)
     }
-    val sheen = if (night) 0.16f else 0.42f
-    val stroke = if (night) Color.White.copy(alpha = 0.22f) else LocalKittyPalette.current.hairline
-    return frosted
-        .background(
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = sheen), Color.Transparent),
-            ),
-        )
-        .border(0.5.dp, stroke, shape)
+    return frosted.border(0.5.dp, StageGlassStroke, shape)
 }
 
 @Composable

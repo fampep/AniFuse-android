@@ -354,12 +354,7 @@ internal fun AniListProfileCard(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(cardShape)
-                .background(if (onBanner) Color(0xCC0A0A0C) else KittyGlass)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-                    ),
-                )
+                .background(if (onBanner) Color(0xCC080808) else KittyGlass)
                 .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
                 .border(0.5.dp, if (onBanner) Color.White.copy(alpha = 0.08f) else palette.hairline, cardShape),
         ) {
@@ -1705,11 +1700,6 @@ internal fun SettingsHubRow(
                         .size(44.dp)
                         .clip(RoundedCornerShape(15.dp))
                         .background(Color.White.copy(alpha = 0.08f))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
-                            ),
-                        )
                         .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(15.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1767,11 +1757,6 @@ private fun ThemeModeChip(
                     Modifier
                         .clip(shape)
                         .background(palette.accent)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-                            ),
-                        )
                         .border(0.6.dp, palette.accent.copy(alpha = 0.60f), shape)
                 } else {
                     Modifier.kittyGlassRail(shape = shape, elevation = 6.dp)

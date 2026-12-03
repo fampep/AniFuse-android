@@ -294,7 +294,7 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
     val statusColor = when {
         health == null -> palette.muted
         ok -> KittyAccent
-        else -> Color(0xFFE53935)
+        else -> Color(0xFF707070)
     }
     Column(
         modifier = Modifier
@@ -350,7 +350,7 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
 private fun ProviderRow(provider: AnifuseProvider) {
     val palette = LocalKittyPalette.current
     val statusColor = when {
-        provider.down -> Color(0xFFE53935)
+        provider.down -> Color(0xFF707070)
         provider.degraded -> palette.muted
         else -> KittyAccent
     }

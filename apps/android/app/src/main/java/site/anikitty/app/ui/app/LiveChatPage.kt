@@ -755,8 +755,8 @@ private fun ChatAvatar(name: String, avatarUrl: String, size: Dp = 30.dp) {
     val palette = LocalKittyPalette.current
     val color = remember(name) {
         val colors = listOf(
-            Color(0xFFE07A5F), Color(0xFF3D8B8B), Color(0xFF6C7A89),
-            Color(0xFFB56576), Color(0xFF5B8C5A), Color(0xFF9A6FB0),
+            Color(0xFF1C1C1C), Color(0xFF292929), Color(0xFF151515),
+            Color(0xFF292929), Color(0xFF1C1C1C), Color(0xFF151515),
         )
         colors[(name.hashCode() and 0x7fffffff) % colors.size]
     }

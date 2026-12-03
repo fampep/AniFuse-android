@@ -295,9 +295,9 @@ fun DiagnosticsPage(
 private fun LogRow(entry: LogEntry) {
     val palette = LocalKittyPalette.current
     val accent = when (entry.level) {
-        LogLevel.Error -> Color(0xFFFF7A7A)
-        LogLevel.Warn -> Color(0xFFFFC46B)
-        LogLevel.Info -> Color(0xFF9AD9B0)
+        LogLevel.Error -> Color(0xFFFFFFFF)
+        LogLevel.Warn -> Color(0xFFA1A1A1)
+        LogLevel.Info -> Color(0xFF707070)
     }
     Row(
         modifier = Modifier
@@ -364,9 +364,9 @@ private fun categoryTime(epochMs: Long): String = runCatching {
 private fun ProviderHealthRow(stat: ProviderStat) {
     val palette = LocalKittyPalette.current
     val tint = when {
-        stat.attempts == 0 || stat.wins == 0 -> Color(0xFFFF7A7A)
-        stat.winRate >= 50 -> Color(0xFF9AD9B0)
-        else -> Color(0xFFFFC46B)
+        stat.attempts == 0 || stat.wins == 0 -> Color(0xFFFFFFFF)
+        stat.winRate >= 50 -> Color(0xFF707070)
+        else -> Color(0xFFA1A1A1)
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

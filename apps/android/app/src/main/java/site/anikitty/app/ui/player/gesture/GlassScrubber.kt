@@ -130,14 +130,14 @@ fun GlassScrubber(
         when {
             vjs -> vjsRail
             thin -> Color.White.copy(alpha = 0.28f)
-            else -> Color(0xFF2A2A2E)
+            else -> Color(0xFF292929)
         }
     }
     val trackBuffered = remember(thin, vjs) {
         when {
             vjs -> vjsLoad
             thin -> Color.White.copy(alpha = 0.42f)
-            else -> Color(0xFF8A8A8E)
+            else -> Color(0xFF707070)
         }
     }
     val playhead = remember { Color.White }
@@ -438,8 +438,8 @@ fun GlassScrubber(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             Color.White,
-                            Color(0xFFF2F2F4),
-                            Color(0xFFE8E8EC),
+                            Color(0xFFFFFFFF),
+                            Color(0xFFFFFFFF),
                         ),
                         center = Offset(thumbX - thumbR * 0.28f, cy - thumbR * 0.32f),
                         radius = thumbR * 1.35f,

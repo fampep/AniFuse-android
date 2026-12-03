@@ -437,8 +437,8 @@ private fun ScheduleRow(
     val hasDub = (slot.dubEpisodes ?: 0) >= slot.episode
     val hasSub = (slot.subEpisodes ?: 0) >= slot.episode
     val dot = when {
-        hasDub -> Color(0xFF5DBBE4)
-        hasSub -> Color(0xFF7BD88F)
+        hasDub -> Color(0xFFFFFFFF)
+        hasSub -> Color(0xFFA1A1A1)
         else -> palette.accent
     }
     val track = when {

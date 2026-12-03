@@ -53,7 +53,7 @@ internal fun ShelfAction(
             .height(36.dp)
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (filled) Color.White else Color(0xFF0C0C10))
+            .background(if (filled) Color.White else Color(0xFF101010))
             .border(
                 0.5.dp,
                 if (filled) Color.White else Color.White.copy(alpha = if (enabled) 0.08f else 0.04f),

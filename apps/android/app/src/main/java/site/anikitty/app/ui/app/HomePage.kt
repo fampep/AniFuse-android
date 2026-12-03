@@ -380,7 +380,7 @@ internal fun HomeFeatured(
                             0.28f to Color.Transparent,
                             0.58f to Color.Black.copy(alpha = 0.18f),
                             0.78f to Color.Black.copy(alpha = 0.62f),
-                            1f to Color(0xFF05070B),
+                            1f to Color(0xFF080808),
                         ),
                     ),
             )

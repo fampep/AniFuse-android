@@ -33,9 +33,10 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
-val StageGlassFill = Color(0xD8101010)
-val StageGlassStroke = Color(0x47FFFFFF)
-val StageGlassSheen = Color.White.copy(alpha = 0.14f)
+val StageGlassFill = Color(0xF2080808)
+val StageGlassStroke = Color.White.copy(alpha = 0.22f)
+/** Sheen is retired. Kept transparent so any leftover caller draws nothing. */
+val StageGlassSheen = Color.Transparent
 
 /** Floating glass disc used by home chrome, headers, and search tools. */
 @Composable
@@ -114,18 +115,14 @@ fun StageProgressBar(
         modifier = modifier
             .height(barHeight)
             .clip(shape)
-            .background(Color(0xFF2C2C2C))
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape),
+            .background(Color(0xFF292929)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(animated)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.White.copy(alpha = 0.85f), site.anikitty.app.ui.theme.KittyAccent),
-                    ),
-                ),
+                .clip(shape)
+                .background(site.anikitty.app.ui.theme.KittyAccent),
         )
     }
 }
