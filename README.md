@@ -191,7 +191,7 @@ Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, …) race 
 | **AnimeThemes** | playable OP/ED clips |
 | **TMDB** | artwork, stills and cast photos |
 
-The Jikan instance (`https://anikitty.moe/jikan/v4`) is self-hosted on the same VPS. A full MyAnimeList index runs in the background, new titles are synced weekly, and current-season data refreshes on a schedule. Titles outside the index are scraped on first request, so deep cuts still open.
+The Jikan instance (`https://anikitty.moe/jikan/v4`) is self-hosted on the same VPS. A full MyAnimeList index runs in the background, new titles are synced daily, and current-season data refreshes on a schedule. Titles outside the index are scraped on first request, so deep cuts still open.
 
 ---
 
