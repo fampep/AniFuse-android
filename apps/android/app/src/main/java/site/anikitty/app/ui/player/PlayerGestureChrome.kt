@@ -71,7 +71,7 @@ internal fun PlayerGestureHint(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "Double-tap left or right to seek 10s\nDrag the left edge for brightness, the right edge for volume\nLong-press to play at 2×",
+            "Tap the picture to show controls\nDouble-tap left or right to seek 10s",
             color = Color.White.copy(alpha = 0.78f),
             fontSize = 13.sp,
             lineHeight = 20.sp,

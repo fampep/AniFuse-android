@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.SkipPrevious
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -105,7 +106,7 @@ internal fun AniFusePlayerChrome(
     qualityLabel: String,
     sleepLeft: String? = null,
     showEpisodes: Boolean,
-    @Suppress("UNUSED_PARAMETER") showPrevious: Boolean,
+    showPrevious: Boolean,
     showNext: Boolean,
     nextEpisodeNumber: Int? = null,
     castUnavailable: String?,
@@ -129,7 +130,7 @@ internal fun AniFusePlayerChrome(
     onSeekForward: () -> Unit,
     seekStepSeconds: Int = 10,
     onEpisodes: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
+    onPrevious: () -> Unit,
     onSources: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
     onSubtitles: () -> Unit,
@@ -503,6 +504,13 @@ internal fun AniFusePlayerChrome(
                     description = "Forward ${seekStepSeconds}s",
                     onClick = onSeekForward,
                 )
+                if (showPrevious && wide) {
+                    Vjs10BarIcon(
+                        icon = Icons.AutoMirrored.Outlined.SkipPrevious,
+                        description = "Previous episode",
+                        onClick = onPrevious,
+                    )
+                }
                 if (showEpisodes) {
                     Vjs10BarIcon(
                         icon = Icons.Outlined.VideoLibrary,

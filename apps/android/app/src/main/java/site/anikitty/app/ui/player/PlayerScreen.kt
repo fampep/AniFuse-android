@@ -517,6 +517,13 @@ fun PlayerScreen(
         }
         wasControlsLocked = controlsLocked
     }
+    // Let the picture breathe: auto-hide the theater chrome while playing.
+    LaunchedEffect(controlsVisible, playing, panel, scrubbing, controlsLocked) {
+        if (controlsVisible && playing && panel == PlayerMenuPage.None && !scrubbing && !controlsLocked) {
+            delay(4_500)
+            controlsVisible = false
+        }
+    }
     /** Signed seek HUD total — stacks on rapid double-taps (e.g. +20s). */
     var seekFlashMs by remember { mutableLongStateOf(0L) }
     var buffering by remember { mutableStateOf(false) }
