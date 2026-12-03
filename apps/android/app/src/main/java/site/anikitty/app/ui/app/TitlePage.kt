@@ -2626,7 +2626,7 @@ private fun EpisodeBlock(
                     selected = episodeView,
                     onSelect = { episodeView = it },
                 )
-                SpaceChip(
+                TitleDockPill(
                     label = when {
                         filtersOpen -> "Done"
                         filterCount > 0 -> "Filters $filterCount"
@@ -2639,19 +2639,11 @@ private fun EpisodeBlock(
             if (choices.size > 1) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "SEASON",
-                        color = palette.muted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.6.sp,
-                        modifier = Modifier.padding(end = 2.dp),
-                    )
                     choices.forEach { choice ->
-                        SpaceChip(
+                        TitleDockPill(
                             label = choice.label,
                             selected = choice.selected,
                             onClick = { choice.relation?.let(onOpenRelation) },
@@ -2662,21 +2654,13 @@ private fun EpisodeBlock(
             if (rangeCount > 1) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "RANGE",
-                        color = palette.muted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.6.sp,
-                        modifier = Modifier.padding(end = 2.dp),
-                    )
                     for (index in 0 until rangeCount) {
                         val start = index * episodePageSize + 1
                         val end = minOf(maxEp, start + episodePageSize - 1)
-                        SpaceChip(
+                        TitleDockPill(
                             label = "$start–$end",
                             selected = browseRange == index,
                             onClick = { onBrowseRange(index) },
@@ -2695,27 +2679,27 @@ private fun EpisodeBlock(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SpaceChip(
+                    TitleDockPill(
                         label = if (newestFirst) "Newest" else "Oldest",
                         selected = newestFirst,
                         onClick = { newestFirst = !newestFirst },
                     )
                     if (watchedThrough > 0) {
-                        SpaceChip(
+                        TitleDockPill(
                             label = "Unwatched",
                             selected = unwatchedOnly,
                             onClick = { unwatchedOnly = !unwatchedOnly },
                         )
                     }
                     if (slides.any { it.marker == "FILLER" }) {
-                        SpaceChip(
+                        TitleDockPill(
                             label = if (hideFiller) "Show filler" else "Hide filler",
                             selected = hideFiller,
                             onClick = { hideFiller = !hideFiller },
                         )
                     }
                     if (episode < maxEp) {
-                        SpaceChip(
+                        TitleDockPill(
                             label = "Next",
                             selected = false,
                             onClick = { onPickEpisode(episode + 1) },
@@ -2732,7 +2716,7 @@ private fun EpisodeBlock(
                         val subCount = audioAvailability.subCount
                         val dubCount = audioAvailability.dubCount
                         if (subCount > 0) {
-                            SpaceChip(
+                            TitleDockPill(
                                 label = "Sub only $subCount",
                                 selected = audioFilter == "sub",
                                 onClick = {
@@ -2741,7 +2725,7 @@ private fun EpisodeBlock(
                             )
                         }
                         if (dubCount > 0) {
-                            SpaceChip(
+                            TitleDockPill(
                                 label = "Dub only $dubCount",
                                 selected = audioFilter == "dub",
                                 onClick = {
@@ -2756,7 +2740,7 @@ private fun EpisodeBlock(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     JumpField(epJump, onEpJump, onJumpCommit)
-                    SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
+                    TitleDockPill(label = "Go", selected = false, onClick = onJumpCommit)
                 }
             }
             activeServer?.let { server ->
@@ -2848,7 +2832,7 @@ private fun EpisodeBlock(
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f),
                 )
-                SpaceChip(
+                TitleDockPill(
                     label = "Clear",
                     selected = false,
                     onClick = {
@@ -3141,6 +3125,34 @@ private fun KeywordRow(words: List<String>) {
 }
 
 @Composable
+private fun TitleDockPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        label,
+        color = if (selected) palette.onAccent else palette.text,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+        fontSize = 12.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 40.dp)
+            .clip(shape)
+            .background(if (selected) palette.accent else Color.White.copy(alpha = 0.08f))
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (selected) 0.55f else 0.16f),
+                shape,
+            )
+            .spacePress(onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
 private fun TitleSegment(
     options: List<Pair<String, String>>,
     selected: String,
@@ -3180,7 +3192,7 @@ private fun ArcMenuChip(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        SpaceChip(
+        TitleDockPill(
             label = selected?.substringAfterLast(" ·")?.takeIf { it.isNotBlank() }
                 ?: "All arcs",
             selected = selected != null,
