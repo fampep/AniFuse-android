@@ -22,7 +22,7 @@ Black-and-white base with small, restrained green accents. Artwork carries the c
 
 - Glass only on some chrome. Docks, control bars, range chips, and pills are flat: a solid white pill, or solid black with a white hairline. No frosted Video.js pill. No mirror sheen.
 - One dock on every screen: flat #080808 bar, 0.5dp white hairline, active tab = solid white pill with black icon and label. The playing episode is a white pill with black type, the same chip as `EP n`; the green dot marks watched episodes only.
-- The approved previews in `docs/design/spec-v2/` (home, library, watch, sign-in, profile, settings) are the target spec. Only show data the app really has.
+- The approved previews in `docs/design/spec-v2/` (home, library, watch, player-fullscreen, sign-in, profile, settings, extensions, rooms, comments) are the target spec. `player-fullscreen.jpg` is locked: fullscreen matches it exactly and the inline player uses the same seek line, icons, quality pill and flat bar. Only show data the app really has.
 - Presses spring. Reduced motion stays still.
 - Borrow layout, spacing, type, cards, navigation and motion from ReAnimate, AniList and Miro:
   - Colour from these sites never comes along except the one muted green above.
