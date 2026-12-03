@@ -105,7 +105,9 @@ fun KittyBottomNav(
     val view = LocalView.current
     val reduced = prefersReducedMotion()
     val nightDock = LocalKittyPalette.current.dark
-    val showLabels = LocalConfiguration.current.screenWidthDp >= 700
+    val wide = LocalConfiguration.current.screenWidthDp >= 700
+    // Labels are always on: the floating dock stays minimal but every
+    // destination is readable without guessing the icon.
     val dock = dockColors()
     val shape = RoundedCornerShape(30.dp)
     Box(
@@ -115,11 +117,11 @@ fun KittyBottomNav(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val tabWidth = if (showLabels) 78.dp else 58.dp
+        val tabWidth = if (wide) 78.dp else 58.dp
         Box(
             modifier = Modifier
                 .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
-                .height(if (showLabels) 70.dp else 64.dp)
+                .height(if (wide) 70.dp else 64.dp)
                 .kittyFloatingChrome(
                     shape = shape,
                     elevation = if (nightDock) 26.dp else 16.dp,
@@ -235,26 +237,14 @@ fun KittyBottomNav(
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
-                            if (showLabels) {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    tab.label,
-                                    color = tint,
-                                    fontSize = if (selected) 10.sp else 9.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                )
-                            } else {
-                                Spacer(Modifier.height(3.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(3.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) dock.ink else Color.Transparent,
-                                        ),
-                                )
-                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                tab.label,
+                                color = tint,
+                                fontSize = if (selected) 10.sp else 9.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }

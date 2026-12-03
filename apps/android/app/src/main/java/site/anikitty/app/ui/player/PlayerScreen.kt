@@ -5245,6 +5245,12 @@ fun PlayerScreen(
                 )
             }
         }
+        if (theater && !inPip && !castScreenUp) {
+            PlayerAmbientBackdrop(
+                url = fallbackArt,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (player != null && error == null && !castScreenUp) {
             AndroidView(
                 factory = { ctx ->
@@ -5254,6 +5260,10 @@ fun PlayerScreen(
                         isFocusableInTouchMode = false
                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         this.resizeMode = resizeMode
+                        // Let the ambient poster wash show through the
+                        // letterbox bars instead of a black shutter.
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT,
