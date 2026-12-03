@@ -2336,9 +2336,13 @@ private fun TitleInfoFacts(
         }
         detail.seasonYear?.let { add("$it") }
         episodeCount.takeIf { it > 0 }?.let { add("$it Episodes") }
-        availability?.subCount?.takeIf { it > 0 }?.let { add("$it Sub") }
-        availability?.dubCount?.takeIf { it > 0 }?.let { add("$it Dub") }
+        availability?.subCount?.takeIf { it > 0 }?.let { add("Subbed $it") }
+        availability?.dubCount?.takeIf { it > 0 }?.let { add("Dubbed $it") }
         formatName(detail.format)?.let { add(it) }
+        detail.status?.takeIf { it.isNotBlank() }?.let { status ->
+            add(status.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() })
+        }
+        detail.studios.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
         detail.genres.filter { it.isNotBlank() }.take(3).forEach { add(it) }
         val extraGenres = detail.genres.count { it.isNotBlank() } - 3
         if (extraGenres > 0) add("+$extraGenres")
@@ -2498,7 +2502,7 @@ private fun EpisodeBlock(
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var episodeView by rememberSaveable(detail.id) { mutableStateOf("cards") }
+    var episodeView by rememberSaveable(detail.id) { mutableStateOf("grid") }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
@@ -2701,11 +2705,14 @@ private fun EpisodeBlock(
                         )
                     }
                 }
+                SpaceChip(label = "Cards", selected = episodeView == "cards", onClick = {
+                    episodeView = "cards"
+                })
                 SpaceChip(label = "List", selected = episodeView == "list", onClick = {
-                    episodeView = if (episodeView == "list") "cards" else "list"
+                    episodeView = "list"
                 })
                 SpaceChip(label = "Grid", selected = episodeView == "grid", onClick = {
-                    episodeView = if (episodeView == "grid") "cards" else "grid"
+                    episodeView = "grid"
                 })
                 if (episode < maxEp) {
                     SpaceChip(

@@ -1546,6 +1546,21 @@ private fun HomeAudioChip(
 }
 
 @Composable
+private fun LatestOverlayChip(label: String, modifier: Modifier = Modifier) {
+    Text(
+        label,
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.62f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
 private fun HomePagerButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
@@ -1589,17 +1604,33 @@ private fun HomeLatestCell(
                 contentDescription = latestEpisodeDescription(anime.title, slot.episode, dub, ago)
             },
     ) {
-        KittyImage(
-            url = anime.coverImageUrl,
-            contentDescription = null,
-            widthPx = 360,
-            heightPx = 540,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp)
-                .sharedPoster(anime.id),
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            KittyImage(
+                url = anime.coverImageUrl,
+                contentDescription = null,
+                widthPx = 360,
+                heightPx = 540,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp)
+                    .sharedPoster(anime.id),
+            )
+            LatestOverlayChip(
+                label = "EP ${slot.episode}",
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp),
+            )
+            if (ago.isNotBlank()) {
+                LatestOverlayChip(
+                    label = ago,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp),
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

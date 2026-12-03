@@ -130,6 +130,7 @@ internal fun EpisodeSelectorPanel(
     }
     val currentSlide = resolvedSlides.firstOrNull { it.number == episode }
     var hideFiller by remember { mutableStateOf(false) }
+    var showStills by remember { mutableStateOf(false) }
     val carouselSlides = remember(markedRangeSlides, hideFiller, episode) {
         if (hideFiller) {
             markedRangeSlides.filter { it.number == episode || it.marker != "FILLER" }
@@ -252,7 +253,8 @@ internal fun EpisodeSelectorPanel(
             }
         }
 
-        // Stills first — Plex queue energy, AniFuse glass cards.
+        // Grid first — the number pad is the fastest way to an episode; stills
+        // are one tap away behind the Stills control.
         if (rangeSlides.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -278,20 +280,19 @@ internal fun EpisodeSelectorPanel(
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
+                Text(
+                    if (showStills) "Grid" else "Stills",
+                    color = PlayerChrome.Faint,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { showStills = !showStills }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
-            EpisodeCarousel(
-                slides = carouselSlides,
-                current = episode,
-                watchedThrough = watchedThrough,
-                currentProgress = positionFraction,
-                fallbackArt = fallbackArt,
-                onPick = onPick,
-                onDark = true,
-                minutesLeft = minutesLeft,
-                onToggleWatched = onToggleWatched,
-                anilistId = anilistId,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
 
         Row(
@@ -421,6 +422,21 @@ internal fun EpisodeSelectorPanel(
             onPick = onPick,
             fillerEpisodes = fillerEpisodes,
         )
+        if (showStills && carouselSlides.isNotEmpty()) {
+            EpisodeCarousel(
+                slides = carouselSlides,
+                current = episode,
+                watchedThrough = watchedThrough,
+                currentProgress = positionFraction,
+                fallbackArt = fallbackArt,
+                onPick = onPick,
+                onDark = true,
+                minutesLeft = minutesLeft,
+                onToggleWatched = onToggleWatched,
+                anilistId = anilistId,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

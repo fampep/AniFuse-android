@@ -68,6 +68,7 @@ internal fun PlayerWatchBelow(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableStateOf("episodes") }
     Column(
         modifier = modifier
@@ -207,6 +208,9 @@ internal fun PlayerWatchBelow(
                             if (picked != episode) onPickEpisode.invoke(picked)
                         },
                         onToggleWatched = onToggleWatched,
+                        fillerEpisodes = remember(anilistId) {
+                            site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = 8.dp),
