@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -244,6 +245,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -5881,52 +5883,106 @@ fun PlayerScreen(
                     site.anikitty.app.ui.theme.KittyHaptics.Kind.Error,
                 )
             }
-            Column(
+            Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f)),
+                contentAlignment = Alignment.Center,
             ) {
-                site.anikitty.app.ui.components.KittyFace(
-                    modifier = Modifier.size(72.dp),
-                    contentDescription = null,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Couldn't play this source",
-                    color = PlayerChrome.Paper,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    error!!.take(160),
-                    color = PlayerChrome.Graphite,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.height(12.dp))
-                val retryFocus = remember { FocusRequester() }
-                val retryShape = RoundedCornerShape(12.dp)
-                LaunchedEffect(television, error) {
-                    if (television && error != null) awaitTvFocus(retryFocus)
-                }
-                Text(
-                    "Try again",
-                    color = PlayerChrome.Ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                Column(
                     modifier = Modifier
-                        .focusRequester(retryFocus)
-                        .playerFocusCue(retryShape)
-                        .clip(retryShape)
-                        .background(PlayerChrome.Accent)
-                        .clickable {
-                            error = null
-                            ready = false
-                            playAttempt++
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                        .padding(24.dp)
+                        .widthIn(max = 420.dp)
+                        .kittyFloatingChrome(
+                            shape = RoundedCornerShape(24.dp),
+                            elevation = 24.dp,
+                        )
+                        .padding(horizontal = 24.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    site.anikitty.app.ui.components.KittyFace(
+                        modifier = Modifier.size(64.dp),
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Couldn't play this source",
+                        color = PlayerChrome.Paper,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "The stream didn't start. Try again, or pick another source.",
+                        color = PlayerChrome.Graphite,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (!error.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            error!!.take(140),
+                            color = PlayerChrome.Faint,
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    val retryFocus = remember { FocusRequester() }
+                    val retryShape = RoundedCornerShape(999.dp)
+                    LaunchedEffect(television, error) {
+                        if (television && error != null) awaitTvFocus(retryFocus)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "Try again",
+                            color = PlayerChrome.Ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(retryFocus)
+                                .playerFocusCue(retryShape)
+                                .clip(retryShape)
+                                .background(PlayerChrome.Accent)
+                                .clickable {
+                                    error = null
+                                    ready = false
+                                    playAttempt++
+                                }
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                        )
+                        Text(
+                            "Change source",
+                            color = PlayerChrome.Paper,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(retryShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(
+                                    width = 0.8.dp,
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    shape = retryShape,
+                                )
+                                .clickable {
+                                    sourcePanelFocus = true
+                                    panel = PlayerMenuPage.Quality
+                                    controlsVisible = true
+                                }
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -6044,7 +6100,8 @@ fun PlayerScreen(
                             controlsVisible = true
                         },
                         playing = playing,
-                        showCenterTransport = !(nearEndOffer || showEndAutoplay),
+                        showCenterTransport = error == null &&
+                            !(nearEndOffer || showEndAutoplay),
                         speedLabel = speedLabel(playbackSpeed),
                         sleepLeft = if (sleepChoice != 0) "Sleep ${sleepLabel(sleepChoice)}" else null,
                         qualityLabel = shortQuality(qualityLabel),
