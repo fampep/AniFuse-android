@@ -120,6 +120,7 @@ import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
+import site.anikitty.app.data.tenrai.TenraiSeasonStore
 import site.anikitty.app.data.episodeCountLabel
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.mediaFormatLabel
@@ -2749,6 +2750,21 @@ private fun HomeFeed(
     }
     var seasonRail by remember { mutableStateOf(if (demo) emptyList() else HomeShelfMemory.seasonal) }
     var seasonRailLoading by remember { mutableStateOf(false) }
+    var tenraiSeasonLabel by remember { mutableStateOf("") }
+    var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
+    LaunchedEffect(demo) {
+        if (demo) return@LaunchedEffect
+        runCatching {
+            val season = TenraiSeasonStore.current() ?: return@runCatching
+            val mapped = aniList.mediaByMalIds(season.items.map { it.malId })
+            val byMal = mapped.associateBy { it.malId }
+            val list = season.items.mapNotNull { byMal[it.malId] }
+            if (list.isNotEmpty()) {
+                tenraiSeasonLabel = season.label
+                tenraiSeasonItems = list
+            }
+        }
+    }
     // Warm remote/provider-down cache so the next Watch Now race skips dead CDNs.
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
@@ -3233,6 +3249,19 @@ private fun HomeFeed(
                     if (!demo) {
                         item(key = "update", contentType = "update") {
                             SideloadUpdateBanner(onOpen = onOpenBuilds)
+                        }
+                    }
+                    if (tenraiSeasonItems.isNotEmpty()) {
+                        item(key = "tenrai-season", contentType = "posters") {
+                            HomeBlock(
+                                title = tenraiSeasonLabel.ifBlank { "This season" },
+                                subtitle = "MAL seasonal · Tenrai",
+                            ) {
+                                HomePosterRow(
+                                    items = tenraiSeasonItems,
+                                    onOpen = { openAt(it, null) },
+                                )
+                            }
                         }
                     }
                     enabledSections.forEach { section ->
