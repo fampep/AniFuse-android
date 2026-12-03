@@ -68,6 +68,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -408,6 +409,9 @@ fun PlayerScreen(
      */
     affinitySeedHosts: () -> List<String> = { emptyList() },
     affinitySeedProviders: () -> Map<String, String> = { emptyMap() },
+    accountStore: site.anikitty.app.data.account.AccountStore? = null,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
+    accountSync: site.anikitty.app.data.account.AccountSync? = null,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -759,20 +763,27 @@ fun PlayerScreen(
     }
 
     val television = isTelevision()
-    // Phone always uses AniFusePlayerChrome theater — never the old page shell.
-    var phoneTheater by remember { mutableStateOf(true) }
+    // Phone opens the portrait watch page. Theater is only after Fullscreen.
+    var phoneTheater by remember { mutableStateOf(false) }
     val theater = playerOpensInTheater(television, phoneTheater)
     fun leaveTheater() {
-        onClose()
+        if (!television && phoneTheater) {
+            phoneTheater = false
+            panel = PlayerMenuPage.None
+            controlsVisible = false
+        } else {
+            onClose()
+        }
     }
     fun enterTheater() {
         phoneTheater = true
+        controlsVisible = true
     }
     val menuFocusGate = remember(panel) {
         if (television && panel != PlayerMenuPage.None) MenuFocusGate() else null
     }
     /** Inline video chrome. A tap reveals it; playing hides it again. */
-    var stageChrome by remember(episode) { mutableStateOf(false) }
+    var stageChrome by remember(episode) { mutableStateOf(!television) }
     var showAudioSwitch by remember { mutableStateOf(false) }
     LaunchedEffect(audio, source?.audioLanguage) {
         if (audioSwitchLabel(audio, source?.audioLanguage) == null) {
@@ -852,7 +863,7 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(immersive, activity, view) {
+    DisposableEffect(immersive, theater, activity, view) {
         val window = activity?.window
         if (window == null) {
             onDispose { }
@@ -5101,14 +5112,22 @@ fun PlayerScreen(
                     applyCaptionStyle(it, subStyle)
                     playerViewRef = it
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (theater || television || inPip) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .aspectRatio(16f / 9f)
+                },
             )
         }
 
         // Tap-to-reveal sits on the video, below the chrome. The stage no
         // longer owns a full-screen pointer layer, so the chrome buttons can
         // receive their taps; this child only exists while the chrome is down.
-        if (!controlsVisible && panel == PlayerMenuPage.None) {
+        if (!controlsVisible && panel == PlayerMenuPage.None && (theater || television)) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -6203,6 +6222,65 @@ fun PlayerScreen(
                     )
                     .playerFocusCue(RoundedCornerShape(if (isCasting) 16.dp else 14.dp)),
             )
+        }
+        if (!television && !theater && !inPip && !castScreenUp) {
+            Column(Modifier.fillMaxSize()) {
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .aspectRatio(16f / 9f),
+                )
+                PlayerWatchBelow(
+                    title = title,
+                    episode = episode,
+                    totalEpisodes = totalEpisodes,
+                    watchedThrough = watchedThrough,
+                    positionFraction = if (durationMs > 0L) {
+                        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    },
+                    slides = displaySlides,
+                    fallbackArt = fallbackArt,
+                    minutesLeft = shelfMinutes.takeIf { it >= 0 },
+                    anilistId = anilistId,
+                    isMovie = isMovie,
+                    accountStore = accountStore,
+                    accountApi = accountApi,
+                    accountSync = accountSync,
+                    onPickEpisode = onPickEpisode,
+                    onToggleWatched = onToggleWatched,
+                    onExpandTheater = { enterTheater() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .aspectRatio(16f / 9f)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { stageChrome = !stageChrome })
+                    },
+            ) {
+                if (stageChrome || !playing) {
+                    PortraitStageDock(
+                        playing = playing,
+                        progress = if (durationMs > 0L) {
+                            (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        },
+                        onPlayPause = { toggleOnScreen() },
+                        onFullscreen = { enterTheater() },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
         }
     }
     }

@@ -21,7 +21,8 @@ internal fun playerOpensInTheater(television: Boolean, savedTheater: Boolean): B
 internal fun playerRequestedOrientation(television: Boolean, theater: Boolean): Int =
     when {
         television -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        theater -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
 
 /**

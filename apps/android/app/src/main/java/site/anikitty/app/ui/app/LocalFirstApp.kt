@@ -2203,6 +2203,9 @@ fun LocalFirstApp(
                         }
                     }
                 },
+                accountStore = accountStore,
+                accountApi = accountApi,
+                accountSync = accountSync,
                 anilistId = current.anime.id,
                 titleHint = current.anime.streamTitleHint(),
                 loadAniSkip = streamServers::aniSkipStamps,

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
@@ -67,9 +68,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,19 +82,12 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.app.spacePress
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome — **Video.js v10 Default** skin (https://videojs.org/).
- *
- * Not the classic v8 solid bar. Matches the frosted Default skin on the homepage:
- * - Centered **circular white** big-play (black triangle)
- * - Floating frosted **pill** control bar inset from the edges
- * - Play · Mute · current · progress · remaining · Settings
- * - Cast / PiP / Fullscreen move to the **top-right** (v10 narrow-width layout)
- *
- * Engine remains Media3. Quality / speed / captions live in Settings (v10 menu).
+ * Phone theater chrome. Flat black dock, white marks, no frosted pill.
+ * The big play disc stays solid white. Cast, PiP and exit sit top-right.
+ * Engine remains Media3.
  */
 @Composable
 internal fun AniFusePlayerChrome(
@@ -280,9 +274,9 @@ internal fun AniFusePlayerChrome(
                 ) {
                     PlayerStatusChip(
                         label = qualityLabel.trim().ifBlank { "AUTO" },
-                        dot = Color(0xFF3DDC84),
+                        dot = Color.White,
                     )
-                    PlayerStatusChip(label = episodeLine.trim(), dot = Color(0xFF3DDC84))
+                    PlayerStatusChip(label = episodeLine.trim(), dot = Color.White)
                     if (speedPart != null) {
                         PlayerStatusChip(label = speedPart, dot = Color.White)
                     }
@@ -292,8 +286,8 @@ internal fun AniFusePlayerChrome(
                     if (!audioPill.isNullOrBlank() && onAudio != null) {
                         // Audio is a first-class control, not a Settings detour.
                         PlayerStatusChip(
-                            label = "Audio · ${audioPill.trim()}",
-                            dot = if (audioWarning) Color(0xFFFF5252) else Color(0xFF3DDC84),
+                            label = "Audio · ${audioPill.trim()}" + if (audioWarning) " !" else "",
+                            dot = Color.White,
                             onClick = onAudio,
                         )
                     }
@@ -324,8 +318,8 @@ internal fun AniFusePlayerChrome(
             }
             if (onFullscreen != null) {
                 Vjs10IconDisc(
-                    icon = Icons.Rounded.Fullscreen,
-                    description = "Fullscreen",
+                    icon = Icons.Outlined.FullscreenExit,
+                    description = "Exit full screen",
                     onClick = onFullscreen,
                     tint = Color.White,
                 )
@@ -379,13 +373,6 @@ internal fun AniFusePlayerChrome(
                     Box(
                         modifier = Modifier
                             .size(playSize)
-                            .shadow(
-                                elevation = 22.dp,
-                                shape = CircleShape,
-                                clip = false,
-                                ambientColor = Color.Black.copy(alpha = 0.50f),
-                                spotColor = Color.Black.copy(alpha = 0.30f),
-                            )
                             .clip(CircleShape)
                             .background(Color.White)
                             .spacePress(onClick = onPlayPause),
@@ -416,7 +403,7 @@ internal fun AniFusePlayerChrome(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 112.dp, end = 12.dp)
-                    .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 16.dp)
+                    .flatPlayerDock(RoundedCornerShape(999.dp))
                     .spacePress(onClick = onNext)
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -446,7 +433,7 @@ internal fun AniFusePlayerChrome(
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
                 .padding(horizontal = if (wide) 16.dp else 12.dp, vertical = dockVPad)
                 .graphicsLayer { alpha = barAlpha }
-                .kittyFloatingChrome(shape = RoundedCornerShape(26.dp), elevation = 20.dp)
+                .flatPlayerDock(RoundedCornerShape(22.dp))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -611,7 +598,7 @@ private fun Vjs10IconDisc(
     Box(
         modifier = Modifier
             .size(size)
-            .kittyFloatingChrome(shape = CircleShape, elevation = 8.dp)
+            .flatPlayerDock(CircleShape)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -635,7 +622,7 @@ private fun SeekDisc(
     Box(
         modifier = Modifier
             .size(size)
-            .kittyFloatingChrome(shape = CircleShape, elevation = 12.dp)
+            .flatPlayerDock(CircleShape)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -657,7 +644,7 @@ private fun PlayerStatusChip(
 ) {
     Row(
         modifier = Modifier
-            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .flatPlayerDock(RoundedCornerShape(999.dp))
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -683,6 +670,84 @@ private fun PlayerStatusChip(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )
+        }
+    }
+}
+
+/** Solid black chrome. No frost, no sheen. */
+private fun Modifier.flatPlayerDock(shape: Shape): Modifier = this
+    .clip(shape)
+    .background(Color.Black)
+    .border(0.5.dp, Color.White.copy(alpha = 0.28f), shape)
+
+/**
+ * Controls for the 16:9 phone stage. Stays on the video. Fullscreen is a
+ * button, not the default layout.
+ */
+@Composable
+internal fun PortraitStageDock(
+    playing: Boolean,
+    progress: Float,
+    onPlayPause: () -> Unit,
+    onFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .flatPlayerDock(shape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        val track = RoundedCornerShape(999.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(track)
+                .background(Color.White.copy(alpha = 0.16f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .background(Color.White),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .spacePress(onPlayPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    contentDescription = if (playing) "Pause" else "Play",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .spacePress(onFullscreen),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Fullscreen,
+                    contentDescription = "Fullscreen",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
