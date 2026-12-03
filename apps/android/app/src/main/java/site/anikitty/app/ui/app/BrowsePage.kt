@@ -5,6 +5,7 @@ package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,13 +83,27 @@ internal fun BrowsePage(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    val thisYear = remember { java.time.LocalDate.now().year }
+    val thisSeason = remember {
+        when (java.time.LocalDate.now().monthValue) {
+            in 1..3 -> "winter"
+            in 4..6 -> "spring"
+            in 7..9 -> "summer"
+            else -> "fall"
+        }
+    }
+    var seasonKey by remember { mutableStateOf(thisSeason) }
+    var seasonYear by remember { mutableIntStateOf(thisYear) }
+    var seasonLabel by remember { mutableStateOf("") }
 
-    LaunchedEffect(selected, reload) {
+    LaunchedEffect(selected, reload, seasonKey, seasonYear) {
         loading = true
         error = null
         items = runCatching {
             val malIds = if (selected == "season") {
-                val season = TenraiSeasonStore.current() ?: return@runCatching emptyList()
+                val season = TenraiSeasonStore.load(seasonYear, seasonKey)
+                    ?: return@runCatching emptyList()
+                seasonLabel = season.label
                 season.items.map { it.malId }
             } else {
                 TenraiTopStore.chart(selected, 36).map { it.malId }
@@ -100,6 +116,11 @@ internal fun BrowsePage(
     }
 
     val option = malChartOptions.firstOrNull { it.key == selected } ?: malChartOptions.first()
+    val subtitle = if (selected == "season" && seasonLabel.isNotBlank()) {
+        "$seasonLabel · MAL"
+    } else {
+        option.subtitle
+    }
 
     Column(
         modifier = Modifier
@@ -138,7 +159,7 @@ internal fun BrowsePage(
                     maxLines = 1,
                 )
                 Text(
-                    option.subtitle,
+                    subtitle,
                     color = palette.muted,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -158,6 +179,41 @@ internal fun BrowsePage(
                     selected = option.key == selected,
                     onClick = { if (option.key != selected) selected = option.key },
                 )
+            }
+        }
+        if (selected == "season") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf("winter", "spring", "summer", "fall").forEach { key ->
+                    SpaceChip(
+                        label = key.replaceFirstChar {
+                            if (it.isLowerCase()) it.titlecase(java.util.Locale.US) else it.toString()
+                        },
+                        selected = key == seasonKey,
+                        onClick = { if (key != seasonKey) seasonKey = key },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                (thisYear downTo thisYear - 12).forEach { year ->
+                    SpaceChip(
+                        label = "$year",
+                        selected = year == seasonYear,
+                        onClick = { if (year != seasonYear) seasonYear = year },
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))

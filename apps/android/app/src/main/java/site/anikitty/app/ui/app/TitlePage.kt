@@ -128,6 +128,7 @@ import site.anikitty.app.data.tenrai.TenraiCharacterFull
 import site.anikitty.app.data.tenrai.TenraiExtras
 import site.anikitty.app.data.tenrai.TenraiExtrasStore
 import site.anikitty.app.data.tenrai.TenraiStats
+import site.anikitty.app.data.tenrai.TenraiStaffEntry
 import site.anikitty.app.data.tenrai.TenraiThemes
 import site.anikitty.app.data.tenrai.TenraiReview
 import site.anikitty.app.data.tenrai.TenraiReviews
@@ -1246,6 +1247,12 @@ internal fun TitleStage(
             if (detailTab == "details" && tenraiThemes != null) {
                 item(key = "themes", contentType = "themes") {
                     ThemeSection(tenraiThemes)
+                }
+            }
+            val malStaff = tenraiExtras?.staff.orEmpty()
+            if (detailTab == "details" && malStaff.isNotEmpty()) {
+                item(key = "mal-staff", contentType = "people") {
+                    MalStaffSection(malStaff, onOpenPerson)
                 }
             }
             val gallery = galleryTiles(art)
@@ -3535,6 +3542,69 @@ private fun ThemeSection(themes: TenraiThemes) {
             "Openings and endings · MyAnimeList",
             color = palette.muted.copy(alpha = 0.7f),
             fontSize = 10.sp,
+        )
+    }
+}
+
+@Composable
+private fun MalStaffSection(
+    staff: List<TenraiStaffEntry>,
+    onOpenPerson: ((Int) -> Unit)?,
+) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
+        KittySectionHeading(title = "Key staff", padded = false)
+        Spacer(Modifier.height(KittySpace.sm))
+        staff.forEach { entry ->
+            val open = onOpenPerson
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (open != null && entry.personMalId > 0) {
+                            Modifier.spacePress { open(entry.personMalId) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KittyImage(
+                    url = entry.imageUrl,
+                    contentDescription = entry.name,
+                    widthPx = 160,
+                    heightPx = 160,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        entry.name,
+                        color = palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        entry.positions,
+                        color = palette.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Text(
+            "Credits · MyAnimeList",
+            color = palette.muted.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }

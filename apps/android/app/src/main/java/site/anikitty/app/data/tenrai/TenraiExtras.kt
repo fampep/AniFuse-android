@@ -44,10 +44,18 @@ internal data class TenraiRecommendation(
     val votes: Int?,
 )
 
+internal data class TenraiStaffEntry(
+    val personMalId: Int,
+    val name: String,
+    val imageUrl: String?,
+    val positions: String,
+)
+
 internal data class TenraiExtras(
     val themes: TenraiThemes?,
     val stats: TenraiStats?,
     val recommendations: List<TenraiRecommendation>,
+    val staff: List<TenraiStaffEntry> = emptyList(),
 )
 
 /**
@@ -78,12 +86,16 @@ internal object TenraiExtrasStore {
                 val recsTask = async {
                     runCatching { fetchRecommendations(malId) }.getOrDefault(emptyList())
                 }
+                val staffTask = async {
+                    runCatching { fetchStaff(malId) }.getOrDefault(emptyList())
+                }
                 val extras = TenraiExtras(
                     themes = themesTask.await(),
                     stats = statsTask.await(),
                     recommendations = recsTask.await(),
+                    staff = staffTask.await(),
                 )
-                if (extras.themes != null || extras.stats != null) {
+                if (extras.themes != null || extras.stats != null || extras.staff.isNotEmpty()) {
                     cache[malId] = System.currentTimeMillis() to extras
                 }
                 extras
@@ -147,6 +159,39 @@ internal object TenraiExtrasStore {
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() },
                 votes = row.optInt("votes", 0).takeIf { it > 0 },
+            )
+        }
+        return out
+    }
+
+    private fun fetchStaff(malId: Int): List<TenraiStaffEntry> {
+        val body = get("$BASE/anime/$malId/staff") ?: return emptyList()
+        val rows = body.optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<TenraiStaffEntry>(rows.length())
+        for (i in 0 until rows.length()) {
+            if (out.size >= 10) break
+            val row = rows.optJSONObject(i) ?: continue
+            val person = row.optJSONObject("person") ?: continue
+            val personId = person.optInt("mal_id", 0)
+            val name = person.optString("name").trim()
+            if (personId <= 0 || name.isEmpty()) continue
+            val positions = ArrayList<String>()
+            row.optJSONArray("positions")?.let { array ->
+                for (j in 0 until array.length()) {
+                    val position = array.optString(j).trim()
+                    if (position.isNotEmpty()) positions += position
+                }
+            }
+            if (positions.isEmpty()) continue
+            out += TenraiStaffEntry(
+                personMalId = personId,
+                name = name,
+                imageUrl = person.optJSONObject("images")
+                    ?.optJSONObject("jpg")
+                    ?.optString("image_url")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
+                positions = positions.joinToString(", "),
             )
         }
         return out
