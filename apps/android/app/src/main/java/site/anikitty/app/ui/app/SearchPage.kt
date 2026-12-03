@@ -265,12 +265,12 @@ fun SearchFeed(
                         runCatching {
                             val ids = TenraiSearchStore.malIds(q)
                             if (ids.isEmpty()) {
-                                emptyList()
+                                emptyList<AnimeSummary>()
                             } else {
                                 val byMal = aniList.mediaByMalIds(ids).associateBy { it.malId }
                                 ids.mapNotNull { byMal[it] }
                             }
-                        }.getOrDefault(emptyList())
+                        }.getOrDefault(emptyList<AnimeSummary>())
                     } else {
                         aniListFound
                     }
