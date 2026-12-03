@@ -66,6 +66,7 @@ internal val malChartOptions = listOf(
     MalChartOption("upcoming", "Upcoming", "Top upcoming", "Not yet aired · MAL"),
     MalChartOption("bypopularity", "Popular", "Most popular", "By members · MAL"),
     MalChartOption("favorite", "Favorites", "Most favorited", "By favorites · MAL"),
+    MalChartOption("movies", "Movies", "Top movies", "By score · MAL"),
     MalChartOption("season", "Season", "This season", "Current season · MAL"),
 )
 
@@ -106,7 +107,12 @@ internal fun BrowsePage(
                 seasonLabel = season.label
                 season.items.map { it.malId }
             } else {
-                TenraiTopStore.chart(selected, 36).map { it.malId }
+                val rows = if (selected == "movies") {
+                    TenraiTopStore.topMovies(36)
+                } else {
+                    TenraiTopStore.chart(selected, 36)
+                }
+                rows.map { it.malId }
             }
             val mapped = aniList.mediaByMalIds(malIds)
             val byMal = mapped.associateBy { it.malId }
@@ -170,6 +176,7 @@ internal fun BrowsePage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

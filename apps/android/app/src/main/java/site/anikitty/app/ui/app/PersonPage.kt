@@ -72,6 +72,7 @@ internal fun PersonPage(
     var person by remember(malId) { mutableStateOf<TenraiPersonFull?>(null) }
     var animeByMal by remember(malId) { mutableStateOf<Map<Int, AnimeSummary>>(emptyMap()) }
     var loading by remember(malId) { mutableStateOf(true) }
+    var roleFilter by remember(malId) { mutableStateOf("all") }
     LaunchedEffect(malId) {
         loading = true
         val loaded = runCatching { TenraiPeople.full(malId) }.getOrNull()
@@ -195,13 +196,31 @@ internal fun PersonPage(
                 }
                 item(key = "person-roles-head") {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        val filteredRoles = current.roles.filter { role ->
+                            roleFilter == "all" || role.role?.equals(roleFilter, ignoreCase = true) == true
+                        }
                         KittySectionHeading(
-                            "Voice roles · ${current.roles.size}",
+                            "Voice roles · ${filteredRoles.size}",
                             padded = false,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("all" to "All", "main" to "Main", "supporting" to "Supporting")
+                                .forEach { (key, label) ->
+                                    SpaceChip(
+                                        label = label,
+                                        selected = roleFilter == key,
+                                        onClick = { roleFilter = key },
+                                    )
+                                }
+                        }
                     }
                 }
-                current.roles.forEach { role ->
+                current.roles
+                    .filter { role ->
+                        roleFilter == "all" || role.role?.equals(roleFilter, ignoreCase = true) == true
+                    }
+                    .forEach { role ->
                     item(key = "role-${role.animeMalId}-${role.characterName}") {
                         PersonRoleRow(
                             role = role,
@@ -297,6 +316,18 @@ private fun PersonRoleRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+        role.characterImageUrl?.let { url ->
+            Spacer(Modifier.width(8.dp))
+            KittyImage(
+                url = url,
+                contentDescription = role.characterName,
+                widthPx = 120,
+                heightPx = 120,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape),
+            )
         }
     }
 }

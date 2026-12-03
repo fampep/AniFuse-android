@@ -23,6 +23,7 @@ internal data class TenraiVoiceRole(
     val animeTitle: String,
     val animeImageUrl: String?,
     val characterName: String,
+    val characterImageUrl: String?,
     val role: String?,
 )
 
@@ -117,6 +118,12 @@ internal object TenraiPeople {
                             ?.optString("name")
                             ?.trim()
                             .orEmpty(),
+                        characterImageUrl = row.optJSONObject("character")
+                            ?.optJSONObject("images")
+                            ?.optJSONObject("jpg")
+                            ?.optString("image_url")
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() },
                         role = row.optString("role").trim().takeIf { it.isNotEmpty() },
                     )
                 }

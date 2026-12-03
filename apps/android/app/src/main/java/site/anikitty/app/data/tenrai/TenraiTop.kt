@@ -28,24 +28,27 @@ internal object TenraiTopStore {
     private const val TTL_MS = 30 * 60 * 1000L
     private val cache = ConcurrentHashMap<String, Pair<Long, List<TenraiTopItem>>>()
 
-    suspend fun airing(limit: Int = 12): List<TenraiTopItem> = top("airing", limit)
+    suspend fun airing(limit: Int = 12): List<TenraiTopItem> = chart("airing", limit)
 
-    suspend fun upcoming(limit: Int = 12): List<TenraiTopItem> = top("upcoming", limit)
+    suspend fun upcoming(limit: Int = 12): List<TenraiTopItem> = chart("upcoming", limit)
 
-    suspend fun byPopularity(limit: Int = 12): List<TenraiTopItem> = top("bypopularity", limit)
+    suspend fun byPopularity(limit: Int = 12): List<TenraiTopItem> = chart("bypopularity", limit)
 
-    suspend fun chart(filter: String, limit: Int = 36): List<TenraiTopItem> = top(filter, limit)
+    suspend fun chart(filter: String, limit: Int = 36): List<TenraiTopItem> =
+        load("filter=$filter", "chart:$filter:$limit", limit)
 
-    private suspend fun top(filter: String, limit: Int): List<TenraiTopItem> {
+    suspend fun topMovies(limit: Int = 36): List<TenraiTopItem> =
+        load("type=movie", "movies:$limit", limit)
+
+    private suspend fun load(query: String, key: String, limit: Int): List<TenraiTopItem> {
         if (limit <= 0) return emptyList()
-        val key = "$filter:$limit"
         cache[key]?.let { (at, value) ->
             if (System.currentTimeMillis() - at <= TTL_MS) return value
             cache.remove(key)
         }
         return withContext(Dispatchers.IO) {
             val request = Request.Builder()
-                .url("$BASE/top/anime?filter=$filter&limit=$limit&sfw")
+                .url("$BASE/top/anime?$query&limit=$limit&sfw")
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/json")
                 .build()

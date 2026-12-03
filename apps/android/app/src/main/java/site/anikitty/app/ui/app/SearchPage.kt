@@ -168,6 +168,7 @@ fun SearchFeed(
     onRequestedGenreConsumed: () -> Unit = {},
     listMarks: Map<Int, String> = emptyMap(),
     onOpenPeopleSearch: () -> Unit = {},
+    onOpenCharts: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf(SearchSession.query) }
     var pick by remember { mutableStateOf(SearchPick()) }
@@ -424,6 +425,11 @@ fun SearchFeed(
                             label = "Voice actors",
                             selected = false,
                             onClick = onOpenPeopleSearch,
+                        )
+                        SpaceChip(
+                            label = "Charts",
+                            selected = false,
+                            onClick = onOpenCharts,
                         )
                     }
                     if (suggestions.isNotEmpty()) {

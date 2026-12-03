@@ -1617,6 +1617,10 @@ fun LocalFirstApp(
                     listMarks = listMarks,
                     onOpen = { openDetail(it) },
                     onOpenPeopleSearch = { screen = Screen.PeopleSearch },
+                    onOpenCharts = {
+                        browseBack = screen
+                        screen = Screen.Browse("airing")
+                    },
                 )
                 "store" -> ExtensionStoreFeed(
                     catalog = streamServers,
