@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import site.anikitty.app.ui.components.KittySwitch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
@@ -76,8 +78,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -192,7 +192,7 @@ internal fun LookSettings(
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f),
             )
-            Switch(
+            KittySwitch(
                 checked = LookState.abandonedReminders,
                 onCheckedChange = { LookState.setAbandonedReminders(context, it) },
             )
@@ -765,7 +765,7 @@ internal fun SettingsFeed(
                 "hub" -> {
                     item {
                         SpacePageHeader(
-                            title = "Profile",
+                            title = "Settings",
                             subtitle = if (demo) {
                                 "Sample library. Nothing is linked."
                             } else {
@@ -1123,7 +1123,7 @@ internal fun SettingsFeed(
                                     )
                                 }
                                 if (isBundled || isExtension) {
-                                    Switch(
+                                    KittySwitch(
                                         checked = isEnabled,
                                         onCheckedChange = { enabled ->
                                             catalog.extensions.setEnabled(server.id, enabled)
@@ -1133,13 +1133,6 @@ internal fun SettingsFeed(
                                                 "${server.name} won't be used until you enable it again"
                                             }
                                         },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = KittyOnAccent,
-                                            checkedTrackColor = KittyAccent,
-                                            uncheckedThumbColor = Color.White,
-                                            uncheckedTrackColor = Color.White.copy(alpha = 0.24f),
-                                            uncheckedBorderColor = Color.White.copy(alpha = 0.35f),
-                                        ),
                                     )
                                 }
                             }
@@ -1352,14 +1345,15 @@ internal fun TmdbCredit() {
     }
 }
 
+// Spec order: account first, then playback, downloads, appearance, data.
 private val hubGroupOrder = listOf(
-    "Appearance",
-    "Playback",
     "Account",
-    "Extensions",
+    "Playback",
     "Downloads",
-    "Notifications",
+    "Appearance",
     "Data",
+    "Extensions",
+    "Notifications",
     "Community",
     "About",
 )
@@ -1474,7 +1468,7 @@ private fun SettingsHubBody(
         HubEntry(
             group = "Account",
             icon = FluentuiSystemIconsArrowSync,
-            title = "AniList link",
+            title = "Linked accounts",
             detail = aniListDetail,
             action = { onOpen("account") },
         ),
@@ -1514,11 +1508,18 @@ private fun SettingsHubBody(
             action = onOpenInbox,
         ),
         HubEntry(
-            group = "Data",
+            group = "Account",
             icon = FluentuiSystemIconsArrowSync,
-            title = "Cloud snapshots",
-            detail = "Restore a previous copy of your progress",
+            title = "Sync & backup",
+            detail = "Cloud snapshots · restore a previous copy",
             action = { onOpenSnapshots?.invoke() },
+        ),
+        HubEntry(
+            group = "Data",
+            icon = Icons.Outlined.DeleteOutline,
+            title = "Clear cache",
+            detail = "Artwork and thumbnails · your list stays",
+            action = { onOpen("data") },
         ),
         HubEntry(
             group = "Data",
@@ -1603,10 +1604,11 @@ private fun SettingsHubBody(
     }
 
     val renderGroups: @Composable (List<Pair<String, List<HubEntry>>>) -> Unit = { groups ->
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             groups.forEach { (name, rows) ->
                 SettingsGroup(title = name) {
                     rows.forEachIndexed { index, entry ->
+                        if (index > 0) SettingsDivider()
                         SettingsHubRow(
                             icon = entry.icon,
                             title = entry.title,
@@ -1657,24 +1659,50 @@ private fun SettingsHubBody(
     }
 }
 
+/**
+ * Spec grouping: an uppercase #707070 label, then one #101010 card with a
+ * #292929 hairline. Rows inside are split by [SettingsDivider].
+ */
 @Composable
 internal fun SettingsGroup(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-        SpaceLabel(title.uppercase(), padded = false)
-        Spacer(modifier = Modifier.height(8.dp))
-        val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.lg)
+    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Text(
+            title.uppercase(),
+            style = site.anikitty.app.ui.theme.KittyType.label,
+            color = site.anikitty.app.ui.theme.KittyMono.Ash,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.md)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .kittyFloatingChrome(shape = shape, elevation = 10.dp),
+                .clip(shape)
+                .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+                .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape),
             content = { content() },
         )
     }
 }
 
+/** Hairline between rows of a [SettingsGroup], inset past the icon column. */
+@Composable
+internal fun SettingsDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp)
+            .height(1.dp)
+            .background(site.anikitty.app.ui.theme.KittySurfaces.hairline),
+    )
+}
+
+/**
+ * One settings row: bare 22dp outline icon, title, a muted detail line, and a
+ * chevron. The row springs on press and fills #1C1C1C while held.
+ */
 @Composable
 internal fun SettingsHubRow(
     icon: ImageVector,
@@ -1690,38 +1718,34 @@ internal fun SettingsHubRow(
     val row: @Composable () -> Unit = {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 2.dp),
         ) {
             if (useAvatar) {
                 ProfileMark(imageUrl = avatarUrl, size = 40.dp)
+                Spacer(modifier = Modifier.width(12.dp))
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(15.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(21.dp))
+                Box(modifier = Modifier.width(36.dp), contentAlignment = Alignment.CenterStart) {
+                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(22.dp))
                 }
             }
-            Spacer(modifier = Modifier.width(15.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
                     color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
                     letterSpacing = (-0.1).sp,
                 )
-                Text(
-                    detail,
-                    color = palette.muted,
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (detail.isNotBlank()) {
+                    Text(
+                        detail,
+                        color = palette.faint,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -1732,7 +1756,12 @@ internal fun SettingsHubRow(
         }
     }
     if (plain) {
-        Box(modifier = Modifier.fillMaxWidth().spacePress(onClick, grabFocus).padding(horizontal = 14.dp, vertical = 15.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .spacePress(onClick, grabFocus)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
             row()
         }
     } else {
@@ -1998,7 +2027,7 @@ private fun AiringAlertsCard() {
                     )
                 }
             }
-            Switch(
+            KittySwitch(
                 checked = enabled,
                 onCheckedChange = { on ->
                     if (!on) {
@@ -2244,7 +2273,7 @@ private fun PlayerSettingsCard() {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(
+                KittySwitch(
                     checked = autoNext,
                     onCheckedChange = {
                         autoNext = it
@@ -2271,7 +2300,7 @@ private fun PlayerSettingsCard() {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(
+                KittySwitch(
                     checked = autoSkip,
                     onCheckedChange = {
                         autoSkip = it

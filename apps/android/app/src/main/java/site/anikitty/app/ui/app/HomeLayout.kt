@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import site.anikitty.app.ui.components.KittySwitch
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -280,7 +279,7 @@ fun HomeLayoutSettings(store: HomeLayoutStore) {
                     fontSize = 14.sp,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                KittySwitch(
                     checked = heroAuto,
                     onCheckedChange = {
                         heroAuto = it
@@ -313,16 +312,9 @@ fun HomeLayoutSettings(store: HomeLayoutStore) {
                         enabled = index < sections.lastIndex,
                     ) { Text("Down") }
                     Spacer(modifier = Modifier.width(4.dp))
-                    Switch(
+                    KittySwitch(
                         checked = section.enabled,
                         onCheckedChange = { store.setEnabled(section.id, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = KittyOnAccent,
-                            checkedTrackColor = KittyAccent,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.24f),
-                            uncheckedBorderColor = Color.White.copy(alpha = 0.35f),
-                        ),
                     )
                 }
             }

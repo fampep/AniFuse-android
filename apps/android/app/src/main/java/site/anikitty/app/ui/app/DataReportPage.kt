@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import site.anikitty.app.ui.components.KittySwitch
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -25,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -276,18 +275,12 @@ internal fun DataReportSettings(
                                     fontSize = 12.sp,
                                 )
                             }
-                            Switch(
+                            KittySwitch(
                                 checked = ext.enabled,
                                 onCheckedChange = { enabled ->
                                     catalog.extensions.setEnabled(ext.id, enabled)
                                     tick++
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = palette.onAccent,
-                                    checkedTrackColor = palette.accent,
-                                    uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = Color.White.copy(alpha = 0.24f),
-                                ),
                             )
                         }
                     }

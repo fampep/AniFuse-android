@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import site.anikitty.app.ui.components.KittySwitch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -164,13 +163,9 @@ internal fun AniListLinkCard(
                         lineHeight = 15.sp,
                     )
                 }
-                Switch(
+                KittySwitch(
                     checked = autoSync,
                     onCheckedChange = onAutoSync,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.onAccent,
-                        checkedTrackColor = palette.accent,
-                    ),
                 )
             }
         }
