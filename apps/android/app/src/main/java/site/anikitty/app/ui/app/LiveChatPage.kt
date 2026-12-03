@@ -113,6 +113,15 @@ internal fun LiveChatPage(
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
+    // The page owns this client: shut its dispatcher and pool down when the
+    // room closes so no OkHttp threads outlive the screen.
+    DisposableEffect(client) {
+        onDispose {
+            client.dispatcher.cancelAll()
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
+        }
+    }
 
     LaunchedEffect(accountApi, retryTick) {
         if (accountApi == null) return@LaunchedEffect
@@ -227,7 +236,11 @@ internal fun LiveChatPage(
             )
             socket = ws
             onDispose {
-                ws.close(1000, "bye")
+                // Leaving the room (or reconnecting) must not leave the old
+                // socket's reader thread or a pending typing job behind.
+                typingJob?.cancel()
+                typingJob = null
+                if (!ws.close(1000, "bye")) ws.cancel()
                 socket = null
             }
         }
@@ -295,7 +308,7 @@ internal fun LiveChatPage(
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SpacePageHeader(
-            title = "Community",
+            title = "Rooms",
             subtitle = when {
                 state == ChatState.Live -> buildString {
                     if (online.isNotEmpty()) append("${online.size} online · ")
