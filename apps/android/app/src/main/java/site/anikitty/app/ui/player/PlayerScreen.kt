@@ -24,6 +24,7 @@ import android.util.Rational
 import android.widget.Toast
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
+import android.media.AudioManager
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -531,6 +532,27 @@ fun PlayerScreen(
     var castHint by remember { mutableStateOf<String?>(null) }
     /** The current source exposes no audio track at all — offer a source switch. */
     var noAudioNotice by remember { mutableStateOf(false) }
+    /**
+     * System media volume. A live TV with a working track can still be silent
+     * because the phone's media stream is at zero; surface that instead of
+     * letting it look like another provider bug.
+     */
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    var mediaVolume by remember {
+        mutableIntStateOf(audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
+    }
+    var mediaVolumeMax by remember {
+        mutableIntStateOf(audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 1)
+    }
+    LaunchedEffect(audioManager) {
+        while (true) {
+            audioManager?.let { am ->
+                mediaVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                mediaVolumeMax = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            }
+            delay(1_000)
+        }
+    }
     /** A Chromecast is up, but the episode stream was not ready to load yet. */
     var castPending by remember { mutableStateOf(false) }
     /** Upstream playlist peek finished while Cast was still Connecting. */
@@ -765,6 +787,11 @@ fun PlayerScreen(
         stageChrome = false
     }
     var muted by remember { mutableStateOf(false) }
+    var volumeHintDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(source?.url, episode) { volumeHintDismissed = false }
+    /** Media stream at zero while video runs: the track is fine, the phone is not. */
+    val mediaVolumeSilent = !isCasting && mediaVolume == 0
+    val mediaVolumeOff = mediaVolumeSilent && playing && !muted && !volumeHintDismissed
 
     fun closePanelOrExit() {
         when (panel) {
@@ -4762,6 +4789,37 @@ fun PlayerScreen(
                         onSelect = { selectedAudioId = "auto" },
                     )
                 }
+                if (!isCasting && audioManager != null) {
+                    PlayerMenuSectionLabel("Output")
+                    val volumePct = (mediaVolume * 100) /
+                        mediaVolumeMax.coerceAtLeast(1)
+                    val buckets = listOf(0, 25, 50, 75, 100)
+                    GlassResolutionChipRow(
+                        options = buckets.map { level ->
+                            level.toString() to if (level == 0) "Mute" else "$level%"
+                        },
+                        selectedId = (
+                            buckets.minByOrNull { kotlin.math.abs(it - volumePct) } ?: 0
+                            ).toString(),
+                        onSelect = { id ->
+                            val level = id.toIntOrNull()
+                            if (level != null) {
+                                val target = (
+                                    mediaVolumeMax * level / 100f
+                                    ).toInt().coerceIn(0, mediaVolumeMax.coerceAtLeast(0))
+                                runCatching {
+                                    audioManager?.setStreamVolume(
+                                        AudioManager.STREAM_MUSIC,
+                                        target,
+                                        0,
+                                    )
+                                }
+                                mediaVolume = target
+                                volumeHintDismissed = true
+                            }
+                        },
+                    )
+                }
             }
             PlayerMenuPage.Color -> {
                 CaptionColorSwatches(style = subStyle, onChange = { subStyle = it })
@@ -5592,7 +5650,7 @@ fun PlayerScreen(
         // A video-only source should say so and offer the fix, rather than
         // looking like a device volume problem.
         AnimatedVisibility(
-            visible = !inPip && noAudioNotice,
+            visible = !inPip && noAudioNotice && panel == PlayerMenuPage.None,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
             exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 4 },
             modifier = Modifier
@@ -5630,6 +5688,63 @@ fun PlayerScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Change source ›",
+                    color = Color(0xFFFF9F43),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // A working audio track can still be silent because the phone's media
+        // stream is at zero. Say so and offer a one-tap fix.
+        AnimatedVisibility(
+            visible = !inPip && mediaVolumeOff && !noAudioNotice &&
+                panel == PlayerMenuPage.None &&
+                !(nearEndOffer || showEndAutoplay),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 4 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 118.dp, start = 20.dp, end = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .kittyFloatingChrome(
+                        shape = RoundedCornerShape(999.dp),
+                        elevation = 14.dp,
+                    )
+                    .clickable {
+                        val target = (mediaVolumeMax / 2).coerceAtLeast(1)
+                        runCatching {
+                            audioManager?.setStreamVolume(
+                                AudioManager.STREAM_MUSIC,
+                                target,
+                                0,
+                            )
+                        }
+                        mediaVolume = target
+                        volumeHintDismissed = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF5252)),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Media volume is off",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Turn up ›",
                     color = Color(0xFFFF9F43),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -5910,6 +6025,7 @@ fun PlayerScreen(
                             source?.serverName?.takeIf { it.isNotBlank() } ?: "Player"
                         },
                         audioPill = if (castChromeUp) null else audioDisplay,
+                        audioWarning = mediaVolumeSilent || muted,
                         onAudio = {
                             panel = PlayerMenuPage.Audio
                             controlsVisible = true
