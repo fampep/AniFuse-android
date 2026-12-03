@@ -2572,11 +2572,10 @@ private fun EpisodeBlock(
     }
     val fillerCount = slides.count { it.marker == "FILLER" }
     val fillerSuffix = if (fillerCount > 0) " · $fillerCount filler" else ""
-    val legendText = buildList {
-        if (fillerCount > 0) add("$fillerCount filler · dot")
+    val audioSuffix = buildList {
         if (subAudioEpisodes.isNotEmpty()) add("S sub")
         if (dubAudioEpisodes.isNotEmpty()) add("D dub")
-    }.joinToString(" · ")
+    }.joinToString(" · ").let { if (it.isEmpty()) "" else " · $it" }
     val watchedSuffix = if (watchedThrough > 0) " · $watchedThrough watched" else ""
     val matchSuffix = if (episodeQuery.isNotBlank()) {
         " · ${shownSlides.size} ${if (shownSlides.size == 1) "match" else "matches"}"
@@ -2592,8 +2591,8 @@ private fun EpisodeBlock(
             title = "Episodes",
             subtitle = when {
                 !currentLabel.isNullOrBlank() ->
-                    "$currentLabel · $maxEp$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
-                else -> "$maxEp$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
+                    "$currentLabel · $maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
+                else -> "$maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
             },
         )
         // One dock, then the numbers. Search, jump, and rare filters stay behind Filters.
@@ -2742,28 +2741,6 @@ private fun EpisodeBlock(
                 ) {
                     JumpField(epJump, onEpJump, onJumpCommit)
                     TitleDockPill(label = "Go", selected = false, onClick = onJumpCommit)
-                }
-            }
-            if (legendText.isNotBlank()) {
-                Row(
-                    modifier = Modifier.padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (fillerCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.accent),
-                        )
-                    }
-                    Text(
-                        legendText,
-                        color = palette.muted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
                 }
             }
         }
