@@ -64,14 +64,15 @@ import site.anikitty.app.ui.components.EpisodeCarousel
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 private const val EpisodePageSize = 50
 private const val EpisodeGridColumns = 5
 
 /**
- * Plex-inspired episode sheet in AniFuse glass:
- * now-playing header with prev/next, stills rail first, then jump + ranges + grid.
+ * Episode sheet in AniFuse glass: now-playing header, then the same dock as
+ * the title page. Grid or Stills stays up front. Jump and filler sit behind Filters.
  */
 @Composable
 internal fun EpisodeSelectorPanel(
@@ -101,14 +102,24 @@ internal fun EpisodeSelectorPanel(
     var jump by remember { mutableStateOf("") }
     val jumpFocus = remember { FocusRequester() }
     LaunchedEffect(requestJumpFocus) {
-        if (requestJumpFocus) {
+        if (requestJumpFocus) filtersOpen = true
+    }
+    LaunchedEffect(requestJumpFocus, filtersOpen) {
+        if (requestJumpFocus && filtersOpen) {
             runCatching { jumpFocus.requestFocus() }
         }
     }
 
     val rangeStart = browseRange * EpisodePageSize + 1
     val rangeEnd = minOf(total, rangeStart + EpisodePageSize - 1)
-    val numbers = remember(rangeStart, rangeEnd) { (rangeStart..rangeEnd).toList() }
+    val numbers = remember(rangeStart, rangeEnd, hideFiller, fillerEpisodes, episode) {
+        val span = (rangeStart..rangeEnd).toList()
+        if (!hideFiller) {
+            span
+        } else {
+            span.filter { it == episode || it !in fillerEpisodes }
+        }
+    }
     val resolvedSlides = remember(slides, total) {
         if (slides.isNotEmpty()) {
             slides
@@ -131,6 +142,7 @@ internal fun EpisodeSelectorPanel(
     val currentSlide = resolvedSlides.firstOrNull { it.number == episode }
     var hideFiller by remember { mutableStateOf(false) }
     var showStills by remember { mutableStateOf(false) }
+    var filtersOpen by remember { mutableStateOf(requestJumpFocus) }
     val carouselSlides = remember(markedRangeSlides, hideFiller, episode) {
         if (hideFiller) {
             markedRangeSlides.filter { it.number == episode || it.marker != "FILLER" }
@@ -253,53 +265,45 @@ internal fun EpisodeSelectorPanel(
             }
         }
 
-        // Grid first — the number pad is the fastest way to an episode; stills
-        // are one tap away behind the Stills control.
-        if (rangeSlides.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Episodes",
-                    color = PlayerChrome.Paper,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                if (markedRangeSlides.any { it.marker == "FILLER" }) {
-                    Text(
-                        if (hideFiller) "Show filler" else "Hide filler",
-                        color = PlayerChrome.Faint,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .clickable { hideFiller = !hideFiller }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-                Text(
-                    if (showStills) "Grid" else "Stills",
-                    color = PlayerChrome.Faint,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable { showStills = !showStills }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-
+        Text(
+            "Episodes",
+            color = PlayerChrome.Paper,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            PlayerDockSegment(
+                options = listOf("grid" to "Grid", "stills" to "Stills"),
+                selected = if (showStills) "stills" else "grid",
+                onSelect = { showStills = it == "stills" },
+            )
+            PlayerFilterChip(
+                label = when {
+                    filtersOpen -> "Done"
+                    hideFiller -> "Filters 1"
+                    else -> "Filters"
+                },
+                selected = filtersOpen || hideFiller,
+                onClick = { filtersOpen = !filtersOpen },
+            )
+        }
+        if (filtersOpen) {
+            if (fillerEpisodes.isNotEmpty()) {
+                PlayerFilterChip(
+                    label = if (hideFiller) "Show filler" else "Hide filler",
+                    selected = hideFiller,
+                    onClick = { hideFiller = !hideFiller },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             val jumpShape = RoundedCornerShape(14.dp)
             BasicTextField(
                 value = jump,
@@ -361,6 +365,7 @@ internal fun EpisodeSelectorPanel(
                 )
             }
         }
+        }
 
         if (rangeCount > 1) {
             val rangeListState = rememberLazyListState()
@@ -408,21 +413,24 @@ internal fun EpisodeSelectorPanel(
             }
         }
 
-        Text(
-            "All in this range",
-            color = PlayerChrome.Faint,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-        )
-        EpisodeNumberGrid(
-            numbers = numbers,
-            current = episode,
-            watchedThrough = watchedThrough,
-            positionFraction = positionFraction,
-            onPick = onPick,
-            fillerEpisodes = fillerEpisodes,
-        )
-        if (showStills && carouselSlides.isNotEmpty()) {
+        if (!showStills) {
+            if (numbers.isEmpty()) {
+                Text(
+                    "No episodes in this range.",
+                    color = PlayerChrome.Faint,
+                    fontSize = 13.sp,
+                )
+            } else {
+                EpisodeNumberGrid(
+                    numbers = numbers,
+                    current = episode,
+                    watchedThrough = watchedThrough,
+                    positionFraction = positionFraction,
+                    onPick = onPick,
+                    fillerEpisodes = fillerEpisodes,
+                )
+            }
+        } else if (carouselSlides.isNotEmpty()) {
             EpisodeCarousel(
                 slides = carouselSlides,
                 current = episode,
@@ -436,8 +444,75 @@ internal fun EpisodeSelectorPanel(
                 anilistId = anilistId,
                 modifier = Modifier.fillMaxWidth(),
             )
+        } else {
+            Text(
+                "No stills in this range.",
+                color = PlayerChrome.Faint,
+                fontSize = 13.sp,
+            )
         }
     }
+}
+
+@Composable
+private fun PlayerDockSegment(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .kittyGlassRail(shape = shape, elevation = 0.dp)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (key, label) ->
+            val on = selected == key
+            Text(
+                label,
+                color = if (on) PlayerChrome.Ink else PlayerChrome.Faint,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .playerFocusCue(shape)
+                    .clip(shape)
+                    .background(if (on) PlayerChrome.Accent else Color.Transparent)
+                    .clickable { onSelect(key) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        label,
+        color = if (selected) PlayerChrome.Ink else PlayerChrome.Paper,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+        fontSize = 12.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .playerFocusCue(shape)
+            .clip(shape)
+            .background(if (selected) PlayerChrome.Accent else Color.White.copy(alpha = 0.08f))
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (selected) 0.55f else 0.16f),
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
 }
 
 /** Selected SpaceChromeIcon is white — enabled glyphs must invert to black. */
@@ -507,16 +582,16 @@ private fun EpisodeNumberCell(
     val background by animateColorAsState(
         when {
             selected -> PlayerChrome.Accent
-            watched -> Color.White.copy(alpha = 0.10f)
-            else -> Color.White.copy(alpha = 0.06f)
+            watched -> Color.White.copy(alpha = 0.04f)
+            else -> Color.White.copy(alpha = 0.08f)
         },
         if (reduced) snap() else tween(160),
         label = "epCellBg",
     )
     val border = when {
-        selected -> PlayerChrome.Accent
-        watched -> Color.White.copy(alpha = 0.18f)
-        else -> Color.White.copy(alpha = 0.10f)
+        selected -> Color.White.copy(alpha = 0.55f)
+        watched -> Color.White.copy(alpha = 0.16f)
+        else -> Color.White.copy(alpha = 0.16f)
     }
     val foreground = when {
         selected -> PlayerChrome.Ink
@@ -530,7 +605,7 @@ private fun EpisodeNumberCell(
             .playerFocusCue(shape)
             .clip(shape)
             .background(background)
-            .border(1.dp, border, shape)
+            .border(0.5.dp, border, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = episodeCellDescription(number, selected, watched)
