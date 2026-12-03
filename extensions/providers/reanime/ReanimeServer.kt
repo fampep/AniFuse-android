@@ -30,6 +30,7 @@ class ReanimeServer(
         .callTimeout(22, TimeUnit.SECONDS)
         .followRedirects(true)
         .retryOnConnectionFailure(true)
+        .cookieJar(MemoryCookieJar())
         .build(),
 ) : StreamResolver {
     override val server = StreamServer(

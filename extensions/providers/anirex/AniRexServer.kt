@@ -36,7 +36,8 @@ class AniRexServer(
         .readTimeout(5, TimeUnit.SECONDS)
         .callTimeout(6, TimeUnit.SECONDS)
         .followRedirects(true)
-        .retryOnConnectionFailure(false)
+        .retryOnConnectionFailure(true)
+        .cookieJar(MemoryCookieJar())
         .build(),
 ) : StreamResolver {
     override val server = StreamServer(
@@ -241,7 +242,7 @@ class AniRexServer(
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private const val FLIX_ORIGIN = "https://flixcloud.cc"
-        private const val PLAY_CACHE_TTL_MS = 3 * 60 * 1000L
+        private const val PLAY_CACHE_TTL_MS = 45 * 1000L
         private val playCache = ConcurrentHashMap<String, Pair<Long, List<PlayableSource>>>()
 
         fun playbackHeaders(): Map<String, String> = linkedMapOf(
