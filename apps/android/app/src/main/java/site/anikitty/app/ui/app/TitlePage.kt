@@ -2585,15 +2585,16 @@ private fun EpisodeBlock(
     val currentLabel = choices.firstOrNull { it.selected }?.label
         ?: choices.firstOrNull()?.label
         ?: detail.seasonLabel()
-    val serverSuffix = activeServer?.name?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+    val episodeFacts = when {
+        !currentLabel.isNullOrBlank() ->
+            "$currentLabel · $maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix"
+        else -> "$maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix"
+    }
     Column {
         KittySectionHeading(
             title = "Episodes",
-            subtitle = when {
-                !currentLabel.isNullOrBlank() ->
-                    "$currentLabel · $maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
-                else -> "$maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
-            },
+            subtitle = episodeFacts,
+            note = activeServer?.name?.takeIf { it.isNotBlank() },
         )
         // One dock, then the numbers. Search, jump, and rare filters stay behind Filters.
         Spacer(Modifier.height(KittySpace.sm))

@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -64,8 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -227,6 +231,8 @@ fun KittySectionHeading(
     modifier: Modifier = Modifier,
     padded: Boolean = true,
     onMore: (() -> Unit)? = null,
+    /** Shown on the subtitle line when it fits, otherwise on a quieter line under it. */
+    note: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -249,16 +255,20 @@ fun KittySectionHeading(
                 color = LocalKittyPalette.current.text,
                 letterSpacing = (-0.55).sp,
             )
-            if (!subtitle.isNullOrBlank()) {
+            if (!subtitle.isNullOrBlank() || !note.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalKittyPalette.current.muted,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (note.isNullOrBlank()) {
+                    Text(
+                        subtitle.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = LocalKittyPalette.current.muted,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    FittingSubtitle(primary = subtitle.orEmpty(), note = note)
+                }
             }
         }
         if (onMore != null) {
@@ -282,6 +292,55 @@ fun KittySectionHeading(
                     contentDescription = null,
                     tint = LocalKittyPalette.current.text,
                     modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One subtitle line when [note] fits beside [primary]. Otherwise [primary] stays
+ * on the first line and [note] drops to a quieter second line.
+ */
+@Composable
+private fun FittingSubtitle(primary: String, note: String) {
+    val palette = LocalKittyPalette.current
+    val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widthPx = with(density) { maxWidth.roundToPx() }
+        val fits = remember(primary, note, widthPx, style) {
+            if (widthPx <= 0) return@remember true
+            val layout = measurer.measure(
+                text = "$primary · $note",
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                constraints = Constraints(maxWidth = widthPx),
+            )
+            !layout.hasVisualOverflow && !layout.didOverflowWidth
+        }
+        Column(
+            Modifier.clearAndSetSemantics { contentDescription = "$primary. $note" },
+        ) {
+            Text(
+                if (fits) "$primary · $note" else primary,
+                style = style,
+                color = palette.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!fits) {
+                Text(
+                    note,
+                    color = palette.muted.copy(alpha = 0.72f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }
