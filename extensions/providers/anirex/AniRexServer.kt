@@ -195,13 +195,25 @@ class AniRexServer(
     }
 
     private suspend fun get(url: String, referer: String, accept: String): Reply {
-        val request = Request.Builder()
+        val html = accept.contains("text/html", ignoreCase = true)
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
             .header("Accept", accept)
+            .header("Accept-Language", "en-US,en;q=0.9")
             .header("Referer", referer)
             .header("Origin", originOf(referer))
-            .build()
+            .header("Sec-Fetch-Site", "same-origin")
+        if (html) {
+            builder.header("Sec-Fetch-Dest", "iframe")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-User", "?1")
+                .header("Upgrade-Insecure-Requests", "1")
+        } else {
+            builder.header("Sec-Fetch-Dest", "empty")
+                .header("Sec-Fetch-Mode", "cors")
+        }
+        val request = builder.build()
         val call = http.newCall(request)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
