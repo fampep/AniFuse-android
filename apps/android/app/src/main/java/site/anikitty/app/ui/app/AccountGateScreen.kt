@@ -3,6 +3,30 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySurfaces
+import site.anikitty.app.ui.theme.KittyType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +58,17 @@ import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
-import site.anikitty.app.ui.theme.KittyAtmosphere
 import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 
 /**
  * Mandatory AniFuse cloud account gate — no Home / player until signed in.
+ *
+ * Layout follows the approved sign-in preview: an artwork collage that fades
+ * into #080808, the big AniFuse wordmark and tagline, a white primary pill and
+ * an outlined secondary pill, a green-dot sync caption and the fine print. The
+ * email form opens in a flat #101010 card under the pills. AniList is linked
+ * after sign-in from Settings → Linked accounts, so there is no AniList-first
+ * button here, and there is no guest mode because the gate is mandatory.
  */
 @Composable
 internal fun AccountGateScreen(
@@ -49,150 +78,316 @@ internal fun AccountGateScreen(
     onSignedIn: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var formOpen by remember { mutableStateOf(false) }
     var modeCreate by remember { mutableStateOf(true) }
     var email by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var collage by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        collage = withContext(Dispatchers.IO) {
+            runCatching {
+                HomeShelfMemory.hydrate(context.filesDir)
+                (HomeShelfMemory.trending + HomeShelfMemory.seasonal + HomeShelfMemory.popular)
+                    .distinctBy { it.id }
+                    .mapNotNull { it.bannerImageUrl ?: it.coverImageUrl }
+                    .take(9)
+            }.getOrDefault(emptyList())
+        }
+    }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = palette.text,
         unfocusedTextColor = palette.text,
-        focusedBorderColor = palette.accent,
-        unfocusedBorderColor = palette.hairline,
+        focusedBorderColor = KittyMono.White,
+        unfocusedBorderColor = KittyMono.Line,
         focusedLabelColor = palette.muted,
-        unfocusedLabelColor = palette.muted,
+        unfocusedLabelColor = palette.faint,
+        cursorColor = KittyGreen,
+        focusedContainerColor = KittySurfaces.raised,
+        unfocusedContainerColor = KittySurfaces.raised,
     )
+    fun submit() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            status = runCatching {
+                val (token, user) = if (modeCreate) {
+                    accountApi.register(email, username, password)
+                } else {
+                    accountApi.login(email, password)
+                }
+                accountStore.saveSession(token, user)
+                accountSync.adoptProfile(user)
+                // Pull vault before Home paints Continue Watching.
+                runCatching { accountSync.pullFirst() }
+                runCatching { accountSync.pushAndPull() }
+                onSignedIn()
+                "Welcome, ${user.username}"
+            }.getOrElse { it.message ?: "Failed" }
+            busy = false
+        }
+    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        KittyAtmosphere()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KittySurfaces.page),
+    ) {
+        GateCollage(urls = collage)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 48.dp),
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .imePadding()
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
+            Spacer(Modifier.height(if (formOpen) 120.dp else 300.dp))
             Text(
-                "ANIFUSE",
+                "AniFuse",
                 color = palette.text,
                 fontWeight = FontWeight.Black,
-                fontSize = 36.sp,
-                letterSpacing = (-1.2).sp,
+                fontSize = 56.sp,
+                lineHeight = 60.sp,
+                letterSpacing = (-2).sp,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Create an account to continue.\nWatch history and progress sync in a sealed vault.",
+                "Discover. Stream. Enjoy.",
                 color = palette.muted,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.2.sp,
             )
-            Spacer(Modifier.height(28.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 16.dp)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    if (modeCreate) "Create account" else "Sign in",
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+            Spacer(Modifier.height(32.dp))
+            if (!formOpen) {
+                GatePill(
+                    label = "Create account",
+                    primary = true,
+                    onClick = {
+                        modeCreate = true
+                        formOpen = true
+                        status = null
+                    },
                 )
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Email") },
-                    colors = fieldColors,
+                Spacer(Modifier.height(12.dp))
+                GatePill(
+                    label = "Sign in with email",
+                    primary = false,
+                    onClick = {
+                        modeCreate = false
+                        formOpen = true
+                        status = null
+                    },
                 )
-                if (modeCreate) {
+            } else {
+                val cardShape = RoundedCornerShape(KittyRadius.sheet)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(KittySurfaces.card)
+                        .border(1.dp, KittySurfaces.hairline, cardShape)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        if (modeCreate) "Create account" else "Sign in",
+                        color = palette.text,
+                        style = KittyType.heading,
+                    )
                     OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
+                        value = email,
+                        onValueChange = { email = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("Username") },
+                        label = { Text("Email") },
+                        shape = RoundedCornerShape(KittyRadius.sm),
                         colors = fieldColors,
                     )
-                }
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(if (modeCreate) "Password (10+ chars)" else "Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    colors = fieldColors,
-                )
-                Text(
-                    if (busy) "Please wait…" else if (modeCreate) "Create & enter" else "Sign in & enter",
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .spacePress {
-                            if (busy) return@spacePress
-                            busy = true
-                            scope.launch {
-                                status = runCatching {
-                                    val (token, user) = if (modeCreate) {
-                                        accountApi.register(email, username, password)
-                                    } else {
-                                        accountApi.login(email, password)
-                                    }
-                                    accountStore.saveSession(token, user)
-                                    accountSync.adoptProfile(user)
-                                    // Pull vault before Home paints Continue Watching.
-                                    runCatching { accountSync.pullFirst() }
-                                    runCatching { accountSync.pushAndPull() }
-                                    onSignedIn()
-                                    "Welcome, ${user.username}"
-                                }.getOrElse { it.message ?: "Failed" }
-                                busy = false
+                    if (modeCreate) {
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Username") },
+                            shape = RoundedCornerShape(KittyRadius.sm),
+                            colors = fieldColors,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(if (modeCreate) "Password (10+ chars)" else "Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(KittyRadius.sm),
+                        colors = fieldColors,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    GatePill(
+                        label = when {
+                            busy -> "Please wait…"
+                            modeCreate -> "Create & enter"
+                            else -> "Sign in & enter"
+                        },
+                        primary = true,
+                        onClick = { submit() },
+                    )
+                    Text(
+                        if (modeCreate) "Already have an account? Sign in" else "Need an account? Create one",
+                        color = palette.muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .spacePress {
+                                modeCreate = !modeCreate
+                                status = null
                             }
-                        }
-                        .padding(vertical = 14.dp),
-                    textAlign = TextAlign.Center,
-                )
+                            .padding(vertical = 8.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                    if (!status.isNullOrBlank()) {
+                        Text(
+                            status.orEmpty(),
+                            color = palette.text,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 Text(
-                    if (modeCreate) "Already have an account? Sign in" else "Need an account? Create one",
+                    "Back",
                     color = palette.muted,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .padding(top = 12.dp)
                         .spacePress {
-                            modeCreate = !modeCreate
+                            formOpen = false
                             status = null
                         }
-                        .padding(vertical = 8.dp),
-                    textAlign = TextAlign.Center,
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
-                if (!status.isNullOrBlank()) {
-                    Text(
-                        status.orEmpty(),
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(KittyGreen),
+                )
+                Text(
+                    "Syncs your list and progress · link AniList after",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
             Text(
-                "Passwords use Argon2id. Vault + linked AniList tokens are AES-GCM sealed on account.anikitty.moe.",
+                "Passwords use Argon2id. Vault + linked AniList tokens are AES-GCM sealed on account.anikitty.moe.\n" +
+                    "AniFuse is not affiliated with AniList.",
                 color = palette.faint,
                 fontSize = 11.sp,
+                lineHeight = 16.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
             )
         }
+    }
+}
+
+/** 3×3 artwork tiles from the last cached shelves, fading into the page. */
+@Composable
+private fun GateCollage(urls: List<String>) {
+    val tileShape = RoundedCornerShape(KittyRadius.sm)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(380.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            repeat(3) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    repeat(3) { col ->
+                        val url = urls.getOrNull(row * 3 + col)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(tileShape)
+                                .background(if ((row + col) % 2 == 0) KittySurfaces.card else KittySurfaces.raised),
+                        ) {
+                            if (url != null) {
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.45f to KittySurfaces.page.copy(alpha = 0.35f),
+                        1f to KittySurfaces.page,
+                    ),
+                ),
+        )
+    }
+}
+
+/** Full-width 56dp pill. Primary: solid white, black label. Secondary: #292929 outline. */
+@Composable
+private fun GatePill(label: String, primary: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .spacePress(onClick)
+            .clip(shape)
+            .then(
+                if (primary) {
+                    Modifier.background(KittyMono.White)
+                } else {
+                    Modifier.border(1.dp, KittyMono.Ash, shape)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (primary) KittyMono.Black else KittyMono.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
