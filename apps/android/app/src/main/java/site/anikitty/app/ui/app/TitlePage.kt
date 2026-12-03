@@ -2586,13 +2586,14 @@ private fun EpisodeBlock(
     val currentLabel = choices.firstOrNull { it.selected }?.label
         ?: choices.firstOrNull()?.label
         ?: detail.seasonLabel()
+    val serverSuffix = activeServer?.name?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     Column {
         KittySectionHeading(
             title = "Episodes",
             subtitle = when {
                 !currentLabel.isNullOrBlank() ->
-                    "$currentLabel · $maxEp$fillerSuffix$watchedSuffix$matchSuffix"
-                else -> "$maxEp$fillerSuffix$watchedSuffix$matchSuffix"
+                    "$currentLabel · $maxEp$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
+                else -> "$maxEp$fillerSuffix$watchedSuffix$matchSuffix$serverSuffix"
             },
         )
         // One dock, then the numbers. Search, jump, and rare filters stay behind Filters.
@@ -2742,20 +2743,6 @@ private fun EpisodeBlock(
                     JumpField(epJump, onEpJump, onJumpCommit)
                     TitleDockPill(label = "Go", selected = false, onClick = onJumpCommit)
                 }
-            }
-            activeServer?.let { server ->
-                Text(
-                    server.name,
-                    color = palette.muted,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .kittyGlassRail(
-                            shape = RoundedCornerShape(999.dp),
-                            elevation = 0.dp,
-                        )
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                )
             }
             if (legendText.isNotBlank()) {
                 Row(

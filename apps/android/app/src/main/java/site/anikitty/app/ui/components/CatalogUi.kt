@@ -256,6 +256,8 @@ fun KittySectionHeading(
                     style = MaterialTheme.typography.labelMedium,
                     color = LocalKittyPalette.current.muted,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
