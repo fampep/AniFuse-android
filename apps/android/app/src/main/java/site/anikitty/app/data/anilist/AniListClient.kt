@@ -797,6 +797,33 @@ class AniListClient(
         if (newestFirst) slots.sortedByDescending { it.airingAtEpochSec } else slots.sortedBy { it.airingAtEpochSec }
     }
 
+    /** Resolve MAL ids in one AniList round-trip (Tenrai seasonal/top rows). */
+    suspend fun mediaByMalIds(malIds: List<Int>): List<AnimeSummary> = withContext(Dispatchers.IO) {
+        val ids = malIds.distinct().filter { it > 0 }.take(50)
+        if (ids.isEmpty()) return@withContext emptyList()
+        val graphql = """
+            query (${'$'}ids: [Int]) {
+              Page(perPage: 50) {
+                media(idMal_in: ${'$'}ids, type: ANIME) { $mediaFields }
+              }
+            }
+        """.trimIndent()
+        val payload = JSONObject()
+            .put("query", graphql)
+            .put("variables", JSONObject().put("ids", JSONArray(ids)))
+            .toString()
+        val body = runCatching { execute(payload, null) }.getOrNull()
+            ?: return@withContext emptyList()
+        val media = JSONObject(body)
+            .optJSONObject("data")
+            ?.optJSONObject("Page")
+            ?.optJSONArray("media")
+            ?: return@withContext emptyList()
+        (0 until media.length()).mapNotNull { index ->
+            media.optJSONObject(index)?.let(::parseMedia)
+        }
+    }
+
     suspend fun media(id: Int, accessToken: String? = null): AnimeSummary? = withContext(Dispatchers.IO) {
         val authed = !accessToken.isNullOrBlank()
         val cacheKey = "mediaDetail:v4:$id"

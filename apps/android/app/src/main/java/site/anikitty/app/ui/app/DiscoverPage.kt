@@ -71,6 +71,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.anilist.AniListClient
+import site.anikitty.app.data.tenrai.TenraiSeasonStore
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
@@ -187,6 +188,8 @@ fun DiscoverFeed(
     var topLoading by remember { mutableStateOf(false) }
     var topError by remember { mutableStateOf<String?>(null) }
     var topAttempt by remember { mutableStateOf(0) }
+    var tenraiSeasonLabel by remember { mutableStateOf("") }
+    var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     val filterJob = remember { FilterJob() }
 
     fun reload() {
@@ -234,6 +237,14 @@ fun DiscoverFeed(
                         aniList.browse(season = season, seasonYear = year, sort = "TRENDING_DESC", perPage = 18)
                     }
                     val n = async { aniList.browse(sort = "ID_DESC", perPage = 18) }
+                    val ten = async {
+                        runCatching {
+                            val seasonRow = TenraiSeasonStore.current() ?: return@runCatching null
+                            val mapped = aniList.mediaByMalIds(seasonRow.items.map { it.malId })
+                            val byMal = mapped.associateBy { it.malId }
+                            seasonRow.label to seasonRow.items.mapNotNull { byMal[it.malId] }
+                        }.getOrNull()
+                    }
                     trending = t.await()
                     popular = p.await()
                     topRated = r.await()
@@ -241,6 +252,9 @@ fun DiscoverFeed(
                     upcoming = u.await()
                     seasonNow = s.await()
                     recent = n.await()
+                    val seasonPair = ten.await()
+                    tenraiSeasonLabel = seasonPair?.first.orEmpty()
+                    tenraiSeasonItems = seasonPair?.second.orEmpty()
                 }
             }.onFailure { e ->
                 if (e is CancellationException) throw e
@@ -427,6 +441,15 @@ fun DiscoverFeed(
                         item(key = "related") {
                             DiscoverRelatedRail(items = related, onOpen = { openTitle(it) })
                         }
+                    }
+                }
+                if (tenraiSeasonItems.isNotEmpty()) {
+                    item(key = "tenrai-season") {
+                        TenraiSeasonRail(
+                            label = tenraiSeasonLabel,
+                            items = tenraiSeasonItems,
+                            onOpen = { openTitle(it) },
+                        )
                     }
                 }
                 item(key = "categories") {
@@ -753,6 +776,83 @@ private fun DiscoverRelatedRail(
                     .clip(RoundedCornerShape(10.dp))
                     .spacePress { onOpen(anime) },
             )
+        }
+    }
+}
+
+@Composable
+private fun TenraiSeasonRail(
+    label: String,
+    items: List<AnimeSummary>,
+    onOpen: (AnimeSummary) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(top = 18.dp, bottom = 4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    label.ifBlank { "This season" },
+                    color = palette.text,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                )
+                Text(
+                    "MAL seasonal · Tenrai",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(items, key = { it.id }) { anime ->
+                Column(
+                    modifier = Modifier
+                        .width(112.dp)
+                        .spacePress { onOpen(anime) },
+                ) {
+                    KittyImage(
+                        url = anime.coverImageUrl,
+                        contentDescription = null,
+                        widthPx = 320,
+                        heightPx = 480,
+                        modifier = Modifier
+                            .width(112.dp)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                    Text(
+                        anime.title,
+                        color = palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    anime.averageScore?.let { score ->
+                        Text(
+                            "★ " + String.format(
+                                java.util.Locale.US,
+                                "%.1f",
+                                score / 10.0,
+                            ),
+                            color = palette.muted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
