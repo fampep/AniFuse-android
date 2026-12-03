@@ -1025,13 +1025,14 @@ fun PlayerScreen(
         }
         selector.parameters = next.build()
     }
-    // AniPm / Papa mux AAC without a language tag. Some devices still leave the
-    // only audio group unselected after a source swap, which plays video-only.
-    // As a last resort, pin the first audio track when the TS source has none.
-    DisposableEffect(player, source?.pngXor, trackSelector) {
+    // AniPm / Papa mux AAC without a language tag, and Flix sources often omit
+    // it too. If the only audio group still comes up unselected after a source
+    // swap, pin its first track and keep audio enabled instead of going
+    // video-only.
+    DisposableEffect(player, source?.url, trackSelector) {
         val p = player
         val selector = trackSelector
-        if (p == null || selector == null || source?.pngXor != true) {
+        if (p == null || selector == null) {
             onDispose { }
         } else {
             fun ensureAudio(tracks: Tracks) {
