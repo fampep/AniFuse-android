@@ -55,6 +55,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -92,7 +96,7 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.ui.platform.LocalView
 
-private val ContinueCardWidthPhone = 268.dp
+private val ContinueCardWidthPhone = 196.dp
 
 @Composable
 fun ContinueWatchRow(
@@ -468,8 +472,8 @@ fun ContinueWatchCard(
         }
     }
     val time = when {
-        shown.minutesLeft != null -> "${shown.minutesLeft} min left"
-        shown.next -> "Next"
+        shown.minutesLeft != null -> "${shown.minutesLeft}m left"
+        shown.next -> "Up next"
         shown.progress > 0f -> "Resume"
         else -> null
     }
@@ -478,16 +482,33 @@ fun ContinueWatchCard(
         if (onMarkWatched != null) add(KittyMenuEntry("Mark watched") { onMarkWatched(shown.episode) })
         add(KittyMenuEntry("Go to title") { onOpenTitle() })
     }
+    // Spec card: #101010 with a hairline; 16:9 still, "EP n · 12m left",
+    // a two-line title and the green progress bar. Springs on press.
+    val cardShape = RoundedCornerShape(KittyRadius.md)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && !reduced) site.anikitty.app.ui.theme.KittyMotion.pressScale else 1f,
+        animationSpec = site.anikitty.app.ui.theme.KittySpring.press(),
+        label = "continuePress",
+    )
     Column(
         modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(cardWidth))
-            .then(
-                if (selected) {
-                    Modifier.border(2.dp, palette.accent, shape)
-                } else {
-                    Modifier
-                },
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(cardShape)
+            .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.hairline,
+                cardShape,
             )
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 onClick = {
                     val toggle = onToggleSelect
                     if (toggle != null) {
@@ -517,34 +538,24 @@ fun ContinueWatchCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .kittyFloatingChrome(shape = shape, elevation = 18.dp),
+                .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
         ) {
             if (image.isNullOrBlank()) {
-                // Poster still missing — ink plate with EP mark, not a stuck shimmer.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF151515), Color(0xFF101010)),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "EP ${shown.episode}",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        letterSpacing = 1.sp,
-                    )
-                }
+                // Still missing: a flat plate with the EP mark, not a stuck shimmer.
+                Text(
+                    "EP ${shown.episode}",
+                    color = Color(0xFF707070),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             } else {
                 KittyImage(
                     url = image,
                     contentDescription = null,
-                    widthPx = 640,
-                    heightPx = 360,
+                    widthPx = 480,
+                    heightPx = 270,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
                     modifier = Modifier.fillMaxSize(),
@@ -552,127 +563,88 @@ fun ContinueWatchCard(
             }
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.78f),
-                        ),
-                    ),
-            )
-            // Episode badge — specular glass pill; crossfade when Sync advances EP.
-            val epShape = RoundedCornerShape(KittyRadius.sm)
-            AnimatedContent(
-                targetState = shown.episode,
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(KittySpace.sm),
-                label = "continueEpBadge",
-            ) { ep ->
-                Text(
-                    "EP $ep",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                    modifier = Modifier
-                        .clip(epShape)
-                        .background(Color(0xE6101010))
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), epShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                        .clearAndSetSemantics { },
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(KittySpace.sm)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = Color(0xFF080808),
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(48.dp)
+                    .padding(2.dp)
+                    .size(44.dp)
                     .spacePress { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Outlined.MoreVert,
-                    contentDescription = "More actions for ${entry.title}",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xCC080808)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.MoreVert,
+                        contentDescription = "More actions for ${entry.title}",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 KittyMenu(expanded = menu, onDismiss = { menu = false }, entries = entries)
             }
-            if (time != null) {
+        }
+        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
+            AnimatedContent(
+                targetState = shown.episode,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                label = "continueEpBadge",
+            ) { ep ->
                 Text(
-                    time,
-                    color = Color.White.copy(alpha = 0.92f),
+                    buildAnnotatedString {
+                        append(season?.takeIf { it > 0 }?.let { "S$it · EP $ep" } ?: "EP $ep")
+                        if (time != null) {
+                            append(" · ")
+                            if (shown.next && shown.minutesLeft == null) {
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = site.anikitty.app.ui.theme.KittyGreen)) {
+                                    append(time)
+                                }
+                            } else {
+                                append(time)
+                            }
+                        }
+                    },
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 10.dp, end = 10.dp, bottom = 12.dp)
-                        .clearAndSetSemantics { },
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            }
+            Text(
+                entry.title,
+                color = palette.text,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+            )
+            episodeTitle?.let { label ->
+                Text(
+                    label,
+                    color = palette.faint,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
                 )
             }
             StageProgressBar(
                 fraction = shown.progress,
                 barHeight = 4.dp,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 0.dp),
+                    .padding(top = 10.dp)
+                    .fillMaxWidth(),
             )
         }
-        Spacer(modifier = Modifier.height(KittySpace.sm))
-        Text(
-            entry.title,
-            color = palette.text,
-            fontSize = 15.sp,
-            lineHeight = 19.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
-        episodeTitle?.let { label ->
-            Text(
-                label,
-                color = palette.muted,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
-            )
-        }
-        Text(
-            episodeLine,
-            color = palette.muted,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
-        )
     }
 }
 

@@ -91,6 +91,7 @@ fun StageSlider(
     autoAdvanceMillis: Long = 0L,
     showIndex: Boolean = false,
     indexInset: Dp = 16.dp,
+    indexAlignment: Alignment = Alignment.BottomCenter,
     onPageSettled: (Int) -> Unit = {},
     pageContent: @Composable BoxScope.(page: Int) -> Unit,
 ) {
@@ -192,8 +193,11 @@ fun StageSlider(
             val live = pagerState.currentPage + pagerState.currentPageOffsetFraction
             Row(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = indexInset),
+                    .align(indexAlignment)
+                    .padding(
+                        bottom = indexInset,
+                        end = if (indexAlignment == Alignment.BottomEnd) 14.dp else 0.dp,
+                    ),
             ) {
                 repeat(pageCount) { index ->
                     val distance = abs(live - index).coerceIn(0f, 1f)

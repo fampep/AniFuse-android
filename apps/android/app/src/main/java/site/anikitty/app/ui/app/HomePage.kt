@@ -125,85 +125,62 @@ internal fun HomeBar(
             .padding(horizontal = homeAdaptive.gutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Brand is the hero; "Tonight" is the supporting beat.
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            PrismMark(
-                modifier = Modifier.size(26.dp),
-                glow = false,
-                contentDescription = null,
+        // Spec top bar: the AniFuse wordmark on the left, quiet tools and the
+        // avatar on the right. No capsule behind them.
+        Text(
+            "AniFuse",
+            color = ink,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 28.sp,
+            lineHeight = 32.sp,
+            letterSpacing = (-0.8).sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        HomeBarIcon(onClick = onOpenNotifications) {
+            Icon(
+                FluentuiSystemIconsAlertOutline,
+                contentDescription = "Notifications",
+                tint = ink,
+                modifier = Modifier.size(22.dp),
             )
-            Spacer(Modifier.size(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "ANIFUSE",
-                color = ink,
-                fontWeight = FontWeight.Black,
-                fontSize = 20.sp,
-                letterSpacing = (-0.4).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val today = remember {
-                java.time.LocalDate.now()
-                    .format(
-                        java.time.format.DateTimeFormatter
-                            .ofPattern("EEE d MMM")
-                            .withLocale(java.util.Locale.getDefault()),
-                    )
-                    .uppercase(java.util.Locale.getDefault())
-            }
-            Text(
-                "TONIGHT · $today",
-                color = palette.muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                letterSpacing = 1.1.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 1.dp),
-            )
-            }
         }
-        // Brand + SpaceHeaderChrome cluster — same floating grammar as Search / Title / Settings.
-        SpaceHeaderChrome {
-            SpaceChromeIcon(onClick = onOpenSearch, size = 40.dp) {
-                Icon(
-                    FluentuiSystemIconsSearchSparkleOutline,
-                    contentDescription = "Search",
-                    tint = ink,
-                    modifier = Modifier.size(22.dp),
+        HomeBarIcon(onClick = onRefresh) {
+            if (refreshBusy) {
+                site.anikitty.app.ui.components.KittyFace(
+                    modifier = Modifier.size(18.dp),
+                    waving = true,
+                    contentDescription = "Refreshing",
                 )
-            }
-            SpaceChromeIcon(onClick = onOpenNotifications, size = 40.dp) {
+            } else {
                 Icon(
-                    FluentuiSystemIconsAlertOutline,
-                    contentDescription = "Notifications",
+                    FluentuiSystemIconsArrowSync,
+                    contentDescription = "Refresh",
                     tint = ink,
                     modifier = Modifier.size(20.dp),
                 )
             }
-            SpaceChromeIcon(onClick = onRefresh, size = 40.dp) {
-                if (refreshBusy) {
-                    site.anikitty.app.ui.components.KittyFace(
-                        modifier = Modifier.size(16.dp),
-                        waving = true,
-                        contentDescription = "Refreshing",
-                    )
-                } else {
-                    Icon(
-                        FluentuiSystemIconsArrowSync,
-                        contentDescription = "Refresh",
-                        tint = ink,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            ProfileMark(
-                imageUrl = avatarUrl,
-                size = 30.dp,
-                modifier = Modifier.padding(start = 2.dp, end = 2.dp).spacePress(onOpenAccount),
-            )
         }
+        ProfileMark(
+            imageUrl = avatarUrl,
+            size = 36.dp,
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .spacePress(onOpenAccount)
+                .border(1.dp, Color(0xFF292929), CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun HomeBarIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .spacePress(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
 
@@ -338,13 +315,14 @@ internal fun HomeFeatured(
     val compact = homeAdaptive.maxWidth < 600.dp
     val heroAutoplay = context.getSharedPreferences("anikitty_home", android.content.Context.MODE_PRIVATE)
         .getBoolean(HomeLayoutStore.KEY_HERO_AUTOPLAY, true)
-    val stageShape = RoundedCornerShape(if (inset) 28.dp else 0.dp)
+    val stageShape = RoundedCornerShape(if (inset) 24.dp else 0.dp)
     val heroHeight = if (inset) homeAdaptive.heroHeight + 22.dp else homeAdaptive.heroHeight
     StageSlider(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
-        showIndex = false,
-        indexInset = if (compact) 104.dp else 118.dp,
+        showIndex = true,
+        indexInset = 14.dp,
+        indexAlignment = Alignment.BottomEnd,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
@@ -359,7 +337,8 @@ internal fun HomeFeatured(
         val saved = anime.id in savedIds
         val resumeEp = resumeById[anime.id]?.takeIf { it > 0 }
         val logo = logos[anime.id]
-        Box(modifier = Modifier.fillMaxSize().spacePress { onWatch(anime) }) {
+        // Spec hero: tap the card for details; the white pill plays.
+        Box(modifier = Modifier.fillMaxSize().spacePress { onOpen(anime) }) {
             HeroBanner(
                 anilistId = anime.id,
                 bannerUrl = anime.bannerImageUrl,
@@ -376,40 +355,31 @@ internal fun HomeFeatured(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = if (compact) 0.22f else 0.36f),
-                            0.28f to Color.Transparent,
-                            0.58f to Color.Black.copy(alpha = 0.18f),
-                            0.78f to Color.Black.copy(alpha = 0.62f),
-                            1f to Color(0xFF080808),
+                            0f to Color(0xFF080808).copy(alpha = 0.72f),
+                            0.42f to Color.Transparent,
+                            0.7f to Color.Transparent,
+                            1f to Color(0xFF080808).copy(alpha = 0.55f),
                         ),
                     ),
             )
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .padding(
-                        start = 18.dp,
-                        end = 18.dp,
-                        bottom = if (compact) 18.dp else 24.dp,
-                    ),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        heading.uppercase(),
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.6.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val score = anime.averageScore?.takeIf { it > 0 }
-                    if (score != null) {
-                        HeroPill("★ %.1f".format(java.util.Locale.US, score / 10.0))
-                    }
-                    mediaFormatLabel(anime.format)?.let { HeroPill(it) }
-                    anime.seasonYear?.let { HeroPill(it.toString()) }
-                }
+                val airingEp = anime.nextAiring?.episode?.takeIf { it > 0 }
+                Text(
+                    when {
+                        resumeEp != null -> "Continue · EP $resumeEp"
+                        airingEp != null -> "Airing · EP $airingEp next"
+                        else -> heading
+                    },
+                    color = Color(0xFFA1A1A1),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.1.sp,
+                )
                 if (!logo.isNullOrBlank()) {
                     AsyncImage(
                         model = logo,
@@ -417,114 +387,74 @@ internal fun HomeFeatured(
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .padding(top = if (compact) 4.dp else 6.dp)
-                            .height(if (compact) 42.dp else 54.dp)
+                            .padding(top = 8.dp)
+                            .height(if (compact) 48.dp else 56.dp)
                             .fillMaxWidth(0.82f),
                     )
                 } else {
                     Text(
                         anime.title,
                         color = Color.White,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.ExtraBold,
                         fontSize = if (compact) 28.sp else 34.sp,
-                        lineHeight = if (compact) 31.sp else 37.sp,
-                        letterSpacing = (-0.8).sp,
+                        lineHeight = if (compact) 33.sp else 39.sp,
+                        letterSpacing = (-0.6).sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                val episodeCount = anime.episodes?.takeIf { it > 0 }
-                val genres = if (compact) emptyList() else anime.genres.take(2)
-                if (episodeCount != null || genres.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        episodeCount?.let { HeroPill("$it Episodes") }
-                        genres.forEach { genre -> HeroPill(genre) }
-                    }
-                }
-                val synopsis = plainSynopsis(anime.description)
-                if (!synopsis.isNullOrBlank()) {
-                    Text(
-                        synopsis,
-                        color = Color.White.copy(alpha = 0.80f),
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        maxLines = if (compact) 2 else 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 6.dp),
                     )
                 }
                 Row(
-                    modifier = Modifier.padding(top = 14.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val watchEp = resumeEp ?: airingEp?.minus(1)?.takeIf { it > 0 }
                     Row(
                         modifier = Modifier
+                            .height(44.dp)
+                            .spacePress { onWatch(anime) }
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White)
-                            .spacePress { onWatch(anime) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.Black,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            if (resumeEp != null) "Continue E$resumeEp" else "Watch Now",
+                            if (watchEp != null) "Watch EP $watchEp" else "Watch now",
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 14.sp,
                         )
                     }
                     Row(
                         modifier = Modifier
+                            .height(44.dp)
+                            .spacePress { onAdd(anime) }
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color.Black.copy(alpha = 0.42f))
-                            .border(
-                                0.8.dp,
-                                Color.White.copy(alpha = 0.18f),
-                                RoundedCornerShape(999.dp),
-                            )
-                            .spacePress { onOpen(anime) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .background(Color(0xFF080808).copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Outlined.Info,
+                            if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            "Details",
+                            if (saved) "On your list" else "Add to list",
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.42f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                            .spacePress { onAdd(anime) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
-                            contentDescription = if (saved) "On Watchlist" else "Add to Watchlist",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+                            fontSize = 14.sp,
                         )
                     }
                 }
@@ -1160,11 +1090,16 @@ internal data class HomeContinueCard(
     val onClick: () -> Unit,
 )
 
+/**
+ * Spec "Continue watching" card: a #101010 card with a hairline, 16:9 still on
+ * top, then "EP n · Xm left", a two-line title and the green progress bar.
+ */
 @Composable
 internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
     if (cards.isEmpty()) return
     val palette = LocalKittyPalette.current
     val view = LocalView.current
+    val shape = RoundedCornerShape(KittyRadius.md)
     LazyRow(
         contentPadding = PaddingValues(horizontal = KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
@@ -1172,23 +1107,46 @@ internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
         items(cards, key = { it.id }, contentType = { "still" }) { card ->
             Column(
                 modifier = Modifier
-                    .width(248.dp)
+                    .width(176.dp)
                     .animateItem()
                     .spacePress {
                         KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
                         card.onClick()
-                    },
+                    }
+                    .clip(shape)
+                    .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+                    .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape),
             ) {
                 ContinueArt(card)
-                Text(
-                    card.label,
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = KittySpace.sm),
-                )
+                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
+                    Text(
+                        card.label,
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        card.title,
+                        color = palette.text,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        letterSpacing = (-0.1).sp,
+                        maxLines = 2,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    StageProgressBar(
+                        fraction = continueRailProgress(card.progress),
+                        barHeight = 4.dp,
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -1196,75 +1154,20 @@ internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
 
 @Composable
 private fun ContinueArt(card: HomeContinueCard) {
-    val shape = RoundedCornerShape(KittyRadius.md)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .kittyFloatingChrome(shape = shape, elevation = 18.dp),
+            .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
     ) {
         KittyImage(
             url = card.imageUrl,
             contentDescription = null,
-            widthPx = 640,
-            heightPx = 360,
+            widthPx = 480,
+            heightPx = 270,
             alignment = Alignment.TopCenter,
             modifier = Modifier.fillMaxSize().sharedPoster(card.id),
         )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.78f),
-                    ),
-                ),
-        )
-        // Parent row owns the press; this mark is chrome only.
-        SpaceChromeIcon(
-            onClick = {},
-            modifier = Modifier.align(Alignment.Center),
-            selected = true,
-            size = 52.dp,
-        ) {
-            Icon(
-                Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = Color.Black,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
-                    ),
-                )
-                .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 12.dp),
-        ) {
-            Text(
-                card.title,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (card.progress > 0f) {
-            StageProgressBar(
-                fraction = continueRailProgress(card.progress),
-                barHeight = 3.5.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth(),
-            )
-        }
     }
 }
 
