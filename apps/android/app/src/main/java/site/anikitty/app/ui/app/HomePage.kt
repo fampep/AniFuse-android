@@ -836,34 +836,25 @@ internal fun HomeSeasonalSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LazyRow(
-                modifier = Modifier
-                    .weight(1f)
-                    .stageFrosted(RoundedCornerShape(999.dp))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(seasons, key = { "${it.season}:${it.year}" }) { pick ->
                     val active = pick == selected
                     Text(
                         pick.label(),
-                        color = if (active) Color.Black else Color.White.copy(alpha = 0.72f),
+                        color = if (active) Color.Black else Color.White,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 12.sp,
-                        letterSpacing = if (active) 0.1.sp else 0.sp,
                         maxLines = 1,
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) Color.White else Color.Transparent)
-                            .then(
-                                if (active) {
-                                    Modifier.border(
-                                        0.5.dp,
-                                        Color.White.copy(alpha = 0.55f),
-                                        RoundedCornerShape(999.dp),
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                            .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
+                            .border(
+                                0.5.dp,
+                                Color.White.copy(alpha = if (active) 0.55f else 0.16f),
+                                RoundedCornerShape(999.dp),
                             )
                             .spacePress {
                                 KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
@@ -1477,9 +1468,7 @@ internal fun HomeLatestEpisodes(
         )
         Spacer(modifier = Modifier.height(KittySpace.sm))
         Row(
-            modifier = Modifier
-                .stageFrosted(RoundedCornerShape(999.dp))
-                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
                 HomeAudioChip(label = "All", selected = audio == "all") {
@@ -1585,19 +1574,32 @@ private fun HomeAudioChip(
     onClick: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
     Text(
         label,
         color = when {
             selected -> Color.Black
-            enabled -> Color.White.copy(alpha = 0.78f)
+            enabled -> Color.White
             else -> palette.faint
         },
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
+        maxLines = 1,
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) Color.White else Color.Transparent)
+            .clip(shape)
+            .background(
+                when {
+                    selected -> Color.White
+                    enabled -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.White.copy(alpha = 0.04f)
+                },
+            )
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (selected) 0.55f else 0.16f),
+                shape,
+            )
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
