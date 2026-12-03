@@ -2505,6 +2505,7 @@ private fun EpisodeBlock(
     var episodeView by rememberSaveable(detail.id) { mutableStateOf("grid") }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
+    var unwatchedOnly by rememberSaveable(detail.id) { mutableStateOf(false) }
     var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
     val subAudioEpisodes = remember(audioAvailability) {
         audioAvailability?.episodes?.filterValues { it.sub }?.keys.orEmpty()
@@ -2520,11 +2521,16 @@ private fun EpisodeBlock(
         newestFirst,
         audioAvailability,
         audioFilter,
+        unwatchedOnly,
+        watchedThrough,
     ) {
         var rows = if (hideFiller) {
             slides.filter { it.number == episode || it.marker != "FILLER" }
         } else {
             slides
+        }
+        if (unwatchedOnly && watchedThrough > 0) {
+            rows = rows.filter { it.number == episode || it.number > watchedThrough }
         }
         if (audioAvailability != null) {
             rows = rows.filter { slide ->
@@ -2553,6 +2559,11 @@ private fun EpisodeBlock(
     }
     val fillerCount = slides.count { it.marker == "FILLER" }
     val fillerSuffix = if (fillerCount > 0) " · $fillerCount filler" else ""
+    val legendText = buildList {
+        if (fillerCount > 0) add("$fillerCount filler · dot")
+        if (subAudioEpisodes.isNotEmpty()) add("S sub")
+        if (dubAudioEpisodes.isNotEmpty()) add("D dub")
+    }.joinToString(" · ")
     val watchedSuffix = if (watchedThrough > 0) " · $watchedThrough watched" else ""
     val matchSuffix = if (episodeQuery.isNotBlank()) {
         " · ${shownSlides.size} ${if (shownSlides.size == 1) "match" else "matches"}"
@@ -2727,6 +2738,13 @@ private fun EpisodeBlock(
                         onClick = { onPickEpisode(episode + 1) },
                     )
                 }
+                if (watchedThrough > 0) {
+                    SpaceChip(
+                        label = "Unwatched",
+                        selected = unwatchedOnly,
+                        onClick = { unwatchedOnly = !unwatchedOnly },
+                    )
+                }
                 if (slides.any { it.marker == "FILLER" }) {
                     SpaceChip(
                         label = if (hideFiller) "Show filler" else "Hide filler",
@@ -2749,20 +2767,22 @@ private fun EpisodeBlock(
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
-            if (fillerCount > 0) {
+            if (legendText.isNotBlank()) {
                 Row(
                     modifier = Modifier.padding(top = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(palette.accent),
-                    )
+                    if (fillerCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.accent),
+                        )
+                    }
                     Text(
-                        "$fillerCount filler · marked with a dot",
+                        legendText,
                         color = palette.muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,

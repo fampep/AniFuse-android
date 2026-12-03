@@ -3446,7 +3446,7 @@ private fun HomeFeed(
                                             slots = latestSlots,
                                             dubSlots = latestDubSlots,
                                             onOpen = { slot -> openAt(slot.anime, slot.episode) },
-                                            onSeeAll = { screen = Screen.Schedule },
+                                            onSeeAll = onOpenSchedule,
                                         )
                                     }
                                 }

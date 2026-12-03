@@ -309,11 +309,16 @@ internal fun NotificationCenter(
                 )
             }
             else -> {
+                val groupedPrefixes = listOf("air-", "dl-", "build-")
+                val otherNotes = visible.filterNot { note ->
+                    groupedPrefixes.any { note.id.startsWith(it) }
+                }
                 val groups = listOf(
                     "New episodes" to visible.filter { it.id.startsWith("air-") },
                     "Downloads" to visible.filter { it.id.startsWith("dl-") },
                     "App updates" to visible.filter { it.id.startsWith("build-") },
-                ).filter { it.second.isNotEmpty() }
+                ).filter { it.second.isNotEmpty() } +
+                    if (otherNotes.isNotEmpty()) listOf("More" to otherNotes) else emptyList()
                 LazyColumn(
                     modifier = Modifier.stageArrive(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
