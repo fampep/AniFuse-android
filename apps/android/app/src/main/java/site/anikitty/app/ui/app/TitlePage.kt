@@ -112,9 +112,16 @@ import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.tmdb.tmdbEpisodeNumber
 import site.anikitty.app.data.tmdb.transparentLogo
 import site.anikitty.app.data.tmdb.VideoClip
+import site.anikitty.app.data.servers.AnipmAvailability
+import site.anikitty.app.data.servers.AnipmEpisodeAvailability
 import site.anikitty.app.data.servers.EpisodeArtCatalog
 import site.anikitty.app.data.servers.SiteEpisodeArt
 import site.anikitty.app.data.servers.StreamServer
+import site.anikitty.app.data.tenrai.TenraiAnime
+import site.anikitty.app.data.tenrai.TenraiAnimeStore
+import site.anikitty.app.data.tenrai.TenraiArc
+import site.anikitty.app.data.tenrai.TenraiEpisodeSet
+import site.anikitty.app.data.tenrai.TenraiEpisodes
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,6 +136,8 @@ import site.anikitty.app.ui.components.StageSlider
 import site.anikitty.app.ui.components.enrichEpisodeSlides
 import site.anikitty.app.ui.components.rememberDockScroll
 import site.anikitty.app.ui.components.KittyBottomSheet
+import site.anikitty.app.ui.components.KittyMenu
+import site.anikitty.app.ui.components.KittyMenuEntry
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.components.QualityMarks
@@ -139,6 +148,7 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.tv.isTelevision
 import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import java.util.Locale
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -255,19 +265,74 @@ internal fun TitleStage(
             seriesCoverUrl = detail.coverImageUrl,
         )
     }
+    // Tenrai (Jikan/MAL) fills episode titles, synopses, filler/recap flags
+    // and saga/arc footers that AniList does not expose.
+    var tenrai by remember(detail.id) { mutableStateOf<TenraiEpisodeSet?>(null) }
+    var tenraiAnime by remember(detail.id) { mutableStateOf<TenraiAnime?>(null) }
+    LaunchedEffect(detail.id, detail.malId) {
+        val malId = detail.malId ?: return@LaunchedEffect
+        tenrai = runCatching { TenraiEpisodes.load(malId) }.getOrNull()
+        tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
+    }
+    // ani.pm core carries the per-episode Sub/Dub availability MAL lacks.
+    var anipmAudio by remember(detail.id) {
+        mutableStateOf<AnipmEpisodeAvailability?>(null)
+    }
+    LaunchedEffect(detail.id) {
+        anipmAudio = runCatching { AnipmAvailability.load(detail.id) }.getOrNull()
+    }
+    val metaSlides = remember(slides, tenrai) {
+        val meta = tenrai?.byNumber.orEmpty()
+        if (meta.isEmpty()) {
+            slides
+        } else {
+            slides.map { slide ->
+                val episode = meta[slide.number]
+                if (episode == null) {
+                    slide
+                } else {
+                    slide.copy(
+                        title = episode.title.ifBlank { slide.title },
+                        overview = episode.synopsis ?: slide.overview,
+                        runtimeMinutes = episode.durationSeconds
+                            ?.let { (it + 59) / 60 }
+                            ?: slide.runtimeMinutes,
+                        airLabel = episode.aired?.take(10) ?: slide.airLabel,
+                        marker = when {
+                            episode.recap -> "RECAP"
+                            episode.filler -> "FILLER"
+                            else -> slide.marker
+                        },
+                        imageUrl = slide.imageUrl ?: episode.imageUrl,
+                    )
+                }
+            }
+        }
+    }
     // Built-in filler list + the user's own corrections, applied as a chip.
     var fillerVersion by remember(detail.id) { mutableIntStateOf(0) }
     val fillerEpisodes = remember(detail.id, fillerVersion) {
         FillerCatalog.fillerSet(context, detail.id)
     }
-    val displaySlides = remember(slides, fillerEpisodes) {
-        slides.map { slide ->
+    val displaySlides = remember(metaSlides, fillerEpisodes) {
+        metaSlides.map { slide ->
             if (slide.number in fillerEpisodes && slide.marker.isNullOrBlank()) {
                 slide.copy(marker = "FILLER")
             } else {
                 slide
             }
         }
+    }
+    val storyArcs = tenrai?.arcs.orEmpty()
+    var selectedArc by rememberSaveable(detail.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(storyArcs) {
+        if (selectedArc != null && storyArcs.none { it.name == selectedArc }) {
+            selectedArc = null
+        }
+    }
+    val arcSlides = remember(displaySlides, storyArcs, selectedArc) {
+        val arc = storyArcs.firstOrNull { it.name == selectedArc } ?: return@remember displaySlides
+        displaySlides.filter { it.number in arc.from..arc.to }
     }
     val cast = remember(detail.characters, art) {
         detail.characters.map { person ->
@@ -1025,7 +1090,7 @@ internal fun TitleStage(
                         maxEp = maxEp,
                         audio = audio,
                         onAudio = onAudio,
-                        slides = displaySlides,
+                        slides = arcSlides,
                         watchedThrough = watchedThrough,
                         episodeFraction = episodeFraction,
                         rangeCount = rangeCount,
@@ -1046,6 +1111,10 @@ internal fun TitleStage(
                         fallbackArt = art?.backdrops?.firstOrNull()
                             ?: detail.bannerImageUrl
                             ?: detail.coverImageUrl,
+                        arcs = storyArcs,
+                        selectedArc = selectedArc,
+                        onSelectArc = { selectedArc = it },
+                        audioAvailability = anipmAudio,
                     )
                 }
             }
@@ -1078,7 +1147,7 @@ internal fun TitleStage(
                         }
                     }
                 } else {
-                    AboutAnimeBlock(detail, audioAvailability, onOpenGenre)
+                    AboutAnimeBlock(detail, audioAvailability, onOpenGenre, tenraiAnime)
                 }
             }
             val gallery = galleryTiles(art)
@@ -2146,17 +2215,39 @@ private fun EpisodeBlock(
     episodeNote: String? = null,
     onInspect: (EpisodeSlide) -> Unit = {},
     fallbackArt: String? = null,
+    arcs: List<TenraiArc> = emptyList(),
+    selectedArc: String? = null,
+    onSelectArc: (String?) -> Unit = {},
+    audioAvailability: AnipmEpisodeAvailability? = null,
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
     var episodeView by rememberSaveable(detail.id) { mutableStateOf("cards") }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
-    val shownSlides = remember(slides, hideFiller, episode, episodeQuery, newestFirst) {
+    var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
+    val shownSlides = remember(
+        slides,
+        hideFiller,
+        episode,
+        episodeQuery,
+        newestFirst,
+        audioAvailability,
+        audioFilter,
+    ) {
         var rows = if (hideFiller) {
             slides.filter { it.number == episode || it.marker != "FILLER" }
         } else {
             slides
+        }
+        if (audioAvailability != null) {
+            rows = rows.filter { slide ->
+                when (audioFilter) {
+                    "sub" -> audioAvailability.hasSub(slide.number)
+                    "dub" -> audioAvailability.hasDub(slide.number)
+                    else -> true
+                }
+            }
         }
         val query = episodeQuery.trim()
         if (query.isNotEmpty()) {
@@ -2305,6 +2396,35 @@ private fun EpisodeBlock(
                 }
                 JumpField(epJump, onEpJump, onJumpCommit)
                 SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
+                if (arcs.isNotEmpty()) {
+                    ArcMenuChip(
+                        arcs = arcs,
+                        selected = selectedArc,
+                        onSelect = onSelectArc,
+                    )
+                }
+                if (audioAvailability != null) {
+                    val subCount = audioAvailability.subCount
+                    val dubCount = audioAvailability.dubCount
+                    if (subCount > 0) {
+                        SpaceChip(
+                            label = "Sub only $subCount",
+                            selected = audioFilter == "sub",
+                            onClick = {
+                                audioFilter = if (audioFilter == "sub") "all" else "sub"
+                            },
+                        )
+                    }
+                    if (dubCount > 0) {
+                        SpaceChip(
+                            label = "Dub only $dubCount",
+                            selected = audioFilter == "dub",
+                            onClick = {
+                                audioFilter = if (audioFilter == "dub") "all" else "dub"
+                            },
+                        )
+                    }
+                }
                 SpaceChip(label = "List", selected = episodeView == "list", onClick = {
                     episodeView = if (episodeView == "list") "cards" else "list"
                 })
@@ -2393,7 +2513,7 @@ private fun EpisodeBlock(
                     onToggleWatched = onToggleWatched,
                 )
             }
-        } else if (episodeQuery.isNotBlank()) {
+        } else if (episodeQuery.isNotBlank() || audioFilter != "all") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2402,7 +2522,11 @@ private fun EpisodeBlock(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "No episodes match \"${episodeQuery.trim()}\"",
+                    if (episodeQuery.isNotBlank()) {
+                        "No episodes match \"${episodeQuery.trim()}\""
+                    } else {
+                        "No episodes for this audio filter"
+                    },
                     color = palette.muted,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f),
@@ -2410,9 +2534,19 @@ private fun EpisodeBlock(
                 SpaceChip(
                     label = "Clear",
                     selected = false,
-                    onClick = { episodeQuery = "" },
+                    onClick = {
+                        episodeQuery = ""
+                        audioFilter = "all"
+                    },
                 )
             }
+        } else if (selectedArc != null) {
+            Text(
+                "No episodes in this arc",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
+            )
         }
         if (!episodeNote.isNullOrBlank()) {
             Text(
@@ -2686,6 +2820,33 @@ private fun KeywordRow(words: List<String>) {
                 SpaceChip(label = word, selected = false, onClick = {})
             }
         }
+    }
+}
+
+@Composable
+private fun ArcMenuChip(
+    arcs: List<TenraiArc>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SpaceChip(
+            label = selected?.substringAfterLast(" ·")?.takeIf { it.isNotBlank() }
+                ?: "All arcs",
+            selected = selected != null,
+            onClick = { open = true },
+        )
+        KittyMenu(
+            expanded = open,
+            onDismiss = { open = false },
+            entries = buildList {
+                add(KittyMenuEntry("All arcs") { onSelect(null) })
+                arcs.forEach { arc ->
+                    add(KittyMenuEntry(arc.name) { onSelect(arc.name) })
+                }
+            },
+        )
     }
 }
 
@@ -2974,6 +3135,7 @@ private fun AboutAnimeBlock(
     detail: AnimeSummary,
     audioAvailability: site.anikitty.app.data.servers.AnikotoAudioAvailability? = null,
     onOpenGenre: (String) -> Unit = {},
+    tenrai: TenraiAnime? = null,
 ) {
     val palette = LocalKittyPalette.current
     val episodeCount = detail.releasedEpisodeCount().takeIf { it > 0 } ?: detail.episodes
@@ -2994,13 +3156,19 @@ private fun AboutAnimeBlock(
         detail.statusLabel()?.let { "Status" to it },
         episodeValue?.let { "Episodes" to it },
         detail.scoreLabel()?.let { "AniList score" to it },
+        tenrai?.score?.let { "MAL score" to String.format(Locale.US, "%.2f", it) },
         detail.airedRangeLabel()?.let { "Aired" to it },
+        tenrai?.broadcast?.let { "Broadcast" to it },
         detail.popularity?.takeIf { it > 0 }?.let {
             "Popularity" to "%,d".format(it)
         },
+        tenrai?.rank?.let { "Rank" to "#$it" },
         detail.favourites?.takeIf { it > 0 }?.let {
             "Favorites" to compactCount(it)
         },
+        tenrai?.members?.let { "Members" to compactCount(it) },
+        tenrai?.source?.let { "Source" to it },
+        tenrai?.rating?.let { "Rating" to it.substringBefore(" -") },
     )
     val wide = listOfNotNull(
         detail.nativeTitle?.takeIf { it.isNotBlank() }?.let { "Native" to it },
@@ -3036,6 +3204,22 @@ private fun AboutAnimeBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 14.dp),
+            )
+        }
+        tenrai?.background?.takeIf { it.isNotBlank() }?.let { background ->
+            Text(
+                "Background",
+                color = palette.text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+            )
+            Text(
+                background,
+                color = palette.text.copy(alpha = 0.76f),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(bottom = 14.dp),
             )
         }
         if (detail.genres.isNotEmpty()) {
