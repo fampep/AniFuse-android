@@ -28,7 +28,7 @@ internal data class TenraiSeason(
 
 /** MAL's current season, for the Discover shelf. AniList ids come from [mediaByMalIds]. */
 internal object TenraiSeasonStore {
-    private const val BASE = "https://api.tenrai.org/v1"
+    private const val BASE = TENRAI_BASE
     private const val USER_AGENT =
         "AniFuse/1.0 (https://anikitty.moe; Android metadata client)"
     private const val TTL_MS = 6 * 60 * 60 * 1000L

@@ -200,6 +200,7 @@ internal fun TitleStage(
     onTrailer: (() -> Unit)?,
     onSources: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenPerson: ((Int) -> Unit)? = null,
     onOpenRelated: (AnimeSummary) -> Unit,
     onOpenRelation: (AnimeRelation) -> Unit,
     onOpenGenre: (String) -> Unit,
@@ -402,6 +403,7 @@ internal fun TitleStage(
                 } else {
                     person.copy(
                         voiceActor = actor.name,
+                        voiceActorId = actor.malId.takeIf { it > 0 },
                         voiceActorImageUrl = actor.imageUrl,
                     )
                 }
@@ -1191,6 +1193,7 @@ internal fun TitleStage(
                     people = castWithVoice,
                     loading = detailLoading,
                     onOpen = { person = it to "character" },
+                    onOpenVoiceActor = onOpenPerson,
                 )
             }
             if (detailTab == "details") {
@@ -3048,6 +3051,7 @@ private fun TitleCharacterGrid(
     people: List<AnimePerson>,
     loading: Boolean,
     onOpen: (AnimePerson) -> Unit,
+    onOpenVoiceActor: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     Column(Modifier.padding(top = KittySpace.lg)) {
@@ -3090,6 +3094,7 @@ private fun TitleCharacterGrid(
                                         character = character,
                                         modifier = Modifier.weight(1f),
                                         onClick = { onOpen(character) },
+                                        onOpenVoiceActor = onOpenVoiceActor,
                                     )
                                 }
                                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -3107,6 +3112,7 @@ private fun CharacterCard(
     character: AnimePerson,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onOpenVoiceActor: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val role = characterRoleLabel(character.role)
@@ -3171,6 +3177,7 @@ private fun CharacterCard(
                 overflow = TextOverflow.Ellipsis,
             )
             character.voiceActor?.trim()?.takeIf { it.isNotEmpty() }?.let { actor ->
+                val actorId = character.voiceActorId
                 Text(
                     "CV $actor",
                     color = Color.White.copy(alpha = 0.72f),
@@ -3179,6 +3186,15 @@ private fun CharacterCard(
                     lineHeight = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .then(
+                            if (actorId != null && onOpenVoiceActor != null) {
+                                Modifier.spacePress { onOpenVoiceActor(actorId) }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(vertical = 1.dp),
                 )
             }
         }

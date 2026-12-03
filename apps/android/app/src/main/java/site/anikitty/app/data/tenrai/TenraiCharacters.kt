@@ -11,6 +11,7 @@ import site.anikitty.app.data.servers.PlaybackHttp
 import java.util.concurrent.ConcurrentHashMap
 
 internal data class TenraiVoiceActor(
+    val malId: Int,
     val name: String,
     val imageUrl: String?,
 )
@@ -23,7 +24,7 @@ internal data class TenraiCharacter(
 
 /** MAL character rows include the Japanese voice actor AniList does not. */
 internal object TenraiCharacters {
-    private const val BASE = "https://api.tenrai.org/v1"
+    private const val BASE = TENRAI_BASE
     private const val USER_AGENT =
         "AniFuse/1.0 (https://anikitty.moe; Android metadata client)"
     private const val TTL_MS = 6 * 60 * 60 * 1000L
@@ -68,6 +69,7 @@ internal object TenraiCharacters {
                         val actorName = person.optString("name").trim()
                         if (actorName.isEmpty()) continue
                         japanese = TenraiVoiceActor(
+                            malId = person.optInt("mal_id", 0).takeIf { it > 0 } ?: 0,
                             name = actorName,
                             imageUrl = person.optJSONObject("images")
                                 ?.optJSONObject("jpg")

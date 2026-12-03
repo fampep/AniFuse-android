@@ -96,6 +96,7 @@ data class AnimePerson(
     val role: String?,
     /** MAL Japanese voice actor, when Tenrai supplied one. */
     val voiceActor: String? = null,
+    val voiceActorId: Int? = null,
     val voiceActorImageUrl: String? = null,
 )
 

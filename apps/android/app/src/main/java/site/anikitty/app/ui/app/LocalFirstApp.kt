@@ -257,6 +257,8 @@ private sealed class Screen {
     data object Diagnostics : Screen()
     data object Stats : Screen()
     data object Snapshots : Screen()
+    data object PeopleSearch : Screen()
+    data class Person(val malId: Int) : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -299,6 +301,7 @@ fun LocalFirstApp(
     /** Where Extension store Back returns — Profile or Home. */
     var storeReturnTab by rememberSaveable { mutableStateOf("profile") }
     var screen by remember { mutableStateOf<Screen>(Screen.Tabs) }
+    var personBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var searchGenre by remember { mutableStateOf<String?>(null) }
     var libraryFilter by rememberSaveable { mutableStateOf("all") }
     var homeShelfName by rememberSaveable { mutableStateOf(HomeShelf.All.name) }
@@ -1139,6 +1142,8 @@ fun LocalFirstApp(
         screen == Screen.Stats ||
         screen == Screen.Snapshots ||
         screen == Screen.Chat ||
+        screen == Screen.PeopleSearch ||
+        screen is Screen.Person ||
         (screen == Screen.Tabs && tab != "home")
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
@@ -1150,6 +1155,8 @@ fun LocalFirstApp(
     shellBack.onCommit = {
         when {
             screen is Screen.Detail -> popDetailOrTabs()
+            screen is Screen.Person -> screen = personBack
+            screen == Screen.PeopleSearch -> screen = Screen.Tabs
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
                 screen == Screen.Upcoming || screen == Screen.Forum ||
@@ -1581,6 +1588,7 @@ fun LocalFirstApp(
                     onRequestedGenreConsumed = { searchGenre = null },
                     listMarks = listMarks,
                     onOpen = { openDetail(it) },
+                    onOpenPeopleSearch = { screen = Screen.PeopleSearch },
                 )
                 "store" -> ExtensionStoreFeed(
                     catalog = streamServers,
@@ -2422,6 +2430,23 @@ fun LocalFirstApp(
                 affinitySeedProviders = { streamServers.affinitySeedProviders() },
             )
         }
+        is Screen.Person -> {
+            PersonPage(
+                malId = current.malId,
+                aniList = aniList,
+                onBack = { screen = personBack },
+                onOpenAnime = { anime -> openDetail(anime) },
+            )
+        }
+        Screen.PeopleSearch -> {
+            PeopleSearchPage(
+                onBack = { screen = Screen.Tabs },
+                onOpenPerson = { malId ->
+                    personBack = Screen.PeopleSearch
+                    screen = Screen.Person(malId)
+                },
+            )
+        }
         is Screen.Detail -> {
             TitleDetailScreen(
                 anime = current.anime,
@@ -2440,6 +2465,10 @@ fun LocalFirstApp(
                 },
                 onOpenRelated = { related ->
                     openDetail(related, pushCurrent = true)
+                },
+                onOpenPerson = { malId ->
+                    personBack = screen
+                    screen = Screen.Person(malId)
                 },
                 onOpenGenre = { genre ->
                     searchGenre = genre
@@ -3715,6 +3744,7 @@ private fun TitleDetailScreen(
     onBack: () -> Unit,
     onChangeSource: () -> Unit,
     onOpenRelated: (AnimeSummary) -> Unit,
+    onOpenPerson: (Int) -> Unit,
     onOpenGenre: (String) -> Unit,
     aniListAuth: AniListAuthStore,
     aniListSync: AniListSync,
@@ -4308,6 +4338,7 @@ private fun TitleDetailScreen(
         },
         onSources = onChangeSource,
         onOpenUrl = { openUrl(it) },
+        onOpenPerson = onOpenPerson,
         onOpenRelated = onOpenRelated,
         onOpenRelation = { season ->
             onOpenRelated(

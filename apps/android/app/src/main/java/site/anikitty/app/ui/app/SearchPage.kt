@@ -167,6 +167,7 @@ fun SearchFeed(
     requestedGenre: String? = null,
     onRequestedGenreConsumed: () -> Unit = {},
     listMarks: Map<Int, String> = emptyMap(),
+    onOpenPeopleSearch: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf(SearchSession.query) }
     var pick by remember { mutableStateOf(SearchPick()) }
@@ -415,6 +416,16 @@ fun SearchFeed(
                             }
                         },
                     )
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SpaceChip(
+                            label = "Voice actors",
+                            selected = false,
+                            onClick = onOpenPeopleSearch,
+                        )
+                    }
                     if (suggestions.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Row(

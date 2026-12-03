@@ -44,6 +44,7 @@ fun EpisodeSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    placeholder: String = "Search episodes",
 ) {
     val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(999.dp)
@@ -82,7 +83,7 @@ fun EpisodeSearchField(
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
-                            "Search episodes",
+                            placeholder,
                             color = palette.muted,
                             fontSize = 14.sp,
                         )

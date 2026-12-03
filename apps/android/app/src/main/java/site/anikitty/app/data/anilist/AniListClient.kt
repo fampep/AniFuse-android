@@ -797,31 +797,34 @@ class AniListClient(
         if (newestFirst) slots.sortedByDescending { it.airingAtEpochSec } else slots.sortedBy { it.airingAtEpochSec }
     }
 
-    /** Resolve MAL ids in one AniList round-trip (Tenrai seasonal/top rows). */
+    /** Resolve MAL ids in batched AniList round-trips (Tenrai seasonal/top/person rows). */
     suspend fun mediaByMalIds(malIds: List<Int>): List<AnimeSummary> = withContext(Dispatchers.IO) {
-        val ids = malIds.distinct().filter { it > 0 }.take(50)
+        val ids = malIds.distinct().filter { it > 0 }
         if (ids.isEmpty()) return@withContext emptyList()
-        val graphql = """
-            query (${'$'}ids: [Int]) {
-              Page(perPage: 50) {
-                media(idMal_in: ${'$'}ids, type: ANIME) { $mediaFields }
-              }
+        val out = ArrayList<AnimeSummary>(ids.size)
+        for (chunk in ids.chunked(50)) {
+            val graphql = """
+                query (${'$'}ids: [Int]) {
+                  Page(perPage: 50) {
+                    media(idMal_in: ${'$'}ids, type: ANIME) { $mediaFields }
+                  }
+                }
+            """.trimIndent()
+            val payload = JSONObject()
+                .put("query", graphql)
+                .put("variables", JSONObject().put("ids", JSONArray(chunk)))
+                .toString()
+            val body = runCatching { execute(payload, null) }.getOrNull() ?: continue
+            val media = JSONObject(body)
+                .optJSONObject("data")
+                ?.optJSONObject("Page")
+                ?.optJSONArray("media")
+                ?: continue
+            for (index in 0 until media.length()) {
+                media.optJSONObject(index)?.let(::parseMedia)?.let(out::add)
             }
-        """.trimIndent()
-        val payload = JSONObject()
-            .put("query", graphql)
-            .put("variables", JSONObject().put("ids", JSONArray(ids)))
-            .toString()
-        val body = runCatching { execute(payload, null) }.getOrNull()
-            ?: return@withContext emptyList()
-        val media = JSONObject(body)
-            .optJSONObject("data")
-            ?.optJSONObject("Page")
-            ?.optJSONArray("media")
-            ?: return@withContext emptyList()
-        (0 until media.length()).mapNotNull { index ->
-            media.optJSONObject(index)?.let(::parseMedia)
         }
+        out
     }
 
     suspend fun media(id: Int, accessToken: String? = null): AnimeSummary? = withContext(Dispatchers.IO) {
