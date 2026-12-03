@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -1141,28 +1142,8 @@ internal fun TitleStage(
                 }
             }
             }
-            stickyHeader(key = "detail-tabs") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (stuck) {
-                                Modifier.windowInsetsPadding(WindowInsets.statusBars)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    palette.page.copy(alpha = 0.97f),
-                                    palette.page.copy(alpha = 0.90f),
-                                    palette.page.copy(alpha = 0f),
-                                ),
-                            ),
-                        )
-                        .padding(top = if (stuck) 54.dp else 0.dp),
-                ) {
+            item(key = "detail-tabs", contentType = "tabs") {
+                Column(Modifier.fillMaxWidth()) {
                     TitleSectionTabs(
                         selected = detailTab,
                         onSelect = {
@@ -1298,12 +1279,6 @@ internal fun TitleStage(
                     ThemeSection(tenraiThemes, themeClips) { playingTheme = it }
                 }
             }
-            val malStaff = tenraiExtras?.staff.orEmpty()
-            if (detailTab == "details" && malStaff.isNotEmpty()) {
-                item(key = "mal-staff", contentType = "people") {
-                    MalStaffSection(malStaff, onOpenPerson)
-                }
-            }
             val malVideos = tenraiExtras?.videos.orEmpty()
             if (detailTab == "details" && malVideos.isNotEmpty()) {
                 item(key = "mal-videos", contentType = "videos") {
@@ -1337,6 +1312,32 @@ internal fun TitleStage(
                     TrailerRow(art?.clips.orEmpty(), onOpenUrl)
                 }
             }
+            val malStaff = tenraiExtras?.staff.orEmpty()
+            if (detailTab == "details" && malStaff.isNotEmpty()) {
+                item(key = "mal-staff", contentType = "people") {
+                    MalStaffSection(malStaff, onOpenPerson)
+                }
+            }
+            if (
+                detailTab == "details" &&
+                !detailLoading &&
+                detail.staff.isNotEmpty() &&
+                tenraiExtras?.staff.isNullOrEmpty()
+            ) {
+                item(key = "staff", contentType = "people") {
+                    PeopleRow("Staff", detail.staff) { person = it to "staff" }
+                }
+            }
+            if (detailTab == "details" && !art?.crew.isNullOrEmpty()) {
+                item(key = "crew", contentType = "people") {
+                    PeopleRow(
+                        "Crew",
+                        art?.crew.orEmpty().map { credit ->
+                            AnimePerson(id = credit.personId, name = credit.name, imageUrl = credit.photoUrl, role = credit.job)
+                        },
+                    ) { if (it.id > 0) tmdbPersonId = it.id }
+                }
+            }
             val tmdbCast = art?.castList.orEmpty()
             if (detailTab == "details" && tmdbCast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
@@ -1361,26 +1362,6 @@ internal fun TitleStage(
             } else if (detailTab == "details" && !detailLoading && cast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
                     PeopleRow("Cast", castWithVoice) { person = it to "character" }
-                }
-            }
-            if (
-                detailTab == "details" &&
-                !detailLoading &&
-                detail.staff.isNotEmpty() &&
-                tenraiExtras?.staff.isNullOrEmpty()
-            ) {
-                item(key = "staff", contentType = "people") {
-                    PeopleRow("Staff", detail.staff) { person = it to "staff" }
-                }
-            }
-            if (detailTab == "details" && !art?.crew.isNullOrEmpty()) {
-                item(key = "crew", contentType = "people") {
-                    PeopleRow(
-                        "Crew",
-                        art?.crew.orEmpty().map { credit ->
-                            AnimePerson(id = credit.personId, name = credit.name, imageUrl = credit.photoUrl, role = credit.job)
-                        },
-                    ) { if (it.id > 0) tmdbPersonId = it.id }
                 }
             }
             if (detailTab == "details" && !art?.providers.isNullOrEmpty()) {
@@ -3455,21 +3436,22 @@ private fun characterRoleLabel(role: String?): String? = when (role?.uppercase()
 @Composable
 private fun PeopleRow(title: String, people: List<AnimePerson>, onOpen: (AnimePerson) -> Unit) {
     val palette = LocalKittyPalette.current
-    Column(Modifier.padding(top = KittySpace.lg)) {
+    Column(Modifier.padding(top = KittySpace.md)) {
         KittySectionHeading(
             title = title,
             padded = false,
+            mark = false,
             modifier = Modifier.padding(horizontal = KittySpace.md),
         )
         Spacer(Modifier.height(KittySpace.sm))
         LazyRow(
             contentPadding = PaddingValues(horizontal = KittySpace.md),
-            horizontalArrangement = Arrangement.spacedBy(KittySpace.md),
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
             items(people, key = { "${it.id}-${it.role}" }, contentType = { "person" }) { person ->
                 Column(
                     modifier = Modifier
-                        .width(84.dp)
+                        .width(76.dp)
                         .spacePress { onOpen(person) },
                 ) {
                     KittyImage(
@@ -3478,7 +3460,7 @@ private fun PeopleRow(title: String, people: List<AnimePerson>, onOpen: (AnimePe
                         widthPx = 200,
                         heightPx = 200,
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(64.dp)
                             .clip(CircleShape),
                     )
                     Text(
@@ -3794,60 +3776,59 @@ private fun MalStaffSection(
     onOpenPerson: ((Int) -> Unit)?,
 ) {
     val palette = LocalKittyPalette.current
-    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
-        KittySectionHeading(title = "Key staff", padded = false)
+    Column(Modifier.padding(top = KittySpace.md)) {
+        KittySectionHeading(
+            title = "Staff",
+            padded = false,
+            mark = false,
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+        )
         Spacer(Modifier.height(KittySpace.sm))
-        staff.forEach { entry ->
-            val open = onOpenPerson
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (open != null && entry.personMalId > 0) {
-                            Modifier.spacePress { open(entry.personMalId) }
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                KittyImage(
-                    url = entry.imageUrl,
-                    contentDescription = entry.name,
-                    widthPx = 160,
-                    heightPx = 160,
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = KittySpace.md),
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        ) {
+            items(staff, key = { "${it.personMalId}-${it.name}" }, contentType = { "staff" }) { entry ->
+                val open = onOpenPerson
+                Column(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
+                        .width(76.dp)
+                        .then(
+                            if (open != null && entry.personMalId > 0) {
+                                Modifier.spacePress { open(entry.personMalId) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    KittyImage(
+                        url = entry.imageUrl,
+                        contentDescription = entry.name,
+                        widthPx = 160,
+                        heightPx = 160,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape),
+                    )
                     Text(
                         entry.name,
                         color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
                         entry.positions,
                         color = palette.muted,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                        maxLines = 2,
+                        fontSize = 11.sp,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
-        Text(
-            "Credits · MyAnimeList",
-            color = palette.muted.copy(alpha = 0.7f),
-            fontSize = 10.sp,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 
@@ -3865,7 +3846,7 @@ private fun MalVideoRow(videos: List<TenraiVideo>, onOpenUrl: (String) -> Unit) 
                 val url = video.url ?: return@forEach
                 Column(
                     modifier = Modifier
-                        .width(196.dp)
+                        .width(148.dp)
                         .spacePress { onOpenUrl(url) },
                 ) {
                     Box(
@@ -3933,8 +3914,8 @@ private fun MalPictureStrip(pictures: List<String>, onOpenUrl: (String) -> Unit)
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(200.dp)
-                        .height(120.dp)
+                        .width(140.dp)
+                        .height(84.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .spacePress { onOpenUrl(url) },
                 )
@@ -4451,43 +4432,49 @@ private fun TitleSectionTabs(
     episodeCount: Int = 0,
 ) {
     val palette = LocalKittyPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 14.dp)
-            .padding(horizontal = 4.dp, vertical = 3.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val tabs = listOf(
+        "episodes" to "Episodes",
+        "details" to "Details",
+        "characters" to "Characters",
+        "reviews" to "Reviews",
+        "recommendations" to "Similar",
+        "comments" to "Comments",
+    )
+    val selectedIndex = tabs.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val rowState = rememberLazyListState()
+    LaunchedEffect(selectedIndex) {
+        runCatching { rowState.animateScrollToItem(selectedIndex) }
+    }
+    LazyRow(
+        state = rowState,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        listOf(
-            "episodes" to "Episodes",
-            "details" to "Details",
-            "characters" to "Characters",
-            "reviews" to "Reviews",
-            "recommendations" to "Similar",
-            "comments" to "Comments",
-        ).forEach { (id, label) ->
+        items(tabs, key = { it.first }, contentType = { "tab" }) { (id, label) ->
             val active = selected == id
             val shown = if (id == "episodes" && episodeCount > 0) {
                 "$label $episodeCount"
             } else {
                 label
             }
+            val shape = RoundedCornerShape(999.dp)
             Text(
                 shown,
-                color = if (active) palette.onAccent else palette.muted,
+                color = if (active) palette.onAccent else palette.text,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = 13.sp,
-                letterSpacing = if (active) 0.1.sp else 0.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (active) palette.accent else Color.Transparent)
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(shape)
+                    .background(if (active) palette.accent else Color.White.copy(alpha = 0.08f))
+                    .border(
+                        0.5.dp,
+                        Color.White.copy(alpha = if (active) 0.55f else 0.16f),
+                        shape,
+                    )
                     .spacePress { onSelect(id) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
     }
