@@ -8,6 +8,7 @@ package site.anikitty.app.ui.player
 
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.OptIn
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat

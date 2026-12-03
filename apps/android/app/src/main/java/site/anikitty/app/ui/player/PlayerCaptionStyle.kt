@@ -6,6 +6,7 @@ package site.anikitty.app.ui.player
 import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.graphics.Color as AndroidColor
+import androidx.annotation.OptIn
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat

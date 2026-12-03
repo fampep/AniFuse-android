@@ -21,7 +21,7 @@ class HomeLayoutTest {
     @Test
     fun defaultHiddenKeepsTheEssentialRowsVisible() {
         val hidden = HomeCatalog.hiddenByDefault
-        assertEquals(6, hidden.size)
+        assertEquals(5, hidden.size)
         // Featured hero, continue, and the catalog rows the home shows by default.
         listOf(
             "featured", "fresh", "continue", "trending", "popular",

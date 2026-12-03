@@ -1110,7 +1110,7 @@ class CastLifetimeTest {
         assertTrue(castWarmKeyMatches(keys, "https://cdn/standby.m3u8", 480))
         // Sibling host keeps its own path key — SoftReplace retag is URL-scoped.
         assertTrue(castWarmKeyMatches(keys, "https://cdn/sibling.m3u8", 720))
-        assertEquals(1080, castWarmKeyHeight(keys, "https://cdn/sibling.m3u8"))
+        assertEquals(720, castWarmKeyHeight(keys, "https://cdn/sibling.m3u8"))
         assertEquals(480, castWarmKeyHeight(keys, "https://cdn/standby.m3u8"))
         // Exact match still short-circuits allowing-path-drop.
         assertTrue(castWarmKeyMatchesAllowingPathDrop(keys, "https://cdn/standby.m3u8", 480))

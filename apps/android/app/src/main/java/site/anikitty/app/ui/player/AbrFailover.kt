@@ -7,6 +7,7 @@
 package site.anikitty.app.ui.player
 
 import android.os.Handler
+import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.upstream.BandwidthMeter

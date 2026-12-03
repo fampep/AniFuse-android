@@ -86,7 +86,7 @@ internal fun castAwayStandbyLead(
         .filter { it != playingIndex }
         .mapNotNull { index -> playlist.getOrNull(index)?.takeIf(::usable) }
     return candidates.maxWithOrNull(
-        compareByDescending<PlayableSource> { scoreOf(playableHost(it.url)) }
+        compareBy<PlayableSource> { scoreOf(playableHost(it.url)) }
             .thenBy { playableHost(it.url) },
     )
 }

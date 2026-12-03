@@ -264,7 +264,7 @@ class AniPmPlaybackTest {
     }
 
     @Test
-    fun preferBrandHitWhenPapaAlsoReady() {
+    fun papaStaysAheadOfBrandWhenBothReady() {
         fun hit(origin: String, brand: Boolean) = AnipmOriginHit(
             origin = origin,
             source = PlayableSource(url = "$origin/p.m3u8", headers = emptyMap()),
@@ -274,14 +274,14 @@ class AniPmPlaybackTest {
         )
         val brand = hit("https://ani.nz", brand = true)
         val papa = hit(AniPmServer.PAPA, brand = false)
-        assertEquals(brand.origin, anipmPreferBrandOverPapa(brand, papa)?.origin)
+        // Papa is the reliable native HLS lane; the brand only wins when Papa misses.
+        assertEquals(papa.origin, anipmPreferBrandOverPapa(brand, papa)?.origin)
         assertEquals(papa.origin, anipmPreferBrandOverPapa(null, papa)?.origin)
         assertNull(anipmPreferBrandOverPapa(null, null))
-        // Parallel race: Papa may finish first; brand still wins when present.
         assertEquals(brand.origin, anipmPreferBrandOverPapa(brand, null)?.origin)
-        // Brand early win must cancel Papa so we do not mint a wasted session.
+        // Brand early win must not cancel Papa — a Settlar frame can still miss.
         // Cancel bridges to OkHttp Call.cancel() via executeCancellable.
-        assertTrue(anipmShouldCancelPapa(brand))
+        assertFalse(anipmShouldCancelPapa(brand))
         assertFalse(anipmShouldCancelPapa(null))
     }
 

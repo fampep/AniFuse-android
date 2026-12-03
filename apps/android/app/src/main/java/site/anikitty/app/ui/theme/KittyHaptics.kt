@@ -84,6 +84,7 @@ object KittyHaptics {
             support[0] == Vibrator.VIBRATION_EFFECT_SUPPORT_UNKNOWN
     }
 
+    @Suppress("DEPRECATION") // No replacement for the system haptics toggle.
     private fun enabled(context: Context): Boolean =
         Settings.System.getInt(
             context.contentResolver,

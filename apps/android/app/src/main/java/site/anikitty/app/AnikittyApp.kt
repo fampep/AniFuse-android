@@ -94,6 +94,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
      * memory is tight, drop decoded images first — they can be re-read from the
      * disk cache instead of letting the process OOM.
      */
+    @Suppress("DEPRECATION") // No replacement; still the low-memory signal.
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {

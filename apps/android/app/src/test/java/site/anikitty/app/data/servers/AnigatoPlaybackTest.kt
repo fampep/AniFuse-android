@@ -37,7 +37,7 @@ class AnigatoPlaybackTest {
     }
 
     @Test
-    fun proxyPlaylistIsKeptAndTheSelfHostIsDropped() {
+    fun keepsSelfHostAndProxyPlaylistsAndDropsForeignHosts() {
         val json = """
             {
               "success": true,
@@ -55,10 +55,11 @@ class AnigatoPlaybackTest {
             }
         """.trimIndent()
         val sub = anigatoStreams(json, dub = false)
-        assertEquals(1, sub?.size)
-        assertEquals("https://anigato.lol/api/stream/proxy?url=token", sub!![0].url)
-        assertEquals("https://anigato.lol/api/sub.vtt?url=caption", sub[0].subtitles.single().url)
-        assertEquals("en", sub[0].subtitles.single().language)
+        assertEquals(2, sub?.size)
+        assertEquals("https://anigato.lol/20/1/sub/master.m3u8?t=1", sub!![0].url)
+        assertEquals("https://anigato.lol/api/stream/proxy?url=token", sub[1].url)
+        assertEquals("https://anigato.lol/api/sub.vtt?url=caption", sub[1].subtitles.single().url)
+        assertEquals("en", sub[1].subtitles.single().language)
         assertEquals(
             "https://anigato.lol/api/stream/main2.m3u8?url=token",
             anigatoStreams(json, dub = true)!!.single().url,

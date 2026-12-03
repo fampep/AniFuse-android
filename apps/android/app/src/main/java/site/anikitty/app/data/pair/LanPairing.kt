@@ -270,6 +270,7 @@ private fun postJson(host: String, port: Int, path: String, json: String): PairR
     }
 }
 
+@Suppress("DEPRECATION") // NsdManager.resolveService has no API-26 replacement.
 fun discoverTvs(context: Context, waitMs: Long = 3500L): List<DiscoveredTv> {
     val manager = context.getSystemService(NsdManager::class.java) ?: return emptyList()
     val found = ArrayList<DiscoveredTv>()

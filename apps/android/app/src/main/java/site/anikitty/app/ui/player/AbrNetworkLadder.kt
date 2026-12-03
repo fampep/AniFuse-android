@@ -347,6 +347,7 @@ internal fun abrWifiLike(
 }
 
 /** Sample active network for the ABR ladder (cold open + live rebind). */
+@Suppress("DEPRECATION") // allNetworks is the only way to see a VPN's underlay.
 internal fun abrNetworkClassFor(context: android.content.Context): AbrNetworkClass {
     val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
         ?: return AbrNetworkClass.Offline

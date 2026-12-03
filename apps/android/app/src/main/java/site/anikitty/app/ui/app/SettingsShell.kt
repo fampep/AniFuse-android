@@ -107,6 +107,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.annotation.ExperimentalCoilApi
 import coil.compose.AsyncImage
 import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
@@ -2395,6 +2396,7 @@ private fun boostLabel(level: Int): String = when (level) {
 }
 
 /** Local poster/backdrop cache size and a one-tap clear. */
+@OptIn(ExperimentalCoilApi::class)
 @Composable
 private fun ImageCacheCard() {
     val context = LocalContext.current

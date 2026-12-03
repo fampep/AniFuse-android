@@ -83,9 +83,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Forward
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -3243,7 +3243,7 @@ fun PlayerScreen(
         val speed = if (holdBoost) 2f else playbackSpeed
         val rate = PlaybackParameters(speed)
         // Always keep local ExoPlayer synced for post-cast resume.
-        if (player != null && player !== castHelper?.castPlayer) {
+        if (player != null) {
             player.playbackParameters = rate
         }
         if (isCasting) {
@@ -6221,7 +6221,7 @@ fun PlayerScreen(
                                     onClick = { seekBy(-seekStepMs.toLong()) },
                                 )
                                 PillIcon(
-                                    icon = Icons.Outlined.Forward,
+                                    icon = Icons.AutoMirrored.Outlined.Forward,
                                     description = "Forward ${seekStepMs / 1000} seconds",
                                     onClick = { seekBy(seekStepMs.toLong()) },
                                 )

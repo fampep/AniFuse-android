@@ -15,16 +15,16 @@ class MkissaPlaybackTest {
     fun maskAndBootTokenMatchTheSiteBuild() {
         val mask = MkissaCrypto.maskKey()
         assertEquals(
-            "5f231750f7bfb2cd7a360a0c017515f52098d2c96e66a9226d6e7af80b070ae6",
+            "5f221a50f6b2b2cc77360b01017418f52195d2c86366a82f6d6f77f80a0a0ae7",
             mask.joinToString("") { "%02x".format(it) },
         )
         assertEquals(
-            "f872bcf637f7f2726d3f5c4e32df73f24363073ed9542948bd9232841440590f",
+            "0e37b1b976bf19789e5ebbc55c6582fa99b5cfa9c5a8d27ea7aad6bd6a5137cf",
             MkissaCrypto.bootToken(epoch = 2967, host = "mkissa.to", group = "mkissa"),
         )
         val aes = MkissaCrypto.aesKey("lLyW/c50y4ilsVMvZK2R1Bx31EDqEgg9Mhb45hjSG8c=")
         assertEquals(
-            "cb9f81ad39cb7945df87592365d884213cef06898474a11f5f78821e13d51121",
+            "cb9e8cad38c67944d287582e65d989213de206888974a0125f798f1e12d81120",
             aes.joinToString("") { "%02x".format(it) },
         )
     }

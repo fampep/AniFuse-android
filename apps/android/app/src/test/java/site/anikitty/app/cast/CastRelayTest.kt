@@ -375,13 +375,12 @@ class CastRelayTest {
         assertEquals(100L, parsed.mediaSequenceBase)
         assertEquals(100L, parsed.segments.first().mediaSequence)
         assertEquals(105L, parsed.segments.last().mediaSequence)
-        // 18s playhead − 2.4s lead → ~15.6s → seg-103 (sequence 103).
+        // 18s playhead − 2.4s lead → ~15.6s → seg-103. One 4s segment
+        // already covers the lead window, so warm stops at the first segment.
         assertEquals(
             listOf(
                 "https://cdn.example/v/init.mp4",
                 "https://cdn.example/v/seg-103.m4s",
-                "https://cdn.example/v/seg-104.m4s",
-                "https://cdn.example/v/seg-105.m4s",
             ),
             castRelayPlayheadSegmentUrls(
                 playlistText = media,

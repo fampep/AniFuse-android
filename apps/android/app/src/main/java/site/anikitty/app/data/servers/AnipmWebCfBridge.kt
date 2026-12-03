@@ -124,7 +124,6 @@ class AnipmWebCfBridge(
         val settings = view.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
-        settings.databaseEnabled = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.userAgentString = AniPmServer.USER_AGENT
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE

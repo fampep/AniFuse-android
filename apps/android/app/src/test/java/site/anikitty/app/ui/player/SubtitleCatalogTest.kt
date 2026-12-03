@@ -77,7 +77,7 @@ class SubtitleCatalogTest {
 
     @Test
     fun ageLabelCoversLiveAndMinutes() {
-        val now = 100_000L
+        val now = 1_000_000L
         assertEquals("live", subtitleAgeLabel(0L, now))
         assertEquals("live", subtitleAgeLabel(now - 5_000L, now))
         assertEquals("2m ago", subtitleAgeLabel(now - 120_000L, now))

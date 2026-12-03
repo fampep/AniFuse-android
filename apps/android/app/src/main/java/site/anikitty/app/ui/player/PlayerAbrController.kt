@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -230,9 +231,8 @@ internal fun rememberPlayerAbrController(
         } finally {
             abrPhase = AbrFailoverPhase.Idle
             val locked = latestVideoId
-            val selectorNow = trackSelector
-            if (selectorNow != null && locked != "auto") {
-                latestApplyVideo(selectorNow, locked, latestVideoOptions)
+            if (locked != "auto") {
+                latestApplyVideo(selector, locked, latestVideoOptions)
             }
         }
     }

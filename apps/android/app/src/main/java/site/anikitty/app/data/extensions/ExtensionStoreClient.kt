@@ -79,7 +79,7 @@ internal fun parseStoreIndex(raw: String, sourceUrl: String): StoreIndex {
     }
     return StoreIndex(
         apiVersion = o.optInt("apiVersion", 1),
-        updatedAt = o.optString("updatedAt", null)?.takeIf { it.isNotBlank() },
+        updatedAt = o.optString("updatedAt").takeIf { it.isNotBlank() },
         extensions = list,
         sourceUrl = sourceUrl,
         sourceUrls = listOf(sourceUrl),

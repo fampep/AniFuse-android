@@ -122,7 +122,6 @@ fun ForumWebPage(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
                             loadsImagesAutomatically = true
                             userAgentString =
                                 "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +

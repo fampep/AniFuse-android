@@ -105,7 +105,6 @@ class WebViewResponseSniffer(
                 web.settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
-                    databaseEnabled = true
                     loadsImagesAutomatically = false
                     blockNetworkImage = true
                     userAgentString = userAgent
