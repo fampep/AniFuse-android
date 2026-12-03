@@ -657,6 +657,7 @@ internal fun TitleStage(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 if (!detail.coverImageUrl.isNullOrBlank()) {
+                                    val posterShape = RoundedCornerShape(16.dp)
                                     Box {
                                         AsyncImage(
                                             model = detail.coverImageUrl,
@@ -665,12 +666,7 @@ internal fun TitleStage(
                                             modifier = Modifier
                                                 .width(112.dp)
                                                 .height(164.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .border(
-                                                    0.5.dp,
-                                                    Color.White.copy(alpha = 0.24f),
-                                                    RoundedCornerShape(14.dp),
-                                                ),
+                                                .kittyFloatingChrome(shape = posterShape, elevation = 14.dp),
                                         )
                                         detail.scoreLabel()?.let { score ->
                                             Text(
@@ -682,7 +678,12 @@ internal fun TitleStage(
                                                     .align(Alignment.TopEnd)
                                                     .padding(6.dp)
                                                     .clip(RoundedCornerShape(999.dp))
-                                                    .background(Color.Black.copy(alpha = 0.66f))
+                                                    .background(Color.Black.copy(alpha = 0.62f))
+                                                    .border(
+                                                        0.5.dp,
+                                                        Color.White.copy(alpha = 0.28f),
+                                                        RoundedCornerShape(999.dp),
+                                                    )
                                                     .padding(horizontal = 7.dp, vertical = 3.dp),
                                             )
                                         }
@@ -722,13 +723,11 @@ internal fun TitleStage(
                                             alt,
                                             color = Color.White.copy(alpha = 0.64f),
                                             fontSize = 11.5.sp,
-                                            maxLines = 2,
+                                            maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(top = 3.dp),
                                         )
                                     }
-                                    Spacer(Modifier.height(9.dp))
-                                    HeroFactPills(detail, movie, total, art, heroStatus)
                                     if (watchedThrough > 0 && total > 0) {
                                         Spacer(Modifier.height(8.dp))
                                         Row(
@@ -1109,6 +1108,7 @@ internal fun TitleStage(
                     detail = detail,
                     episodeCount = maxEp,
                     availability = anipmAudio,
+                    alreadyOnHero = wideHero,
                     modifier = Modifier
                         .padding(horizontal = contentGutter)
                         .padding(top = 4.dp, bottom = 6.dp),
@@ -2000,35 +2000,6 @@ internal fun TitleStage(
 }
 
 @Composable
-private fun HeroFactPills(
-    detail: AnimeSummary,
-    movie: Boolean,
-    total: Int,
-    art: TitleArt?,
-    status: String?,
-) {
-    val season = detail.season?.lowercase()?.replaceFirstChar { it.titlecase() }
-    val year = detail.seasonYear?.toString()
-    val whenLabel = listOfNotNull(season, year).joinToString(" ").takeIf { it.isNotBlank() }
-    val runtime = detail.durationMinutes ?: art?.runtimeMinutes
-    val bits = buildList {
-        status?.let { add(it) }
-        formatName(detail.format)?.let { add(it) }
-        whenLabel?.let { add(it) }
-        episodeCountLabel(total).takeIf { total > 0 }?.let { add(it) }
-        runtime?.takeIf { it > 0 }?.let { add("$it min") }
-    }
-    if (bits.isEmpty()) return
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        bits.forEach { bit -> HeroGlassPill(label = bit) }
-    }
-}
-
-@Composable
 private fun MetaLine(detail: AnimeSummary, movie: Boolean, total: Int, art: TitleArt?) {
     val season = detail.season?.lowercase()?.replaceFirstChar { it.titlecase() }
     val year = detail.seasonYear?.toString()
@@ -2354,27 +2325,36 @@ private fun TitleInfoFacts(
     detail: AnimeSummary,
     episodeCount: Int,
     availability: AnipmEpisodeAvailability?,
+    alreadyOnHero: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
+    val season = detail.season?.lowercase()?.replaceFirstChar { it.titlecase() }
+    val whenLabel = listOfNotNull(season, detail.seasonYear?.toString())
+        .joinToString(" ")
+        .takeIf { it.isNotBlank() }
     val chips = buildList {
-        (detail.averageScore?.takeIf { it > 0 }?.let { it / 10.0 }).let { score ->
-            if (score != null) add("★ %.1f".format(java.util.Locale.US, score))
+        if (!alreadyOnHero) {
+            (detail.averageScore?.takeIf { it > 0 }?.let { it / 10.0 }).let { score ->
+                if (score != null) add("★ %.1f".format(java.util.Locale.US, score))
+            }
+            whenLabel?.let { add(it) }
+            episodeCount.takeIf { it > 0 }?.let { add("$it Episodes") }
+            detail.durationMinutes?.takeIf { it > 0 }?.let { add("$it min") }
+            formatName(detail.format)?.let { add(it) }
+            detail.status?.takeIf { it.isNotBlank() }?.let { status ->
+                add(status.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() })
+            }
         }
-        detail.seasonYear?.let { add("$it") }
-        episodeCount.takeIf { it > 0 }?.let { add("$it Episodes") }
         availability?.subCount?.takeIf { it > 0 }?.let { add("Subbed $it") }
         availability?.dubCount?.takeIf { it > 0 }?.let { add("Dubbed $it") }
-        formatName(detail.format)?.let { add(it) }
-        detail.status?.takeIf { it.isNotBlank() }?.let { status ->
-            add(status.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() })
-        }
         detail.studios.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
         detail.genres.filter { it.isNotBlank() }.take(3).forEach { add(it) }
         val extraGenres = detail.genres.count { it.isNotBlank() } - 3
         if (extraGenres > 0) add("+$extraGenres")
     }
     if (chips.isEmpty()) return
+    val chipShape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -2383,18 +2363,23 @@ private fun TitleInfoFacts(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         chips.forEach { label ->
+            val scoreChip = label.startsWith("★")
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.text.copy(alpha = 0.08f))
-                    .border(0.7.dp, palette.text.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+                    .clip(chipShape)
+                    .background(if (scoreChip) Color.White else Color.White.copy(alpha = 0.08f))
+                    .border(
+                        0.5.dp,
+                        Color.White.copy(alpha = if (scoreChip) 0.55f else 0.18f),
+                        chipShape,
+                    )
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(
                     label,
-                    color = palette.text.copy(alpha = 0.88f),
+                    color = if (scoreChip) Color.Black else palette.text,
                     fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (scoreChip) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                 )
             }
