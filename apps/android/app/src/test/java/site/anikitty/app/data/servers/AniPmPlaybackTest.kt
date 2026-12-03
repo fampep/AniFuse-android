@@ -506,6 +506,10 @@ class AniPmPlaybackTest {
         val unknown = AnipmCoreInfo(2, 0, -1, -1, hasDub = true, status = "")
         assertTrue(unknown.hasTrack("sub", 12))
         assertTrue(unknown.hasTrack("dub", 12))
+
+        // hasDub without a count is unknown, not an empty dub lane.
+        val dubCountMissing = AnipmCoreInfo(3, 12, 12, 0, hasDub = true, status = "")
+        assertTrue(dubCountMissing.hasTrack("dub", 12))
     }
 
     @Test

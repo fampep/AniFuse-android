@@ -4,6 +4,7 @@
 package site.anikitty.app
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
@@ -61,11 +62,16 @@ class AnikittyApp : Application(), ImageLoaderFactory {
     lateinit var api: DedicatedApiClient
         private set
 
+    @Volatile
+    private var imageLoaderRef: ImageLoader? = null
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                    // A fixed budget keeps Coil from claiming 25% of the large
+                    // heap (128 MB) and leaving no room for Compose/ExoPlayer.
+                    .maxSizeBytes(64L * 1024L * 1024L)
                     .build()
             }
             .diskCache {
@@ -81,6 +87,24 @@ class AnikittyApp : Application(), ImageLoaderFactory {
                 add(GifDecoder.Factory())
             }
             .build()
+            .also { imageLoaderRef = it }
+
+    /**
+     * The player, Compose chrome and posters share one heap. When Android says
+     * memory is tight, drop decoded images first — they can be re-read from the
+     * disk cache instead of letting the process OOM.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            imageLoaderRef?.memoryCache?.clear()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        imageLoaderRef?.memoryCache?.clear()
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -4,6 +4,7 @@
 package site.anikitty.app.ui.app
 
 import android.content.Intent
+import android.os.Debug
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.imageLoader
 import kotlinx.coroutines.delay
 import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.diagnostics.AppLog
@@ -177,6 +179,44 @@ fun DiagnosticsPage(
                         },
                     )
                 }
+            }
+        }
+        item {
+            val runtime = Runtime.getRuntime()
+            val javaUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L)
+            val javaMaxMb = runtime.maxMemory() / (1024L * 1024L)
+            val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024L * 1024L)
+            val imagesMb = (context.imageLoader.memoryCache?.size ?: 0L) / (1024L * 1024L)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(palette.surface)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "MEMORY",
+                    style = KittyType.label,
+                    color = palette.muted,
+                )
+                Text(
+                    "Java $javaUsedMb / $javaMaxMb MB · Native $nativeMb MB · Images $imagesMb MB",
+                    color = palette.text,
+                    fontSize = 13.sp,
+                )
+                Text(
+                    "Decoded images are dropped automatically when Android reports low memory.",
+                    color = palette.faint,
+                    fontSize = 12.sp,
+                )
+                SpaceChromeAction(
+                    label = "Clear image cache",
+                    onClick = {
+                        context.imageLoader.memoryCache?.clear()
+                        AppLog.info(LogCategory.APP, "Cleared the decoded image cache")
+                    },
+                )
             }
         }
         if (providers.isNotEmpty() && (filter == "All" || filter == LogCategory.SOURCES)) {

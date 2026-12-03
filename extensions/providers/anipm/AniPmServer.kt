@@ -1001,6 +1001,15 @@ class MemoryCookieJar : CookieJar {
         host == cookieHost || host.endsWith(".$cookieHost")
 }
 
+/**
+ * Process-wide FlixCloud cookies. AniRex and Reanime both play through
+ * flixcloud.cc, so a clearance/session cookie harvested by one provider is
+ * reused by the other instead of starting a cold embed every time.
+ */
+internal object FlixCookieJar {
+    val jar = MemoryCookieJar()
+}
+
 internal fun anipmChallenged(code: Int, body: String): Boolean {
     if (code == 403 || code == 503) return true
     val probe = body.take(800).lowercase()
@@ -1096,7 +1105,12 @@ internal data class AnipmCoreInfo(
     fun hasTrack(lang: String, episode: Int): Boolean {
         if (episode <= 0) return true
         val count = if (lang.equals("dub", ignoreCase = true)) {
-            if (dubCount > 0 || hasDub) dubCount else 0
+            when {
+                dubCount > 0 -> dubCount
+                // hasDub with a missing count means "exists, count unknown".
+                hasDub -> -1
+                else -> 0
+            }
         } else {
             subCount
         }

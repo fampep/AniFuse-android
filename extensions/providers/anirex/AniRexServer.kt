@@ -32,12 +32,12 @@ import kotlin.coroutines.resume
 class AniRexServer(
     private val cache: ResolveCache? = null,
     private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .callTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .retryOnConnectionFailure(true)
-        .cookieJar(MemoryCookieJar())
+        .cookieJar(FlixCookieJar.jar)
         .build(),
 ) : StreamResolver {
     override val server = StreamServer(
@@ -242,7 +242,8 @@ class AniRexServer(
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private const val FLIX_ORIGIN = "https://flixcloud.cc"
-        private const val PLAY_CACHE_TTL_MS = 45 * 1000L
+        private const val PLAY_CACHE_TTL_MS = 20 * 1000L
+        private const val HOST_DOWN_SCORE = -1_000
         private val playCache = ConcurrentHashMap<String, Pair<Long, List<PlayableSource>>>()
 
         fun playbackHeaders(): Map<String, String> = linkedMapOf(
@@ -258,6 +259,15 @@ class AniRexServer(
             val key = playKey(anilistId, episode, mode)
             val hit = playCache[key] ?: return null
             if (System.currentTimeMillis() - hit.first > PLAY_CACHE_TTL_MS) {
+                playCache.remove(key, hit)
+                return null
+            }
+            // The player marks a failed CDN down before it asks for a failover.
+            // Never hand back the same dead Flix source from the cache.
+            val dead = hit.second.any { source ->
+                PlaybackHostHealth.score(playableHost(source.url)) <= HOST_DOWN_SCORE
+            }
+            if (dead) {
                 playCache.remove(key, hit)
                 return null
             }
