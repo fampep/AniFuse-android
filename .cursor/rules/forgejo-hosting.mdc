@@ -9,8 +9,10 @@ AniFuse source of truth is the **self-hosted Forgejo** instance — never GitHub
 
 ## Canonical remote
 
-- **Web:** https://git.anikitty.moe/anifuse/anifuse-android
-- **Clone / origin:** `https://git.anikitty.moe/anifuse/anifuse-android.git`
+- **App web:** https://git.anikitty.moe/anifuse/anifuse-android
+- **App clone / origin:** `https://git.anikitty.moe/anifuse/anifuse-android.git` (`C:\Users\fampep\anifuse-android`, branch `main`)
+- **Site web:** https://git.anikitty.moe/anifuse/anikitty-site
+- **Site clone / origin:** `https://git.anikitty.moe/anifuse/anikitty-site.git` (`C:\Users\fampep\anikitty-site`, branch `main`)
 - **Host:** Forgejo 17.x at `https://git.anikitty.moe` (VPS `143.246.203.212`, Caddy TLS) (systemd `forgejo.service` + `forgejo-runner.service`)
 
 ## Hard rules (every session)
