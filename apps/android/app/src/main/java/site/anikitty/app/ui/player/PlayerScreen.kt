@@ -5145,6 +5145,29 @@ fun PlayerScreen(
             )
         }
 
+        // Tap-to-reveal sits on the video, below the chrome. The stage no
+        // longer owns a full-screen pointer layer, so the chrome buttons can
+        // receive their taps; this child only exists while the chrome is down.
+        if (!controlsVisible && panel == PlayerMenuPage.None) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(controlsLocked) {
+                        if (controlsLocked) return@pointerInput
+                        detectTapGestures(
+                            onTap = { controlsVisible = true },
+                            onDoubleTap = { offset ->
+                                if (offset.x < size.width / 2f) {
+                                    seekBy(-seekStepMs.toLong(), revealControls = false)
+                                } else {
+                                    seekBy(seekStepMs.toLong(), revealControls = false)
+                                }
+                            },
+                        )
+                    },
+            )
+        }
+
         val switchingAudio = audioSwitchLabel(audio, source?.audioLanguage)
         if (!inPip && showAudioSwitch && switchingAudio != null && !castScreenUp && error == null) {
             Text(
