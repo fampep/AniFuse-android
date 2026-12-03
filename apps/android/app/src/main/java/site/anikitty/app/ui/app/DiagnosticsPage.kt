@@ -186,7 +186,7 @@ fun DiagnosticsPage(
             val javaUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L)
             val javaMaxMb = runtime.maxMemory() / (1024L * 1024L)
             val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024L * 1024L)
-            val imagesMb = (context.imageLoader.memoryCache?.size ?: 0L) / (1024L * 1024L)
+            val imagesMb = (context.imageLoader.memoryCache?.size ?: 0) / (1024 * 1024)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

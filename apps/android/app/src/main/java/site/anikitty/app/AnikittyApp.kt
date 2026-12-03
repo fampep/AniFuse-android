@@ -71,7 +71,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
                 MemoryCache.Builder(this)
                     // A fixed budget keeps Coil from claiming 25% of the large
                     // heap (128 MB) and leaving no room for Compose/ExoPlayer.
-                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .maxSizeBytes(64 * 1024 * 1024)
                     .build()
             }
             .diskCache {
