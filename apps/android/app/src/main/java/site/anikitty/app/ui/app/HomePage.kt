@@ -1464,38 +1464,24 @@ internal fun HomeLatestEpisodes(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = if (inset) 16.dp else 0.dp)
-            .padding(top = 22.dp)
+            .padding(top = KittySpace.lg)
             .stageArrive(),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Latest Episodes",
-                color = palette.text,
-                fontWeight = FontWeight.Black,
-                fontSize = 20.sp,
-                letterSpacing = (-0.5).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (onSeeAll != null) {
-                Text(
-                    "See all",
-                    color = palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .padding(end = 10.dp)
-                        .spacePress(onSeeAll)
-                        .padding(vertical = 6.dp),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .stageFrosted(RoundedCornerShape(999.dp))
-                    .padding(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        KittySectionHeading(
+            title = "Latest Episodes",
+            subtitle = if (active.isNotEmpty()) "${active.size}" else null,
+            onMore = onSeeAll,
+            padded = false,
+            mark = false,
+            moreBesideSubtitle = true,
+        )
+        Spacer(modifier = Modifier.height(KittySpace.sm))
+        Row(
+            modifier = Modifier
+                .stageFrosted(RoundedCornerShape(999.dp))
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
                 HomeAudioChip(label = "All", selected = audio == "all") {
                     showAll = true
                 }
@@ -1513,7 +1499,6 @@ internal fun HomeLatestEpisodes(
                     audioPref = "dub"
                     prefs.edit().putString("audio", "dub").apply()
                 }
-            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         if (loading && active.isEmpty()) {
