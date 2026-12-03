@@ -96,6 +96,7 @@ import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.touchFromCatalog
+import site.anikitty.app.data.tenrai.TenraiSearchStore
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
@@ -256,8 +257,23 @@ fun SearchFeed(
                         sort = if (q.length >= 2 && filters.sort == "POPULARITY_DESC") "SEARCH_MATCH" else filters.sort,
                         page = nextPage,
                     )
-                }.onSuccess { found ->
+                }.onSuccess { aniListFound ->
                     error = null
+                    // AniList found nothing: try the MAL title (alternate/regional names) once,
+                    // then resolve those MAL ids back to AniList media. Silent when Tenrai is down.
+                    val found = if (!more && aniListFound.isEmpty() && q.length >= 3 && !filters.on()) {
+                        runCatching {
+                            val ids = TenraiSearchStore.malIds(q)
+                            if (ids.isEmpty()) {
+                                emptyList()
+                            } else {
+                                val byMal = aniList.mediaByMalIds(ids).associateBy { it.malId }
+                                ids.mapNotNull { byMal[it] }
+                            }
+                        }.getOrDefault(emptyList())
+                    } else {
+                        aniListFound
+                    }
                     items = if (more) (items + found).distinctBy { it.id } else found
                     if (!more) SearchSession.save(q, items)
                     page = nextPage
@@ -314,6 +330,8 @@ fun SearchFeed(
     val showingResults = items.isNotEmpty() || (query.trim().length >= 2 || pick.on())
     val suggestions = if (query.trim().length >= 2) items.take(6) else emptyList()
     val gridItems = if (items.isNotEmpty()) items else if (!showingResults) discover else emptyList()
+    // MAL (Tenrai) fills a missing cover/score/genres from the disk cache; never a request per card.
+    val shownGrid = rememberTenraiCards(gridItems)
 
     val palette = LocalKittyPalette.current
     Box(modifier = Modifier.fillMaxSize().background(palette.page)) {
@@ -622,7 +640,7 @@ fun SearchFeed(
                         )
                     }
                 }
-                gridItems(gridItems, key = { it.id }, contentType = { if (asGrid) "poster" else "row" }) { anime ->
+                gridItems(shownGrid, key = { it.id }, contentType = { if (asGrid) "poster" else "row" }) { anime ->
                     val open = {
                         scope.launch { historyDao.touchFromCatalog(anime) }
                         onOpen(anime)

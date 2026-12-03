@@ -16,7 +16,7 @@ private fun norm(text: String): String = text.lowercase().filter { it.isLetterOr
  * and rank) which live in their own fields and never feed stream matching —
  * [AnimeSummary.synonyms] and [AnimeSummary.searchTitles] are left untouched.
  */
-internal fun AnimeSummary.withTenrai(meta: TenraiAnime): AnimeSummary {
+internal fun AnimeSummary.withTenrai(meta: TenraiAnime, card: Boolean = false): AnimeSummary {
     val known = (listOfNotNull(title, romajiTitle, nativeTitle) + synonyms).map(::norm).toSet()
     val alt = (listOfNotNull(meta.titleEnglish, meta.titleJapanese) + meta.titleSynonyms)
         .filter { norm(it).isNotEmpty() && norm(it) !in known }
@@ -26,6 +26,17 @@ internal fun AnimeSummary.withTenrai(meta: TenraiAnime): AnimeSummary {
     val themes = (meta.themes + meta.demographics)
         .filter { norm(it) !in genreKeys }
         .distinctBy(::norm)
+    if (card) {
+        // Poster cards and library rows: only fill visible gaps. The title page does the full merge.
+        return copy(
+            coverImageUrl = coverImageUrl?.takeIf { it.isNotBlank() } ?: meta.coverUrl,
+            episodes = episodes ?: meta.episodes,
+            averageScore = averageScore ?: meta.score?.let { (it * 10).roundToInt() },
+            genres = genres.ifEmpty { meta.genres },
+            malScore = meta.score,
+            malRank = meta.rank,
+        )
+    }
     return copy(
         coverImageUrl = coverImageUrl?.takeIf { it.isNotBlank() } ?: meta.coverUrl,
         episodes = episodes ?: meta.episodes,
@@ -42,19 +53,20 @@ internal fun AnimeSummary.withTenrai(meta: TenraiAnime): AnimeSummary {
     )
 }
 
-/** Whether Tenrai could add anything visible to this card. */
+/** Whether Tenrai could add anything visible to this card (a missing score alone is not worth a request). */
 internal fun AnimeSummary.hasGaps(): Boolean =
-    coverImageUrl.isNullOrBlank() || averageScore == null || genres.isEmpty()
+    coverImageUrl.isNullOrBlank() || genres.isEmpty()
 
 /**
- * Where lists and detail pages get their MAL metadata.
+ * Where lists get their MAL metadata.
  *
- * - [forDetail]: one `/anime/{id}/full` (paced, cached 6 h on disk) for the title being opened.
- * - [fromCache]: lists. Reads only what the disk cache already holds, so scrolling a shelf
- *   never costs a request.
- * - [warm]: a tiny, capped top-up for cards that have real gaps (no cover, no score, no genres).
- *   At most [WARM_PER_CALL] ids per call and [WARM_PER_HOUR] per hour; the shared limiter
- *   spaces them out. Any failure is swallowed.
+ * - [cachedMeta]: reads only what the disk cache already holds, so scrolling a
+ *   shelf never costs a request.
+ * - [warm]: a tiny, capped top-up for cards with real gaps (no cover, no genres).
+ *   At most [WARM_PER_CALL] ids per call and [WARM_PER_HOUR] per hour; the shared
+ *   limiter spaces them out and any failure is swallowed.
+ *
+ * Detail pages call [TenraiAnimeStore.load] directly (one paced request, cached 6 h).
  */
 internal object TenraiEnricher {
     private const val WARM_PER_CALL = 6
@@ -63,43 +75,36 @@ internal object TenraiEnricher {
     private val warmBudget = AtomicInteger(WARM_PER_HOUR)
     @Volatile private var budgetResetAt = 0L
 
-    suspend fun forDetail(anime: AnimeSummary): AnimeSummary? {
-        val malId = anime.malId?.takeIf { it > 0 } ?: return null
-        val meta = runCatching { TenraiAnimeStore.load(malId) }.getOrNull() ?: return null
-        return anime.withTenrai(meta)
-    }
-
-    suspend fun fromCache(items: List<AnimeSummary>): List<AnimeSummary> {
-        var changed = false
-        val out = items.map { item ->
-            val malId = item.malId?.takeIf { it > 0 }
-            if (malId == null || item.tenraiMerged) return@map item
-            val meta = runCatching { TenraiAnimeStore.cached(malId) }.getOrNull() ?: return@map item
-            changed = true
-            item.withTenrai(meta)
+    suspend fun cachedMeta(malIds: Collection<Int>): Map<Int, TenraiAnime> {
+        val out = HashMap<Int, TenraiAnime>()
+        for (id in malIds) {
+            if (id <= 0) continue
+            runCatching { TenraiAnimeStore.cached(id) }.getOrNull()?.let { out[id] = it }
         }
-        return if (changed) out else items
+        return out
     }
 
-    /** Fetches MAL data for the first few gap cards, then returns [fromCache] of the whole list. */
-    suspend fun warm(items: List<AnimeSummary>): List<AnimeSummary> {
+    /** Fetches MAL data for the first few gap cards. Returns how many requests were started. */
+    suspend fun warm(items: List<AnimeSummary>): Int {
         val now = System.currentTimeMillis()
         if (now >= budgetResetAt) {
             budgetResetAt = now + 60 * 60 * 1000L
             warmBudget.set(WARM_PER_HOUR)
         }
         val targets = items.asSequence()
-            .filter { it.hasGaps() && !it.tenraiMerged }
+            .filter { it.hasGaps() }
             .mapNotNull { it.malId?.takeIf { id -> id > 0 } }
             .filter { it !in warmed }
             .distinct()
             .take(WARM_PER_CALL)
             .toList()
+        var started = 0
         for (id in targets) {
             if (warmBudget.decrementAndGet() < 0) break
             warmed += id
+            started++
             runCatching { TenraiAnimeStore.load(id) }
         }
-        return fromCache(items)
+        return started
     }
 }

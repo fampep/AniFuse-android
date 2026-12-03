@@ -1030,18 +1030,23 @@ private fun CloudSyncBlock(
                             // Spec library list: one #101010 hairline row per title.
                             // Long lists reveal 60 at a time so the column stays light.
                             var shown by remember(selectedTab, row.size) { mutableStateOf(60) }
+                            // MAL (Tenrai) fills a missing score/cover for rows AniList did not
+                            // describe; a few gap rows are fetched once, the rest comes from cache.
+                            val tenraiRows = rememberTenraiCards(row.take(shown).map { it.anime }, warm = true)
+                                .associateBy { it.id }
                             Column(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 row.take(shown).forEach { card ->
+                                    val mal = tenraiRows[card.anime.id] ?: card.anime
                                     key("cloud-${card.key}") {
                                         LibraryListRow(
                                             title = card.title,
-                                            imageUrl = card.imageUrl,
+                                            imageUrl = card.imageUrl?.takeIf { it.isNotBlank() } ?: mal.coverImageUrl,
                                             subtitle = card.subtitle,
                                             progress = card.progress,
-                                            score = card.anime.averageScore,
+                                            score = card.anime.averageScore ?: mal.averageScore,
                                             selected = card.anime.id in selection.ids,
                                             onClick = {
                                                 if (selection.active) selection.onToggle(card.anime.id)

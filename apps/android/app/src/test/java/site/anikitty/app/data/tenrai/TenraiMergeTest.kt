@@ -105,4 +105,23 @@ class TenraiMergeTest {
         assertTrue(anime(score = null).hasGaps())
         assertTrue(anime(genres = emptyList()).hasGaps())
     }
+
+    @Test
+    fun cardMergeOnlyFillsGapsAndSkipsDetailExtras() {
+        val merged = anime(cover = null, score = null, genres = emptyList()).withTenrai(meta(), card = true)
+        assertEquals("l.jpg", merged.coverImageUrl)
+        assertEquals(88, merged.averageScore)
+        assertEquals(listOf("Action", "Sci-Fi"), merged.genres)
+        assertTrue(merged.altTitles.isEmpty())
+        assertTrue(merged.malRelations.isEmpty())
+        // Not flagged as fully merged, so opening the title still does the full merge.
+        assertFalse(merged.tenraiMerged)
+    }
+
+    @Test
+    fun searchIdsKeepMalOrderAndDropDuplicates() {
+        val body = """{"data":[{"mal_id":20},{"mal_id":1},{"mal_id":20},{"title":"x"}]}"""
+        assertEquals(listOf(20, 1), TenraiSearchStore.parseSearchIds(body))
+        assertTrue(TenraiSearchStore.parseSearchIds("not json").isEmpty())
+    }
 }
