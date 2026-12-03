@@ -14,14 +14,14 @@ internal fun playerOpensInTheater(television: Boolean, savedTheater: Boolean): B
     if (television) true else savedTheater
 
 /**
- * The split watch page stays portrait. The fullscreen theater follows the
- * sensor so the viewer can hold the phone either way; TV stays landscape.
+ * The split watch page and the fullscreen theater both follow the phone, so an
+ * episode change can never strand the player in the previous orientation. TV
+ * stays landscape.
  */
 internal fun playerRequestedOrientation(television: Boolean, theater: Boolean): Int =
     when {
         television -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        theater -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
-        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
     }
 
 /**
