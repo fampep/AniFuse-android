@@ -1,5 +1,5 @@
 ﻿<div align="center">
-  <img src="docs/brand/anikitty-icon-512.png" alt="AniFuse" width="96" height="96">
+  <img src="docs/brand/anifuse-a-mark.jpg" alt="AniFuse" width="96" height="96">
 
   <h1>AniFuse</h1>
 
