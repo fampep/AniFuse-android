@@ -94,6 +94,9 @@ data class AnimePerson(
     val name: String,
     val imageUrl: String?,
     val role: String?,
+    /** MAL Japanese voice actor, when Tenrai supplied one. */
+    val voiceActor: String? = null,
+    val voiceActorImageUrl: String? = null,
 )
 
 @Immutable

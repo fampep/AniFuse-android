@@ -120,6 +120,8 @@ import site.anikitty.app.data.servers.StreamServer
 import site.anikitty.app.data.tenrai.TenraiAnime
 import site.anikitty.app.data.tenrai.TenraiAnimeStore
 import site.anikitty.app.data.tenrai.TenraiArc
+import site.anikitty.app.data.tenrai.TenraiCharacter
+import site.anikitty.app.data.tenrai.TenraiCharacters
 import site.anikitty.app.data.tenrai.TenraiEpisodeSet
 import site.anikitty.app.data.tenrai.TenraiEpisodes
 import coil.compose.AsyncImage
@@ -269,6 +271,9 @@ internal fun TitleStage(
     // and saga/arc footers that AniList does not expose.
     var tenrai by remember(detail.id) { mutableStateOf<TenraiEpisodeSet?>(null) }
     var tenraiAnime by remember(detail.id) { mutableStateOf<TenraiAnime?>(null) }
+    var tenraiCharacters by remember(detail.id) {
+        mutableStateOf<List<TenraiCharacter>>(emptyList())
+    }
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
         tenrai = runCatching { TenraiEpisodes.load(malId) }.getOrNull()
@@ -276,6 +281,11 @@ internal fun TitleStage(
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
+    }
+    LaunchedEffect(detail.id, detail.malId) {
+        val malId = detail.malId ?: return@LaunchedEffect
+        tenraiCharacters = runCatching { TenraiCharacters.load(malId) }
+            .getOrDefault(emptyList())
     }
     // ani.pm core carries the per-episode Sub/Dub availability MAL lacks.
     var anipmAudio by remember(detail.id) {
@@ -307,6 +317,7 @@ internal fun TitleStage(
                             else -> slide.marker
                         },
                         imageUrl = slide.imageUrl ?: episode.imageUrl,
+                        score = episode.score ?: slide.score,
                     )
                 }
             }
@@ -341,6 +352,26 @@ internal fun TitleStage(
         detail.characters.map { person ->
             val photo = tmdb.photoFor(person, art)
             if (photo == person.imageUrl) person else person.copy(imageUrl = photo)
+        }
+    }
+    val castWithVoice = remember(cast, tenraiCharacters) {
+        if (tenraiCharacters.isEmpty()) {
+            cast
+        } else {
+            fun key(name: String): String =
+                name.lowercase(Locale.US).filter { it.isLetterOrDigit() }
+            val byName = tenraiCharacters.associateBy { key(it.name) }
+            cast.map { person ->
+                val actor = byName[key(person.name)]?.japaneseVoiceActor
+                if (actor == null) {
+                    person
+                } else {
+                    person.copy(
+                        voiceActor = actor.name,
+                        voiceActorImageUrl = actor.imageUrl,
+                    )
+                }
+            }
         }
     }
     val synopsis = detail.description?.trim()?.takeIf { it.isNotEmpty() } ?: art?.overview
@@ -1123,7 +1154,7 @@ internal fun TitleStage(
             }
             if (detailTab == "characters") item(key = "characters", contentType = "people") {
                 TitleCharacterGrid(
-                    people = cast,
+                    people = castWithVoice,
                     loading = detailLoading,
                     onOpen = { person = it to "character" },
                 )
@@ -1197,7 +1228,7 @@ internal fun TitleStage(
                 }
             } else if (detailTab == "details" && !detailLoading && cast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
-                    PeopleRow("Cast", cast) { person = it to "character" }
+                    PeopleRow("Cast", castWithVoice) { person = it to "character" }
                 }
             }
             if (detailTab == "details" && !detailLoading && detail.staff.isNotEmpty()) {
@@ -3065,18 +3096,33 @@ private fun CharacterCard(
                     .padding(horizontal = 7.dp, vertical = 3.dp),
             )
         }
-        Text(
-            character.name,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(8.dp),
-        )
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                character.name,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            character.voiceActor?.trim()?.takeIf { it.isNotEmpty() }?.let { actor ->
+                Text(
+                    "CV $actor",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

@@ -77,6 +77,7 @@ data class EpisodeSlide(
     val airLabel: String? = null,
     val overview: String? = null,
     val runtimeMinutes: Int? = null,
+    val score: Double? = null,
 )
 
 /**
@@ -595,6 +596,9 @@ private fun EpisodeStillCard(
     val metaBits = buildList {
         if (watched && progress >= 1f) add("Watched")
         slide.runtimeMinutes?.takeIf { it > 0 }?.let { add("$it min") }
+        slide.score?.takeIf { it > 0.0 }?.let {
+            add("★ " + String.format(java.util.Locale.US, "%.1f", it))
+        }
         slide.airLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
     }
     Column(
