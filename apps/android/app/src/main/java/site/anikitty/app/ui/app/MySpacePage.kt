@@ -1296,6 +1296,7 @@ private fun ContinueBlock(
     onMarkWatched: (WatchHistoryEntity, Int) -> Unit,
 ) {
     if (rows.isEmpty()) return
+    val palette = LocalKittyPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier
@@ -1305,10 +1306,22 @@ private fun ContinueBlock(
         ) {
             SpaceLabel("CONTINUE WATCHING", padded = false)
             Spacer(modifier = Modifier.weight(1f))
-            SpaceHeaderChrome {
-                SpaceChromeAction("${rows.size}")
-                SpaceChromeAction("See all", onClick = onSeeAll)
-            }
+            Text(
+                "${rows.size}",
+                color = palette.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+            )
+            Text(
+                "See all",
+                color = palette.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spacePress(onSeeAll)
+                    .padding(start = 12.dp),
+            )
         }
         if (selection.active) {
             LazyRow(
