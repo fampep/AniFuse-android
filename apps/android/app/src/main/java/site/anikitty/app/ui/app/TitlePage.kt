@@ -1392,6 +1392,24 @@ internal fun TitleStage(
             }
         }
 
+        // Status-bar scrim: scrolled page content should not run under the
+        // clock/battery without a readable backing.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(116.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            palette.page.copy(alpha = 0.94f),
+                            palette.page.copy(alpha = 0.52f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+
         AnimatedVisibility(
             visible = stuck,
             enter = if (reduced) {
