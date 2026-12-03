@@ -1033,8 +1033,7 @@ fun PlayerScreen(
             fun ensureAudio(tracks: Tracks) {
                 val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 if (groups.isEmpty() || groups.any { it.isSelected }) return
-                val group = groups.first()
-                if (group.length <= 0) return
+                val group = groups.firstOrNull { it.length > 0 } ?: return
                 selector.parameters = selector.buildUponParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
                     .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -1049,6 +1048,24 @@ fun PlayerScreen(
             }
             p.addListener(listener)
             onDispose { p.removeListener(listener) }
+        }
+    }
+    // Last-resort audio recovery: a phone call or another app can hold audio
+    // focus while video keeps playing. If the video is running and no audio
+    // group is selected after a beat, bypass focus handling once and restart
+    // the output. This is what turns a silent video back into sound.
+    LaunchedEffect(player, source?.url, isCasting) {
+        val p = player ?: return@LaunchedEffect
+        if (isCasting) return@LaunchedEffect
+        delay(2_500)
+        if (!p.isPlaying) return@LaunchedEffect
+        val hasAudio = p.currentTracks.groups.any {
+            it.type == C.TRACK_TYPE_AUDIO && it.isSelected
+        }
+        if (hasAudio) return@LaunchedEffect
+        runCatching {
+            p.setAudioAttributes(movieAudioAttributes(), false)
+            p.play()
         }
     }
     val latestPlayer by rememberUpdatedState(player)
