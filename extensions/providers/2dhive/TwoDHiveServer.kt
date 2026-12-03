@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class TwoDHiveServer(
     private val cache: ResolveCache? = null,
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .callTimeout(16, TimeUnit.SECONDS)

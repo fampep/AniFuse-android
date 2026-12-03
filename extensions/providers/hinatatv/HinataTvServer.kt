@@ -331,7 +331,7 @@ class HinataTvServer(
         private const val MAX_REDIRECT_HOPS = 6
 
         private fun defaultClient(): OkHttpClient =
-            OkHttpClient.Builder()
+            ProviderHttp.base.newBuilder()
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(16, TimeUnit.SECONDS)
                 .callTimeout(28, TimeUnit.SECONDS)

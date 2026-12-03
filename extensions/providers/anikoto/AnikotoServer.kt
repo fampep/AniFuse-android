@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 class AnikotoServer(
     private val cache: ResolveCache? = null,
     private val crypto: MegaPlayCrypto = MegaPlayCrypto(),
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(18, TimeUnit.SECONDS)

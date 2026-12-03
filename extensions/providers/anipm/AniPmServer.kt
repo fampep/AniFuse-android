@@ -532,8 +532,15 @@ class AniPmServer(
         if (playlist.code !in 200..299) error(BLOCKED)
         if (!anipmIsHls(playlist.text)) error(MISSING)
 
-        val skip = loadSkip(origin, malId, episode, lang, embedRef)
-        val tracks = loadSubtitles(origin, malId, episode, lang, session.token, embedRef)
+        // Skip times and subtitles do not depend on each other; fetch them in
+        // parallel so the source reaches Media3 one RTT sooner.
+        val (skip, tracks) = coroutineScope {
+            val skipAsync = async { loadSkip(origin, malId, episode, lang, embedRef) }
+            val subsAsync = async {
+                loadSubtitles(origin, malId, episode, lang, session.token, embedRef)
+            }
+            skipAsync.await() to subsAsync.await()
+        }
         val fields = BuiltInSourceMeta.aninz(anipmBestVariant(playlist.text), lang)
         return PlayableSource(
             url = mediaUrl,
@@ -781,7 +788,7 @@ class AniPmServer(
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
         private fun defaultClient(jar: MemoryCookieJar): OkHttpClient =
-            OkHttpClient.Builder()
+            ProviderHttp.base.newBuilder()
                 .connectTimeout(6, TimeUnit.SECONDS)
                 .readTimeout(12, TimeUnit.SECONDS)
                 .callTimeout(20, TimeUnit.SECONDS)

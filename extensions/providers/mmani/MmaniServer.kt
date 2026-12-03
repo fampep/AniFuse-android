@@ -224,7 +224,7 @@ class MmaniServer(
             "https://mmani.com",
         )
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        private fun defaultClient(): OkHttpClient = ProviderHttp.base.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(14, TimeUnit.SECONDS)
             .callTimeout(22, TimeUnit.SECONDS)

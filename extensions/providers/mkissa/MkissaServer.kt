@@ -26,7 +26,7 @@ class MkissaServer(
     private val cache: ResolveCache? = null,
     private val sniffer: WebRequestSniffer = WebRequestSniffer.Noop,
     private val responseSniffer: WebResponseSniffer = WebResponseSniffer.Noop,
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
         .callTimeout(22, TimeUnit.SECONDS)

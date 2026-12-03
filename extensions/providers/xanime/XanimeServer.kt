@@ -30,7 +30,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 class XanimeServer(
     private val cache: ResolveCache? = null,
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
         .callTimeout(22, TimeUnit.SECONDS)

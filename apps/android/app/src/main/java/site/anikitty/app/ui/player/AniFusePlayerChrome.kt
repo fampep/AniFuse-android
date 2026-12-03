@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
@@ -123,7 +124,7 @@ internal fun AniFusePlayerChrome(
     seekStepSeconds: Int = 10,
     onEpisodes: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onPrevious: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSources: () -> Unit,
+    onSources: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
     onSubtitles: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
@@ -268,7 +269,13 @@ internal fun AniFusePlayerChrome(
                         PlayerStatusChip(label = sleepPart, dot = Color(0xFFF97316))
                     }
                     if (statusPill.isNotBlank()) {
-                        PlayerStatusChip(label = statusPill.trim(), dot = Color(0xFFF97316))
+                        // The source/status chip is the fastest way back to
+                        // Sources: tap it to switch provider, quality or audio.
+                        PlayerStatusChip(
+                            label = statusPill.trim(),
+                            dot = Color(0xFFF97316),
+                            onClick = onSources,
+                        )
                     }
                 }
             }
@@ -600,10 +607,15 @@ private fun SeekDisc(
 
 /** Tiny homepage-style chip with a status dot. */
 @Composable
-private fun PlayerStatusChip(label: String, dot: Color) {
+private fun PlayerStatusChip(
+    label: String,
+    dot: Color,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -621,5 +633,13 @@ private fun PlayerStatusChip(label: String, dot: Color) {
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
+        if (onClick != null) {
+            Text(
+                "›",
+                color = Color.White.copy(alpha = 0.45f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }

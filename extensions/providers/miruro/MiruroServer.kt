@@ -29,7 +29,7 @@ import kotlin.coroutines.resume
 class MiruroServer(
     private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
     private val pages: WebPageBridge = WebPageBridge.Noop,
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
         .callTimeout(8, TimeUnit.SECONDS)

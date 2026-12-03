@@ -31,7 +31,7 @@ import kotlin.coroutines.resume
  */
 class AniRexServer(
     private val cache: ResolveCache? = null,
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS)

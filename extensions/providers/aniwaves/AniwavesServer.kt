@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 class AniwavesServer(
     private val cache: ResolveCache? = null,
     private val crypto: MegaPlayCrypto = MegaPlayCrypto(),
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
