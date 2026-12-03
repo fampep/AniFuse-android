@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +62,8 @@ import coil.request.ImageRequest
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
@@ -72,30 +75,11 @@ data class KittyNavTab(
     val selectedIcon: ImageVector,
 )
 
-private data class DockColors(
-    val surface: Color,
-    val selected: Color,
-    val selectedInk: Color,
-    val idle: Color,
-    val ink: Color,
-)
-
-@Composable
-private fun dockColors(): DockColors {
-    // The home dock is a solid white pill. The selected tab is a black pill
-    // with white ink; idle tabs are #707070 on white. No frost, no sheen.
-    return DockColors(
-        surface = KittyMono.White,
-        selected = KittyMono.Black,
-        selectedInk = KittyMono.White,
-        idle = KittyMono.Ash,
-        ink = KittyMono.Black,
-    )
-}
-
 /**
- * Flat white dock pill. A black pill springs under the selected tab and each
- * tab dips on press, then springs back. Reduced motion snaps.
+ * The one dock on every screen: a flat #080808 bar with a 0.5dp white hairline.
+ * The active tab is a solid white pill with black icon and label; idle tabs are
+ * #A1A1A1. The white pill slides between tabs on a spring and each tab dips on
+ * press. Reduced motion snaps.
  */
 @Composable
 fun KittyBottomNav(
@@ -109,22 +93,18 @@ fun KittyBottomNav(
     val view = LocalView.current
     val reduced = prefersReducedMotion()
     val wide = LocalConfiguration.current.screenWidthDp >= 700
-    // Labels are always on: the floating dock stays minimal but every
-    // destination is readable without guessing the icon.
-    val dock = dockColors()
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val tabWidth = if (wide) 78.dp else 58.dp
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
-                .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
-                .height(if (wide) 72.dp else 66.dp)
+                .then(if (wide) Modifier.width(560.dp) else Modifier.fillMaxWidth())
+                .height(68.dp)
                 .shadow(
                     elevation = 12.dp,
                     shape = shape,
@@ -133,21 +113,17 @@ fun KittyBottomNav(
                     spotColor = Color.Black.copy(alpha = 0.45f),
                 )
                 .clip(shape)
-                .background(dock.surface)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .background(KittyMono.Black)
+                .border(0.5.dp, KittyMono.Hairline, shape)
+                .padding(6.dp),
         ) {
+            val count = tabs.size.coerceAtLeast(1)
+            val tabWidth = maxWidth / count
             if (tabs.isNotEmpty()) {
                 val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
                 val slide by animateFloatAsState(
                     targetValue = selectedIndex.toFloat(),
-                    animationSpec = if (reduced) {
-                        snap()
-                    } else {
-                        spring(
-                            dampingRatio = 0.68f,
-                            stiffness = Spring.StiffnessMediumLow,
-                        )
-                    },
+                    animationSpec = if (reduced) snap() else KittySpring.layout(),
                     label = "dockSlide",
                 )
                 Box(
@@ -156,8 +132,8 @@ fun KittyBottomNav(
                         .width(tabWidth)
                         .fillMaxHeight()
                         .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(dock.selected),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(KittyMono.White),
                 )
             }
             Row(
@@ -167,27 +143,15 @@ fun KittyBottomNav(
                 tabs.forEach { tab ->
                     val selected = tab.id == selectedId
                     val tint by animateColorAsState(
-                        targetValue = if (selected) dock.selectedInk else dock.idle,
+                        targetValue = if (selected) KittyMono.Black else KittyMono.Silver,
                         animationSpec = if (reduced) snap() else tween(160),
                         label = "navTint",
                     )
                     val tabInteraction = remember { MutableInteractionSource() }
                     val pressed by tabInteraction.collectIsPressedAsState()
                     val scale by animateFloatAsState(
-                        targetValue = when {
-                            reduced -> 1f
-                            pressed -> 0.9f
-                            selected -> 1.04f
-                            else -> 1f
-                        },
-                        animationSpec = if (reduced) {
-                            snap()
-                        } else {
-                            spring(
-                                dampingRatio = 0.68f,
-                                stiffness = Spring.StiffnessMedium,
-                            )
-                        },
+                        targetValue = if (pressed && !reduced) KittyMotion.chipPressScale else 1f,
+                        animationSpec = if (reduced) snap() else KittySpring.press(),
                         label = "navScale",
                     )
                     Box(
@@ -226,11 +190,11 @@ fun KittyBottomNav(
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(24.dp)
+                                        .size(22.dp)
                                         .clip(CircleShape)
                                         .border(
-                                            width = if (selected) 1.5.dp else 0.dp,
-                                            color = if (selected) dock.selectedInk else Color.Transparent,
+                                            width = 1.5.dp,
+                                            color = if (selected) KittyMono.Black else KittyMono.Line,
                                             shape = CircleShape,
                                         ),
                                 )
@@ -239,14 +203,15 @@ fun KittyBottomNav(
                                     imageVector = if (selected) tab.selectedIcon else tab.icon,
                                     contentDescription = null,
                                     tint = tint,
-                                    modifier = Modifier.size(24.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 tab.label,
                                 color = tint,
                                 fontSize = 10.sp,
+                                lineHeight = 12.sp,
                                 letterSpacing = 0.1.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,

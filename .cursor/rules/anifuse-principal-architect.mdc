@@ -21,7 +21,8 @@ Never push AniFuse to GitHub. Forgejo is the only remote.
 Black-and-white base with small, restrained green accents. Artwork carries the colour. One muted green token, `KittyGreen` `#5DB98A`, used sparingly and only for: progress fills, score badges, `Next episode` labels, and focus/active indicators. No purple, blue, pink, orange or other hues, and no colourful gradients. No light theme.
 
 - Glass only on some chrome. Docks, control bars, range chips, and pills are flat: a solid white pill, or solid black with a white hairline. No frosted Video.js pill. No mirror sheen.
-- The home dock is a solid white pill. The playing episode is a white pill with black type, the same chip as `EP n`.
+- One dock on every screen: flat #080808 bar, 0.5dp white hairline, active tab = solid white pill with black icon and label. The playing episode is a white pill with black type, the same chip as `EP n`; the green dot marks watched episodes only.
+- The approved previews in `docs/design/spec-v2/` (home, library, watch, sign-in, profile, settings) are the target spec. Only show data the app really has.
 - Presses spring. Reduced motion stays still.
 - Borrow layout, spacing, type, cards, navigation and motion from ReAnimate, AniList and Miro:
   - Colour from these sites never comes along except the one muted green above.
