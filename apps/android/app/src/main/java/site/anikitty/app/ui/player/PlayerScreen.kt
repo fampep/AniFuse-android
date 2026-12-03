@@ -3349,7 +3349,10 @@ fun PlayerScreen(
                 )
                 videoOptions = keptVids
                 selectedVideoId = rematchVideoId(selectedVideoId, keptVids)
-                val audios = buildAudioOptions(tracks, if (audio == "dub") "DUB" else "SUB")
+                val audios = buildAudioOptions(
+                    tracks,
+                    if (audio == "dub") "English (Dub)" else "Japanese (Sub)",
+                )
                 // Host swap can pulse empty audio groups — keep prior rows so
                 // rematch does not unlock JA into Auto mid-failover.
                 val keptAudios = stickyAudioLadder(fresh = audios, previous = audioOptions)

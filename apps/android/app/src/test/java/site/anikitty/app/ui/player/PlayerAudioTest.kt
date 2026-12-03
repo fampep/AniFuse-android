@@ -9,15 +9,17 @@ import org.junit.Test
 class PlayerAudioTest {
     @Test
     fun labelUsesLanguageAndChannels() {
-        assertEquals("JA · Stereo", audioTrackLabel("ja", null, 2, 1))
-        assertEquals("Commentary · EN · Stereo", audioTrackLabel("en", "Commentary", 2, 1))
-        assertEquals("EN · Surround", audioTrackLabel("en", null, 6, 2))
+        assertEquals("Japanese · Stereo", audioTrackLabel("ja", null, 2, 1))
+        assertEquals("Commentary · English · Stereo", audioTrackLabel("en", "Commentary", 2, 1))
+        assertEquals("English · Surround", audioTrackLabel("en", null, 6, 2))
+        assertEquals("Spanish", displayLanguage("spa"))
     }
 
     @Test
     fun labelFallsBackToTrackNumber() {
-        assertEquals("Track 3", audioTrackLabel(null, "  ", 0, 3))
-        assertEquals("Track 1", audioTrackLabel("und", null, 0, 1))
+        assertEquals("Audio", audioTrackLabel(null, "  ", 0, 3))
+        assertEquals("Audio", audioTrackLabel("und", null, 0, 1))
+        assertEquals("English (Dub) · Stereo", audioTrackLabel(null, null, 2, 0, "English (Dub)"))
     }
 
     @Test

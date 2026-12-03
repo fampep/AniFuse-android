@@ -272,6 +272,51 @@ internal fun rematchVideoId(previous: String, options: List<VideoOption>): Strin
     return "auto"
 }
 
+/** Full language names so the Audio sheet says English / Japanese / … . */
+private val audioLanguageNames = mapOf(
+    "en" to "English", "eng" to "English",
+    "ja" to "Japanese", "jpn" to "Japanese",
+    "es" to "Spanish", "spa" to "Spanish",
+    "fr" to "French", "fre" to "French", "fra" to "French",
+    "de" to "German", "ger" to "German", "deu" to "German",
+    "pt" to "Portuguese", "por" to "Portuguese",
+    "it" to "Italian", "ita" to "Italian",
+    "ko" to "Korean", "kor" to "Korean",
+    "zh" to "Chinese", "chi" to "Chinese", "zho" to "Chinese",
+    "ru" to "Russian", "rus" to "Russian",
+    "ar" to "Arabic", "ara" to "Arabic",
+    "hi" to "Hindi", "hin" to "Hindi",
+    "th" to "Thai", "tha" to "Thai",
+    "vi" to "Vietnamese", "vie" to "Vietnamese",
+    "id" to "Indonesian", "ind" to "Indonesian",
+    "tl" to "Filipino", "fil" to "Filipino", "tgl" to "Filipino",
+    "tr" to "Turkish", "tur" to "Turkish",
+    "pl" to "Polish", "pol" to "Polish",
+    "nl" to "Dutch", "dut" to "Dutch", "nld" to "Dutch",
+    "sv" to "Swedish", "swe" to "Swedish",
+    "no" to "Norwegian", "nor" to "Norwegian",
+    "da" to "Danish", "dan" to "Danish",
+    "fi" to "Finnish", "fin" to "Finnish",
+    "cs" to "Czech", "ces" to "Czech", "cze" to "Czech",
+    "hu" to "Hungarian", "hun" to "Hungarian",
+    "ro" to "Romanian", "ron" to "Romanian", "rum" to "Romanian",
+    "uk" to "Ukrainian", "ukr" to "Ukrainian",
+    "he" to "Hebrew", "heb" to "Hebrew",
+    "el" to "Greek", "ell" to "Greek", "gre" to "Greek",
+)
+
+internal fun displayLanguage(tag: String?): String? {
+    val code = tag?.trim()?.lowercase()?.substringBefore('-')
+        ?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }
+        ?: return null
+    audioLanguageNames[code]?.let { return it }
+    return runCatching { Locale.forLanguageTag(code).displayLanguage }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+        ?.replaceFirstChar { it.uppercase(Locale.US) }
+        ?: code.uppercase(Locale.US)
+}
+
 /** Language, name, and channel layout for one in-file audio track. */
 internal fun audioTrackLabel(
     language: String?,
@@ -281,7 +326,7 @@ internal fun audioTrackLabel(
     fallbackLabel: String = "Audio",
 ): String {
     val named = label?.trim().orEmpty()
-    val lang = language?.trim()?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }
+    val languageName = displayLanguage(language)
     val channels = when (channelCount) {
         1 -> "Mono"
         2 -> "Stereo"
@@ -289,10 +334,11 @@ internal fun audioTrackLabel(
         else -> null
     }
     val base = when {
-        named.isNotEmpty() && lang != null && !named.equals(lang, ignoreCase = true) ->
-            "$named · ${lang.uppercase(Locale.US)}"
+        named.isNotEmpty() && languageName != null &&
+            !named.equals(languageName, ignoreCase = true) ->
+            "$named · $languageName"
         named.isNotEmpty() -> named
-        lang != null -> lang.uppercase(Locale.US)
+        languageName != null -> languageName
         else -> fallbackLabel
     }
     return if (channels != null && !base.contains(channels, ignoreCase = true)) "$base · $channels" else base
