@@ -454,4 +454,63 @@ class AniPmPlaybackTest {
         )
         AnipmSessionCache.clear()
     }
+
+    @Test
+    fun transientNetworkMissDoesNotPoisonOrigin() {
+        assertFalse(isHardProviderFailure(AniPmServer.TRANSIENT))
+        assertTrue(isHardProviderFailure(AniPmServer.BLOCKED))
+        AnipmOriginHealth.clear()
+        AnipmOriginHealth.markOk("https://ani.nz")
+        assertTrue(AnipmOriginHealth.shouldTry("https://ani.nz"))
+    }
+
+    @Test
+    fun hlsGateRejectsHtmlErrorPages() {
+        assertTrue(anipmIsHls("#EXTM3U\n#EXT-X-VERSION:3"))
+        assertTrue(anipmIsHls("#EXTINF:10,\nseg.ts"))
+        assertFalse(anipmIsHls("<!DOCTYPE html><html><body>Just a moment</body></html>"))
+        assertFalse(anipmIsHls("""{"error":"expired"}"""))
+        assertFalse(anipmIsHls("Player required"))
+    }
+
+    @Test
+    fun coreBootstrapReadsMalIdAndTrackCounts() {
+        val info = anipmCoreInfoFromJson(
+            """
+            {"malId":49891,"episodeCount":12,"subCount":12,"dubCount":6,
+             "hasDub":true,"status":"Finished"}
+            """.trimIndent(),
+        )
+        assertTrue(info != null)
+        val core = requireNotNull(info)
+        assertEquals(49891, core.malId)
+        assertEquals(12, core.episodeCount)
+        assertTrue(core.hasTrack("sub", 12))
+        assertTrue(core.hasTrack("dub", 6))
+        assertFalse(core.hasTrack("dub", 7))
+    }
+
+    @Test
+    fun coreBootstrapTreatsUnreleasedDubAsMissing() {
+        val noDub = AnipmCoreInfo(
+            malId = 1,
+            episodeCount = 12,
+            subCount = 12,
+            dubCount = 0,
+            hasDub = false,
+            status = "Finished",
+        )
+        assertFalse(noDub.hasTrack("dub", 1))
+        assertTrue(noDub.hasTrack("sub", 12))
+
+        val unknown = AnipmCoreInfo(2, 0, -1, -1, hasDub = true, status = "")
+        assertTrue(unknown.hasTrack("sub", 12))
+        assertTrue(unknown.hasTrack("dub", 12))
+    }
+
+    @Test
+    fun coreBootstrapRejectsPayloadWithoutMalId() {
+        assertNull(anipmCoreInfoFromJson("""{"id":139587}"""))
+        assertNull(anipmCoreInfoFromJson("not json"))
+    }
 }

@@ -9,7 +9,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,6 +77,7 @@ class AniPmServer(
     ): List<PlayableSource> = withContext(Dispatchers.IO) {
         require(anilistId > 0) { "anilistId required" }
         require(episode > 0) { "episode required" }
+        val startedAt = System.nanoTime()
         val lang = if (audio.equals("dub", ignoreCase = true)) "dub" else "sub"
         val watchUrl = cache?.getShow(ID, anilistId)?.watchUrl
         val brand = anipmOrderedOrigins(
@@ -91,22 +91,28 @@ class AniPmServer(
         // Partner catalogue on brand (CF-cleared) + Papa /api/v1 as backup.
         // resolveMal may have cleared CF — re-filter so brand open races only
         // usable mirrors (405 no-native stays soft and does not demote).
-        // A mal: hint is enough to start Papa immediately; do not let a
-        // blocked Partner lookup kill an otherwise playable title.
+        // A `mal:` hint is already the right id and costs nothing. When it is
+        // present, probe the playback-bootstrap JSON alongside Papa so a
+        // missing dub can still fall back to sub without slowing the happy
+        // path. Without a hint, the core row is the primary catalogue lookup.
         val hintedMal = malIdFromTitleHint(titleHint)
-        val catalogue = if (hintedMal > 0) {
-            AnipmCatalogueHit(malId = hintedMal)
-        } else {
-            resolveMal(anilistId, titleHint, brand + fallback)
+        val coreProbe = if (hintedMal > 0) async { anipmCoreInfo(anilistId) } else null
+        val core = if (hintedMal > 0) null else anipmCoreInfo(anilistId)
+        val bootMal = core?.malId ?: 0
+        val catalogue = when {
+            hintedMal > 0 -> AnipmCatalogueHit(malId = hintedMal)
+            bootMal > 0 -> AnipmCatalogueHit(malId = bootMal)
+            else -> resolveMal(anilistId, titleHint, brand + fallback)
         }
         val malId = catalogue.malId
+        val altLang = if (lang == "dub") "sub" else "dub"
         val lastError = AtomicReference(MISSING)
         val brandLive = anipmUsableOrigins(brand)
         val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
 
         // Papa first. The brand lane can open a hidden WebView for Cloudflare,
         // which is expensive on a phone and is unnecessary when Papa has HLS.
-        val papaHit = openFirstOnOrigins(
+        var papaHit = openFirstOnOrigins(
             origins = fallbackLive,
             malId = malId,
             episode = episode,
@@ -114,17 +120,59 @@ class AniPmServer(
             brandLane = false,
             lastError = lastError,
         )
+        // Only wait on the side probe once Papa has actually missed, and only
+        // briefly: the brand lane still needs most of the resolve budget.
+        val trackSource = if (papaHit == null) {
+            core ?: withTimeoutOrNull(CORE_FALLBACK_AWAIT_MS) { coreProbe?.await() }
+        } else {
+            null
+        }
+        coreProbe?.cancel()
+        // If the core row says the requested track has not reached this
+        // episode, try the other track instead of failing the whole resolve.
+        val trackFallback = trackSource != null &&
+            !trackSource.hasTrack(lang, episode) &&
+            trackSource.hasTrack(altLang, episode)
+        if (papaHit == null && trackFallback) {
+            papaHit = openFirstOnOrigins(
+                origins = fallbackLive,
+                malId = malId,
+                episode = episode,
+                lang = altLang,
+                brandLane = false,
+                lastError = lastError,
+            )
+        }
         val brandHit = if (papaHit == null) {
-            openBestOnOrigins(
+            // Papa missed, so the brand is the only chance left. Do not cut it
+            // off at the 1.2s soft probe: give it whatever remains inside the
+            // 7.5s resolve race, enough for a Cloudflare clear + session.
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            val brandBudget = (RESOLVE_TIMEOUT_MS - 1_000L - elapsedMs)
+                .coerceIn(BRAND_SOFT_OPEN_TIMEOUT_MS, BRAND_OPEN_TIMEOUT_MS)
+            var hit = openBestOnOrigins(
                 origins = brandLive,
                 malId = malId,
                 episode = episode,
                 lang = lang,
                 brandLane = true,
                 lastError = lastError,
-                openTimeoutMs = BRAND_SOFT_OPEN_TIMEOUT_MS,
-                softMissOnTimeout = true,
+                openTimeoutMs = brandBudget,
+                softMissOnTimeout = brandBudget < BRAND_OPEN_TIMEOUT_MS,
             )
+            if (hit == null && trackFallback) {
+                hit = openBestOnOrigins(
+                    origins = brandLive,
+                    malId = malId,
+                    episode = episode,
+                    lang = altLang,
+                    brandLane = true,
+                    lastError = lastError,
+                    openTimeoutMs = brandBudget,
+                    softMissOnTimeout = brandBudget < BRAND_OPEN_TIMEOUT_MS,
+                )
+            }
+            hit
         } else {
             null
         }
@@ -149,8 +197,8 @@ class AniPmServer(
         brandLane: Boolean,
         lastError: AtomicReference<String>,
     ): AnipmOriginHit? {
-        val started = System.nanoTime()
         for (origin in origins) {
+            val attemptStarted = System.nanoTime()
             coroutineContext.ensureActive()
             val opened = runCatching {
                 openOnOrigin(origin, malId, episode, lang)
@@ -167,7 +215,7 @@ class AniPmServer(
                     source = opened,
                     brand = brandLane,
                     height = anipmSourceHeight(opened),
-                    latencyMs = (System.nanoTime() - started) / 1_000_000L,
+                    latencyMs = (System.nanoTime() - attemptStarted) / 1_000_000L,
                 )
             }
         }
@@ -190,7 +238,16 @@ class AniPmServer(
                 async {
                     val started = System.nanoTime()
                     val opened = withTimeoutOrNull(openTimeoutMs) {
-                        runCatching { openOnOrigin(origin, malId, episode, lang) }
+                        // Do not let runCatching swallow the timeout's own
+                        // CancellationException: that would cancel the whole
+                        // brand race instead of soft-missing one edge.
+                        try {
+                            Result.success(openOnOrigin(origin, malId, episode, lang))
+                        } catch (err: CancellationException) {
+                            throw err
+                        } catch (err: Throwable) {
+                            Result.failure(err)
+                        }
                     }
                     when {
                         opened == null -> {
@@ -248,20 +305,43 @@ class AniPmServer(
     }
 
     /**
-     * anipm.pk's core JSON returns the MAL id by AniList id without Partner
-     * lookup. Used only when every Partner edge missed.
+     * anipm.pk's core JSON returns the MAL id (plus per-track episode counts)
+     * by AniList id without Partner lookup. It is the cheapest trustworthy
+     * bootstrap, so a denied Partner edge cannot delay a playable title.
      */
-    private suspend fun anipmCoreMalId(anilistId: Int): Int {
-        val origin = "https://anipm.pk"
-        val body = get(
-            "$origin/api/anime/ani/$anilistId?phase=core",
-            jsonHeaders(origin),
-        )
-        if (body.code !in 200..299) return 0
-        return runCatching {
-            JSONObject(body.text).optString("malId").trim().toIntOrNull() ?: 0
-        }.getOrDefault(0)
+    private suspend fun anipmCoreInfo(anilistId: Int): AnipmCoreInfo? {
+        AnipmCoreCache.get(anilistId)?.let { return it }
+        if (AnipmCoreCache.recentlyMissed(anilistId)) return null
+        val deadline = System.nanoTime() + CORE_BOOTSTRAP_TOTAL_MS * 1_000_000L
+        // anipm.pk leads, but ani.pm / ani.vg answer the same core JSON and are
+        // often the edge that is not challenged. Try them inside one budget.
+        for (origin in CORE_ORIGINS) {
+            if (!AnipmOriginHealth.shouldTry(origin)) continue
+            val remainingMs = (deadline - System.nanoTime()) / 1_000_000L
+            if (remainingMs <= 250L) break
+            val budgetMs = minOf(CORE_BOOTSTRAP_TIMEOUT_MS, remainingMs)
+            val body = withTimeoutOrNull(budgetMs) {
+                get("$origin/api/anime/ani/$anilistId?phase=core", jsonHeaders(origin))
+            }
+            if (body == null || body.code !in 200..299) {
+                if (body != null && anipmChallenged(body.code, body.text)) {
+                    AnipmOriginHealth.markChallenged(origin)
+                }
+                continue
+            }
+            val info = runCatching { anipmCoreInfoFromJson(body.text) }.getOrNull()
+            if (info == null || info.malId <= 0) continue
+            AnipmOriginHealth.markOk(origin)
+            AnipmCoreCache.put(anilistId, info)
+            return info
+        }
+        AnipmCoreCache.miss(anilistId)
+        return null
     }
+
+    /** Last JSON-only route when Partner lookup is challenged. */
+    private suspend fun anipmCoreMalId(anilistId: Int): Int =
+        anipmCoreInfo(anilistId)?.malId ?: 0
 
     private suspend fun resolveMal(
         anilistId: Int,
@@ -368,19 +448,17 @@ class AniPmServer(
      * Run the WebView CF bridge and seed [jar]. Returns true when OkHttp can
      * retry the brand edge with a fresh `cf_clearance` cookie.
      */
-    private fun clearCloudflare(origin: String): Boolean {
+    private suspend fun clearCloudflare(origin: String): Boolean {
         if (cfClearance === AnipmCfClearance.Noop) return false
         val key = origin.trimEnd('/').lowercase()
         val lock = clearanceLocks.getOrPut(key) { Mutex() }
-        return runBlocking {
-            lock.withLock {
-                withTimeoutOrNull(CF_CLEAR_BUDGET_MS) {
-                    val cleared = cfClearance.clear(origin) ?: return@withTimeoutOrNull false
-                    jar.seed(cleared.origin, cleared.cookies)
-                    AnipmOriginHealth.markOk(origin)
-                    true
-                } ?: false
-            }
+        return lock.withLock {
+            withTimeoutOrNull(CF_CLEAR_BUDGET_MS) {
+                val cleared = cfClearance.clear(origin) ?: return@withTimeoutOrNull false
+                jar.seed(cleared.origin, cleared.cookies)
+                AnipmOriginHealth.markOk(origin)
+                true
+            } ?: false
         }
     }
 
@@ -398,14 +476,18 @@ class AniPmServer(
         var session = runCatching {
             postSession(origin, malId, episode, lang, embedRef)
         }.getOrElse { first ->
+            if (first is CancellationException) throw first
             // Brand Partner surface rejects native session — do not burn a
             // WebView clearance or HTML warm chasing a Settlar-only edge.
             if (first.message == NO_NATIVE) throw first
+            // A 404 from /api/session is a real absent episode, not a wall.
+            if (first.message == MISSING) throw first
             val blocked = first.message == BLOCKED || isHardProviderFailure(first.message)
             if (blocked && !clearanceAttempted && clearCloudflare(origin)) {
                 return openOnOrigin(origin, malId, episode, lang, clearanceAttempted = true)
             }
             val page = get(embedRef, htmlHeaders(origin, "$origin/"))
+            if (page.code == 0) error(TRANSIENT)
             if (anipmChallenged(page.code, page.text)) {
                 if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
                 return openOnOrigin(origin, malId, episode, lang, clearanceAttempted = true)
@@ -415,36 +497,43 @@ class AniPmServer(
             runCatching {
                 postSession(origin, malId, episode, lang, embedRef)
             }.getOrElse { second ->
+                if (second is CancellationException) throw second
                 if (second.message == NO_NATIVE) throw second
+                if (second.message == MISSING) throw second
                 throw first
             }
         }
-        val token = session.token
-        val mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, token)
+        var mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
         var playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
         // Papa tokens are short-lived. A 401/403 is usually an expired session,
-        // not a blocked origin; mint one fresh token before giving up.
-        if (playlist.code == 401 || playlist.code == 403) {
-            AnipmSessionCache.remove(origin, malId, episode, lang)
-            session = runCatching {
-                postSession(origin, malId, episode, lang, embedRef)
-            }.getOrElse { error(BLOCKED) }
-            playlist = get(
-                anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token),
-                mediaHeaders(origin, embedRef),
-            )
+        // not a blocked origin; mint one fresh token before giving up. A 5xx is
+        // usually an edge hiccup, so retry the playlist once either way.
+        if (playlist.code == 401 || playlist.code == 403 || playlist.code in 500..599) {
+            if (playlist.code == 401 || playlist.code == 403) {
+                AnipmSessionCache.remove(origin, malId, episode, lang)
+                session = runCatching {
+                    postSession(origin, malId, episode, lang, embedRef)
+                }.getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    error(BLOCKED)
+                }
+                mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+            }
+            playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
         }
         if (anipmChallenged(playlist.code, playlist.text)) {
             if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
             playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
         }
         if (anipmChallenged(playlist.code, playlist.text)) error(BLOCKED)
+        if (playlist.code == 0) error(TRANSIENT)
+        if (playlist.code in 500..599) error(TRANSIENT)
         if (playlist.code == 404) error(MISSING)
         if (playlist.code !in 200..299) error(BLOCKED)
         if (!anipmIsHls(playlist.text)) error(MISSING)
 
         val skip = loadSkip(origin, malId, episode, lang, embedRef)
-        val tracks = loadSubtitles(origin, malId, episode, lang, token, embedRef)
+        val tracks = loadSubtitles(origin, malId, episode, lang, session.token, embedRef)
         val fields = BuiltInSourceMeta.aninz(anipmBestVariant(playlist.text), lang)
         return PlayableSource(
             url = mediaUrl,
@@ -483,7 +572,7 @@ class AniPmServer(
         val response = runCatching { executeCancellable(builder.build()) }
             .getOrElse { err ->
                 if (err is CancellationException) throw err
-                error(BLOCKED)
+                error(TRANSIENT)
             }
         return response.use {
             val text = it.body?.string().orEmpty()
@@ -497,6 +586,8 @@ class AniPmServer(
                 if (code.equals("media-unavailable", true) || code.equals("source-absent", true)) {
                     error(MISSING)
                 }
+                // Edge hiccup / rate limit — do not hold the origin for 10 min.
+                if (it.code in 500..599 || it.code == 429) error(TRANSIENT)
                 error(BLOCKED)
             }
             val session = anipmParseSession(text) ?: error(MISSING)
@@ -627,6 +718,11 @@ class AniPmServer(
          */
         const val NO_NATIVE = "ani.pm has no native session on this mirror."
         /**
+         * Transient network miss. Never demotes an origin for 10 minutes —
+         * airplane mode must not poison the brand lane.
+         */
+        const val TRANSIENT = "ani.pm had a network hiccup."
+        /**
          * Canonical brand / docs URL — Partner catalogue lives here
          * (https://ani.nz/developers).
          */
@@ -666,6 +762,18 @@ class AniPmServer(
          * a full [BRAND_OPEN_TIMEOUT_MS] awaitAll starves the fallback.
          */
         const val BRAND_SOFT_OPEN_TIMEOUT_MS = 1_200L
+        /** Per-origin cap for the core JSON probe. */
+        const val CORE_BOOTSTRAP_TIMEOUT_MS = 2_000L
+        /** Whole core-probe budget across mirrors — must fit the resolve race. */
+        const val CORE_BOOTSTRAP_TOTAL_MS = 3_500L
+        /** Core JSON mirrors: ani.nz 403s this endpoint, the rest answer it. */
+        val CORE_ORIGINS = listOf(
+            "https://anipm.pk",
+            "https://ani.pm",
+            "https://ani.vg",
+        )
+        /** After Papa misses, wait at most this long for the side core probe. */
+        const val CORE_FALLBACK_AWAIT_MS = 900L
         /** WebView clearance budget — must finish before [BRAND_OPEN_TIMEOUT_MS]. */
         const val CF_CLEAR_BUDGET_MS = 4_000L
         const val USER_AGENT =
@@ -973,6 +1081,91 @@ internal data class AnipmCatalogueHit(
 )
 
 /**
+ * anipm.pk `?phase=core` row. Besides the MAL id it carries the per-track
+ * episode counts, which let the resolver skip a doomed dub request instead of
+ * spending a session and playlist round-trip on it.
+ */
+internal data class AnipmCoreInfo(
+    val malId: Int,
+    val episodeCount: Int,
+    val subCount: Int,
+    val dubCount: Int,
+    val hasDub: Boolean,
+    val status: String,
+) {
+    fun hasTrack(lang: String, episode: Int): Boolean {
+        if (episode <= 0) return true
+        val count = if (lang.equals("dub", ignoreCase = true)) {
+            if (dubCount > 0 || hasDub) dubCount else 0
+        } else {
+            subCount
+        }
+        // Negative / absent counts are unknown, not empty.
+        if (count < 0) return true
+        return count >= episode
+    }
+}
+
+internal fun anipmCoreInfoFromJson(payload: String): AnipmCoreInfo? {
+    val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
+    val mal = root.optString("malId").trim().toIntOrNull()
+        ?: root.optInt("malId", 0).takeIf { it > 0 }
+        ?: return null
+    if (mal <= 0) return null
+    val episodeCount = root.optInt("episodeCount", -1)
+    return AnipmCoreInfo(
+        malId = mal,
+        episodeCount = episodeCount,
+        subCount = root.optInt("subCount", -1),
+        dubCount = root.optInt("dubCount", -1),
+        hasDub = root.optBoolean("hasDub", false),
+        status = root.optString("status").trim(),
+    )
+}
+
+/** Small process cache — resolve retries and the failover lane reuse one fetch. */
+internal object AnipmCoreCache {
+    private const val TTL_MS = 10 * 60 * 1000L
+    private const val MISS_TTL_MS = 45 * 1000L
+    private val store = ConcurrentHashMap<Int, Pair<Long, AnipmCoreInfo>>()
+    private val misses = ConcurrentHashMap<Int, Long>()
+
+    fun get(anilistId: Int): AnipmCoreInfo? {
+        val row = store[anilistId] ?: return null
+        if (System.currentTimeMillis() - row.first > TTL_MS) {
+            store.remove(anilistId)
+            return null
+        }
+        return row.second
+    }
+
+    fun recentlyMissed(anilistId: Int): Boolean {
+        val at = misses[anilistId] ?: return false
+        if (System.currentTimeMillis() - at > MISS_TTL_MS) {
+            misses.remove(anilistId)
+            return false
+        }
+        return true
+    }
+
+    fun miss(anilistId: Int) {
+        if (misses.size > 96) misses.clear()
+        misses[anilistId] = System.currentTimeMillis()
+    }
+
+    fun put(anilistId: Int, info: AnipmCoreInfo) {
+        if (store.size > 96) store.clear()
+        misses.remove(anilistId)
+        store[anilistId] = System.currentTimeMillis() to info
+    }
+
+    fun clear() {
+        store.clear()
+        misses.clear()
+    }
+}
+
+/**
  * Accepts both Partner catalogue rows
  * (`available` + top-level `malId` / string `title` / `embed`) and Papa /
  * legacy rows (`found` + nested `title` object).
@@ -1137,6 +1330,8 @@ internal fun anipmIsHls(body: String): Boolean {
     val head = body.trimStart()
     if (head.startsWith("#EXTM3U")) return true
     val lower = head.take(80).lowercase()
+    // A generic HTML error/challenge page is not a playlist.
+    if (lower.startsWith("<")) return false
     return "player required" !in lower && head.isNotBlank() && !head.startsWith("{")
 }
 
