@@ -98,6 +98,9 @@ internal fun EpisodeSelectorPanel(
     }
     var jump by remember { mutableStateOf("") }
     val jumpFocus = remember { FocusRequester() }
+    var hideFiller by remember { mutableStateOf(false) }
+    var showStills by remember { mutableStateOf(false) }
+    var filtersOpen by remember { mutableStateOf(requestJumpFocus) }
     LaunchedEffect(requestJumpFocus) {
         if (requestJumpFocus) filtersOpen = true
     }
@@ -137,9 +140,6 @@ internal fun EpisodeSelectorPanel(
         }
     }
     val currentSlide = resolvedSlides.firstOrNull { it.number == episode }
-    var hideFiller by remember { mutableStateOf(false) }
-    var showStills by remember { mutableStateOf(false) }
-    var filtersOpen by remember { mutableStateOf(requestJumpFocus) }
     val carouselSlides = remember(markedRangeSlides, hideFiller, episode) {
         if (hideFiller) {
             markedRangeSlides.filter { it.number == episode || it.marker != "FILLER" }
