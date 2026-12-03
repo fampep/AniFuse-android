@@ -23,7 +23,10 @@ Black and white only. No light theme. Artwork is the only colour. No orange, gre
 - Glass only on some chrome. Docks, control bars, range chips, and pills are flat: a solid white pill, or solid black with a white hairline. No frosted Video.js pill. No mirror sheen.
 - The home dock is a solid white pill. The playing episode is a white pill with black type, the same chip as `EP n`.
 - Presses spring. Reduced motion stays still.
-- Borrow density from ani.pm and Reanime (episode chip, facts, score, sub/dub, comments under the list). Do not copy their green chrome.
+- Borrow layout, spacing, type, cards, navigation and motion from ReAnimate, AniList and Miro, never their colour:
+  - ReAnimate: search first, spotlight hero with facts, title → episode → watch in three taps, comments under the list.
+  - AniList: dense poster cards with score %, `Ep n airing in …`, studio, `Format • n eps`, genre chips; section heads with a `View all` link; ranked lists.
+  - Miro: big tight display type, generous 20–24dp rounded cards, chunky pill buttons, one primary action per view, stat callouts.
 - Phone playback stays on the portrait watch page. Fullscreen is a button. It must not open theater by itself.
 - Theater controls are the same flat black dock, not a frosted overlay.
 - Palette (nothing else): `#080808` `#101010` `#151515` `#1C1C1C` `#292929` `#707070` `#A1A1A1` `#FFFFFF`.
