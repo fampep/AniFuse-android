@@ -1431,6 +1431,7 @@ internal fun HomeLatestEpisodes(
     inset: Boolean = true,
     /** When set, Sub / Dub switches between true scrape-site lists. */
     dubSlots: List<AiringSlot> = emptyList(),
+    onSeeAll: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
@@ -1462,6 +1463,18 @@ internal fun HomeLatestEpisodes(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (onSeeAll != null) {
+                Text(
+                    "See all",
+                    color = palette.muted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .spacePress(onSeeAll)
+                        .padding(vertical = 6.dp),
+                )
+            }
             Row(
                 modifier = Modifier
                     .stageFrosted(RoundedCornerShape(999.dp))

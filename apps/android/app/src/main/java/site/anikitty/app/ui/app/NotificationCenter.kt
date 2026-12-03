@@ -309,14 +309,27 @@ internal fun NotificationCenter(
                 )
             }
             else -> {
+                val groups = listOf(
+                    "New episodes" to visible.filter { it.id.startsWith("air-") },
+                    "Downloads" to visible.filter { it.id.startsWith("dl-") },
+                    "App updates" to visible.filter { it.id.startsWith("build-") },
+                ).filter { it.second.isNotEmpty() }
                 LazyColumn(
                     modifier = Modifier.stageArrive(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(visible, key = { it.id }) { note ->
-                        val unread = note.id !in read
-                        Row(
+                    groups.forEach { (label, notes) ->
+                        item(key = "header-$label") {
+                            InboxSectionHeader(
+                                label = label,
+                                count = notes.size,
+                                unread = notes.count { it.id !in read },
+                            )
+                        }
+                        items(notes, key = { it.id }) { note ->
+                            val unread = note.id !in read
+                            Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .kittyFloatingChrome(
@@ -377,7 +390,33 @@ internal fun NotificationCenter(
                         }
                     }
                 }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun InboxSectionHeader(label: String, count: Int, unread: Int) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label.uppercase(),
+            color = palette.muted,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            letterSpacing = 1.4.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (unread > 0) "$unread new · $count" else "$count",
+            color = palette.faint,
+            fontSize = 11.sp,
+        )
     }
 }

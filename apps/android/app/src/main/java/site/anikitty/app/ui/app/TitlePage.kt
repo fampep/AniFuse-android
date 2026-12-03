@@ -2506,6 +2506,12 @@ private fun EpisodeBlock(
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
+    val subAudioEpisodes = remember(audioAvailability) {
+        audioAvailability?.episodes?.filterValues { it.sub }?.keys.orEmpty()
+    }
+    val dubAudioEpisodes = remember(audioAvailability) {
+        audioAvailability?.episodes?.filterValues { it.dub }?.keys.orEmpty()
+    }
     val shownSlides = remember(
         slides,
         hideFiller,
@@ -2780,6 +2786,8 @@ private fun EpisodeBlock(
                     current = episode,
                     watchedThrough = watchedThrough,
                     onPick = onPlayEpisode,
+                    subEpisodes = subAudioEpisodes,
+                    dubEpisodes = dubAudioEpisodes,
                 )
             } else {
                 EpisodeCardRow(

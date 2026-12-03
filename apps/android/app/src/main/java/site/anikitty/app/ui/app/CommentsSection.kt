@@ -168,6 +168,19 @@ internal fun CommentsSection(
                     inner()
                 },
             )
+            if (draft.length >= 1_600) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Text(
+                        "${draft.length}/2000",
+                        color = if (draft.length >= 2_000) palette.text else palette.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

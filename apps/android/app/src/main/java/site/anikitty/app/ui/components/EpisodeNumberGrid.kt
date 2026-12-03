@@ -40,6 +40,8 @@ fun EpisodeNumberGrid(
     watchedThrough: Int,
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    subEpisodes: Set<Int> = emptySet(),
+    dubEpisodes: Set<Int> = emptySet(),
 ) {
     val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(12.dp)
@@ -94,6 +96,31 @@ fun EpisodeNumberGrid(
                             fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                         )
+                        if (slide.number in subEpisodes || slide.number in dubEpisodes) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 3.dp, end = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                            ) {
+                                if (slide.number in subEpisodes) {
+                                    Text(
+                                        "S",
+                                        color = if (selected) palette.onAccent.copy(alpha = 0.75f) else palette.muted,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                if (slide.number in dubEpisodes) {
+                                    Text(
+                                        "D",
+                                        color = if (selected) palette.onAccent.copy(alpha = 0.55f) else palette.faint,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
                         if (filler) {
                             Box(
                                 modifier = Modifier
