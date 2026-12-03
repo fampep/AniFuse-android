@@ -3375,7 +3375,8 @@ private fun HomeFeed(
                         item(key = "tenrai-season", contentType = "posters") {
                             HomeBlock(
                                 title = tenraiSeasonLabel.ifBlank { "This season" },
-                                subtitle = "MAL seasonal · Tenrai",
+                                subtitle = "MAL seasonal",
+                                note = "Tenrai",
                                 onMore = {
                                     onOpenChart("season")
                                 },
@@ -3391,7 +3392,8 @@ private fun HomeFeed(
                         item(key = "tenrai-top", contentType = "posters") {
                             HomeBlock(
                                 title = tenraiTopLabel.ifBlank { "Top airing" },
-                                subtitle = "MAL top charts · Tenrai",
+                                subtitle = "MAL top charts",
+                                note = "Tenrai",
                                 onMore = {
                                     onOpenChart("airing")
                                 },
@@ -3432,7 +3434,8 @@ private fun HomeFeed(
                                 if (continueWatching.isNotEmpty()) item(key = "continue", contentType = "continue") {
                                     HomeBlock(
                                         title = "Continue watching",
-                                        subtitle = "${continueWatching.size} in progress",
+                                        subtitle = "${continueWatching.size}",
+                                        note = "in progress",
                                         onMore = onSeeAllContinue,
                                     ) {
                                         ContinueWatchRow(
@@ -3478,7 +3481,8 @@ private fun HomeFeed(
                                 if (topAiringItems.isNotEmpty()) item(key = "airing", contentType = "airing") {
                                     HomeBlock(
                                         title = "Top Airing",
-                                        subtitle = "${topAiringItems.size} releasing now",
+                                        subtitle = "${topAiringItems.size}",
+                                        note = "releasing now",
                                         onMore = onOpenSchedule,
                                     ) {
                                         HomePosterRow(
@@ -3493,7 +3497,8 @@ private fun HomeFeed(
                                 if (upcomingItems.isNotEmpty()) item(key = "upcoming", contentType = "posters") {
                                     HomeBlock(
                                         title = "Upcoming",
-                                        subtitle = "${upcomingItems.size} not aired yet",
+                                        subtitle = "${upcomingItems.size}",
+                                        note = "not aired yet",
                                         onMore = onOpenUpcoming,
                                     ) {
                                         HomePosterRow(
@@ -3509,7 +3514,8 @@ private fun HomeFeed(
                                 if (shownTrending.isNotEmpty()) item(key = "trending", contentType = "posters") {
                                     HomeBlock(
                                         title = "Trending Now",
-                                        subtitle = "${shownTrending.size} shows rising today",
+                                        subtitle = "${shownTrending.size}",
+                                        note = "shows rising today",
                                         onMore = onOpenSearch,
                                     ) {
                                         HomePosterRow(
@@ -3545,7 +3551,8 @@ private fun HomeFeed(
                                 if (shownRated.isNotEmpty()) item(key = "rated", contentType = "rated") {
                                     HomeBlock(
                                         title = "Top Rated",
-                                        subtitle = "${shownRated.size} highest scored",
+                                        subtitle = "${shownRated.size}",
+                                        note = "highest scored",
                                         onMore = onOpenSearch,
                                     ) {
                                         HomePosterRow(
@@ -3563,7 +3570,8 @@ private fun HomeFeed(
                                 if (shown.isNotEmpty()) item(key = "recent", contentType = "posters") {
                                     HomeBlock(
                                         title = "Recently Added",
-                                        subtitle = "${shown.size} new on the catalog",
+                                        subtitle = "${shown.size}",
+                                        note = "new on the catalog",
                                         onMore = onOpenSearch,
                                     ) {
                                         HomePosterRow(
@@ -3602,7 +3610,8 @@ private fun HomeFeed(
                                 if (shownForYou.isNotEmpty()) item(key = "foryou", contentType = "posters") {
                                     HomeBlock(
                                         title = "Recommended For You",
-                                        subtitle = forYouFrom,
+                                        subtitle = "${shownForYou.size}",
+                                        note = forYouFrom,
                                     ) {
                                         HomePosterRow(
                                             items = shownForYou,
@@ -3617,7 +3626,11 @@ private fun HomeFeed(
                             "because" -> because?.let { (title, shows) ->
                                 val shownBecause = shows.filter { it.onShelf(shelf) }
                                 if (shownBecause.isNotEmpty()) item(key = "because", contentType = "because") {
-                                    HomeBlock(title = "Because You Watched", subtitle = title) {
+                                    HomeBlock(
+                                        title = "Because You Watched",
+                                        subtitle = "${shownBecause.size}",
+                                        note = title,
+                                    ) {
                                         HomePosterRow(
                                             items = shownBecause,
                                             onOpen = openCatalog,
@@ -3633,7 +3646,8 @@ private fun HomeFeed(
                                 if (shown.size >= 4) item(key = "gems", contentType = "posters") {
                                     HomeBlock(
                                         title = "Hidden Gems",
-                                        subtitle = "${shown.size} picks · high scores, smaller audiences",
+                                        subtitle = "${shown.size} picks",
+                                        note = "high scores, smaller audiences",
                                         onMore = onOpenDiscover,
                                     ) {
                                         HomePosterRow(
@@ -3665,7 +3679,8 @@ private fun HomeFeed(
                             "plan" -> if (planToWatch.isNotEmpty()) item(key = "plan", contentType = "posters") {
                                 HomeBlock(
                                     title = "Plan to watch",
-                                    subtitle = "${planToWatch.size} waiting for you",
+                                    subtitle = "${planToWatch.size}",
+                                    note = "waiting for you",
                                 ) {
                                     HomePosterRow(
                                         items = planToWatch.map { entry ->

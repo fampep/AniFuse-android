@@ -691,11 +691,12 @@ private fun heroMeta(anime: AnimeSummary): String {
 internal fun HomeBlock(
     title: String,
     subtitle: String? = null,
+    note: String? = null,
     onMore: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.padding(top = KittySpace.lg)) {
-        KittySectionHeading(title = title, subtitle = subtitle, onMore = onMore)
+        KittySectionHeading(title = title, subtitle = subtitle, note = note, onMore = onMore)
         Spacer(modifier = Modifier.height(KittySpace.sm))
         content()
     }
