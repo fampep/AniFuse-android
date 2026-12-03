@@ -3,6 +3,12 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import site.anikitty.app.ui.theme.KittySurfaces
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -72,8 +78,6 @@ import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyGlassRail
-import site.anikitty.app.ui.theme.kittyPageBrush
-import site.anikitty.app.ui.theme.LookState
 import java.util.concurrent.TimeUnit
 
 private enum class ChatState { SignedOut, Connecting, Live, Offline }
@@ -117,9 +121,7 @@ internal fun LiveChatPage(
     // room closes so no OkHttp threads outlive the screen.
     DisposableEffect(client) {
         onDispose {
-            client.dispatcher.cancelAll()
-            client.dispatcher.executorService.shutdown()
-            client.connectionPool.evictAll()
+            releaseChatClient(client)
         }
     }
 
@@ -238,9 +240,8 @@ internal fun LiveChatPage(
             onDispose {
                 // Leaving the room (or reconnecting) must not leave the old
                 // socket's reader thread or a pending typing job behind.
-                typingJob?.cancel()
+                releaseChatSocket(ws, typingJob)
                 typingJob = null
-                if (!ws.close(1000, "bye")) ws.cancel()
                 socket = null
             }
         }
@@ -301,14 +302,71 @@ internal fun LiveChatPage(
         )
     }
 
+    // Rooms landing (spec-v2/rooms.jpg) first; the chat opens on Join.
+    var inRoom by rememberSaveable { mutableStateOf(false) }
+    var roomQuery by rememberSaveable { mutableStateOf("") }
+    var roomTab by remember { mutableStateOf(RoomsTab.Joined) }
+    var roomArt by remember { mutableStateOf<String?>(null) }
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) {
+        roomArt = withContext(Dispatchers.IO) {
+            runCatching {
+                HomeShelfMemory.hydrate(appContext.filesDir)
+                (HomeShelfMemory.trending + HomeShelfMemory.seasonal)
+                    .firstNotNullOfOrNull { it.bannerImageUrl ?: it.coverImageUrl }
+            }.getOrNull()
+        }
+    }
+    BackHandler(enabled = inRoom) { inRoom = false }
+    if (!inRoom) {
+        val last = messages.lastOrNull()
+        val room = RoomSummary(
+            name = "AniFuse Community",
+            lastAuthor = last?.username?.takeIf { it.isNotBlank() },
+            lastMessage = last?.let { m -> m.body.ifBlank { if (m.gifUrl.isNotBlank()) "GIF" else "" } }
+                ?.takeIf { it.isNotBlank() },
+            lastTime = last?.createdAt?.let { chatClock(it) },
+            // Only what the socket reported; unknown stays hidden.
+            online = online.size.takeIf { state == ChatState.Live && it > 0 },
+            live = state == ChatState.Live,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(KittySurfaces.page)
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
+            RoomsDirectory(
+                rooms = listOf(room),
+                query = roomQuery,
+                onQuery = { roomQuery = it },
+                tab = roomTab,
+                onTab = { roomTab = it },
+                artworkUrl = roomArt,
+                signedIn = state != ChatState.SignedOut,
+                statusLine = statusLine,
+                onBack = onBack,
+                onOpenRoom = { inRoom = true },
+                onSignIn = onOpenAccount,
+                onRetry = if (state == ChatState.Offline) {
+                    { retryTick++ }
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(bottom = bottomInset),
+            )
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(kittyPageBrush(LookState.look != "amoled"))
+            .background(KittySurfaces.page)
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SpacePageHeader(
-            title = "Rooms",
+            title = "AniFuse Community",
             subtitle = when {
                 state == ChatState.Live -> buildString {
                     if (online.isNotEmpty()) append("${online.size} online · ")
@@ -317,7 +375,7 @@ internal fun LiveChatPage(
                 state == ChatState.SignedOut -> "Sign in to join the room"
                 else -> "Live room"
             },
-            onBack = onBack,
+            onBack = { inRoom = false },
             eyebrow = "CHAT",
             trailing = {
                 SpaceHeaderChrome {
