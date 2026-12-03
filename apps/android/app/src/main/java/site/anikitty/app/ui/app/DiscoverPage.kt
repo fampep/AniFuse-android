@@ -72,6 +72,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.tenrai.TenraiSeasonStore
+import site.anikitty.app.data.tenrai.TenraiTopStore
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
@@ -190,6 +191,7 @@ fun DiscoverFeed(
     var topAttempt by remember { mutableStateOf(0) }
     var tenraiSeasonLabel by remember { mutableStateOf("") }
     var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
+    var tenraiUpcomingItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     val filterJob = remember { FilterJob() }
 
     fun reload() {
@@ -245,6 +247,14 @@ fun DiscoverFeed(
                             seasonRow.label to seasonRow.items.mapNotNull { byMal[it.malId] }
                         }.getOrNull()
                     }
+                    val tenUpcoming = async {
+                        runCatching {
+                            val rows = TenraiTopStore.upcoming(12)
+                            val mapped = aniList.mediaByMalIds(rows.map { it.malId })
+                            val byMal = mapped.associateBy { it.malId }
+                            rows.mapNotNull { byMal[it.malId] }
+                        }.getOrDefault(emptyList())
+                    }
                     trending = t.await()
                     popular = p.await()
                     topRated = r.await()
@@ -255,6 +265,7 @@ fun DiscoverFeed(
                     val seasonPair = ten.await()
                     tenraiSeasonLabel = seasonPair?.first.orEmpty()
                     tenraiSeasonItems = seasonPair?.second.orEmpty()
+                    tenraiUpcomingItems = tenUpcoming.await()
                 }
             }.onFailure { e ->
                 if (e is CancellationException) throw e
@@ -448,6 +459,15 @@ fun DiscoverFeed(
                         TenraiSeasonRail(
                             label = tenraiSeasonLabel,
                             items = tenraiSeasonItems,
+                            onOpen = { openTitle(it) },
+                        )
+                    }
+                }
+                if (tenraiUpcomingItems.isNotEmpty()) {
+                    item(key = "tenrai-upcoming") {
+                        TenraiSeasonRail(
+                            label = "Top upcoming",
+                            items = tenraiUpcomingItems,
                             onOpen = { openTitle(it) },
                         )
                     }

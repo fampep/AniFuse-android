@@ -122,6 +122,10 @@ import site.anikitty.app.data.tenrai.TenraiAnimeStore
 import site.anikitty.app.data.tenrai.TenraiArc
 import site.anikitty.app.data.tenrai.TenraiCharacter
 import site.anikitty.app.data.tenrai.TenraiCharacters
+import site.anikitty.app.data.tenrai.TenraiExtras
+import site.anikitty.app.data.tenrai.TenraiExtrasStore
+import site.anikitty.app.data.tenrai.TenraiStats
+import site.anikitty.app.data.tenrai.TenraiThemes
 import site.anikitty.app.data.tenrai.TenraiReview
 import site.anikitty.app.data.tenrai.TenraiReviews
 import site.anikitty.app.data.tenrai.TenraiVoiceActor
@@ -201,6 +205,7 @@ internal fun TitleStage(
     onSources: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenPerson: ((Int) -> Unit)? = null,
+    onOpenMalTitle: (Int) -> Unit = {},
     onOpenRelated: (AnimeSummary) -> Unit,
     onOpenRelation: (AnimeRelation) -> Unit,
     onOpenGenre: (String) -> Unit,
@@ -289,6 +294,13 @@ internal fun TitleStage(
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
+    }
+    var tenraiExtras by remember(detail.id) { mutableStateOf<TenraiExtras?>(null) }
+    LaunchedEffect(detail.id, detailTab, detail.malId) {
+        if (detailTab != "details" && detailTab != "recommendations") return@LaunchedEffect
+        if (tenraiExtras != null) return@LaunchedEffect
+        val malId = detail.malId ?: return@LaunchedEffect
+        tenraiExtras = runCatching { TenraiExtrasStore.load(malId) }.getOrNull()
     }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
         if (detailTab != "characters" || tenraiCharacters.isNotEmpty()) {
@@ -1221,6 +1233,12 @@ internal fun TitleStage(
                     AboutAnimeBlock(detail, audioAvailability, onOpenGenre, tenraiAnime)
                 }
             }
+            val tenraiThemes = tenraiExtras?.themes
+            if (detailTab == "details" && tenraiThemes != null) {
+                item(key = "themes", contentType = "themes") {
+                    ThemeSection(tenraiThemes)
+                }
+            }
             val gallery = galleryTiles(art)
             if (gallery.size > 1) {
                 item(key = "gallery", contentType = "gallery") {
@@ -1352,12 +1370,31 @@ internal fun TitleStage(
                     )
                 }
             }
+            val malRecs = tenraiExtras?.recommendations.orEmpty()
+            if (detailTab == "recommendations" && malRecs.isNotEmpty()) {
+                item(key = "mal-recs", contentType = "posters") {
+                    PosterLane(
+                        title = "MAL users recommend",
+                        cards = malRecs.map { rec ->
+                            LaneCard(
+                                rec.malId,
+                                rec.title,
+                                rec.imageUrl,
+                                rec.votes?.let { "$it votes" } ?: "MAL",
+                            ) {
+                                onOpenMalTitle(rec.malId)
+                            }
+                        },
+                    )
+                }
+            }
             if (
                 detailTab == "recommendations" &&
                 related.isEmpty() &&
                 art?.collectionItems.isNullOrEmpty() &&
                 detail.recommendations.none { it.id != detail.id } &&
-                art?.suggestions.isNullOrEmpty()
+                art?.suggestions.isNullOrEmpty() &&
+                tenraiExtras?.recommendations.isNullOrEmpty()
             ) {
                 item(key = "recs-empty", contentType = "note") {
                     Text(
@@ -1371,6 +1408,12 @@ internal fun TitleStage(
             if (detailTab == "details" && (detail.scoreDistribution.isNotEmpty() || detail.rankings.isNotEmpty())) {
                 item(key = "stats", contentType = "stats") {
                     ScoreBreakdown(detail)
+                }
+            }
+            val malStats = tenraiExtras?.stats
+            if (detailTab == "details" && malStats != null) {
+                item(key = "mal-stats", contentType = "stats") {
+                    MalCommunitySection(malStats)
                 }
             }
             if (detailTab == "details") item(key = "links", contentType = "links") {
@@ -3442,6 +3485,160 @@ private fun ScoreBreakdown(detail: AnimeSummary) {
             }
             Spacer(Modifier.height(4.dp))
         }
+    }
+}
+
+@Composable
+private fun ThemeSection(themes: TenraiThemes) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
+        KittySectionHeading(title = "Themes", padded = false)
+        Spacer(Modifier.height(KittySpace.sm))
+        themes.openings.take(8).forEach { line -> ThemeLine("OP", line) }
+        if (themes.openings.size > 8) {
+            Text(
+                "+${themes.openings.size - 8} more openings",
+                color = palette.muted,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(start = 34.dp, top = 2.dp),
+            )
+        }
+        themes.endings.take(8).forEach { line -> ThemeLine("ED", line) }
+        if (themes.endings.size > 8) {
+            Text(
+                "+${themes.endings.size - 8} more endings",
+                color = palette.muted,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(start = 34.dp, top = 2.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Openings and endings · MyAnimeList",
+            color = palette.muted.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+        )
+    }
+}
+
+@Composable
+private fun ThemeLine(label: String, text: String) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(KittyRadius.pill))
+                .background(palette.accent.copy(alpha = 0.16f))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
+            Text(
+                label,
+                color = palette.accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            color = palette.text.copy(alpha = 0.84f),
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun MalCommunitySection(stats: TenraiStats) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
+        KittySectionHeading(title = "MAL community", padded = false)
+        Spacer(Modifier.height(KittySpace.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MalStatCell("Watching", stats.watching, Modifier.weight(1f))
+            MalStatCell("Completed", stats.completed, Modifier.weight(1f))
+            MalStatCell("On hold", stats.onHold, Modifier.weight(1f))
+            MalStatCell("Dropped", stats.dropped, Modifier.weight(1f))
+            MalStatCell("Planning", stats.planToWatch, Modifier.weight(1f))
+        }
+        if (stats.buckets.isNotEmpty()) {
+            Spacer(Modifier.height(KittySpace.md))
+            val max = stats.buckets.maxOfOrNull { it.votes }?.coerceAtLeast(1) ?: 1
+            stats.buckets.forEach { bucket ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${bucket.score}",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.width(28.dp),
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(KittyRadius.pill))
+                            .background(palette.text.copy(alpha = 0.08f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(bucket.votes.toFloat() / max)
+                                .height(6.dp)
+                                .background(palette.accent.copy(alpha = 0.85f)),
+                        )
+                    }
+                    Text(
+                        compactCount(bucket.votes),
+                        color = palette.muted,
+                        fontSize = 10.sp,
+                        modifier = Modifier
+                            .width(44.dp)
+                            .padding(start = 6.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+            val scored = stats.buckets.sumOf { it.votes }
+            Text(
+                "${compactCount(stats.total)} members · ${compactCount(scored)} scored",
+                color = palette.muted.copy(alpha = 0.75f),
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MalStatCell(label: String, value: Int, modifier: Modifier = Modifier) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.text.copy(alpha = 0.05f))
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+    ) {
+        Text(
+            compactCount(value),
+            color = palette.text,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            maxLines = 1,
+        )
+        Text(
+            label,
+            color = palette.muted,
+            fontSize = 9.sp,
+            maxLines = 1,
+        )
     }
 }
 

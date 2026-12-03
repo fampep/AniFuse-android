@@ -51,6 +51,7 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.tenrai.TenraiPeople
 import site.anikitty.app.data.tenrai.TenraiPersonFull
 import site.anikitty.app.data.tenrai.TenraiPersonSummary
+import site.anikitty.app.data.tenrai.TenraiStaffRole
 import site.anikitty.app.data.tenrai.TenraiVoiceRole
 import site.anikitty.app.ui.components.EpisodeSearchField
 import site.anikitty.app.ui.components.KittyImage
@@ -65,6 +66,7 @@ internal fun PersonPage(
     aniList: AniListClient,
     onBack: () -> Unit,
     onOpenAnime: (AnimeSummary) -> Unit,
+    onOpenMalTitle: (Int) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     var person by remember(malId) { mutableStateOf<TenraiPersonFull?>(null) }
@@ -76,7 +78,9 @@ internal fun PersonPage(
         person = loaded
         if (loaded != null) {
             val anime = runCatching {
-                aniList.mediaByMalIds(loaded.roles.map { it.animeMalId })
+                aniList.mediaByMalIds(
+                    loaded.roles.map { it.animeMalId } + loaded.staffRoles.map { it.animeMalId },
+                )
             }.getOrDefault(emptyList())
             animeByMal = anime.associateBy { it.malId ?: 0 }
         }
@@ -202,8 +206,35 @@ internal fun PersonPage(
                         PersonRoleRow(
                             role = role,
                             anime = animeByMal[role.animeMalId],
-                            onOpen = onOpenAnime,
+                            onOpen = {
+                                val mapped = animeByMal[role.animeMalId]
+                                if (mapped != null) onOpenAnime(mapped)
+                                else onOpenMalTitle(role.animeMalId)
+                            },
                         )
+                    }
+                }
+                if (current.staffRoles.isNotEmpty()) {
+                    item(key = "person-staff-head") {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            KittySectionHeading(
+                                "Staff work · ${current.staffRoles.size}",
+                                padded = false,
+                            )
+                        }
+                    }
+                    current.staffRoles.forEach { staff ->
+                        item(key = "staff-${staff.animeMalId}-${staff.position}") {
+                            PersonStaffRow(
+                                staff = staff,
+                                anime = animeByMal[staff.animeMalId],
+                                onOpen = {
+                                    val mapped = animeByMal[staff.animeMalId]
+                                    if (mapped != null) onOpenAnime(mapped)
+                                    else onOpenMalTitle(staff.animeMalId)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -215,7 +246,7 @@ internal fun PersonPage(
 private fun PersonRoleRow(
     role: TenraiVoiceRole,
     anime: AnimeSummary?,
-    onOpen: (AnimeSummary) -> Unit,
+    onOpen: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     Row(
@@ -223,13 +254,7 @@ private fun PersonRoleRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 3.dp)
             .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
-            .then(
-                if (anime != null) {
-                    Modifier.clickable { onOpen(anime) }
-                } else {
-                    Modifier
-                },
-            )
+            .clickable(onClick = onOpen)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -272,6 +297,54 @@ private fun PersonRoleRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PersonStaffRow(
+    staff: TenraiStaffRole,
+    anime: AnimeSummary?,
+    onOpen: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp)
+            .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
+            .clickable(onClick = onOpen)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KittyImage(
+            url = anime?.coverImageUrl ?: staff.animeImageUrl,
+            contentDescription = null,
+            widthPx = 180,
+            heightPx = 260,
+            modifier = Modifier
+                .width(54.dp)
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                anime?.title ?: staff.animeTitle,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                staff.position,
+                color = palette.accent,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

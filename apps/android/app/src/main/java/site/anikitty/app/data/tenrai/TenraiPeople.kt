@@ -26,6 +26,13 @@ internal data class TenraiVoiceRole(
     val role: String?,
 )
 
+internal data class TenraiStaffRole(
+    val animeMalId: Int,
+    val animeTitle: String,
+    val animeImageUrl: String?,
+    val position: String,
+)
+
 internal data class TenraiPersonFull(
     val malId: Int,
     val name: String,
@@ -35,6 +42,7 @@ internal data class TenraiPersonFull(
     val favorites: Int?,
     val about: String?,
     val roles: List<TenraiVoiceRole>,
+    val staffRoles: List<TenraiStaffRole> = emptyList(),
 )
 
 internal object TenraiPeople {
@@ -120,6 +128,28 @@ internal object TenraiPeople {
                     if (name.isNotEmpty()) alternate += name
                 }
             }
+            val staffRoles = ArrayList<TenraiStaffRole>()
+            data.optJSONArray("anime")?.let { positions ->
+                for (i in 0 until positions.length()) {
+                    val row = positions.optJSONObject(i) ?: continue
+                    val anime = row.optJSONObject("anime") ?: continue
+                    val animeMalId = anime.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
+                    val title = anime.optString("title").trim()
+                    if (title.isEmpty()) continue
+                    val position = row.optString("position").trim()
+                    if (position.isEmpty()) continue
+                    staffRoles += TenraiStaffRole(
+                        animeMalId = animeMalId,
+                        animeTitle = title,
+                        animeImageUrl = anime.optJSONObject("images")
+                            ?.optJSONObject("jpg")
+                            ?.optString("large_image_url")
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() },
+                        position = position,
+                    )
+                }
+            }
             val parsed = TenraiPersonFull(
                 malId = data.optInt("mal_id", malId),
                 name = data.optString("name").trim().ifEmpty { "Voice actor" },
@@ -131,6 +161,7 @@ internal object TenraiPeople {
                 about = data.optString("about").trim()
                     .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                 roles = roles,
+                staffRoles = staffRoles,
             )
             people[malId] = System.currentTimeMillis() to parsed
             parsed

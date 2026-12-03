@@ -121,6 +121,7 @@ import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.tenrai.TenraiSeasonStore
+import site.anikitty.app.data.tenrai.TenraiTopStore
 import site.anikitty.app.data.episodeCountLabel
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.mediaFormatLabel
@@ -367,6 +368,17 @@ fun LocalFirstApp(
             detailBackStack = emptyList()
         }
         screen = next
+    }
+
+    /** MAL id -> AniList title, for rows that only know the MAL entry. */
+    fun openMalTitle(malId: Int) {
+        if (malId <= 0) return
+        scope.launch {
+            val anime = runCatching { aniList.mediaByMalIds(listOf(malId)) }
+                .getOrDefault(emptyList())
+                .firstOrNull() ?: return@launch
+            openDetail(anime)
+        }
     }
 
     fun popDetailOrTabs() {
@@ -2436,6 +2448,7 @@ fun LocalFirstApp(
                 aniList = aniList,
                 onBack = { screen = personBack },
                 onOpenAnime = { anime -> openDetail(anime) },
+                onOpenMalTitle = { openMalTitle(it) },
             )
         }
         Screen.PeopleSearch -> {
@@ -2470,6 +2483,7 @@ fun LocalFirstApp(
                     personBack = screen
                     screen = Screen.Person(malId)
                 },
+                onOpenMalTitle = { openMalTitle(it) },
                 onOpenGenre = { genre ->
                     searchGenre = genre
                     detailBackStack = emptyList()
@@ -2781,6 +2795,8 @@ private fun HomeFeed(
     var seasonRailLoading by remember { mutableStateOf(false) }
     var tenraiSeasonLabel by remember { mutableStateOf("") }
     var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
+    var tenraiTopLabel by remember { mutableStateOf("") }
+    var tenraiTopItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
         runCatching {
@@ -2791,6 +2807,19 @@ private fun HomeFeed(
             if (list.isNotEmpty()) {
                 tenraiSeasonLabel = season.label
                 tenraiSeasonItems = list
+            }
+        }
+    }
+    LaunchedEffect(demo) {
+        if (demo) return@LaunchedEffect
+        runCatching {
+            val top = TenraiTopStore.airing(12)
+            val mapped = aniList.mediaByMalIds(top.map { it.malId })
+            val byMal = mapped.associateBy { it.malId }
+            val list = top.mapNotNull { byMal[it.malId] }
+            if (list.isNotEmpty()) {
+                tenraiTopLabel = "Top airing"
+                tenraiTopItems = list
             }
         }
     }
@@ -3293,6 +3322,19 @@ private fun HomeFeed(
                             }
                         }
                     }
+                    if (tenraiTopItems.isNotEmpty()) {
+                        item(key = "tenrai-top", contentType = "posters") {
+                            HomeBlock(
+                                title = tenraiTopLabel.ifBlank { "Top airing" },
+                                subtitle = "MAL top charts · Tenrai",
+                            ) {
+                                HomePosterRow(
+                                    items = tenraiTopItems,
+                                    onOpen = { openAt(it, null) },
+                                )
+                            }
+                        }
+                    }
                     enabledSections.forEach { section ->
                         if (section.id == "featured") return@forEach
                         when (section.id) {
@@ -3745,6 +3787,7 @@ private fun TitleDetailScreen(
     onChangeSource: () -> Unit,
     onOpenRelated: (AnimeSummary) -> Unit,
     onOpenPerson: (Int) -> Unit,
+    onOpenMalTitle: (Int) -> Unit,
     onOpenGenre: (String) -> Unit,
     aniListAuth: AniListAuthStore,
     aniListSync: AniListSync,
@@ -4339,6 +4382,7 @@ private fun TitleDetailScreen(
         onSources = onChangeSource,
         onOpenUrl = { openUrl(it) },
         onOpenPerson = onOpenPerson,
+        onOpenMalTitle = onOpenMalTitle,
         onOpenRelated = onOpenRelated,
         onOpenRelation = { season ->
             onOpenRelated(

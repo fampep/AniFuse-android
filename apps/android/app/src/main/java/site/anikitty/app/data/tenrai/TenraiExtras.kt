@@ -1,0 +1,178 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.data.tenrai
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONObject
+import site.anikitty.app.data.servers.PlaybackHttp
+import java.util.concurrent.ConcurrentHashMap
+
+/** Opening/ending themes that AniList keeps only as free text, if at all. */
+internal data class TenraiThemes(
+    val openings: List<String>,
+    val endings: List<String>,
+) {
+    val isEmpty: Boolean get() = openings.isEmpty() && endings.isEmpty()
+}
+
+internal data class TenraiScoreBucket(
+    val score: Int,
+    val votes: Int,
+    val percentage: Double,
+)
+
+/** MAL's community counters and vote histogram for a title. */
+internal data class TenraiStats(
+    val watching: Int,
+    val completed: Int,
+    val onHold: Int,
+    val dropped: Int,
+    val planToWatch: Int,
+    val total: Int,
+    val buckets: List<TenraiScoreBucket>,
+)
+
+internal data class TenraiRecommendation(
+    val malId: Int,
+    val title: String,
+    val imageUrl: String?,
+    val votes: Int?,
+)
+
+internal data class TenraiExtras(
+    val themes: TenraiThemes?,
+    val stats: TenraiStats?,
+    val recommendations: List<TenraiRecommendation>,
+)
+
+/**
+ * Extra MAL rows for the title page: themes, community statistics and the
+ * "users recommend" lane. One cached bundle per title, fetched in parallel.
+ */
+internal object TenraiExtrasStore {
+    private const val BASE = TENRAI_BASE
+    private const val USER_AGENT =
+        "AniFuse/1.0 (https://anikitty.moe; Android metadata client)"
+    private const val TTL_MS = 6 * 60 * 60 * 1000L
+    private val cache = ConcurrentHashMap<Int, Pair<Long, TenraiExtras>>()
+
+    suspend fun load(malId: Int): TenraiExtras? {
+        if (malId <= 0) return null
+        cache[malId]?.let { (at, value) ->
+            if (System.currentTimeMillis() - at <= TTL_MS) return value
+            cache.remove(malId)
+        }
+        return withContext(Dispatchers.IO) {
+            coroutineScope {
+                val themesTask = async {
+                    runCatching { fetchThemes(malId) }.getOrNull()
+                }
+                val statsTask = async {
+                    runCatching { fetchStats(malId) }.getOrNull()
+                }
+                val recsTask = async {
+                    runCatching { fetchRecommendations(malId) }.getOrDefault(emptyList())
+                }
+                val extras = TenraiExtras(
+                    themes = themesTask.await(),
+                    stats = statsTask.await(),
+                    recommendations = recsTask.await(),
+                )
+                if (extras.themes != null || extras.stats != null) {
+                    cache[malId] = System.currentTimeMillis() to extras
+                }
+                extras
+            }
+        }
+    }
+
+    private fun fetchThemes(malId: Int): TenraiThemes? {
+        val data = get("$BASE/anime/$malId/themes")?.optJSONObject("data") ?: return null
+        return TenraiThemes(
+            openings = readStrings(data.optJSONArray("openings")),
+            endings = readStrings(data.optJSONArray("endings")),
+        ).takeIf { !it.isEmpty }
+    }
+
+    private fun fetchStats(malId: Int): TenraiStats? {
+        val data = get("$BASE/anime/$malId/statistics")?.optJSONObject("data") ?: return null
+        val buckets = ArrayList<TenraiScoreBucket>()
+        data.optJSONArray("scores")?.let { scores ->
+            for (i in 0 until scores.length()) {
+                val row = scores.optJSONObject(i) ?: continue
+                val score = row.optInt("score", 0)
+                if (score <= 0) continue
+                buckets += TenraiScoreBucket(
+                    score = score,
+                    votes = row.optInt("votes", 0),
+                    percentage = row.optDouble("percentage", 0.0),
+                )
+            }
+        }
+        val stats = TenraiStats(
+            watching = data.optInt("watching", 0),
+            completed = data.optInt("completed", 0),
+            onHold = data.optInt("on_hold", 0),
+            dropped = data.optInt("dropped", 0),
+            planToWatch = data.optInt("plan_to_watch", 0),
+            total = data.optInt("total", 0),
+            buckets = buckets,
+        )
+        return stats.takeIf { it.total > 0 || it.buckets.isNotEmpty() }
+    }
+
+    private fun fetchRecommendations(malId: Int): List<TenraiRecommendation> {
+        val body = get("$BASE/anime/$malId/recommendations") ?: return emptyList()
+        val rows = body.optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<TenraiRecommendation>(rows.length())
+        for (i in 0 until rows.length()) {
+            if (out.size >= 12) break
+            val row = rows.optJSONObject(i) ?: continue
+            val entry = row.optJSONObject("entry") ?: continue
+            val entryMalId = entry.optInt("mal_id", 0)
+            if (entryMalId <= 0 || entryMalId == malId) continue
+            val title = entry.optString("title").trim()
+            if (title.isEmpty()) continue
+            out += TenraiRecommendation(
+                malId = entryMalId,
+                title = title,
+                imageUrl = entry.optJSONObject("images")
+                    ?.optJSONObject("jpg")
+                    ?.optString("large_image_url")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
+                votes = row.optInt("votes", 0).takeIf { it > 0 },
+            )
+        }
+        return out
+    }
+
+    private fun readStrings(array: org.json.JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val out = ArrayList<String>(array.length())
+        for (i in 0 until array.length()) {
+            val value = array.optString(i).trim()
+            if (value.isNotEmpty()) out += value
+        }
+        return out
+    }
+
+    private fun get(url: String): JSONObject? {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .build()
+        return runCatching {
+            PlaybackHttp.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                response.body?.string()?.let(::JSONObject)
+            }
+        }.getOrNull()
+    }
+}
