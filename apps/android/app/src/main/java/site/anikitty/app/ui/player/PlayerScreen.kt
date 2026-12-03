@@ -4866,6 +4866,7 @@ fun PlayerScreen(
                 }
             }
             .pointerInput(controlsLocked, controlsVisible) {
+                if (true) return@pointerInput
                 if (controlsVisible) return@pointerInput
                 detectTapGestures(
                     onTap = {
@@ -4893,6 +4894,7 @@ fun PlayerScreen(
                 )
             }
             .pointerInput(controlsLocked, panel, controlsVisible) {
+                if (true) return@pointerInput
                 // The visible chrome owns its buttons; the stage gestures only
                 // run while the chrome is down. This is what made the transport
                 // and Sources buttons feel dead.
