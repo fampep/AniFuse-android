@@ -395,7 +395,7 @@ class AniPmServer(
         val embedRef = "$origin/embed/mal/$malId/$episode/$lang"
         // Session-first: Papa answers /api/session without an HTML warm. Brand
         // edges that CF-challenge get one WebView clearance then a single retry.
-        val session = runCatching {
+        var session = runCatching {
             postSession(origin, malId, episode, lang, embedRef)
         }.getOrElse { first ->
             // Brand Partner surface rejects native session — do not burn a
@@ -422,6 +422,18 @@ class AniPmServer(
         val token = session.token
         val mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, token)
         var playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
+        // Papa tokens are short-lived. A 401/403 is usually an expired session,
+        // not a blocked origin; mint one fresh token before giving up.
+        if (playlist.code == 401 || playlist.code == 403) {
+            AnipmSessionCache.remove(origin, malId, episode, lang)
+            session = runCatching {
+                postSession(origin, malId, episode, lang, embedRef)
+            }.getOrElse { error(BLOCKED) }
+            playlist = get(
+                anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token),
+                mediaHeaders(origin, embedRef),
+            )
+        }
         if (anipmChallenged(playlist.code, playlist.text)) {
             if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
             playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
@@ -805,6 +817,10 @@ internal object AnipmSessionCache {
 
     fun clear() {
         store.clear()
+    }
+
+    fun remove(origin: String, malId: Int, episode: Int, lang: String) {
+        store.remove(key(origin, malId, episode, lang))
     }
 
     private fun key(origin: String, malId: Int, episode: Int, lang: String): String {
