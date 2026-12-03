@@ -1436,6 +1436,9 @@ internal fun HomeLatestEpisodes(
     /** When set, Sub / Dub switches between true scrape-site lists. */
     dubSlots: List<AiringSlot> = emptyList(),
     onSeeAll: (() -> Unit)? = null,
+    loading: Boolean = false,
+    failed: Boolean = false,
+    onRetry: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
@@ -1456,7 +1459,7 @@ internal fun HomeLatestEpisodes(
         "all" -> mergeLatest(slots, dubSlots)
         else -> slots
     }
-    if (slots.isEmpty() && dubSlots.isEmpty()) return
+    if (slots.isEmpty() && dubSlots.isEmpty() && !loading && !failed) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1513,7 +1516,38 @@ internal fun HomeLatestEpisodes(
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
-        if (active.isEmpty()) {
+        if (loading && active.isEmpty()) {
+            Text(
+                "Checking what just aired…",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        } else if (failed && active.isEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
+            ) {
+                Text(
+                    "Couldn't load the latest episodes.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (onRetry != null) {
+                    Text(
+                        "Retry",
+                        color = palette.text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .spacePress(onRetry)
+                            .padding(vertical = 6.dp),
+                    )
+                }
+            }
+        } else if (active.isEmpty()) {
             Text(
                 if (audio == "dub") "No dubbed episodes yet."
                 else "No recent episodes yet.",

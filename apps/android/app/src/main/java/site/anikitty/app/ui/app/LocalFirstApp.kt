@@ -2829,6 +2829,8 @@ private fun HomeFeed(
     var ledgerSubById by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     var ledgerDubById by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     var latestTick by remember { mutableIntStateOf(0) }
+    var latestLoading by remember { mutableStateOf(!demo) }
+    var latestFailed by remember { mutableStateOf(false) }
     val seasonPicks = remember { recentHomeSeasons(3) }
     var selectedSeasonKey by rememberSaveable {
         mutableStateOf(seasonPicks.firstOrNull()?.let { "${it.season}:${it.year}" }.orEmpty())
@@ -2876,6 +2878,8 @@ private fun HomeFeed(
     }
     LaunchedEffect(demo, latestTick) {
         if (demo) {
+            latestLoading = false
+            latestFailed = false
             val now = System.currentTimeMillis() / 1000L
             val demoSlots = site.anikitty.app.data.demo.DemoLibrary.airing(now)
             airingToday = demoSlots
@@ -2893,6 +2897,8 @@ private fun HomeFeed(
         val known = (trending + seasonal).associateBy { it.id }
         // Parallel fan-out across EVERY provider + Anikoto scrape; merge max
         // Sub/Dub per AniList id so Seasonal pills show the true hosted counts.
+        latestLoading = airingToday.isEmpty() && latestDub.isEmpty()
+        latestFailed = false
         val snapshot = runCatching {
             site.anikitty.app.data.anifuse.LatestSubDubLedger.collect(
                 api = anifuseApi,
@@ -2906,15 +2912,25 @@ private fun HomeFeed(
             latestDub = snapshot.dubSlots
             ledgerSubById = snapshot.subById
             ledgerDubById = snapshot.dubById
+            latestFailed = false
         } else {
             val now = System.currentTimeMillis() / 1000L
-            airingToday = runCatching {
+            val fallback = runCatching {
                 aniList.airingSchedule(now - 36 * 60 * 60, now, newestFirst = true)
-            }.getOrDefault(emptyList())
-            latestDub = emptyList()
-            ledgerSubById = emptyMap()
-            ledgerDubById = emptyMap()
+            }
+            val rows = fallback.getOrDefault(emptyList())
+            if (fallback.isSuccess && rows.isNotEmpty()) {
+                airingToday = rows
+                latestDub = emptyList()
+                ledgerSubById = emptyMap()
+                ledgerDubById = emptyMap()
+                latestFailed = false
+            } else if (fallback.isFailure && airingToday.isEmpty() && latestDub.isEmpty()) {
+                // A successful empty schedule is a quiet feed, not a crash.
+                latestFailed = true
+            }
         }
+        latestLoading = false
     }
     val seasonSubById = remember(airingToday, ledgerSubById) {
         buildMap {
@@ -3440,13 +3456,20 @@ private fun HomeFeed(
                                 }
                             }
                             "fresh" -> {
-                                if (latestSlots.isNotEmpty() || latestDubSlots.isNotEmpty()) {
+                                val showLatest = latestSlots.isNotEmpty() ||
+                                    latestDubSlots.isNotEmpty() ||
+                                    latestLoading ||
+                                    latestFailed
+                                if (showLatest) {
                                     item(key = "fresh", contentType = "fresh") {
                                         HomeLatestEpisodes(
                                             slots = latestSlots,
                                             dubSlots = latestDubSlots,
                                             onOpen = { slot -> openAt(slot.anime, slot.episode) },
                                             onSeeAll = onOpenSchedule,
+                                            loading = latestLoading,
+                                            failed = latestFailed,
+                                            onRetry = { latestTick++ },
                                         )
                                     }
                                 }
