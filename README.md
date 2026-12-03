@@ -74,6 +74,7 @@ AniFuse is a **local-first Android client** (Kotlin, Jetpack Compose, Media3).
 | Deep link | `anikitty://` (kept so existing installs update in place) |
 | Account | AniList on device — there is no AniFuse account |
 | Streams | Live site extensions on the phone (bundled + store). Optional self-hosted resolve API on the same VPS |
+| Metadata | AniList catalog + self-hosted Jikan (MyAnimeList) + AnimeThemes + ani.pm |
 | Source | Self-hosted [Forgejo](https://git.anikitty.moe/anifuse/anifuse-android) (not GitHub) |
 
 Black-and-white chrome. Anime artwork carries the colour. The floating glass dock is always one thumb away from Home, Discover, Search, Library, and Profile.
@@ -99,8 +100,13 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 
 | Screen | What you get |
 | --- | --- |
-| **Home** | Spotlight hero, continue watching, shelves, floating glass dock |
-| **Title** | Full-bleed art, glass actions, episode stills from live sites + AniZip |
+| **Home** | Spotlight hero, continue watching, AniList shelves, MAL seasonal + top-airing rails |
+| **Discover** | Category grid, genre browser, MAL seasonal and top-upcoming rails |
+| **Search** | AniList search plus voice-actor search and MAL charts shortcuts |
+| **Title** | Full-bleed art, MAL episodes/arcs/facts, cast + staff, reviews, playable OP/ED themes |
+| **Charts** | MAL top airing, upcoming, popular, favourites, top movies, and any season since 2013 |
+| **Voice actor** | Filmography with All/Main/Supporting filter, staff credits, top-actor list |
+| **Character** | MAL bio, complete animeography and every credited voice actor |
 | **Player** | Media3 — Source / Quality / Audio card, failover, PiP, Cast |
 | **Library** | Week goal, AniList lists, continue row |
 | **Profile** | AniFuse account, GIF avatar/banner/bio editor, device list with IPs, stats, settings hub |
@@ -111,12 +117,31 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 
 ### Browse & library
 
-- **Home** — cinematic picks, continue watching, latest sub/dub shelves
-- **Discover** — genre, year, season, format, status, score
-- **Search** — AniList search
+- **Home** — cinematic picks, continue watching, latest sub/dub shelves, plus MAL seasonal and top-airing rails
+- **Discover** — genre, year, season, format, status, score, plus MAL seasonal and top-upcoming rails
+- **Search** — AniList search, voice-actor search and MAL charts
+- **Charts** — MAL top airing, upcoming, popular, favourites and top movies, plus any season back to 2013
+- **Voice actors** — full filmography with an All/Main/Supporting filter, staff credits and a top-actor list
+- **Characters** — MAL character pages with bio, complete animeography and every credited voice actor
 - **Library** — watching / plan / completed, downloads, week goal, title filter and sort
 - **Episode lists** — filler episodes are marked from a built-in catalogue (Naruto, Shippuden, Bleach), with **Hide filler** and per-episode **Mark as filler/canon** for every other show
 - **Profile** — AniFuse account, in-app GIF avatar/banner/bio editor, signed-in devices (IP + sign-out), AniList link, one-tap setup presets, data report, look, player, extensions, builds
+
+### MAL metadata
+
+AniFuse runs its own Jikan instance (`https://anikitty.moe/jikan/v4`) so title pages are not limited to AniList's catalogue:
+
+- **Episodes** — MAL titles, synopses, air dates and episode scores; filler/recap flags; story-arc dropdown; **Sub only / Dub only** counts from ani.pm
+- **Facts** — status, episode count, score, aired dates, broadcast slot, popularity, rank, favourites, members, source, rating, studios and background
+- **Cast** — Japanese voice actors on every character card; tap the CV name for the actor, or the card for the full MAL character profile
+- **Staff** — key MAL credits with positions (director, script, music, character design)
+- **Reviews** — MAL reviews with scores and spoiler warnings
+- **Community** — MAL score histogram plus watching/completed/on-hold/dropped/planning counters
+- **Extras** — promo PVs, artwork strip, external links and a "MAL users recommend" lane
+
+### Themes
+
+The Themes section lists every OP/ED from MAL and, when a clip exists, plays it in-app: song, artist, episode range and resolution, sourced from [AnimeThemes](https://animethemes.moe). If AnimeThemes has no clip the section falls back to the text list.
 
 ### Playback
 
@@ -139,7 +164,8 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 AniList is optional and link-only. Linking brings in your lists, scores and watch
 progress; the AniFuse account owns the profile (GIF avatar, banner, bio) and the
 device list. Unlinking removes the AniList token from the sealed vault and stops
-background sync without signing out of AniFuse.
+background sync without signing out of AniFuse. Browsing, MAL metadata and playback
+work without an AniList account — linking only adds list and progress sync.
 
 The OAuth client must register **`anikitty://anilist`** as its redirect URL (implicit
 grant). Override the public client id with `anilistClientId` in `local.properties`
@@ -154,6 +180,18 @@ or `ANILIST_CLIENT_ID` in the environment when building.
 ### Sources
 
 Bundled live-site resolvers (Anikoto, AniGato, ani.pm / AniPm, AniNz, …) race with health-aware failover. Community extensions install from the in-app store or a manifest link and can be toggled one by one. Installed manifests and every on/off state live in the Room database, and **Settings → Data report** shows the whole configuration, copies it, and exports/imports it as one JSON file so a new phone skips setup. The app plays URLs — it does not upload episodes.
+
+### Metadata stack
+
+| Source | Role |
+| --- | --- |
+| **AniList GraphQL** | catalogue, search, lists, relations, scores, airing schedule |
+| **Self-hosted Jikan** | MAL facts, episodes and arcs, characters, voice actors, staff, reviews, themes, statistics, seasons, top charts, people search |
+| **ani.pm core** | per-episode Sub/Dub availability |
+| **AnimeThemes** | playable OP/ED clips |
+| **TMDB** | artwork, stills and cast photos |
+
+The Jikan instance (`https://anikitty.moe/jikan/v4`) is self-hosted on the same VPS. A full MyAnimeList index runs in the background, new titles are synced weekly, and current-season data refreshes on a schedule. Titles outside the index are scraped on first request, so deep cuts still open.
 
 ---
 
