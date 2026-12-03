@@ -332,8 +332,13 @@ internal fun NextEpisodePrompt(
             .widthIn(max = 360.dp)
             .kittyFloatingChrome(shape = shape, elevation = 22.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
             site.anikitty.app.ui.components.KittyFace(
                 modifier = Modifier
                     .padding(end = 8.dp)
@@ -365,7 +370,11 @@ internal fun NextEpisodePrompt(
             else -> "ready"
         }
         val fadeMs = if (prefersReducedMotion()) 0 else 160
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
             AnimatedContent(
                 targetState = statusKind,
                 transitionSpec = {
@@ -403,7 +412,10 @@ internal fun NextEpisodePrompt(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
             var playNowFocused by remember { mutableStateOf(false) }
             var dismissFocused by remember { mutableStateOf(false) }
             Box(

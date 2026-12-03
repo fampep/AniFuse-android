@@ -5784,6 +5784,7 @@ fun PlayerScreen(
                             ).joinToString(" · ")
                         },
                         playing = playing,
+                        showCenterTransport = !(nearEndOffer || showEndAutoplay),
                         speedLabel = speedLabel(playbackSpeed),
                         sleepLeft = if (sleepChoice != 0) "Sleep ${sleepLabel(sleepChoice)}" else null,
                         qualityLabel = shortQuality(qualityLabel),

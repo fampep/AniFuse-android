@@ -100,6 +100,7 @@ internal fun AniFusePlayerChrome(
     episodeLine: String,
     statusPill: String,
     playing: Boolean,
+    showCenterTransport: Boolean = true,
     speedLabel: String,
     qualityLabel: String,
     sleepLeft: String? = null,
@@ -333,7 +334,7 @@ internal fun AniFusePlayerChrome(
 
         // Center transport — one white disc between 10-second seeks.
         AnimatedVisibility(
-            visible = !playing && !scrubbing,
+            visible = showCenterTransport && !playing && !scrubbing,
             enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
             exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.94f),
             modifier = Modifier.align(Alignment.Center),
