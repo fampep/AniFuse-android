@@ -3349,7 +3349,7 @@ fun PlayerScreen(
                 )
                 videoOptions = keptVids
                 selectedVideoId = rematchVideoId(selectedVideoId, keptVids)
-                val audios = buildAudioOptions(tracks)
+                val audios = buildAudioOptions(tracks, if (audio == "dub") "DUB" else "SUB")
                 // Host swap can pulse empty audio groups — keep prior rows so
                 // rematch does not unlock JA into Auto mid-failover.
                 val keptAudios = stickyAudioLadder(fresh = audios, previous = audioOptions)
@@ -5775,6 +5775,20 @@ fun PlayerScreen(
                 if (phoneChrome) {
                     val res = shortQuality(qualityLabel)
                     val mode = if (audio == "dub") "DUB" else "SUB"
+                    // The chip should agree with the Audio sheet: show the
+                    // selected embedded track's name when it has one, not a
+                    // stale global Sub/Dub label.
+                    val selectedTrack = audioOptions
+                        .firstOrNull { it.id == selectedAudioId }
+                        ?.label
+                        ?.substringBefore(" ·")
+                        ?.trim()
+                        ?.takeIf {
+                            it.isNotEmpty() &&
+                                !it.equals("Audio", ignoreCase = true) &&
+                                !it.startsWith("Track", ignoreCase = true)
+                        }
+                    val audioDisplay = selectedTrack ?: mode
                     val subsAgeHint = remember(
                         librarySubtitles,
                         captionsLoading,
@@ -5818,7 +5832,7 @@ fun PlayerScreen(
                             // just made the top bar noisy.
                             listOfNotNull(
                                 source?.serverName?.takeIf { it.isNotBlank() },
-                                mode,
+                                audioDisplay,
                             ).joinToString(" · ")
                         },
                         playing = playing,

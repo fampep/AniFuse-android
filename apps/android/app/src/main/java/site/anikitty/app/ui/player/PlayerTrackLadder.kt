@@ -278,6 +278,7 @@ internal fun audioTrackLabel(
     label: String?,
     channelCount: Int,
     index: Int,
+    fallbackLabel: String = "Audio",
 ): String {
     val named = label?.trim().orEmpty()
     val lang = language?.trim()?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }
@@ -292,13 +293,16 @@ internal fun audioTrackLabel(
             "$named · ${lang.uppercase(Locale.US)}"
         named.isNotEmpty() -> named
         lang != null -> lang.uppercase(Locale.US)
-        else -> "Track $index"
+        else -> fallbackLabel
     }
     return if (channels != null && !base.contains(channels, ignoreCase = true)) "$base · $channels" else base
 }
 
 @OptIn(UnstableApi::class)
-internal fun buildAudioOptions(tracks: Tracks): List<AudioOption> {
+internal fun buildAudioOptions(
+    tracks: Tracks,
+    fallbackLabel: String = "Audio",
+): List<AudioOption> {
     val out = ArrayList<AudioOption>()
     val used = HashSet<String>()
     tracks.groups.forEach { group ->
@@ -306,7 +310,13 @@ internal fun buildAudioOptions(tracks: Tracks): List<AudioOption> {
         for (ti in 0 until group.length) {
             if (!group.isTrackSupported(ti)) continue
             val format = group.getTrackFormat(ti)
-            val label = audioTrackLabel(format.language, format.label, format.channelCount, out.size + 1)
+            val label = audioTrackLabel(
+                format.language,
+                format.label,
+                format.channelCount,
+                out.size + 1,
+                fallbackLabel,
+            )
             var id = stableTextId(format.language, label)
             if (!used.add(id)) {
                 id = "$id#$ti"
