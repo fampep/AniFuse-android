@@ -2635,28 +2635,46 @@ private fun DockOverlay(
         label = "dock-veil",
     )
     // Cast remote stays put when the dock hides on scroll — Netflix/YouTube pattern.
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CastMiniControllerHost(
-            visible = showCastBar || castSnapshot != null,
-            onExpand = onExpandCast,
+    // The soft page scrim keeps fast-scrolling cards from showing through the
+    // glass dock and colliding with its labels.
+    Box(modifier = modifier.fillMaxWidth()) {
+        val palette = LocalKittyPalette.current
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.35f to palette.page.copy(alpha = 0.72f),
+                        1f to palette.page,
+                    ),
+                ),
         )
-        OfflinePill()
-        KittyBottomNav(
-            tabs = tabs,
-            selectedId = selectedId,
-            profileTabId = "profile",
-            profileImageUrl = profileImageUrl,
-            onSelect = onSelect,
-            modifier = Modifier.graphicsLayer {
-                translationY = shift.toPx()
-                alpha = 0.18f + 0.82f * veil
-                scaleX = 0.94f + 0.06f * veil
-                scaleY = 0.94f + 0.06f * veil
-            },
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CastMiniControllerHost(
+                visible = showCastBar || castSnapshot != null,
+                onExpand = onExpandCast,
+            )
+            OfflinePill()
+            KittyBottomNav(
+                tabs = tabs,
+                selectedId = selectedId,
+                profileTabId = "profile",
+                profileImageUrl = profileImageUrl,
+                onSelect = onSelect,
+                modifier = Modifier.graphicsLayer {
+                    translationY = shift.toPx()
+                    alpha = 0.18f + 0.82f * veil
+                    scaleX = 0.94f + 0.06f * veil
+                    scaleY = 0.94f + 0.06f * veil
+                },
+            )
+        }
     }
 }
 
