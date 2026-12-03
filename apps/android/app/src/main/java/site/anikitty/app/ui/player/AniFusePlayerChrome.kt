@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -491,6 +492,11 @@ internal fun AniFusePlayerChrome(
                         onClick = onEpisodes,
                     )
                 }
+                Vjs10BarIcon(
+                    icon = Icons.Outlined.SwapHoriz,
+                    description = "Sources",
+                    onClick = onSources,
+                )
                 Vjs10BarIcon(
                     icon = Icons.Outlined.ClosedCaption,
                     description = "Subtitles",
