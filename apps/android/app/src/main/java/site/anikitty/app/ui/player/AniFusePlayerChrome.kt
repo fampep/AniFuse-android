@@ -121,6 +121,7 @@ internal fun AniFusePlayerChrome(
     previewEngine: PreviewFrameEngine? = null,
     onBack: () -> Unit,
     onBackgroundTap: () -> Unit,
+    backgroundTapsEnabled: Boolean = true,
     onLock: () -> Unit,
     onSettings: () -> Unit,
     onPlayPause: () -> Unit,
@@ -157,12 +158,15 @@ internal fun AniFusePlayerChrome(
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Tapping the video while the chrome is up hides it. Keeping this
         // inside the chrome (not the stage gesture layer) lets the real
-        // buttons above it receive their taps.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { onBackgroundTap() } },
-        )
+        // buttons above it receive their taps. The Up next card sits under
+        // the chrome, so its own buttons need this layer out of the way.
+        if (backgroundTapsEnabled) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { onBackgroundTap() } },
+            )
+        }
         val wide = maxWidth >= 700.dp
         val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
         val playSize = when {

@@ -5814,6 +5814,7 @@ fun PlayerScreen(
                         previewEngine = previewEngine,
                         onBack = { leaveTheater() },
                         onBackgroundTap = { controlsVisible = false },
+                        backgroundTapsEnabled = !(nearEndOffer || showEndAutoplay),
                         onLock = {
                             controlsLocked = true
                             panel = PlayerMenuPage.None
