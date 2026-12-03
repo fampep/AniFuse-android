@@ -124,6 +124,7 @@ import site.anikitty.app.data.tenrai.TenraiCharacter
 import site.anikitty.app.data.tenrai.TenraiCharacters
 import site.anikitty.app.data.tenrai.TenraiReview
 import site.anikitty.app.data.tenrai.TenraiReviews
+import site.anikitty.app.data.tenrai.TenraiVoiceActor
 import site.anikitty.app.data.tenrai.TenraiEpisodeSet
 import site.anikitty.app.data.tenrai.TenraiEpisodes
 import coil.compose.AsyncImage
@@ -377,11 +378,25 @@ internal fun TitleStage(
         if (tenraiCharacters.isEmpty()) {
             cast
         } else {
-            fun key(name: String): String =
-                name.lowercase(Locale.US).filter { it.isLetterOrDigit() }
-            val byName = tenraiCharacters.associateBy { key(it.name) }
+            fun keys(name: String): List<String> {
+                val base = name.trim()
+                val straight = base.lowercase(Locale.US).filter { it.isLetterOrDigit() }
+                val reordered = if (',' in base) {
+                    (base.substringAfter(',').trim() + " " + base.substringBefore(',').trim())
+                        .lowercase(Locale.US)
+                        .filter { it.isLetterOrDigit() }
+                } else {
+                    straight
+                }
+                return if (reordered == straight) listOf(straight) else listOf(straight, reordered)
+            }
+            val byName = HashMap<String, TenraiVoiceActor>()
+            tenraiCharacters.forEach { character ->
+                val actor = character.japaneseVoiceActor ?: return@forEach
+                keys(character.name).forEach { key -> byName.putIfAbsent(key, actor) }
+            }
             cast.map { person ->
-                val actor = byName[key(person.name)]?.japaneseVoiceActor
+                val actor = keys(person.name).firstNotNullOfOrNull { byName[it] }
                 if (actor == null) {
                     person
                 } else {
