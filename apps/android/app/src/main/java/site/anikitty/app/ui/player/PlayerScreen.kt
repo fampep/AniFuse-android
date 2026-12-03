@@ -1025,6 +1025,36 @@ fun PlayerScreen(
         }
         selector.parameters = next.build()
     }
+    // AniPm / Papa mux AAC without a language tag. Some devices still leave the
+    // only audio group unselected after a source swap, which plays video-only.
+    // As a last resort, pin the first audio track when the TS source has none.
+    DisposableEffect(player, source?.pngXor, trackSelector) {
+        val p = player
+        val selector = trackSelector
+        if (p == null || selector == null || source?.pngXor != true) {
+            onDispose { }
+        } else {
+            fun ensureAudio(tracks: Tracks) {
+                val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (groups.isEmpty() || groups.any { it.isSelected }) return
+                val group = groups.first()
+                if (group.length <= 0) return
+                selector.parameters = selector.buildUponParameters()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                    .setOverrideForType(
+                        TrackSelectionOverride(group.mediaTrackGroup, listOf(0)),
+                    )
+                    .build()
+            }
+            ensureAudio(p.currentTracks)
+            val listener = object : Player.Listener {
+                override fun onTracksChanged(tracks: Tracks) = ensureAudio(tracks)
+            }
+            p.addListener(listener)
+            onDispose { p.removeListener(listener) }
+        }
+    }
     val latestPlayer by rememberUpdatedState(player)
     // Transport rides CastPlayer once media is committed — settleReady alone
     // left mid-handoff scrubs on the phone while the TV already had the item.
