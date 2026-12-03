@@ -38,9 +38,9 @@ val KittyOutline = Color(0xFF232833)
 val KittyOutlineSoft = Color(0xFF232833)
 
 /** Selected controls are solid white with ink text. No hue accent. */
-val KittyAccent = Color(0xFFF97316)
-val KittyAccentGlow = Color(0xFFFB923C)
-val KittyOnAccent = Color(0xFFFFFFFF)
+val KittyAccent = Color.White
+val KittyAccentGlow = Color.White
+val KittyOnAccent = Color.Black
 
 val KittyNavPillSurface = Color(0xFF0B0E14)
 val KittyNavPillBorder = Color(0xFF232833)

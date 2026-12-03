@@ -121,7 +121,7 @@ fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = com
             else -> 1f
         },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
+            dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "press",

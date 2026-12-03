@@ -284,10 +284,10 @@ internal fun AniFusePlayerChrome(
                     )
                     PlayerStatusChip(label = episodeLine.trim(), dot = Color(0xFF3DDC84))
                     if (speedPart != null) {
-                        PlayerStatusChip(label = speedPart, dot = Color(0xFFF97316))
+                        PlayerStatusChip(label = speedPart, dot = Color.White)
                     }
                     if (sleepPart != null) {
-                        PlayerStatusChip(label = sleepPart, dot = Color(0xFFF97316))
+                        PlayerStatusChip(label = sleepPart, dot = Color.White)
                     }
                     if (!audioPill.isNullOrBlank() && onAudio != null) {
                         // Audio is a first-class control, not a Settings detour.
@@ -302,7 +302,7 @@ internal fun AniFusePlayerChrome(
                         // Sources: tap it to switch provider, quality or audio.
                         PlayerStatusChip(
                             label = statusPill.trim(),
-                            dot = Color(0xFFF97316),
+                            dot = Color.White,
                             onClick = onSources,
                         )
                     }

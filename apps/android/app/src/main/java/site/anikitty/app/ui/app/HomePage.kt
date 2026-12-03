@@ -87,6 +87,7 @@ import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.watchedAgo
 import site.anikitty.app.ui.components.HeroBanner
 import site.anikitty.app.ui.components.StageProgressBar
+import site.anikitty.app.ui.components.stageArrive
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.components.StageSlider
 import site.anikitty.app.ui.components.KittyImage
@@ -1460,7 +1461,8 @@ internal fun HomeLatestEpisodes(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = if (inset) 16.dp else 0.dp)
-            .padding(top = 22.dp),
+            .padding(top = 22.dp)
+            .stageArrive(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

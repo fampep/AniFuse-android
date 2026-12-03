@@ -60,17 +60,7 @@ fun Modifier.kittyGlassField(shape: Shape = KittyGlassShapeTight): Modifier = th
 fun Modifier.kittyGlassMirror(
     shape: Shape = KittyGlassShape,
     elevation: Dp = 12.dp,
-): Modifier = this
-    .shadow(
-        elevation = elevation,
-        shape = shape,
-        clip = false,
-        ambientColor = Color.Black.copy(alpha = 0.52f),
-        spotColor = Color.Black.copy(alpha = 0.36f),
-    )
-    .clip(shape)
-    .background(KittyGlassStrong)
-    .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
+): Modifier = kittyGlass(shape = shape, elevated = elevation > 8.dp)
 
 /** Floating chrome capsule used by the home bar and glass sheets. */
 fun Modifier.kittyFloatingChrome(
@@ -89,24 +79,11 @@ fun Modifier.kittyFloatingChrome(
     .background(
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.08f),
                 Color.Transparent,
-                Color.White.copy(alpha = 0.04f),
             ),
         ),
     )
-    // Specular top edge — every floating capsule reads as a lit pane of glass.
-    .drawBehind {
-        val inset = 10.dp.toPx()
-        if (size.width > inset * 2f) {
-            drawLine(
-                color = Color.White.copy(alpha = 0.22f),
-                start = Offset(inset, 1.dp.toPx()),
-                end = Offset(size.width - inset, 1.dp.toPx()),
-                strokeWidth = 1.dp.toPx(),
-            )
-        }
-    }
     .border(0.5.dp, KittyChromeStroke, shape)
 
 /**
@@ -148,50 +125,26 @@ fun KittyAtmosphere(modifier: Modifier = Modifier) {
             .then(
                 if (glass) {
                     Modifier.drawBehind {
-                        // Website atmosphere: warm bloom at the top and a
-                        // faint cool glow to the right, over the dark lift.
                         drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFFF97316).copy(alpha = 0.14f),
+                                    Color.White.copy(alpha = 0.07f),
                                     Color.Transparent,
                                 ),
-                                center = Offset(size.width * 0.5f, size.height * 0.04f),
-                                radius = size.width * 0.85f,
-                            ),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFFF97316).copy(alpha = 0.07f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.88f, size.height * 0.28f),
-                                radius = size.width * 0.55f,
+                                center = Offset(size.width * 0.5f, size.height * 0.02f),
+                                radius = size.width * 0.7f,
                             ),
                         )
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.030f),
                                     Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = size.height * 0.28f,
-                            ),
-                        )
-                        // Bottom vignette so the floating dock sits on ink, not flat grey.
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.60f),
+                                    Color.Black.copy(alpha = 0.55f),
                                 ),
                                 startY = size.height * 0.72f,
                                 endY = size.height,
                             ),
                         )
-                        // Hairline horizon under the status area.
                         drawLine(
                             color = Color.White.copy(alpha = 0.05f),
                             start = Offset(0f, size.height * 0.02f),

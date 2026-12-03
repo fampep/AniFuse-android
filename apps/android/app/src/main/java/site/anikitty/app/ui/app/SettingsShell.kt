@@ -160,7 +160,7 @@ internal fun LookSettings(
     ) {
         Text("Appearance", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Text(
-            "AniFuse — Discover. Stream. Enjoy. The default theme is black and white. Anime artwork is the only colour.",
+            "AniFuse stays black and white. Artwork is the only colour. Glass is only on the dock and cards.",
             color = palette.muted,
             fontSize = 13.sp,
         )
