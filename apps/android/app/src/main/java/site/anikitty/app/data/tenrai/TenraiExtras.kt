@@ -57,12 +57,19 @@ internal data class TenraiVideo(
     val url: String?,
 )
 
+internal data class TenraiLink(
+    val name: String,
+    val url: String,
+)
+
 internal data class TenraiExtras(
     val themes: TenraiThemes?,
     val stats: TenraiStats?,
     val recommendations: List<TenraiRecommendation>,
     val staff: List<TenraiStaffEntry> = emptyList(),
     val videos: List<TenraiVideo> = emptyList(),
+    val links: List<TenraiLink> = emptyList(),
+    val pictures: List<String> = emptyList(),
 )
 
 /**
@@ -99,12 +106,20 @@ internal object TenraiExtrasStore {
                 val videosTask = async {
                     runCatching { fetchVideos(malId) }.getOrDefault(emptyList())
                 }
+                val linksTask = async {
+                    runCatching { fetchLinks(malId) }.getOrDefault(emptyList())
+                }
+                val picturesTask = async {
+                    runCatching { fetchPictures(malId) }.getOrDefault(emptyList())
+                }
                 val extras = TenraiExtras(
                     themes = themesTask.await(),
                     stats = statsTask.await(),
                     recommendations = recsTask.await(),
                     staff = staffTask.await(),
                     videos = videosTask.await(),
+                    links = linksTask.await(),
+                    pictures = picturesTask.await(),
                 )
                 if (extras.themes != null || extras.stats != null || extras.staff.isNotEmpty()) {
                     cache[malId] = System.currentTimeMillis() to extras
@@ -233,6 +248,42 @@ internal object TenraiExtrasStore {
                 youtubeId = youtubeId,
                 url = url,
             )
+        }
+        return out
+    }
+
+    private fun fetchLinks(malId: Int): List<TenraiLink> {
+        val body = get("$BASE/anime/$malId/external") ?: return emptyList()
+        val rows = body.optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<TenraiLink>(rows.length())
+        for (i in 0 until rows.length()) {
+            if (out.size >= 6) break
+            val row = rows.optJSONObject(i) ?: continue
+            val name = row.optString("name").trim()
+            val url = row.optString("url").trim()
+            if (name.isEmpty() || url.isEmpty()) continue
+            out += TenraiLink(name = name, url = url)
+        }
+        return out
+    }
+
+    private fun fetchPictures(malId: Int): List<String> {
+        val body = get("$BASE/anime/$malId/pictures") ?: return emptyList()
+        val rows = body.optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<String>(rows.length())
+        for (i in 0 until rows.length()) {
+            if (out.size >= 10) break
+            val row = rows.optJSONObject(i) ?: continue
+            val url = row.optJSONObject("jpg")
+                ?.optString("large_image_url")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: row.optJSONObject("jpg")
+                    ?.optString("image_url")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                ?: continue
+            out += url
         }
         return out
     }

@@ -34,11 +34,11 @@ internal object TenraiTopStore {
 
     suspend fun byPopularity(limit: Int = 12): List<TenraiTopItem> = chart("bypopularity", limit)
 
-    suspend fun chart(filter: String, limit: Int = 36): List<TenraiTopItem> =
-        load("filter=$filter", "chart:$filter:$limit", limit)
+    suspend fun chart(filter: String, limit: Int = 25, page: Int = 1): List<TenraiTopItem> =
+        load("filter=$filter&page=$page", "chart:$filter:$limit:$page", limit)
 
-    suspend fun topMovies(limit: Int = 36): List<TenraiTopItem> =
-        load("type=movie", "movies:$limit", limit)
+    suspend fun topMovies(limit: Int = 25, page: Int = 1): List<TenraiTopItem> =
+        load("type=movie&page=$page", "movies:$limit:$page", limit)
 
     private suspend fun load(query: String, key: String, limit: Int): List<TenraiTopItem> {
         if (limit <= 0) return emptyList()

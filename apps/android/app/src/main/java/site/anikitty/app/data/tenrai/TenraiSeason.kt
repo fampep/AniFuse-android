@@ -46,16 +46,16 @@ internal object TenraiSeasonStore {
         return load(today.year, season)
     }
 
-    suspend fun load(year: Int, season: String): TenraiSeason? {
+    suspend fun load(year: Int, season: String, page: Int = 1): TenraiSeason? {
         val seasonKey = season.lowercase(Locale.US)
-        val key = "$year-$seasonKey"
+        val key = "$year-$seasonKey:$page"
         cache[key]?.let { (at, value) ->
             if (System.currentTimeMillis() - at <= TTL_MS) return value
             cache.remove(key)
         }
         return withContext(Dispatchers.IO) {
             val request = Request.Builder()
-                .url("$BASE/seasons/$year/$seasonKey?limit=24&sfw")
+                .url("$BASE/seasons/$year/$seasonKey?limit=24&page=$page&sfw")
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/json")
                 .build()

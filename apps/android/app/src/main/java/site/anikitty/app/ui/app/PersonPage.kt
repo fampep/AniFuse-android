@@ -388,8 +388,12 @@ internal fun PeopleSearchPage(
     val palette = LocalKittyPalette.current
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TenraiPersonSummary>>(emptyList()) }
+    var top by remember { mutableStateOf<List<TenraiPersonSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        top = runCatching { TenraiPeople.top(28) }.getOrDefault(emptyList())
+    }
     LaunchedEffect(query) {
         val q = query.trim()
         if (q.length < 2) {
@@ -444,49 +448,66 @@ internal fun PeopleSearchPage(
                         modifier = Modifier.padding(16.dp),
                     )
                 }
-            } else {
-                items(results, key = { it.malId }) { person ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 3.dp)
-                            .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
-                            .clickable { onOpenPerson(person.malId) }
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        KittyImage(
-                            url = person.imageUrl,
-                            contentDescription = person.name,
-                            widthPx = 160,
-                            heightPx = 160,
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                person.name,
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                            )
-                            val meta = listOfNotNull(
-                                person.birthday?.take(10),
-                                person.favorites?.let { "★ ${compactPersonCount(it)}" },
-                            ).joinToString(" · ")
-                            if (meta.isNotEmpty()) {
-                                Text(
-                                    meta,
-                                    color = palette.muted,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
+            } else if (!searched) {
+                if (top.isNotEmpty()) {
+                    item(key = "people-top-head") {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            KittySectionHeading("Top voice actors", padded = false)
                         }
                     }
+                    items(top, key = { "top-${it.malId}" }) { person ->
+                        PersonResultRow(person) { onOpenPerson(person.malId) }
+                    }
                 }
+            } else {
+                items(results, key = { it.malId }) { person ->
+                    PersonResultRow(person) { onOpenPerson(person.malId) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonResultRow(person: TenraiPersonSummary, onOpen: () -> Unit) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp)
+            .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
+            .clickable(onClick = onOpen)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KittyImage(
+            url = person.imageUrl,
+            contentDescription = person.name,
+            widthPx = 160,
+            heightPx = 160,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                person.name,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+            )
+            val meta = listOfNotNull(
+                person.birthday?.take(10),
+                person.favorites?.let { "★ ${compactPersonCount(it)}" },
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
     }

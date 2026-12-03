@@ -87,6 +87,36 @@ internal object TenraiPeople {
         }
     }
 
+    suspend fun top(limit: Int = 28): List<TenraiPersonSummary> {
+        val key = "top:$limit"
+        searches[key]?.let { (at, value) ->
+            if (System.currentTimeMillis() - at <= TTL_MS) return value
+            searches.remove(key)
+        }
+        return withContext(Dispatchers.IO) {
+            val body = get("$BASE/top/people?limit=$limit&page=1") ?: return@withContext emptyList()
+            val rows = runCatching { JSONObject(body).optJSONArray("data") }
+                .getOrNull() ?: return@withContext emptyList()
+            val out = ArrayList<TenraiPersonSummary>(rows.length())
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val malId = row.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
+                val name = row.optString("name").trim()
+                if (name.isEmpty()) continue
+                out += TenraiPersonSummary(
+                    malId = malId,
+                    name = name,
+                    imageUrl = personImage(row),
+                    favorites = row.optInt("favorites", 0).takeIf { it > 0 },
+                    birthday = row.optString("birthday").trim()
+                        .takeIf { it.isNotEmpty() && !it.equals("null", true) },
+                )
+            }
+            searches[key] = System.currentTimeMillis() to out
+            out
+        }
+    }
+
     suspend fun full(malId: Int): TenraiPersonFull? {
         if (malId <= 0) return null
         people[malId]?.let { (at, value) ->

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -96,21 +97,22 @@ internal fun BrowsePage(
     var seasonKey by remember { mutableStateOf(thisSeason) }
     var seasonYear by remember { mutableIntStateOf(thisYear) }
     var seasonLabel by remember { mutableStateOf("") }
+    var page by remember { mutableIntStateOf(1) }
 
-    LaunchedEffect(selected, reload, seasonKey, seasonYear) {
+    LaunchedEffect(selected, reload, seasonKey, seasonYear, page) {
         loading = true
         error = null
-        items = runCatching {
+        val fresh = runCatching {
             val malIds = if (selected == "season") {
-                val season = TenraiSeasonStore.load(seasonYear, seasonKey)
+                val season = TenraiSeasonStore.load(seasonYear, seasonKey, page)
                     ?: return@runCatching emptyList()
-                seasonLabel = season.label
+                if (page == 1) seasonLabel = season.label
                 season.items.map { it.malId }
             } else {
                 val rows = if (selected == "movies") {
-                    TenraiTopStore.topMovies(36)
+                    TenraiTopStore.topMovies(25, page)
                 } else {
-                    TenraiTopStore.chart(selected, 36)
+                    TenraiTopStore.chart(selected, 25, page)
                 }
                 rows.map { it.malId }
             }
@@ -118,6 +120,7 @@ internal fun BrowsePage(
             val byMal = mapped.associateBy { it.malId }
             malIds.mapNotNull { byMal[it] }
         }.onFailure { error = "Couldn't load this chart." }.getOrDefault(emptyList())
+        items = if (page == 1) fresh else (items + fresh).distinctBy { it.id }
         loading = false
     }
 
@@ -184,7 +187,12 @@ internal fun BrowsePage(
                 SpaceChip(
                     label = option.label,
                     selected = option.key == selected,
-                    onClick = { if (option.key != selected) selected = option.key },
+                    onClick = {
+                        if (option.key != selected) {
+                            selected = option.key
+                            page = 1
+                        }
+                    },
                 )
             }
         }
@@ -202,7 +210,12 @@ internal fun BrowsePage(
                             if (it.isLowerCase()) it.titlecase(java.util.Locale.US) else it.toString()
                         },
                         selected = key == seasonKey,
-                        onClick = { if (key != seasonKey) seasonKey = key },
+                        onClick = {
+                            if (key != seasonKey) {
+                                seasonKey = key
+                                page = 1
+                            }
+                        },
                     )
                 }
             }
@@ -218,7 +231,12 @@ internal fun BrowsePage(
                     SpaceChip(
                         label = "$year",
                         selected = year == seasonYear,
-                        onClick = { if (year != seasonYear) seasonYear = year },
+                        onClick = {
+                            if (year != seasonYear) {
+                                seasonYear = year
+                                page = 1
+                            }
+                        },
                     )
                 }
             }
@@ -248,6 +266,20 @@ internal fun BrowsePage(
             ) {
                 items(items, key = { it.id }) { anime ->
                     SearchPoster(anime, null) { onOpen(anime) }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        SpaceChip(
+                            label = if (loading) "Loading…" else "Load more",
+                            selected = false,
+                            onClick = { if (!loading) page++ },
+                        )
+                    }
                 }
             }
         }

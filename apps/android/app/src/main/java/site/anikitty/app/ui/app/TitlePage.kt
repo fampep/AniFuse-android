@@ -130,6 +130,7 @@ import site.anikitty.app.data.tenrai.TenraiExtrasStore
 import site.anikitty.app.data.tenrai.TenraiStats
 import site.anikitty.app.data.tenrai.TenraiStaffEntry
 import site.anikitty.app.data.tenrai.TenraiThemes
+import site.anikitty.app.data.tenrai.TenraiLink
 import site.anikitty.app.data.tenrai.TenraiVideo
 import site.anikitty.app.data.tenrai.TenraiReview
 import site.anikitty.app.data.tenrai.TenraiReviews
@@ -1263,6 +1264,12 @@ internal fun TitleStage(
                     MalVideoRow(malVideos, onOpenUrl)
                 }
             }
+            val malPictures = tenraiExtras?.pictures.orEmpty()
+            if (detailTab == "details" && malPictures.isNotEmpty()) {
+                item(key = "mal-pictures", contentType = "gallery") {
+                    MalPictureStrip(malPictures, onOpenUrl)
+                }
+            }
             val gallery = galleryTiles(art)
             if (gallery.size > 1) {
                 item(key = "gallery", contentType = "gallery") {
@@ -1441,7 +1448,12 @@ internal fun TitleStage(
                 }
             }
             if (detailTab == "details") item(key = "links", contentType = "links") {
-                LinkRow(detail, art, onOpenUrl)
+                LinkRow(
+                    detail = detail,
+                    art = art,
+                    onOpenUrl = onOpenUrl,
+                    external = tenraiExtras?.links.orEmpty(),
+                )
             }
             if (detailTab == "comments") item(key = "comments", contentType = "comments") {
                 CommentsSection(
@@ -3696,6 +3708,38 @@ private fun MalVideoRow(videos: List<TenraiVideo>, onOpenUrl: (String) -> Unit) 
 }
 
 @Composable
+private fun MalPictureStrip(pictures: List<String>, onOpenUrl: (String) -> Unit) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
+        KittySectionHeading(title = "Pictures", padded = false)
+        Spacer(Modifier.height(KittySpace.sm))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            pictures.forEach { url ->
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(200.dp)
+                        .height(120.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .spacePress { onOpenUrl(url) },
+                )
+            }
+        }
+        Text(
+            "Artwork · MyAnimeList",
+            color = palette.muted.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+@Composable
 private fun ThemeLine(label: String, text: String) {
     val palette = LocalKittyPalette.current
     Row(
@@ -3985,7 +4029,12 @@ private fun CharacterMalSheet(
 }
 
 @Composable
-private fun LinkRow(detail: AnimeSummary, art: TitleArt?, onOpenUrl: (String) -> Unit) {
+private fun LinkRow(
+    detail: AnimeSummary,
+    art: TitleArt?,
+    onOpenUrl: (String) -> Unit,
+    external: List<TenraiLink> = emptyList(),
+) {
     val palette = LocalKittyPalette.current
     val mal = detail.malId?.takeIf { it > 0 } ?: art?.malId?.takeIf { it > 0 }
     Column(
@@ -4022,6 +4071,13 @@ private fun LinkRow(detail: AnimeSummary, art: TitleArt?, onOpenUrl: (String) ->
                     label = "MyAnimeList",
                     selected = false,
                     onClick = { onOpenUrl("https://myanimelist.net/anime/$id") },
+                )
+            }
+            external.forEach { link ->
+                SpaceChip(
+                    label = link.name.take(22),
+                    selected = false,
+                    onClick = { onOpenUrl(link.url) },
                 )
             }
             art?.tmdbId?.takeIf { it > 0 }?.let { id ->
