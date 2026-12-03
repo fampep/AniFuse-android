@@ -45,7 +45,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -272,28 +271,17 @@ fun KittySectionHeading(
             }
         }
         if (onMore != null) {
-            Row(
+            Text(
+                "See all",
+                color = LocalKittyPalette.current.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 36.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clearAndSetSemantics { contentDescription = "See all $title" }
-                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
                     .spacePress(onMore)
-                    .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "See All",
-                    color = LocalKittyPalette.current.text,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = LocalKittyPalette.current.text,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+                    .padding(start = 8.dp),
+            )
         }
     }
 }

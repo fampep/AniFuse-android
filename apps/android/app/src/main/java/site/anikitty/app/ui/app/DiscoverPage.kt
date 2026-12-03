@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -834,7 +835,16 @@ private fun TenraiSeasonRail(
                 )
             }
             if (onMore != null) {
-                SpaceChip(label = "See all", selected = false, onClick = onMore)
+                Text(
+                    "See all",
+                    color = palette.muted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .spacePress(onMore)
+                        .padding(start = 8.dp),
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
