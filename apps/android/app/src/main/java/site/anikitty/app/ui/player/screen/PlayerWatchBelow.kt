@@ -114,17 +114,6 @@ internal fun PlayerWatchBelow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    if (!isMovie && onPickEpisode != null && episode < total) {
-                        Text(
-                            "Next",
-                            color = palette.text,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .spacePress { onPickEpisode(episode + 1) }
-                                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
-                        )
-                    }
                     Text(
                         "Fullscreen",
                         color = palette.muted,

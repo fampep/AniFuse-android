@@ -169,7 +169,10 @@ internal fun EpisodeSelectorPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(
+                horizontal = if (showNowPlaying) 14.dp else 16.dp,
+                vertical = if (showNowPlaying) 8.dp else 0.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (showNowPlaying) {
@@ -263,31 +266,54 @@ internal fun EpisodeSelectorPanel(
         }
         }
 
-        Text(
-            "Episodes",
-            color = PlayerChrome.Paper,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlayerDockSegment(
-                options = listOf("grid" to "Grid", "stills" to "Stills"),
-                selected = if (showStills) "stills" else "grid",
-                onSelect = { showStills = it == "stills" },
-            )
-            PlayerFilterChip(
-                label = when {
+        if (!showNowPlaying) {
+            WatchEpisodeLine(
+                total = total,
+                rangeCount = rangeCount,
+                browseRange = browseRange,
+                onSelectRange = { browseRange = it },
+                showStills = showStills,
+                onShowStills = { showStills = it },
+                filtersLabel = when {
                     filtersOpen -> "Done"
                     hideFiller -> "Filters 1"
                     else -> "Filters"
                 },
-                selected = filtersOpen || hideFiller,
-                onClick = { filtersOpen = !filtersOpen },
+                filtersOn = filtersOpen || hideFiller,
+                onFilters = { filtersOpen = !filtersOpen },
+                onNext = if (episode < total) {
+                    { onPick(episode + 1) }
+                } else {
+                    null
+                },
             )
+        } else {
+            Text(
+                "Episodes",
+                color = PlayerChrome.Paper,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerDockSegment(
+                    options = listOf("grid" to "Grid", "stills" to "Stills"),
+                    selected = if (showStills) "stills" else "grid",
+                    onSelect = { showStills = it == "stills" },
+                )
+                PlayerFilterChip(
+                    label = when {
+                        filtersOpen -> "Done"
+                        hideFiller -> "Filters 1"
+                        else -> "Filters"
+                    },
+                    selected = filtersOpen || hideFiller,
+                    onClick = { filtersOpen = !filtersOpen },
+                )
+            }
         }
         if (filtersOpen) {
             if (fillerEpisodes.isNotEmpty()) {
@@ -368,31 +394,14 @@ internal fun EpisodeSelectorPanel(
         }
         }
 
-        if (rangeCount > 1) {
-            val rangeListState = rememberLazyListState()
-            LaunchedEffect(browseRange, rangeCount) {
-                rangeListState.animateScrollToItem(
-                    browseRange.coerceIn(0, (rangeCount - 1).coerceAtLeast(0)),
-                )
-            }
-            LazyRow(
-                state = rangeListState,
+        if (showNowPlaying && rangeCount > 1) {
+            EpisodeRangeRow(
+                total = total,
+                rangeCount = rangeCount,
+                browseRange = browseRange,
+                onSelect = { browseRange = it },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    count = rangeCount,
-                    key = { it },
-                ) { index ->
-                    val start = index * EpisodePageSize + 1
-                    val end = minOf(total, start + EpisodePageSize - 1)
-                    PlayerFilterChip(
-                        label = "$start–$end",
-                        selected = browseRange == index,
-                        onClick = { browseRange = index },
-                    )
-                }
-            }
+            )
         }
 
         if (!showStills) {
@@ -442,28 +451,122 @@ private fun PlayerDockSegment(
     selected: String,
     onSelect: (String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(999.dp)
     Row(
-        modifier = Modifier
-            .kittyGlassRail(shape = shape, elevation = 0.dp)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { (key, label) ->
-            val on = selected == key
-            Text(
-                label,
-                color = if (on) PlayerChrome.Ink else PlayerChrome.Faint,
-                fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = 12.sp,
-                maxLines = 1,
-                modifier = Modifier
-                    .playerFocusCue(shape)
-                    .clip(shape)
-                    .background(if (on) PlayerChrome.Accent else Color.Transparent)
-                    .clickable { onSelect(key) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            PlayerFilterChip(
+                label = label,
+                selected = selected == key,
+                onClick = { onSelect(key) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WatchEpisodeLine(
+    total: Int,
+    rangeCount: Int,
+    browseRange: Int,
+    onSelectRange: (Int) -> Unit,
+    showStills: Boolean,
+    onShowStills: (Boolean) -> Unit,
+    filtersLabel: String,
+    filtersOn: Boolean,
+    onFilters: () -> Unit,
+    onNext: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (rangeCount > 1) {
+            EpisodeRangeRow(
+                total = total,
+                rangeCount = rangeCount,
+                browseRange = browseRange,
+                onSelect = onSelectRange,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        WatchLineAction(
+            label = "Grid",
+            emphasized = !showStills,
+            onClick = { onShowStills(false) },
+        )
+        WatchLineAction(
+            label = "Stills",
+            emphasized = showStills,
+            onClick = { onShowStills(true) },
+        )
+        WatchLineAction(
+            label = filtersLabel,
+            emphasized = filtersOn,
+            onClick = onFilters,
+        )
+        if (onNext != null) {
+            WatchLineAction(
+                label = "Next",
+                emphasized = true,
+                onClick = onNext,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WatchLineAction(
+    label: String,
+    emphasized: Boolean,
+    onClick: () -> Unit,
+) {
+    Text(
+        label,
+        color = if (emphasized) PlayerChrome.Paper else PlayerChrome.Faint,
+        fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
+        fontSize = 12.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .heightIn(min = 32.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun EpisodeRangeRow(
+    total: Int,
+    rangeCount: Int,
+    browseRange: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val rangeListState = rememberLazyListState()
+    LaunchedEffect(browseRange, rangeCount) {
+        rangeListState.animateScrollToItem(
+            browseRange.coerceIn(0, (rangeCount - 1).coerceAtLeast(0)),
+        )
+    }
+    LazyRow(
+        state = rangeListState,
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+    ) {
+        items(count = rangeCount, key = { it }) { index ->
+            val start = index * EpisodePageSize + 1
+            val end = minOf(total, start + EpisodePageSize - 1)
+            PlayerFilterChip(
+                label = "$start–$end",
+                selected = browseRange == index,
+                onClick = { onSelect(index) },
+                compact = compact,
             )
         }
     }
@@ -474,6 +577,7 @@ private fun PlayerFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    compact: Boolean = false,
 ) {
     val shape = RoundedCornerShape(999.dp)
     Text(
@@ -483,7 +587,7 @@ private fun PlayerFilterChip(
         fontSize = 12.sp,
         maxLines = 1,
         modifier = Modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = if (compact) 32.dp else 40.dp)
             .playerFocusCue(shape)
             .clip(shape)
             .background(if (selected) PlayerChrome.Accent else Color.White.copy(alpha = 0.08f))
@@ -493,7 +597,10 @@ private fun PlayerFilterChip(
                 shape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(
+                horizontal = if (compact) 10.dp else 14.dp,
+                vertical = if (compact) 4.dp else 8.dp,
+            ),
     )
 }
 
