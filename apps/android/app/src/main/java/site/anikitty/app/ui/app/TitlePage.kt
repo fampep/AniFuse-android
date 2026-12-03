@@ -234,12 +234,7 @@ internal fun TitleStage(
     var backdropIndex by remember(detail.id) { mutableStateOf(0) }
     var episodeSheet by remember(detail.id) { mutableStateOf<EpisodeSlide?>(null) }
     var listSheet by remember(detail.id) { mutableStateOf(false) }
-    var detailTab by rememberSaveable(detail.id) {
-        mutableStateOf(if (openCommentsTab) "comments" else "episodes")
-    }
-    LaunchedEffect(openCommentsTab, detail.id) {
-        if (openCommentsTab) detailTab = "comments"
-    }
+    var detailTab by rememberSaveable(detail.id) { mutableStateOf("details") }
     var episodeDetail by remember(detail.id) { mutableStateOf<EpisodeDetail?>(null) }
     var tmdbPersonId by remember(detail.id) { mutableStateOf<Int?>(null) }
     var personProfile by remember(detail.id) { mutableStateOf<PersonProfile?>(null) }
@@ -305,8 +300,7 @@ internal fun TitleStage(
         tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
     }
     var tenraiExtras by remember(detail.id) { mutableStateOf<TenraiExtras?>(null) }
-    LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "details" && detailTab != "recommendations") return@LaunchedEffect
+    LaunchedEffect(detail.id, detail.malId) {
         if (tenraiExtras != null) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiExtras = runCatching { TenraiExtrasStore.load(malId) }.getOrNull()
@@ -314,22 +308,22 @@ internal fun TitleStage(
     var themeClips by remember(detail.id) { mutableStateOf<List<AnimeThemeClip>>(emptyList()) }
     var themeTried by remember(detail.id) { mutableStateOf(false) }
     var playingTheme by remember(detail.id) { mutableStateOf<AnimeThemeClip?>(null) }
-    LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "details" || themeTried) return@LaunchedEffect
+    LaunchedEffect(detail.id, detail.malId) {
+        if (themeTried) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
         themeTried = true
         themeClips = runCatching { AnimeThemesClient.themes(malId) }.getOrDefault(emptyList())
     }
-    LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "characters" || tenraiCharacters.isNotEmpty()) {
+    LaunchedEffect(detail.id, detail.malId) {
+        if (tenraiCharacters.isNotEmpty()) {
             return@LaunchedEffect
         }
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiCharacters = runCatching { TenraiCharacters.load(malId) }
             .getOrDefault(emptyList())
     }
-    LaunchedEffect(detail.id, detailTab, detail.malId) {
-        if (detailTab != "reviews" || tenraiReviews != null || reviewsLoading) {
+    LaunchedEffect(detail.id, detail.malId) {
+        if (tenraiReviews != null || reviewsLoading) {
             return@LaunchedEffect
         }
         val malId = detail.malId ?: return@LaunchedEffect
@@ -453,15 +447,6 @@ internal fun TitleStage(
     }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val density = LocalDensity.current
-    var pendingTabJump by remember(detail.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(pendingTabJump, detailTab, television) {
-        val target = pendingTabJump ?: return@LaunchedEffect
-        if (target != detailTab) return@LaunchedEffect
-        pendingTabJump = null
-        // Items before the tab bar: hero, play, overview (phone only).
-        val index = if (television) 1 else 3
-        runCatching { listState.animateScrollToItem(index) }
-    }
     val stuck by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120
@@ -1141,56 +1126,7 @@ internal fun TitleStage(
                 )
             }
             }
-            stickyHeader(key = "detail-tabs") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (stuck) {
-                                Modifier.windowInsetsPadding(WindowInsets.statusBars)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    palette.page.copy(alpha = 0.97f),
-                                    palette.page.copy(alpha = 0.90f),
-                                    palette.page.copy(alpha = 0f),
-                                ),
-                            ),
-                        )
-                        .padding(top = if (stuck) 54.dp else 0.dp),
-                ) {
-                    TitleSectionTabs(
-                        selected = detailTab,
-                        onSelect = {
-                            if (it != detailTab) pendingTabJump = it
-                            detailTab = it
-                        },
-                        episodeCount = maxEp,
-                    )
-                    if (!movie && seriesFraction > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 22.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.accent.copy(alpha = 0.18f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(seriesFraction.coerceIn(0.02f, 1f))
-                                    .background(palette.accent),
-                            )
-                        }
-                    }
-                }
-            }
-            if (detailTab == "episodes") item(key = "episodes", contentType = "episodes") {
+            item(key = "episodes", contentType = "episodes") {
                 if (detailLoading && episodeSlides.size <= 1 && detail.streamingEpisodes.isEmpty()) {
                     Column {
                         KittySectionHeading(title = "Episodes")
@@ -1232,7 +1168,105 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (detailTab == "characters") item(key = "characters", contentType = "people") {
+            if (related.isNotEmpty()) {
+                item(key = "related", contentType = "posters") {
+                    PosterLane(
+                        title = "Related",
+                        cards = related.map { rel ->
+                            LaneCard(rel.id, rel.title, rel.coverImageUrl, rel.relationType.uppercase()) {
+                                onOpenRelation(rel)
+                            }
+                        },
+                    )
+                }
+            }
+            val picks = detail.recommendations.filter { it.id != detail.id }
+            val fromTmdb = art?.suggestions.orEmpty().filter { suggestion ->
+                suggestion.anilistId != detail.id && picks.none { it.id == suggestion.anilistId }
+            }
+            if (picks.isNotEmpty() || fromTmdb.isNotEmpty()) {
+                item(key = "recs", contentType = "posters") {
+                    PosterLane(
+                        title = "More like this",
+                        cards = picks.map { rec ->
+                            LaneCard(rec.id, rec.title, rec.coverImageUrl, rec.seasonLabel()) {
+                                onOpenRelated(rec)
+                            }
+                        } + fromTmdb.map { rec ->
+                            LaneCard(rec.anilistId, rec.title, rec.posterUrl, "TMDB") {
+                                onOpenRelated(
+                                    AnimeSummary(
+                                        id = rec.anilistId,
+                                        title = rec.title,
+                                        coverImageUrl = rec.posterUrl,
+                                        episodes = null,
+                                        format = null,
+                                        averageScore = null,
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            val malRecs = tenraiExtras?.recommendations.orEmpty()
+            if (malRecs.isNotEmpty()) {
+                item(key = "mal-recs", contentType = "posters") {
+                    PosterLane(
+                        title = "MAL users recommend",
+                        cards = malRecs.map { rec ->
+                            LaneCard(
+                                rec.malId,
+                                rec.title,
+                                rec.imageUrl,
+                                rec.votes?.let { "$it votes" } ?: "MAL",
+                            ) {
+                                onOpenMalTitle(rec.malId)
+                            }
+                        },
+                    )
+                }
+            }
+            if (!art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
+                item(key = "collection", contentType = "posters") {
+                    PosterLane(
+                        title = art?.collectionName ?: "Collection",
+                        cards = art?.collectionItems.orEmpty().map { rec ->
+                            LaneCard(rec.anilistId, rec.title, rec.posterUrl, "Collection") {
+                                if (rec.anilistId > 0) {
+                                    onOpenRelated(
+                                        AnimeSummary(
+                                            id = rec.anilistId,
+                                            title = rec.title,
+                                            coverImageUrl = rec.posterUrl,
+                                            episodes = null,
+                                            format = null,
+                                            averageScore = null,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+            if (
+                related.isEmpty() &&
+                art?.collectionItems.isNullOrEmpty() &&
+                detail.recommendations.none { it.id != detail.id } &&
+                art?.suggestions.isNullOrEmpty() &&
+                tenraiExtras?.recommendations.isNullOrEmpty()
+            ) {
+                item(key = "recs-empty", contentType = "note") {
+                    Text(
+                        "No recommendations yet.",
+                        color = palette.muted,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md),
+                    )
+                }
+            }
+            item(key = "characters", contentType = "people") {
                 TitleCharacterGrid(
                     people = castWithVoice,
                     loading = detailLoading,
@@ -1361,105 +1395,6 @@ internal fun TitleStage(
                     ProviderRow(art?.providers.orEmpty(), art?.providerLink, onOpenUrl)
                 }
             }
-            if (detailTab == "recommendations" && !art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
-                item(key = "collection", contentType = "posters") {
-                    PosterLane(
-                        title = art?.collectionName ?: "Collection",
-                        cards = art?.collectionItems.orEmpty().map { rec ->
-                            LaneCard(rec.anilistId, rec.title, rec.posterUrl, "Collection") {
-                                if (rec.anilistId > 0) {
-                                    onOpenRelated(
-                                        AnimeSummary(
-                                            id = rec.anilistId,
-                                            title = rec.title,
-                                            coverImageUrl = rec.posterUrl,
-                                            episodes = null,
-                                            format = null,
-                                            averageScore = null,
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-            if (detailTab == "recommendations" && related.isNotEmpty()) {
-                item(key = "related", contentType = "posters") {
-                    PosterLane(
-                        title = "Related",
-                        cards = related.map { rel ->
-                            LaneCard(rel.id, rel.title, rel.coverImageUrl, rel.relationType.uppercase()) {
-                                onOpenRelation(rel)
-                            }
-                        },
-                    )
-                }
-            }
-            val picks = detail.recommendations.filter { it.id != detail.id }
-            val fromTmdb = art?.suggestions.orEmpty().filter { suggestion ->
-                suggestion.anilistId != detail.id && picks.none { it.id == suggestion.anilistId }
-            }
-            if (detailTab == "recommendations" && (picks.isNotEmpty() || fromTmdb.isNotEmpty())) {
-                item(key = "recs", contentType = "posters") {
-                    PosterLane(
-                        title = "More like this",
-                        cards = picks.map { rec ->
-                            LaneCard(rec.id, rec.title, rec.coverImageUrl, rec.seasonLabel()) {
-                                onOpenRelated(rec)
-                            }
-                        } + fromTmdb.map { rec ->
-                            LaneCard(rec.anilistId, rec.title, rec.posterUrl, "TMDB") {
-                                onOpenRelated(
-                                    AnimeSummary(
-                                        id = rec.anilistId,
-                                        title = rec.title,
-                                        coverImageUrl = rec.posterUrl,
-                                        episodes = null,
-                                        format = null,
-                                        averageScore = null,
-                                    ),
-                                )
-                            }
-                        },
-                    )
-                }
-            }
-            val malRecs = tenraiExtras?.recommendations.orEmpty()
-            if (detailTab == "recommendations" && malRecs.isNotEmpty()) {
-                item(key = "mal-recs", contentType = "posters") {
-                    PosterLane(
-                        title = "MAL users recommend",
-                        cards = malRecs.map { rec ->
-                            LaneCard(
-                                rec.malId,
-                                rec.title,
-                                rec.imageUrl,
-                                rec.votes?.let { "$it votes" } ?: "MAL",
-                            ) {
-                                onOpenMalTitle(rec.malId)
-                            }
-                        },
-                    )
-                }
-            }
-            if (
-                detailTab == "recommendations" &&
-                related.isEmpty() &&
-                art?.collectionItems.isNullOrEmpty() &&
-                detail.recommendations.none { it.id != detail.id } &&
-                art?.suggestions.isNullOrEmpty() &&
-                tenraiExtras?.recommendations.isNullOrEmpty()
-            ) {
-                item(key = "recs-empty", contentType = "note") {
-                    Text(
-                        "No recommendations yet.",
-                        color = palette.muted,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md),
-                    )
-                }
-            }
             if (
                 detailTab == "details" &&
                 tenraiExtras?.stats == null &&
@@ -1483,7 +1418,7 @@ internal fun TitleStage(
                     external = tenraiExtras?.links.orEmpty(),
                 )
             }
-            if (detailTab == "comments") item(key = "comments", contentType = "comments") {
+            item(key = "comments", contentType = "comments") {
                 CommentsSection(
                     anilistId = detail.id.toLong(),
                     episode = episode.takeIf { it > 0 },
@@ -1493,7 +1428,7 @@ internal fun TitleStage(
                     preferEpisodeScope = true,
                 )
             }
-            if (detailTab == "reviews") item(key = "reviews", contentType = "reviews") {
+            item(key = "reviews", contentType = "reviews") {
                 TenraiReviewList(
                     reviews = tenraiReviews,
                     loading = reviewsLoading,
@@ -2321,7 +2256,7 @@ private fun Synopsis(text: String) {
     }
 }
 
-/** ani.pm-style fact rows: type, year, episodes, sub/dub counts, status, studio. */
+/** Compact fact rows under the synopsis: type, year, episodes, sub/dub counts, status, studio. */
 @Composable
 private fun TitleInfoFacts(
     detail: AnimeSummary,
@@ -2337,6 +2272,9 @@ private fun TitleInfoFacts(
         availability?.subCount?.takeIf { it > 0 }?.let { add("Subbed" to "$it episodes") }
         availability?.dubCount?.takeIf { it > 0 }?.let { add("Dubbed" to "$it episodes") }
         detail.statusLabel()?.let { add("Status" to it) }
+        detail.genres.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { genres ->
+            add("Genres" to genres.joinToString(", "))
+        }
         detail.studios.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { studios ->
             add("Studio" to studios.joinToString(", "))
         }
@@ -3504,28 +3442,6 @@ private fun AboutAnimeBlock(
                 lineHeight = 19.sp,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
-        }
-        if (detail.genres.isNotEmpty()) {
-            Text(
-                "Genres",
-                color = palette.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                detail.genres.forEach { genre ->
-                    SpaceChip(
-                        label = genre,
-                        selected = false,
-                        onClick = { onOpenGenre(genre) },
-                    )
-                }
-            }
         }
     }
 }
