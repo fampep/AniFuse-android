@@ -6,6 +6,7 @@ package site.anikitty.app.ui.player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerRecoveryTest {
@@ -51,7 +52,7 @@ class PlayerRecoveryTest {
         assertEquals(12_000L, playerRetryDelayMs(9, noJitter))
         repeat(50) {
             val d = playerRetryDelayMs(2)
-            assert(d in 3_000L..3_900L)
+            assertTrue(d in 3_000L..3_900L)
         }
         assertEquals(3, PLAYER_AUTO_RETRY_MAX)
     }
