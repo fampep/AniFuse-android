@@ -4377,159 +4377,54 @@ fun PlayerScreen(
     )
 
     @Composable
-    fun SettingsRoot(compact: Boolean) {
-        val speedValue = if (kotlin.math.abs(playbackSpeed - 1f) < 0.01f) "Normal" else speedLabel(playbackSpeed)
-        PlayerMenuRow(
-            label = "Play Speed",
-            value = speedValue,
-            icon = Icons.Outlined.PlayCircle,
-            showChevron = true,
-            onClick = { panel = PlayerMenuPage.Speed },
-        )
-        PlayerMenuRow(
-            label = "Sources",
-            value = source?.serverName?.takeIf { it.isNotBlank() }
-                ?: source?.label?.takeIf { it.isNotBlank() }
-                ?: if (playlist.isNotEmpty()) "Source ${sourceIndex + 1} of ${playlist.size}" else "None",
-            icon = Icons.Outlined.VideoLibrary,
-            showChevron = true,
-            onClick = {
-                sourcePanelFocus = true
-                panel = PlayerMenuPage.Quality
-            },
-        )
-        PlayerMenuRow(
-            label = "Quality",
-            value = menuQualityValue(qualityLabel),
-            icon = Icons.Outlined.Equalizer,
-            showChevron = true,
-            onClick = {
-                sourcePanelFocus = false
-                panel = PlayerMenuPage.Quality
-            },
-        )
-        PlayerMenuRow(
-            label = "Audio Tracks",
-            value = audioOptions.firstOrNull { it.id == selectedAudioId }?.label
-                ?: audioOptions.firstOrNull { it.selectedByPlayer }?.label
-                ?: if (audio == "dub") "Dub" else "Sub",
-            icon = Icons.Outlined.Translate,
-            showChevron = true,
-            onClick = { panel = PlayerMenuPage.Audio },
-        )
-        PlayerMenuRow(
-            label = "Volume Boost",
-            value = boostLabel(volumeBoost),
-            icon = Icons.AutoMirrored.Outlined.VolumeUp,
-            showChevron = true,
-            onClick = { panel = PlayerMenuPage.Volume },
-        )
-        PlayerMenuRow(
-            label = "Auto-skip intros & outros",
-            icon = Icons.Outlined.SkipNext,
-            selected = autoSkip,
-            onClick = {
-                autoSkip = !autoSkip
-                playerPrefs.edit().putBoolean("auto_skip", autoSkip).apply()
-            },
-        )
-        PlayerMenuSectionLabel("Captions")
-        PlayerMenuRow(
-            label = "Subtitles & style",
-            value = subLabel,
-            icon = Icons.Outlined.ClosedCaption,
-            showChevron = true,
-            onClick = { panel = PlayerMenuPage.Subs },
-        )
-        PlayerMenuSectionLabel("Watch")
-        if (!isMovie && onPickEpisode != null && totalEpisodes > 1) {
-            PlayerMenuRow(
-                label = "Episodes",
-                value = "E$episode",
-                icon = Icons.Outlined.VideoLibrary,
-                showChevron = true,
-                onClick = menuActions.openEpisodes,
-            )
-        }
-        if (onNextEpisode != null && episode < totalEpisodes) {
-            PlayerMenuRow(
-                label = "Next episode",
-                icon = Icons.Outlined.SkipNext,
-                showChevron = true,
-                onClick = menuActions.nextEpisode,
-            )
-        }
-        PlayerMenuRow(
-            label = "Picture",
-            value = resizeLabel(resizeMode),
-            icon = Icons.Outlined.AspectRatio,
-            showChevron = true,
-            onClick = { panel = PlayerMenuPage.Resize },
-        )
-        PlayerMenuRow(
-            label = "Sleep timer",
-            value = sleepLabel(sleepChoice),
-            icon = Icons.Outlined.Bedtime,
-            showChevron = true,
-            onClick = { panel = PlayerMenuPage.Sleep },
-        )
-        PlayerMenuRow(
-            label = "Lock controls",
-            icon = Icons.Outlined.Lock,
-            showChevron = true,
-            onClick = menuActions.lockControls,
-        )
-        if (compact) {
-            PlayerMenuRow(
-                label = "Screenshot",
-                icon = Icons.Outlined.PhotoCamera,
-                showChevron = true,
-                onClick = menuActions.screenshot,
-            )
-            if (!playbackEnded && !castBlocks) {
-                PlayerMenuRow(
-                    label = "Picture in picture",
-                    icon = Icons.Outlined.PictureInPicture,
-                    showChevron = true,
-                    onClick = menuActions.enterPip,
-                )
-            }
-        }
-        PlayerMenuSectionLabel("Help")
-        PlayerMenuRow(
-            label = "Report a problem",
-            showChevron = true,
-            onClick = menuActions.report,
-        )
-    }
-
-    @Composable
     fun PanelContents() {
         val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 840
         when (panel) {
             PlayerMenuPage.None -> Unit
-            PlayerMenuPage.Root -> SettingsRoot(compact)
-            PlayerMenuPage.Speed -> {
-                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
-                    PlayerMenuRow(
-                        label = if (kotlin.math.abs(rate - 1f) < 0.01f) "1.0x" else speedLabel(rate),
-                        selected = kotlin.math.abs(playbackSpeed - rate) < 0.01f,
-                        onClick = { playbackSpeed = rate },
-                    )
-                }
-                PlayerMenuSectionLabel("Display")
-                listOf(
-                    AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
-                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Fill",
-                    AspectRatioFrameLayout.RESIZE_MODE_FILL to "Zoom",
-                ).forEach { (mode, label) ->
-                    PlayerMenuRow(
-                        label = label,
-                        selected = resizeMode == mode,
-                        onClick = { resizeMode = mode },
-                    )
-                }
-            }
+            PlayerMenuPage.Root -> PlayerSettingsRoot(
+                compact = compact,
+                playbackSpeed = playbackSpeed,
+                sourcesValue = source?.serverName?.takeIf { it.isNotBlank() }
+                    ?: source?.label?.takeIf { it.isNotBlank() }
+                    ?: if (playlist.isNotEmpty()) {
+                        "Source ${sourceIndex + 1} of ${playlist.size}"
+                    } else {
+                        "None"
+                    },
+                qualityLabel = qualityLabel,
+                audioValue = audioOptions.firstOrNull { it.id == selectedAudioId }?.label
+                    ?: audioOptions.firstOrNull { it.selectedByPlayer }?.label
+                    ?: if (audio == "dub") "Dub" else "Sub",
+                volumeBoost = volumeBoost,
+                autoSkip = autoSkip,
+                subLabel = subLabel,
+                showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
+                episode = episode,
+                showNext = onNextEpisode != null && episode < totalEpisodes,
+                resizeMode = resizeMode,
+                sleepChoice = sleepChoice,
+                playbackEnded = playbackEnded,
+                castBlocks = castBlocks,
+                menuActions = menuActions,
+                onAutoSkip = { value ->
+                    autoSkip = value
+                    playerPrefs.edit().putBoolean("auto_skip", value).apply()
+                },
+                onOpenSources = {
+                    sourcePanelFocus = true
+                    panel = PlayerMenuPage.Quality
+                },
+                onOpenQuality = {
+                    sourcePanelFocus = false
+                    panel = PlayerMenuPage.Quality
+                },
+            )
+            PlayerMenuPage.Speed -> PlayerSpeedPage(
+                playbackSpeed = playbackSpeed,
+                resizeMode = resizeMode,
+                onSpeed = { playbackSpeed = it },
+                onResize = { resizeMode = it },
+            )
             PlayerMenuPage.Quality -> {
                 val resolutions = stickyGlassResolutions(
                     options = videoOptions,
@@ -4740,89 +4635,33 @@ fun PlayerScreen(
                     onChange = { subStyle = it },
                 )
             }
-            PlayerMenuPage.Volume -> {
-                listOf(0 to "Off", 1 to "Low", 2 to "Medium", 3 to "High").forEach { (level, label) ->
-                    PlayerMenuRow(
-                        label = label,
-                        selected = volumeBoost == level,
-                        onClick = { volumeBoost = level },
-                    )
-                }
-            }
-            PlayerMenuPage.Audio -> {
-                if (onPickAudio != null) {
-                    PlayerMenuSectionLabel("Language")
-                    GlassResolutionChipRow(
-                        options = listOf("sub" to "Sub", "dub" to "Dub"),
-                        selectedId = glassAudioModeSelectedId(audio),
-                        onSelect = { id ->
-                            selectedAudioId = "auto"
-                            onPickAudio.invoke(id)
-                        },
-                    )
-                }
-                val embedded = audioOptions
-                if (embedded.isNotEmpty()) {
-                    PlayerMenuSectionLabel("Track")
-                    val activeName = embedded
-                        .firstOrNull { it.selectedByPlayer }
-                        ?.label
-                        ?.substringBefore(" ·")
-                        ?.trim()
-                        ?.takeIf { it.isNotEmpty() }
-                    val autoLabel = activeName?.let { "Auto · $it" } ?: "Auto"
-                    GlassResolutionChipRow(
-                        options = listOf("auto" to autoLabel) +
-                            embedded.map { it.id to it.label },
-                        // Auto is a real choice again: it shows which track the
-                        // player picked without locking that track's id.
-                        selectedId = if (selectedAudioId == "auto") "auto" else selectedAudioId,
-                        onSelect = { selectedAudioId = it },
-                    )
-                } else if (onPickAudio == null) {
-                    PlayerMenuSectionLabel("Track")
-                    GlassResolutionChipRow(
-                        options = listOf(
-                            "auto" to glassAudioModeChipLabel(
-                                if (audio == "dub") "Dub" else "Sub",
-                            ),
-                        ),
-                        selectedId = "auto",
-                        onSelect = { selectedAudioId = "auto" },
-                    )
-                }
-                if (!isCasting && audioManager != null) {
-                    PlayerMenuSectionLabel("Output")
-                    val volumePct = (mediaVolume * 100) /
-                        mediaVolumeMax.coerceAtLeast(1)
-                    val buckets = listOf(0, 25, 50, 75, 100)
-                    GlassResolutionChipRow(
-                        options = buckets.map { level ->
-                            level.toString() to if (level == 0) "Mute" else "$level%"
-                        },
-                        selectedId = (
-                            buckets.minByOrNull { kotlin.math.abs(it - volumePct) } ?: 0
-                            ).toString(),
-                        onSelect = { id ->
-                            val level = id.toIntOrNull()
-                            if (level != null) {
-                                val target = (
-                                    mediaVolumeMax * level / 100f
-                                    ).toInt().coerceIn(0, mediaVolumeMax.coerceAtLeast(0))
-                                runCatching {
-                                    audioManager?.setStreamVolume(
-                                        AudioManager.STREAM_MUSIC,
-                                        target,
-                                        0,
-                                    )
-                                }
-                                mediaVolume = target
-                                volumeHintDismissed = true
-                            }
-                        },
-                    )
-                }
-            }
+            PlayerMenuPage.Volume -> PlayerVolumeBoostPage(
+                volumeBoost = volumeBoost,
+                onSelect = { volumeBoost = it },
+            )
+            PlayerMenuPage.Audio -> PlayerAudioPage(
+                audio = audio,
+                selectedAudioId = selectedAudioId,
+                audioOptions = audioOptions,
+                showOutput = !isCasting && audioManager != null,
+                mediaVolume = mediaVolume,
+                mediaVolumeMax = mediaVolumeMax,
+                onPickAudio = onPickAudio,
+                onSelectAudio = { selectedAudioId = it },
+                onVolumePercent = { level ->
+                    val target = (mediaVolumeMax * level / 100f)
+                        .toInt().coerceIn(0, mediaVolumeMax.coerceAtLeast(0))
+                    runCatching {
+                        audioManager?.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            target,
+                            0,
+                        )
+                    }
+                    mediaVolume = target
+                    volumeHintDismissed = true
+                },
+            )
             PlayerMenuPage.Color -> {
                 CaptionColorSwatches(style = subStyle, onChange = { subStyle = it })
             }
@@ -4837,37 +4676,17 @@ fun PlayerScreen(
                     onChange = { subStyle = it },
                 )
             }
-            PlayerMenuPage.Resize -> {
-                listOf(
-                    AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
-                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Fill",
-                    AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch",
-                ).forEach { (mode, label) ->
-                    PlayerMenuRow(
-                        label = label,
-                        selected = resizeMode == mode,
-                        onClick = { resizeMode = mode },
-                    )
-                }
-            }
-            PlayerMenuPage.Sleep -> {
-                listOf(
-                    0 to "Off",
-                    15 to "15 minutes",
-                    30 to "30 minutes",
-                    45 to "45 minutes",
-                    -1 to "End of this episode",
-                ).forEach { (value, label) ->
-                    PlayerMenuRow(
-                        label = label,
-                        selected = sleepChoice == value,
-                        onClick = {
-                            sleepNote = null
-                            sleepChoice = value
-                        },
-                    )
-                }
-            }
+            PlayerMenuPage.Resize -> PlayerResizePage(
+                resizeMode = resizeMode,
+                onSelect = { resizeMode = it },
+            )
+            PlayerMenuPage.Sleep -> PlayerSleepPage(
+                sleepChoice = sleepChoice,
+                onSelect = { value ->
+                    sleepNote = null
+                    sleepChoice = value
+                },
+            )
             PlayerMenuPage.Episodes -> {
                 val fraction = if (durationMs > 0L && shelfMinutes >= 0) {
                     (1f - (shelfMinutes * 60_000f / durationMs.toFloat())).coerceIn(0f, 1f)
@@ -5624,16 +5443,12 @@ fun PlayerScreen(
         }
 
         if (!inPip && sleepNote != null) {
-            Text(
-                sleepNote!!,
-                color = PlayerChrome.Paper,
-                fontSize = 12.sp,
+            PlayerSleepNote(
+                text = sleepNote!!,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 72.dp, start = 20.dp, end = 20.dp)
-                    .kittyFloatingChrome(shape = RoundedCornerShape(12.dp), elevation = 12.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(top = 72.dp, start = 20.dp, end = 20.dp),
             )
         }
 
@@ -5646,17 +5461,7 @@ fun PlayerScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 72.dp, start = 20.dp, end = 20.dp),
         ) {
-            val hintShape = RoundedCornerShape(999.dp)
-            Text(
-                castHint.orEmpty(),
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.3.sp,
-                modifier = Modifier
-                    .kittyFloatingChrome(shape = hintShape, elevation = 14.dp)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            )
+            PlayerHintPill(text = castHint.orEmpty())
         }
 
         // A video-only source should say so and offer the fix, rather than
@@ -5670,41 +5475,13 @@ fun PlayerScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 118.dp, start = 20.dp, end = 20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .kittyFloatingChrome(
-                        shape = RoundedCornerShape(999.dp),
-                        elevation = 14.dp,
-                    )
-                    .clickable {
-                        sourcePanelFocus = true
-                        panel = PlayerMenuPage.Quality
-                        controlsVisible = true
-                    }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF9F43)),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "No audio in this source",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Change source ›",
-                    color = Color(0xFFFF9F43),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            PlayerNoAudioHint(
+                onChangeSource = {
+                    sourcePanelFocus = true
+                    panel = PlayerMenuPage.Quality
+                    controlsVisible = true
+                },
+            )
         }
 
         // A working audio track can still be silent because the phone's media
@@ -5720,48 +5497,20 @@ fun PlayerScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 118.dp, start = 20.dp, end = 20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .kittyFloatingChrome(
-                        shape = RoundedCornerShape(999.dp),
-                        elevation = 14.dp,
-                    )
-                    .clickable {
-                        val target = (mediaVolumeMax / 2).coerceAtLeast(1)
-                        runCatching {
-                            audioManager?.setStreamVolume(
-                                AudioManager.STREAM_MUSIC,
-                                target,
-                                0,
-                            )
-                        }
-                        mediaVolume = target
-                        volumeHintDismissed = true
+            PlayerVolumeHint(
+                onTurnUp = {
+                    val target = (mediaVolumeMax / 2).coerceAtLeast(1)
+                    runCatching {
+                        audioManager?.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            target,
+                            0,
+                        )
                     }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF5252)),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Media volume is off",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Turn up ›",
-                    color = Color(0xFFFF9F43),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+                    mediaVolume = target
+                    volumeHintDismissed = true
+                },
+            )
         }
 
         if (!inPip && (nearEndOffer || showEndAutoplay)) {
@@ -5876,114 +5625,20 @@ fun PlayerScreen(
         )
 
         if (error != null) {
-            val errorView = androidx.compose.ui.platform.LocalView.current
-            androidx.compose.runtime.LaunchedEffect(error) {
-                site.anikitty.app.ui.theme.KittyHaptics.perform(
-                    errorView,
-                    site.anikitty.app.ui.theme.KittyHaptics.Kind.Error,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(24.dp)
-                        .widthIn(max = 420.dp)
-                        .kittyFloatingChrome(
-                            shape = RoundedCornerShape(24.dp),
-                            elevation = 24.dp,
-                        )
-                        .padding(horizontal = 24.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    site.anikitty.app.ui.components.KittyFace(
-                        modifier = Modifier.size(64.dp),
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Couldn't play this source",
-                        color = PlayerChrome.Paper,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "The stream didn't start. Try again, or pick another source.",
-                        color = PlayerChrome.Graphite,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (!error.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            error!!.take(140),
-                            color = PlayerChrome.Faint,
-                            fontSize = 10.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    val retryFocus = remember { FocusRequester() }
-                    val retryShape = RoundedCornerShape(999.dp)
-                    LaunchedEffect(television, error) {
-                        if (television && error != null) awaitTvFocus(retryFocus)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            "Try again",
-                            color = PlayerChrome.Ink,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(retryFocus)
-                                .playerFocusCue(retryShape)
-                                .clip(retryShape)
-                                .background(PlayerChrome.Accent)
-                                .clickable {
-                                    error = null
-                                    ready = false
-                                    playAttempt++
-                                }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
-                        )
-                        Text(
-                            "Change source",
-                            color = PlayerChrome.Paper,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(retryShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(
-                                    width = 0.8.dp,
-                                    color = Color.White.copy(alpha = 0.22f),
-                                    shape = retryShape,
-                                )
-                                .clickable {
-                                    sourcePanelFocus = true
-                                    panel = PlayerMenuPage.Quality
-                                    controlsVisible = true
-                                }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
-                        )
-                    }
-                }
-            }
+            PlayerErrorCard(
+                error = error!!,
+                television = television,
+                onRetry = {
+                    error = null
+                    ready = false
+                    playAttempt++
+                },
+                onChangeSource = {
+                    sourcePanelFocus = true
+                    panel = PlayerMenuPage.Quality
+                    controlsVisible = true
+                },
+            )
         }
 
         if (!inPip && controlsLocked) {
