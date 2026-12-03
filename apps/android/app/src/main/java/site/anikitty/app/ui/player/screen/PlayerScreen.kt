@@ -6232,6 +6232,69 @@ fun PlayerScreen(
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .aspectRatio(16f / 9f),
                 )
+                // Spec: the seek bar, clock and control bar sit flat under the
+                // video and stay put, so the picture is never covered on a phone.
+                PortraitStageDock(
+                    playing = playing,
+                    positionMs = if (scrubbing && durationMs > 0L) {
+                        (scrubValue * durationMs).toLong()
+                    } else {
+                        positionMs
+                    },
+                    durationMs = durationMs,
+                    seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
+                    onPlayPause = {
+                        toggleOnScreen()
+                        stageChrome = true
+                        stagePoke++
+                    },
+                    onSeekBack = {
+                        seekBy(-seekStepMs.toLong(), revealControls = false)
+                        stageChrome = true
+                        stagePoke++
+                    },
+                    onSeekForward = {
+                        seekBy(seekStepMs.toLong(), revealControls = false)
+                        stageChrome = true
+                        stagePoke++
+                    },
+                    onNext = if (onNextEpisode != null && episode < totalEpisodes) {
+                        {
+                            goNextEpisode()
+                            stageChrome = true
+                        }
+                    } else {
+                        null
+                    },
+                    onScrub = {
+                        scrubbing = true
+                        scrubValue = it
+                        stageChrome = true
+                    },
+                    onScrubFinished = { fraction ->
+                        val p = activePlayer
+                        val raw = (fraction * durationMs).toLong()
+                        val target = if (p != null) {
+                            safeSeekTarget(raw, p.duration, durationMs)
+                        } else {
+                            raw.coerceAtLeast(0L)
+                        }
+                        seekPlayerCastAware(p, castHelper, target)
+                        val seekStamp = System.currentTimeMillis()
+                        phoneSeekArmedAt = seekStamp
+                        if (isCasting) castSeekArmedAt = seekStamp
+                        playhead.ms = target
+                        positionMs = target
+                        resumeAtMs = target
+                        didSeekStart = false
+                        allowHistoryFallback = false
+                        scrubbing = false
+                        stageChrome = true
+                        stagePoke++
+                    },
+                    onFullscreen = { enterTheater() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 PlayerWatchBelow(
                     title = title,
                     episode = episode,
@@ -6265,73 +6328,14 @@ fun PlayerScreen(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .aspectRatio(16f / 9f)
                     .pointerInput(Unit) {
-                        detectTapGestures(onTap = { stageChrome = !stageChrome })
-                    },
-            ) {
-                if (stageChrome || !playing || scrubbing) {
-                    PortraitStageDock(
-                        playing = playing,
-                        positionMs = if (scrubbing && durationMs > 0L) {
-                            (scrubValue * durationMs).toLong()
-                        } else {
-                            positionMs
-                        },
-                        durationMs = durationMs,
-                        seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
-                        onPlayPause = {
+                        // The controls live under the video now, so a tap on the
+                        // picture plays or pauses instead of revealing chrome.
+                        detectTapGestures(onTap = {
                             toggleOnScreen()
-                            stageChrome = true
                             stagePoke++
-                        },
-                        onSeekBack = {
-                            seekBy(-seekStepMs.toLong(), revealControls = false)
-                            stageChrome = true
-                            stagePoke++
-                        },
-                        onSeekForward = {
-                            seekBy(seekStepMs.toLong(), revealControls = false)
-                            stageChrome = true
-                            stagePoke++
-                        },
-                        onNext = if (onNextEpisode != null && episode < totalEpisodes) {
-                            {
-                                goNextEpisode()
-                                stageChrome = true
-                            }
-                        } else {
-                            null
-                        },
-                        onScrub = {
-                            scrubbing = true
-                            scrubValue = it
-                            stageChrome = true
-                        },
-                        onScrubFinished = { fraction ->
-                            val p = activePlayer
-                            val raw = (fraction * durationMs).toLong()
-                            val target = if (p != null) {
-                                safeSeekTarget(raw, p.duration, durationMs)
-                            } else {
-                                raw.coerceAtLeast(0L)
-                            }
-                            seekPlayerCastAware(p, castHelper, target)
-                            val seekStamp = System.currentTimeMillis()
-                            phoneSeekArmedAt = seekStamp
-                            if (isCasting) castSeekArmedAt = seekStamp
-                            playhead.ms = target
-                            positionMs = target
-                            resumeAtMs = target
-                            didSeekStart = false
-                            allowHistoryFallback = false
-                            scrubbing = false
-                            stageChrome = true
-                            stagePoke++
-                        },
-                        onFullscreen = { enterTheater() },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
-            }
+                        })
+                    },
+            )
         }
     }
     }

@@ -3,6 +3,16 @@
 
 package site.anikitty.app.ui.player
 
+import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,10 +68,10 @@ internal fun PlayerWatchBelow(
     val palette = LocalKittyPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = totalEpisodes.coerceAtLeast(1)
-    val meta = listOfNotNull(
-        if (isMovie) "Movie" else "of $total",
+    val facts = listOfNotNull(
+        if (isMovie) "Movie" else "Episode $episode of $total",
         minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
-        watchedThrough.takeIf { it > 0 }?.let { "through $it" },
+        watchedThrough.takeIf { it > 0 && !isMovie }?.let { "Watched through $it" },
     ).joinToString(" · ")
     LazyColumn(
         modifier = modifier
@@ -71,57 +81,50 @@ internal fun PlayerWatchBelow(
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
         item(key = "now", contentType = "now") {
+            // Spec: big title, one quiet facts line, then outlined action pills.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!isMovie) {
-                        Text(
-                            "EP $episode",
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                    Text(
-                        title,
-                        color = palette.text,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 18.sp,
-                        letterSpacing = (-0.4).sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = if (isMovie) 0.dp else 10.dp),
-                    )
-                }
+                Text(
+                    title,
+                    color = palette.text,
+                    style = site.anikitty.app.ui.theme.KittyType.heading.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    facts,
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 Row(
-                    modifier = Modifier.padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(top = 16.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        meta,
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    WatchActionPill(
+                        icon = Icons.Outlined.Share,
+                        label = "Share",
+                        onClick = {
+                            val link = "https://anilist.co/anime/$anilistId"
+                            val text = if (isMovie) "$title — $link" else "$title · Episode $episode — $link"
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
+                        },
                     )
-                    Text(
-                        "Fullscreen",
-                        color = palette.muted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .spacePress(onExpandTheater)
-                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                    WatchActionPill(
+                        icon = Icons.Rounded.Fullscreen,
+                        label = "Fullscreen",
+                        onClick = onExpandTheater,
                     )
                 }
             }
@@ -166,5 +169,27 @@ internal fun PlayerWatchBelow(
                 preferEpisodeScope = true,
             )
         }
+    }
+}
+
+/** Outlined action pill under the watch title: #292929 hairline, white label, springs on press. */
+@Composable
+private fun WatchActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .spacePress(onClick)
+            .clip(shape)
+            .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, shape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

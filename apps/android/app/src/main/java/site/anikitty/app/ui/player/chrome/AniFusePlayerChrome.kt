@@ -63,6 +63,12 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -685,7 +691,9 @@ private fun Modifier.flatPlayerDock(shape: Shape): Modifier = this
     .border(0.5.dp, Color.White.copy(alpha = 0.28f), shape)
 
 /**
- * Controls for the 16:9 phone stage. Time, seek, and next stay on the video.
+ * Controls for the 16:9 phone stage, laid flat under the video as in the
+ * approved watch preview: a full-width seek bar (green played part, white
+ * thumb), the clock, then one solid black control row between hairlines.
  * Fullscreen is a button, not the default layout.
  */
 @Composable
@@ -703,110 +711,103 @@ internal fun PortraitStageDock(
     onFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
     val fraction = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
+    val hairline = site.anikitty.app.ui.theme.KittyMono.Line
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .flatPlayerDock(shape)
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Row(
+        FlatScrubber(
+            fraction = fraction,
+            enabled = durationMs > 0L,
+            onScrub = onScrub,
+            onScrubFinished = onScrubFinished,
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                formatPlayerClock(positionMs),
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            FlatScrubber(
-                fraction = fraction,
-                enabled = durationMs > 0L,
-                onScrub = onScrub,
-                onScrubFinished = onScrubFinished,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp),
-            )
-            Text(
-                formatPlayerClock(durationMs),
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        )
+        Text(
+            "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}",
+            color = site.anikitty.app.ui.theme.KittyMono.Silver,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            DockMark("-$seekStepSeconds", "Back $seekStepSeconds seconds", onSeekBack)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .spacePress(onPlayPause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    contentDescription = if (playing) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            DockMark("+$seekStepSeconds", "Forward $seekStepSeconds seconds", onSeekForward)
+            DockIcon(
+                icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                description = if (playing) "Pause" else "Play",
+                onClick = onPlayPause,
+                iconSize = 28.dp,
+            )
+            DockIcon(
+                icon = when (seekStepSeconds) {
+                    5 -> Icons.Rounded.Replay5
+                    30 -> Icons.Rounded.Replay30
+                    else -> Icons.Rounded.Replay10
+                },
+                description = "Back $seekStepSeconds seconds",
+                onClick = onSeekBack,
+            )
+            DockIcon(
+                icon = when (seekStepSeconds) {
+                    5 -> Icons.Rounded.Forward5
+                    30 -> Icons.Rounded.Forward30
+                    else -> Icons.Rounded.Forward10
+                },
+                description = "Forward $seekStepSeconds seconds",
+                onClick = onSeekForward,
+            )
             if (onNext != null) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .spacePress(onNext),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.SkipNext,
-                        contentDescription = "Next episode",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .spacePress(onFullscreen),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Fullscreen,
-                    contentDescription = "Fullscreen",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                DockIcon(
+                    icon = Icons.Outlined.SkipNext,
+                    description = "Next episode",
+                    onClick = onNext,
                 )
             }
+            DockIcon(
+                icon = Icons.Rounded.Fullscreen,
+                description = "Fullscreen",
+                onClick = onFullscreen,
+            )
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
     }
 }
 
 @Composable
-private fun DockMark(label: String, description: String, onClick: () -> Unit) {
-    Text(
-        label,
-        color = Color.White,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
+private fun DockIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    iconSize: androidx.compose.ui.unit.Dp = 26.dp,
+) {
+    Box(
         modifier = Modifier
-            .semantics { contentDescription = description }
+            .size(48.dp)
             .spacePress(onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-    )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize),
+        )
+    }
 }
 
 @Composable
@@ -847,21 +848,21 @@ private fun FlatScrubber(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val thumb = 8.dp
+        val thumb = 12.dp
         val travel = (maxWidth - thumb).coerceAtLeast(0.dp)
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(3.dp)
                 .clip(track)
-                .background(Color.White.copy(alpha = 0.16f)),
+                .background(Color.White.copy(alpha = 0.24f)),
         )
         Box(
             Modifier
                 .fillMaxWidth(shown)
                 .height(3.dp)
                 .clip(track)
-                .background(Color.White),
+                .background(site.anikitty.app.ui.theme.KittyGreen),
         )
         Box(
             Modifier
