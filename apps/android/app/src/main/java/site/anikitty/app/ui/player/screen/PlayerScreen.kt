@@ -739,6 +739,32 @@ fun PlayerScreen(
     } else {
         null
     }
+    /** Start or remove this episode's offline copy (chrome + watch page). */
+    val downloadAction: (() -> Unit)? = if (source != null && download != null) {
+        {
+            downloadScope.launch {
+                val current = source ?: return@launch
+                val row = savedRow
+                runCatching {
+                    val canStart = download.canStart
+                    val canRemove = download.canRemove
+                    if (canStart) {
+                        EpisodeDownloads.enqueue(
+                            context = context,
+                            anilistId = anilistId,
+                            episode = episode,
+                            title = title,
+                            source = current,
+                        )
+                    } else if (canRemove && row != null) {
+                        EpisodeDownloads.remove(context, row)
+                    }
+                }
+            }
+        }
+    } else {
+        null
+    }
     val requestNotifications = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -5797,7 +5823,10 @@ fun PlayerScreen(
                         episodeLine = if (isMovie) {
                             "Movie"
                         } else {
-                            "Episode $episode"
+                            playerEpisodeLine(
+                                episode = episode,
+                                episodeTitle = episodeSlides.firstOrNull { it.number == episode }?.title,
+                            )
                         },
                         statusPill = if (castChromeUp) {
                             castTheaterStatusPill(
@@ -5925,31 +5954,7 @@ fun PlayerScreen(
                         } else {
                             null
                         },
-                        onDownload = if (source != null && download != null) {
-                            {
-                                downloadScope.launch {
-                                    val current = source ?: return@launch
-                                    val row = savedRow
-                                    runCatching {
-                                        val canStart = download?.canStart == true
-                                        val canRemove = download?.canRemove == true
-                                        if (canStart) {
-                                            EpisodeDownloads.enqueue(
-                                                context = context,
-                                                anilistId = anilistId,
-                                                episode = episode,
-                                                title = title,
-                                                source = current,
-                                            )
-                                        } else if (canRemove && row != null) {
-                                            EpisodeDownloads.remove(context, row)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                        onDownload = downloadAction,
                         onFullscreen = { leaveTheater() },
                     )
                 }
@@ -6375,6 +6380,8 @@ fun PlayerScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
+                    downloadLabel = download?.let { if (it.canStart) "Download" else it.label },
+                    onDownload = downloadAction,
                 )
             }
             Box(

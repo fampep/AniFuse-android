@@ -55,3 +55,15 @@ internal fun playerRetryDelayMs(
     val jitter = (base * 0.3 * random.nextDouble()).toLong()
     return base + jitter
 }
+
+/**
+ * Fullscreen subtitle per spec: "EP n · episode title". The season prefix
+ * ("S1 · …") is added only when a real season number is known; AniList
+ * entries are per-season, so it is never guessed. Generic "Episode n"
+ * titles are dropped as noise.
+ */
+internal fun playerEpisodeLine(episode: Int, episodeTitle: String?, season: Int? = null): String {
+    val title = episodeTitle?.trim()
+        ?.takeUnless { it.isEmpty() || Regex("""(?i)^(episode|ep\.?)\s*\d+$""").matches(it) }
+    return listOfNotNull(season?.let { "S$it" }, "EP $episode", title).joinToString(" · ")
+}

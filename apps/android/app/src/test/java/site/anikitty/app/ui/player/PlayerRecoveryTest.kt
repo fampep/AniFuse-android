@@ -56,4 +56,12 @@ class PlayerRecoveryTest {
         }
         assertEquals(3, PLAYER_AUTO_RETRY_MAX)
     }
+
+    @Test
+    fun episodeLineMatchesSpecWithoutGuessingSeason() {
+        assertEquals("EP 5 · Journey's Start", playerEpisodeLine(5, "Journey's Start"))
+        assertEquals("S1 · EP 5 · Journey's Start", playerEpisodeLine(5, "Journey's Start", season = 1))
+        assertEquals("EP 5", playerEpisodeLine(5, "Episode 5"))
+        assertEquals("EP 5", playerEpisodeLine(5, null))
+    }
 }

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -62,16 +62,20 @@ internal fun PlayerWatchBelow(
     accountSync: AccountSync?,
     onPickEpisode: ((Int) -> Unit)?,
     onToggleWatched: ((Int) -> Unit)?,
-    onExpandTheater: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onExpandTheater: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadLabel: String? = null,
+    onDownload: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = totalEpisodes.coerceAtLeast(1)
+    // Spec: "Season 1 · Episode 5 · 24m". Season is never guessed (AniList
+    // entries are per season); runtime comes from the episode metadata.
+    val runtime = slides.firstOrNull { it.number == episode }?.runtimeMinutes?.takeIf { it > 0 }
     val facts = listOfNotNull(
-        if (isMovie) "Movie" else "Episode $episode of $total",
-        minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
-        watchedThrough.takeIf { it > 0 && !isMovie }?.let { "Watched through $it" },
+        if (isMovie) "Movie" else "Episode $episode",
+        runtime?.let { "${it}m" } ?: minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
     ).joinToString(" · ")
     LazyColumn(
         modifier = modifier
@@ -85,29 +89,41 @@ internal fun PlayerWatchBelow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
             ) {
                 Text(
                     title,
                     color = palette.text,
-                    style = site.anikitty.app.ui.theme.KittyType.heading.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                    style = site.anikitty.app.ui.theme.KittyType.heading.copy(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                    ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     facts,
                     color = palette.muted,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
                 Row(
                     modifier = Modifier
-                        .padding(top = 16.dp)
+                        .padding(top = 14.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (onDownload != null && !isMovie) {
+                        WatchActionPill(
+                            icon = Icons.Outlined.Download,
+                            label = downloadLabel ?: "Download",
+                            onClick = onDownload,
+                        )
+                    }
                     WatchActionPill(
                         icon = Icons.Outlined.Share,
                         label = "Share",
@@ -120,11 +136,6 @@ internal fun PlayerWatchBelow(
                             }
                             runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
                         },
-                    )
-                    WatchActionPill(
-                        icon = Icons.Rounded.Fullscreen,
-                        label = "Fullscreen",
-                        onClick = onExpandTheater,
                     )
                 }
             }
@@ -184,12 +195,12 @@ private fun WatchActionPill(
         modifier = Modifier
             .spacePress(onClick)
             .clip(shape)
-            .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Ash, shape)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }

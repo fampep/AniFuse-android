@@ -37,6 +37,8 @@ import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -266,26 +268,40 @@ internal fun EpisodeSelectorPanel(
         }
 
         if (!showNowPlaying) {
-            WatchEpisodeLine(
-                total = total,
-                rangeCount = rangeCount,
-                browseRange = browseRange,
-                onSelectRange = { browseRange = it },
-                showStills = showStills,
-                onShowStills = { showStills = it },
-                filtersLabel = when {
-                    filtersOpen -> "Done"
-                    hideFiller -> "Filters 1"
-                    else -> "Filters"
-                },
-                filtersOn = filtersOpen || hideFiller,
-                onFilters = { filtersOpen = !filtersOpen },
-                onNext = if (episode < total) {
-                    { onPick(episode + 1) }
-                } else {
-                    null
-                },
-            )
+            // Watch-page spec: "Episodes" left, range picker right. Grid /
+            // stills / filler filters stay in the fullscreen Episodes panel.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Episodes",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rangeCount > 1) {
+                    val start = browseRange * EpisodePageSize + 1
+                    val end = minOf(total, start + EpisodePageSize - 1)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clickable { browseRange = (browseRange + 1) % rangeCount }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        Text("Episodes $start–$end", color = Color.White, fontSize = 14.sp)
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Next range",
+                            tint = Color.White,
+                            modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                        )
+                    }
+                }
+            }
         } else {
             Text(
                 "Episodes",
@@ -441,6 +457,84 @@ internal fun EpisodeSelectorPanel(
                 fontSize = 13.sp,
             )
         }
+        if (!showNowPlaying && episode < total) {
+            val next = resolvedSlides.firstOrNull { it.number == episode + 1 }
+            UpNextCard(
+                number = episode + 1,
+                title = next?.title?.trim()
+                    ?.takeUnless { it.isEmpty() || it.equals("Episode ${episode + 1}", ignoreCase = true) },
+                imageUrl = next?.imageUrl ?: fallbackArt,
+                runtimeMinutes = next?.runtimeMinutes,
+                onClick = { onPick(episode + 1) },
+            )
+        }
+    }
+}
+
+/** Watch-page "next episode" card (spec): still, number, title, runtime · Next episode. */
+@Composable
+private fun UpNextCard(
+    number: Int,
+    title: String?,
+    imageUrl: String?,
+    runtimeMinutes: Int?,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+            .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 121.dp, height = 79.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
+        ) {
+            if (!imageUrl.isNullOrBlank()) {
+                site.anikitty.app.ui.components.KittyImage(
+                    url = imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    widthPx = 360,
+                    heightPx = 236,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 14.dp),
+        ) {
+            Text("Episode $number", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            if (title != null) {
+                Text(
+                    title,
+                    color = site.anikitty.app.ui.theme.KittyMono.Silver,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            Row(modifier = Modifier.padding(top = 6.dp)) {
+                if (runtimeMinutes != null && runtimeMinutes > 0) {
+                    Text(
+                        "${runtimeMinutes}m · ",
+                        color = site.anikitty.app.ui.theme.KittyMono.Silver,
+                        fontSize = 13.sp,
+                    )
+                }
+                Text("Next episode", color = site.anikitty.app.ui.theme.KittyGreen, fontSize = 13.sp)
+            }
+        }
     }
 }
 
@@ -464,79 +558,7 @@ private fun PlayerDockSegment(
     }
 }
 
-@Composable
-private fun WatchEpisodeLine(
-    total: Int,
-    rangeCount: Int,
-    browseRange: Int,
-    onSelectRange: (Int) -> Unit,
-    showStills: Boolean,
-    onShowStills: (Boolean) -> Unit,
-    filtersLabel: String,
-    filtersOn: Boolean,
-    onFilters: () -> Unit,
-    onNext: (() -> Unit)?,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (rangeCount > 1) {
-            EpisodeRangeRow(
-                total = total,
-                rangeCount = rangeCount,
-                browseRange = browseRange,
-                onSelect = onSelectRange,
-                compact = true,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        WatchLineAction(
-            label = "Grid",
-            emphasized = !showStills,
-            onClick = { onShowStills(false) },
-        )
-        WatchLineAction(
-            label = "Stills",
-            emphasized = showStills,
-            onClick = { onShowStills(true) },
-        )
-        WatchLineAction(
-            label = filtersLabel,
-            emphasized = filtersOn,
-            onClick = onFilters,
-        )
-        if (onNext != null) {
-            WatchLineAction(
-                label = "Next",
-                emphasized = true,
-                onClick = onNext,
-            )
-        }
-    }
-}
 
-@Composable
-private fun WatchLineAction(
-    label: String,
-    emphasized: Boolean,
-    onClick: () -> Unit,
-) {
-    Text(
-        label,
-        color = if (emphasized) PlayerChrome.Paper else PlayerChrome.Faint,
-        fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
-        fontSize = 12.sp,
-        maxLines = 1,
-        modifier = Modifier
-            .heightIn(min = 32.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-    )
-}
 
 @Composable
 private fun EpisodeRangeRow(
@@ -634,7 +656,7 @@ private fun EpisodeNumberGrid(
         numbers.chunked(EpisodeGridColumns).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 row.forEach { number ->
                     EpisodeNumberCell(
@@ -660,7 +682,7 @@ private fun EpisodeNumberCell(
     number: Int,
     selected: Boolean,
     watched: Boolean,
-    progress: Float,
+    @Suppress("UNUSED_PARAMETER") progress: Float,
     filler: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -669,7 +691,7 @@ private fun EpisodeNumberCell(
     val shape = RoundedCornerShape(999.dp)
     val reduced = prefersReducedMotion()
     val background by animateColorAsState(
-        if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.card,
+        if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.page,
         if (reduced) snap() else tween(160),
         label = "epCellBg",
     )
@@ -681,7 +703,7 @@ private fun EpisodeNumberCell(
     }
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(32.dp)
             .menuInitialFocus(enabled = selected)
             .playerFocusCue(shape)
             .clip(shape)
@@ -698,7 +720,7 @@ private fun EpisodeNumberCell(
                 Box(
                     modifier = Modifier
                         .padding(end = 6.dp)
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(site.anikitty.app.ui.theme.KittyGreen),
                 )
@@ -706,27 +728,11 @@ private fun EpisodeNumberCell(
             Text(
                 "EP $number",
                 color = foreground,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                letterSpacing = 0.2.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
                 maxLines = 1,
             )
         }
-        if (progress > 0.02f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(Color.Black.copy(alpha = 0.18f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress.coerceIn(0.04f, 1f))
-                        .background(site.anikitty.app.ui.theme.KittyGreen),
-                )
-            }
-        }
+        // Spec: the playing pill is plain white; progress lives on the seek line.
     }
 }

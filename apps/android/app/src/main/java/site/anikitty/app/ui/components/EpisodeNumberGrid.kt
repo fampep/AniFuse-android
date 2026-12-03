@@ -65,7 +65,7 @@ fun EpisodeNumberGrid(
         slides.chunked(EpisodeGridColumns).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 row.forEach { slide ->
                     val selected = slide.number == current
@@ -77,10 +77,10 @@ fun EpisodeNumberGrid(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
+                            .height(32.dp)
                             .spacePress { onPick(slide.number) }
                             .clip(pill)
-                            .background(if (selected) KittyMono.White else KittySurfaces.card)
+                            .background(if (selected) KittyMono.White else KittySurfaces.page)
                             .border(
                                 width = 1.dp,
                                 color = if (selected) KittyMono.White else KittySurfaces.hairline,
@@ -102,7 +102,7 @@ fun EpisodeNumberGrid(
                             Box(
                                 modifier = Modifier
                                     .padding(end = 6.dp)
-                                    .size(7.dp)
+                                    .size(6.dp)
                                     .clip(CircleShape)
                                     .background(KittyGreen),
                             )
@@ -114,7 +114,7 @@ fun EpisodeNumberGrid(
                                 filler -> palette.faint
                                 else -> palette.text
                             },
-                            style = KittyType.chip.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                            style = KittyType.chip.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

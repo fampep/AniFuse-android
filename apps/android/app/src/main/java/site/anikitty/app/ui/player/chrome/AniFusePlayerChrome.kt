@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import site.anikitty.app.ui.theme.KittyGreen
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -173,16 +172,16 @@ internal fun AniFusePlayerChrome(
         val wide = maxWidth >= 700.dp
         val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
         val playSize = when {
-            wide -> 80.dp
-            shortLandscape -> 60.dp
-            else -> 68.dp
+            wide -> 56.dp
+            shortLandscape -> 44.dp
+            else -> 48.dp
         }
         val playIcon = when {
             wide -> 44.dp
             shortLandscape -> 32.dp
             else -> 38.dp
         }
-        val seekSize = if (wide) 56.dp else 48.dp
+        val seekSize = if (wide) 44.dp else 36.dp
         val dockMax = if (wide) 760.dp else 10000.dp
         val dockVPad = if (shortLandscape) 8.dp else 12.dp
         // Cinematic scrims — white chrome stays legible over bright scenes.
@@ -236,39 +235,50 @@ internal fun AniFusePlayerChrome(
                     color = Color.White,
                     fontSize = if (wide) 22.sp else 18.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
+                    letterSpacing = (-0.4).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.then(
                         if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
                     ),
                 )
+                // Spec subtitle: "S1 · EP n · episode title" (season only when
+                // the caller knows it). Speed/sleep/audio warnings append only
+                // when they are actually active.
                 val speedPart = speedLabel.trim()
                     .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
                 val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
                 val meta = listOfNotNull(
                     episodeLine.trim().takeIf { it.isNotEmpty() },
-                    statusPill.trim().takeIf { it.isNotEmpty() },
                     speedPart,
                     sleepPart,
                     audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
                 ).joinToString(" · ")
                 Text(
                     meta,
-                    color = Color(0xFFA1A1A1),
+                    color = Color.White.copy(alpha = 0.78f),
                     fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(top = 2.dp)
-                        .spacePress(onClick = if (audioWarning && onAudio != null) onAudio else onSources),
+                        .padding(top = 4.dp)
+                        .then(
+                            if (audioWarning && onAudio != null) {
+                                Modifier.spacePress(onClick = onAudio)
+                            } else if (showEpisodes) {
+                                Modifier.spacePress(onClick = onEpisodes)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
             Spacer(Modifier.width(8.dp))
             CastRouteButton(
                 unavailable = castUnavailable,
                 onUnavailable = onCastUnavailable,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(40.dp),
             )
             if (onPip != null) {
                 FlatTopIcon(Icons.Outlined.PictureInPicture, "Picture in picture", onPip)
@@ -285,13 +295,13 @@ internal fun AniFusePlayerChrome(
                 qualityLabel.trim().ifBlank { "Auto" },
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 modifier = Modifier
-                    .padding(start = 6.dp)
+                    .padding(start = 8.dp)
                     .spacePress(onClick = onQuality)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .clip(RoundedCornerShape(5.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
 
@@ -304,7 +314,7 @@ internal fun AniFusePlayerChrome(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (wide) 72.dp else 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (wide) 72.dp else 56.dp),
             ) {
                 FlatCenterIcon(
                     icon = seekBackIcon(seekStepSeconds),
@@ -333,7 +343,7 @@ internal fun AniFusePlayerChrome(
                 icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 description = nextEpisodeNumber?.let { "Next episode $it" } ?: "Next episode",
                 onClick = onNext,
-                iconSize = 40.dp,
+                iconSize = 32.dp,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .windowInsetsPadding(WindowInsets.displayCutout)
@@ -372,24 +382,21 @@ internal fun AniFusePlayerChrome(
                     .height(28.dp),
             )
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                // Intro chapter: green tick under the line with its label.
+                // Intro chapter: the scrubber cuts notches at its edges; the
+                // label sits under the start of the chapter like the spec.
                 val intro = skipTimes.intro
                 if (intro != null && durationMs > 0) {
                     val frac = (intro.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Text(
+                        "Intro",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier
-                            .width(40.dp)
-                            .offset(x = (maxWidth * frac - 20.dp).coerceIn(0.dp, maxWidth - 40.dp)),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(KittyGreen),
-                        )
-                        Text("Intro", color = Color(0xFFA1A1A1), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
-                    }
+                            .width(48.dp)
+                            .offset(x = (maxWidth * frac - 24.dp).coerceIn(56.dp, maxWidth - 104.dp), y = 2.dp),
+                    )
                 }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -415,7 +422,7 @@ internal fun AniFusePlayerChrome(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (shortLandscape) 60.dp else 68.dp)
+                    .height(if (shortLandscape) 44.dp else 52.dp)
                     .flatPlayerDock(RoundedCornerShape(999.dp))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -426,12 +433,12 @@ internal fun AniFusePlayerChrome(
                         skipLabel,
                         color = Color.Black,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         modifier = Modifier
                             .spacePress(onClick = onSkip)
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White)
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -457,11 +464,11 @@ internal fun AniFusePlayerChrome(
 private fun FlatTopIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(40.dp)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -490,10 +497,10 @@ private fun DockPill(label: String, onClick: () -> Unit, trailing: ImageVector? 
             .spacePress(onClick = onClick)
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-            .padding(start = 18.dp, end = if (trailing != null) 10.dp else 18.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 16.dp, end = if (trailing != null) 10.dp else 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
         if (trailing != null) {
             Icon(trailing, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(20.dp))
         }
@@ -576,15 +583,15 @@ internal fun PortraitStageDock(
         Text(
             "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}",
             color = site.anikitty.app.ui.theme.KittyMono.Silver,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 10.dp),
         )
         Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(48.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -593,7 +600,7 @@ internal fun PortraitStageDock(
                 icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                 description = if (playing) "Pause" else "Play",
                 onClick = onPlayPause,
-                iconSize = 28.dp,
+                iconSize = 26.dp,
             )
             DockIcon(
                 icon = seekBackIcon(seekStepSeconds),
@@ -614,13 +621,13 @@ internal fun PortraitStageDock(
             Text(
                 qualityLabel.trim().ifBlank { "Auto" },
                 color = Color.White,
-                fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .spacePress(onClick = onQuality)
                     .clip(RoundedCornerShape(999.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
             )
             DockIcon(
                 icon = Icons.Rounded.Fullscreen,
@@ -637,7 +644,7 @@ private fun DockIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     onClick: () -> Unit,
-    iconSize: androidx.compose.ui.unit.Dp = 26.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     Box(
         modifier = Modifier

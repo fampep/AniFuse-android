@@ -362,6 +362,18 @@ fun GlassScrubber(
                     }
                     listOf(start, end).forEach { edge ->
                         val x = size.width * edge
+                        if (thin) {
+                            // Spec notch: a 2dp cut through the line at each
+                            // chapter edge (page black shows through).
+                            if (edge > 0f && edge < 1f) {
+                                drawRect(
+                                    color = Color(0xFF080808),
+                                    topLeft = Offset(x - 1.dp.toPx(), cy - trackH),
+                                    size = Size(2.dp.toPx(), trackH * 2f),
+                                )
+                            }
+                            return@forEach
+                        }
                         drawRoundRect(
                             color = Color.White.copy(alpha = tickAlpha),
                             topLeft = Offset(x - 0.75.dp.toPx(), cy - tickH / 2f),
@@ -376,8 +388,8 @@ fun GlassScrubber(
                 // video.js play-progress :before circle ≈ 0.9em at progress font-size
                 vjs && scrubbing -> 5.5.dp
                 vjs -> 4.5.dp
-                thin && scrubbing -> 8.dp
-                thin -> 7.dp
+                thin && scrubbing -> 7.dp
+                thin -> 6.dp
                 scrubbing -> 8.dp
                 else -> 7.dp
             }
