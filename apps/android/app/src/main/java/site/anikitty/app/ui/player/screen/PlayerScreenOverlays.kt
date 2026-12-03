@@ -21,6 +21,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittySurfaces
+import site.anikitty.app.ui.theme.KittyMono
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -36,13 +48,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.KittyFace
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.tv.awaitTvFocus
 
-/** Full-screen failure surface with a retry and a lane out to Sources. */
+/**
+ * Full-screen error state for the player and watch page (B/W + one green
+ * accent). Retry restarts the load; Try another server jumps to the next
+ * server in the playlist, or opens the source list when there is none.
+ * While an automatic retry is counting down, [retryInSeconds] says so.
+ */
 @Composable
 internal fun PlayerErrorCard(
     error: String,
@@ -50,6 +66,12 @@ internal fun PlayerErrorCard(
     onRetry: () -> Unit,
     onChangeSource: () -> Unit,
     modifier: Modifier = Modifier,
+    serverName: String? = null,
+    otherServers: Int = 0,
+    retryInSeconds: Int? = null,
+    attempt: Int = 0,
+    maxAttempts: Int = 0,
+    onBack: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     LaunchedEffect(error) {
@@ -58,51 +80,127 @@ internal fun PlayerErrorCard(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f)),
+            .background(KittyMono.Black)
+            .clickable(enabled = false) { },
         contentAlignment = Alignment.Center,
     ) {
+        if (onBack != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                    .padding(8.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
         Column(
             modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 420.dp)
-                .kittyFloatingChrome(
-                    shape = RoundedCornerShape(24.dp),
-                    elevation = 24.dp,
-                )
-                .padding(horizontal = 24.dp, vertical = 22.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .widthIn(max = 420.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            KittyFace(
-                modifier = Modifier.size(64.dp),
-                contentDescription = null,
-            )
-            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(KittySurfaces.raised)
+                    .border(0.5.dp, KittyMono.Line, RoundedCornerShape(20.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
             Text(
-                "Couldn't play this source",
-                color = PlayerChrome.Paper,
+                "Couldn't play this episode",
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 22.sp,
+                letterSpacing = (-0.3).sp,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                "The stream didn't start. Try again, or pick another source.",
-                color = PlayerChrome.Graphite,
-                fontSize = 13.sp,
+                if (otherServers > 0) {
+                    "The stream didn't start. Retry, or switch to another server."
+                } else {
+                    "The stream didn't start. Retry, or pick another source."
+                },
+                color = KittyMono.Silver,
+                fontSize = 14.sp,
                 textAlign = TextAlign.Center,
             )
-            if (error.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
+            val detail = scrubPlayerErrorDetail(error)
+            if (detail.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    error.take(140),
-                    color = PlayerChrome.Faint,
-                    fontSize = 10.sp,
+                    detail,
+                    color = KittyMono.Ash,
+                    fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.height(16.dp))
+            // Server line: green dot when there is somewhere else to go.
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(KittySurfaces.card)
+                    .border(0.5.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (otherServers > 0) KittyGreen else KittyMono.Ash),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    buildString {
+                        append(serverName?.takeIf { it.isNotBlank() } ?: "Current server")
+                        append(" · ")
+                        append(
+                            when (otherServers) {
+                                0 -> "no other servers"
+                                1 -> "1 other server"
+                                else -> "$otherServers other servers"
+                            },
+                        )
+                    },
+                    color = KittyMono.Silver,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            if (retryInSeconds != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Retrying in ${retryInSeconds}s" +
+                        if (maxAttempts > 0) " · attempt $attempt of $maxAttempts" else "",
+                    color = KittyGreen,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
             val retryFocus = remember { FocusRequester() }
             val shape = RoundedCornerShape(999.dp)
             LaunchedEffect(television, error) {
@@ -110,40 +208,37 @@ internal fun PlayerErrorCard(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "Try again",
-                    color = PlayerChrome.Ink,
+                    if (retryInSeconds != null) "Retry now" else "Retry",
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(retryFocus)
                         .playerFocusCue(shape)
                         .clip(shape)
-                        .background(PlayerChrome.Accent)
+                        .background(Color.White)
                         .clickable(onClick = onRetry)
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
                 )
                 Text(
-                    "Change source",
-                    color = PlayerChrome.Paper,
+                    "Try another server",
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
                     modifier = Modifier
                         .weight(1f)
+                        .playerFocusCue(shape)
                         .clip(shape)
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(
-                            width = 0.8.dp,
-                            color = Color.White.copy(alpha = 0.22f),
-                            shape = shape,
-                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.6f), shape)
                         .clickable(onClick = onChangeSource)
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
                 )
             }
         }

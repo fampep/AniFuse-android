@@ -1,0 +1,42 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.player
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlayerRecoveryTest {
+    @Test
+    fun anotherServerPrefersADifferentServer() {
+        val servers = listOf("hd-1", "hd-1", "hd-2", "vid")
+        assertEquals(2, nextServerIndex(servers, 0))
+        assertEquals(3, nextServerIndex(servers, 2))
+        assertEquals(0, nextServerIndex(servers, 3))
+    }
+
+    @Test
+    fun anotherServerFallsBackToNextEntryOrNothing() {
+        assertEquals(1, nextServerIndex(listOf("a", "a"), 0))
+        assertNull(nextServerIndex(listOf("a"), 0))
+        assertNull(nextServerIndex(emptyList(), 0))
+    }
+
+    @Test
+    fun otherServersCountsDistinctNames() {
+        assertEquals(2, otherServerCount(listOf("hd-1", "HD-1", "hd-2", "vid"), 0))
+        assertEquals(0, otherServerCount(listOf("a"), 0))
+    }
+
+    @Test
+    fun errorDetailNeverShowsStreamUrlsOrTokens() {
+        val out = scrubPlayerErrorDetail(
+            "HTTP 403 on https://cdn.example/x/master.m3u8?token=abc123 (session=zzz)",
+        )
+        assertFalse(out.contains("cdn.example"))
+        assertFalse(out.contains("abc123"))
+        assertFalse(out.contains("zzz"))
+    }
+}

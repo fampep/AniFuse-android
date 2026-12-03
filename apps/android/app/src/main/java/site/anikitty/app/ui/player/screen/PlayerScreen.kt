@@ -5645,18 +5645,37 @@ fun PlayerScreen(
         )
 
         if (error != null) {
+            val servers = playlist.map { it.serverName ?: playableHost(it.url) }
             PlayerErrorCard(
                 error = error!!,
                 television = television,
+                serverName = source?.serverName ?: source?.url?.let { playableHost(it) },
+                otherServers = otherServerCount(servers, sourceIndex),
                 onRetry = {
                     error = null
                     ready = false
                     playAttempt++
                 },
                 onChangeSource = {
-                    sourcePanelFocus = true
-                    panel = PlayerMenuPage.Quality
-                    controlsVisible = true
+                    val next = nextServerIndex(servers, sourceIndex)
+                    if (next != null) {
+                        error = null
+                        ready = false
+                        retriedSource = false
+                        pickQuality(next)
+                    } else {
+                        // Nothing else queued: open the source list, which
+                        // only renders in fullscreen.
+                        if (!theater) enterTheater()
+                        sourcePanelFocus = true
+                        panel = PlayerMenuPage.Quality
+                        controlsVisible = true
+                    }
+                },
+                onBack = if (theater && !television) {
+                    { leaveTheater() }
+                } else {
+                    onClose
                 },
             )
         }
