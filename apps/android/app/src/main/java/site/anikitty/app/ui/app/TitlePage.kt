@@ -1232,6 +1232,33 @@ internal fun TitleStage(
                     )
                 }
             }
+            if (detailTab == "episodes") {
+                val likeThis = detail.recommendations.filter { it.id != detail.id }.take(12)
+                if (related.isNotEmpty()) {
+                    item(key = "episodes-related", contentType = "posters") {
+                        PosterLane(
+                            title = "Related",
+                            cards = related.take(8).map { rel ->
+                                LaneCard(rel.id, rel.title, rel.coverImageUrl, rel.relationType.uppercase()) {
+                                    onOpenRelation(rel)
+                                }
+                            },
+                        )
+                    }
+                }
+                if (likeThis.isNotEmpty()) {
+                    item(key = "episodes-like", contentType = "posters") {
+                        PosterLane(
+                            title = "More like this",
+                            cards = likeThis.map { rec ->
+                                LaneCard(rec.id, rec.title, rec.coverImageUrl, rec.seasonLabel()) {
+                                    onOpenRelated(rec)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
             if (detailTab == "characters") item(key = "characters", contentType = "people") {
                 TitleCharacterGrid(
                     people = castWithVoice,

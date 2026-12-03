@@ -1108,11 +1108,27 @@ private fun OfflineDownloadsShelf(
         }
     }
     Spacer(modifier = Modifier.height(8.dp))
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(downloads, key = { "dl-${it.anilistId}-${it.episode}" }, contentType = { "offline" }) { row ->
+    val groups = downloads
+        .groupBy { it.anilistId }
+        .values
+        .sortedByDescending { rows -> rows.maxOf { it.updatedAtEpochMs } }
+    groups.forEach { rows ->
+        val show = rows.first()
+        val showTitle = show.title.substringBefore(" · ").ifBlank { "Saved" }
+        Text(
+            "$showTitle · ${rows.size}",
+            color = LocalKittyPalette.current.muted,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(rows.sortedBy { it.episode }, key = { "dl-${it.anilistId}-${it.episode}" }, contentType = { "offline" }) { row ->
             val ahead = downloadAhead(row.updatedAtEpochMs, row.anilistId, row.episode, lane)
             val chip = downloadShelfPhaseChip(
                 phase = row.phase,
@@ -1160,6 +1176,7 @@ private fun OfflineDownloadsShelf(
                     }
                 },
             )
+        }
         }
     }
 }
