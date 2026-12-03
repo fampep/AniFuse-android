@@ -1005,23 +1005,18 @@ fun PlayerScreen(
         subsEnabled = subsEnabled,
         onApplyTextSelection = ::applyTextSelection,
     )
-    // Kaa uses one master for Sub and Dub, so the player is not rebuilt.
-    // The preference still has to move onto the English or Japanese rendition.
-    // A leftover in-file override outranks that preference, so Auto clears it.
-    // ani.pm / Papa language lanes are muxed AAC without LANGUAGE tags — forcing
-    // ja/en can leave the only audio track unselected (video-only) on some devices.
-    LaunchedEffect(trackSelector, audio, selectedAudioId, source?.pngXor) {
+    // Provider lanes already choose the Sub or Dub source. Forcing the in-file
+    // audio language on top of that is what left untagged AAC (AniPm, Papa,
+    // Flix) with no selected track. Auto now clears both the language
+    // preference and any leftover override; explicit track picks still win
+    // through applyAudioSelection.
+    LaunchedEffect(trackSelector, audio, selectedAudioId) {
         val selector = trackSelector ?: return@LaunchedEffect
         val next = selector.buildUponParameters()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-        if (source?.pngXor == true) {
-            next.setPreferredAudioLanguage(null)
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-        } else {
-            next.setPreferredAudioLanguage(requestedAudioLanguage(audio))
-            if (selectedAudioId == "auto") {
-                next.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            }
+            .setPreferredAudioLanguage(null)
+        if (selectedAudioId == "auto") {
+            next.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
         }
         selector.parameters = next.build()
     }
