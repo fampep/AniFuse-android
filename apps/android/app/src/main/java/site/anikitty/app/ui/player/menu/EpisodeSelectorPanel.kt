@@ -87,6 +87,7 @@ internal fun EpisodeSelectorPanel(
     modifier: Modifier = Modifier,
     requestJumpFocus: Boolean = false,
     fillerEpisodes: Set<Int> = emptySet(),
+    showNowPlaying: Boolean = true,
 ) {
     val total = totalEpisodes.coerceAtLeast(1)
     val rangeCount = ((total + EpisodePageSize - 1) / EpisodePageSize).coerceAtLeast(1)
@@ -171,6 +172,7 @@ internal fun EpisodeSelectorPanel(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (showNowPlaying) {
         val dockShape = RoundedCornerShape(22.dp)
         Row(
             modifier = Modifier
@@ -258,6 +260,7 @@ internal fun EpisodeSelectorPanel(
                     tint = episodeSkipDiscIconTint(enabled = canNext),
                 )
             }
+        }
         }
 
         Text(

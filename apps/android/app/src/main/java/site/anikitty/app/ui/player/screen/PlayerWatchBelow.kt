@@ -16,23 +16,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +37,6 @@ import site.anikitty.app.ui.app.CommentsSection
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.kittyGlassRail
 
 /**
  * Portrait watch shelf under the 16:9 stage — episode picker + episode comments.
@@ -70,184 +63,134 @@ internal fun PlayerWatchBelow(
 ) {
     val palette = LocalKittyPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    var tab by rememberSaveable { mutableStateOf("episodes") }
-    Column(
+    val total = totalEpisodes.coerceAtLeast(1)
+    val meta = listOfNotNull(
+        if (isMovie) "Movie" else "of $total",
+        minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
+        watchedThrough.takeIf { it > 0 }?.let { "through $it" },
+    ).joinToString(" · ")
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(palette.page)
             .navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = 28.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        item(key = "now", contentType = "now") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!isMovie) {
+                        Text(
+                            "EP $episode",
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                     Text(
                         title,
                         color = palette.text,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        letterSpacing = (-0.2).sp,
-                        maxLines = 1,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 18.sp,
+                        letterSpacing = (-0.4).sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        when {
-                            isMovie -> "Movie"
-                            else -> "Episode $episode of ${totalEpisodes.coerceAtLeast(1)}"
-                        },
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = if (isMovie) 0.dp else 10.dp),
                     )
                 }
                 Row(
+                    modifier = Modifier.padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                        .spacePress(onExpandTheater)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.Fullscreen,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(16.dp),
+                    Text(
+                        meta,
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         "Fullscreen",
-                        color = palette.text,
+                        color = palette.muted,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .spacePress(onExpandTheater)
+                            .padding(start = 12.dp, vertical = 6.dp),
                     )
                 }
-            }
-            if (!isMovie && positionFraction.isFinite() && positionFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.text.copy(alpha = 0.10f)),
-                ) {
+                if (!isMovie && positionFraction.isFinite() && positionFraction > 0.02f) {
+                    val track = RoundedCornerShape(999.dp)
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(palette.text.copy(alpha = 0.62f)),
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            WatchTab(
-                label = "Episodes",
-                selected = tab == "episodes",
-                onClick = { tab = "episodes" },
-                modifier = Modifier.weight(1f),
-            )
-            WatchTab(
-                label = "Comments",
-                selected = tab == "comments",
-                onClick = { tab = "comments" },
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        when (tab) {
-            "comments" -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-                ) {
-                    item {
-                        CommentsSection(
-                            anilistId = anilistId.toLong(),
-                            episode = episode.takeIf { !isMovie },
-                            accountStore = accountStore,
-                            accountApi = accountApi,
-                            accountSync = accountSync,
-                            preferEpisodeScope = true,
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .height(4.dp)
+                            .clip(track)
+                            .background(Color.Black)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.16f), track),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(Color.White),
                         )
                     }
                 }
             }
-            else -> {
-                if (isMovie || onPickEpisode == null) {
-                    Text(
-                        "No episode list for this title.",
-                        color = palette.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(20.dp),
-                    )
-                } else {
-                    EpisodeSelectorPanel(
-                        episode = episode,
-                        totalEpisodes = totalEpisodes.coerceAtLeast(1),
-                        watchedThrough = watchedThrough,
-                        positionFraction = positionFraction,
-                        slides = slides,
-                        fallbackArt = fallbackArt,
-                        minutesLeft = minutesLeft,
-                        anilistId = anilistId,
-                        onPick = { picked ->
-                            if (picked != episode) onPickEpisode.invoke(picked)
-                        },
-                        onToggleWatched = onToggleWatched,
-                        fillerEpisodes = remember(anilistId) {
-                            site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 8.dp),
-                    )
-                }
+        }
+        item(key = "episodes", contentType = "episodes") {
+            if (isMovie || onPickEpisode == null) {
+                Text(
+                    "No episode list for this title.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            } else {
+                EpisodeSelectorPanel(
+                    episode = episode,
+                    totalEpisodes = total,
+                    watchedThrough = watchedThrough,
+                    positionFraction = positionFraction,
+                    slides = slides,
+                    fallbackArt = fallbackArt,
+                    minutesLeft = minutesLeft,
+                    anilistId = anilistId,
+                    onPick = { picked ->
+                        if (picked != episode) onPickEpisode.invoke(picked)
+                    },
+                    onToggleWatched = onToggleWatched,
+                    fillerEpisodes = remember(anilistId) {
+                        site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
+                    },
+                    showNowPlaying = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun WatchTab(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(11.dp)
-    Text(
-        label,
-        color = if (selected) palette.page else palette.text,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
-        modifier = modifier
-            .clip(shape)
-            .background(if (selected) palette.text else palette.page.copy(alpha = 0f))
-            .then(
-                if (selected) {
-                    Modifier
-                } else {
-                    Modifier.border(0.5.dp, palette.text.copy(alpha = 0.08f), shape)
-                },
+        item(key = "comments", contentType = "comments") {
+            CommentsSection(
+                anilistId = anilistId.toLong(),
+                episode = episode.takeIf { !isMovie },
+                accountStore = accountStore,
+                accountApi = accountApi,
+                accountSync = accountSync,
+                preferEpisodeScope = true,
             )
-            .spacePress(onClick)
-            .padding(vertical = 10.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
+        }
+    }
 }
