@@ -73,7 +73,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -89,7 +89,7 @@ import site.anikitty.app.data.watchedAgo
 import site.anikitty.app.ui.components.HeroBanner
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.components.stageArrive
-import site.anikitty.app.ui.components.stageFrosted
+
 import site.anikitty.app.ui.components.StageSlider
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.PrismMark
@@ -947,11 +947,13 @@ private fun SeasonalScrollDisc(
 ) {
     val palette = LocalKittyPalette.current
     val view = LocalView.current
+    val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.42f }
-            .stageFrosted(CircleShape)
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (enabled) 0.08f else 0.04f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape)
             .then(
                 if (enabled) {
                     Modifier.spacePress {
