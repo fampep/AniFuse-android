@@ -122,6 +122,8 @@ import site.anikitty.app.data.tenrai.TenraiAnimeStore
 import site.anikitty.app.data.tenrai.TenraiArc
 import site.anikitty.app.data.tenrai.TenraiCharacter
 import site.anikitty.app.data.tenrai.TenraiCharacters
+import site.anikitty.app.data.tenrai.TenraiReview
+import site.anikitty.app.data.tenrai.TenraiReviews
 import site.anikitty.app.data.tenrai.TenraiEpisodeSet
 import site.anikitty.app.data.tenrai.TenraiEpisodes
 import coil.compose.AsyncImage
@@ -274,6 +276,10 @@ internal fun TitleStage(
     var tenraiCharacters by remember(detail.id) {
         mutableStateOf<List<TenraiCharacter>>(emptyList())
     }
+    var tenraiReviews by remember(detail.id) {
+        mutableStateOf<List<TenraiReview>?>(null)
+    }
+    var reviewsLoading by remember(detail.id) { mutableStateOf(false) }
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
         tenrai = runCatching { TenraiEpisodes.load(malId) }.getOrNull()
@@ -286,6 +292,16 @@ internal fun TitleStage(
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiCharacters = runCatching { TenraiCharacters.load(malId) }
             .getOrDefault(emptyList())
+    }
+    LaunchedEffect(detail.id, detailTab, detail.malId) {
+        if (detailTab != "reviews" || tenraiReviews != null || reviewsLoading) {
+            return@LaunchedEffect
+        }
+        val malId = detail.malId ?: return@LaunchedEffect
+        reviewsLoading = true
+        tenraiReviews = runCatching { TenraiReviews.load(malId) }
+            .getOrDefault(emptyList())
+        reviewsLoading = false
     }
     // ani.pm core carries the per-episode Sub/Dub availability MAL lacks.
     var anipmAudio by remember(detail.id) {
@@ -1347,6 +1363,13 @@ internal fun TitleStage(
                     accountApi = accountApi,
                     accountSync = accountSync,
                     preferEpisodeScope = true,
+                )
+            }
+            if (detailTab == "reviews") item(key = "reviews", contentType = "reviews") {
+                TenraiReviewList(
+                    reviews = tenraiReviews,
+                    loading = reviewsLoading,
+                    onOpen = onOpenUrl,
                 )
             }
         }
@@ -3447,6 +3470,124 @@ private fun LinkRow(detail: AnimeSummary, art: TitleArt?, onOpenUrl: (String) ->
 }
 
 @Composable
+private fun TenraiReviewList(
+    reviews: List<TenraiReview>?,
+    loading: Boolean,
+    onOpen: (String) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.padding(top = KittySpace.lg)) {
+        KittySectionHeading(
+            title = "Reviews",
+            padded = false,
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+        )
+        Spacer(Modifier.height(KittySpace.sm))
+        when {
+            loading && reviews == null -> {
+                ShimmerBox(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KittySpace.md)
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                )
+            }
+            reviews.isNullOrEmpty() -> {
+                Text(
+                    "No MAL reviews yet.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
+                )
+            }
+            else -> {
+                Column(
+                    modifier = Modifier.padding(horizontal = KittySpace.md),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    reviews.orEmpty().take(12).forEach { review ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 0.dp)
+                                .padding(14.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    review.author,
+                                    color = palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (review.spoiler) {
+                                    Text(
+                                        "Spoiler",
+                                        color = palette.muted,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .padding(start = 8.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(palette.text.copy(alpha = 0.08f))
+                                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    )
+                                }
+                                review.score?.let { score ->
+                                    Text(
+                                        "$score/10",
+                                        color = palette.accent,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
+                            }
+                            review.date?.let { date ->
+                                Text(
+                                    date.take(10),
+                                    color = palette.muted,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                cleanReviewText(review.text),
+                                color = palette.text.copy(alpha = 0.80f),
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                maxLines = 7,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            review.url?.let { url ->
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Read on MAL ›",
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.spacePress { onOpen(url) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun cleanReviewText(raw: String): String =
+    raw.replace(Regex("<[^>]+>"), " ")
+        .replace(Regex("\\[/?[a-zA-Z][^\\]]*\\]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+@Composable
 private fun TitleSectionTabs(
     selected: String,
     onSelect: (String) -> Unit,
@@ -3467,6 +3608,7 @@ private fun TitleSectionTabs(
             "episodes" to "Episodes",
             "details" to "About",
             "characters" to "Characters",
+            "reviews" to "Reviews",
             "comments" to "Comments",
             "recommendations" to "Recommendations",
         ).forEach { (id, label) ->
