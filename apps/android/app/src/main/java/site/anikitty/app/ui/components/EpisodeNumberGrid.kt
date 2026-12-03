@@ -1,0 +1,117 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.LocalKittyPalette
+
+/**
+ * Compact number grid for long shows (the ani.pm grid view). The title page
+ * already limits slides to the selected range, so a plain chunked grid is
+ * cheaper than nesting another lazy list inside the page.
+ */
+@Composable
+fun EpisodeNumberGrid(
+    slides: List<EpisodeSlide>,
+    current: Int,
+    watchedThrough: Int,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        slides.chunked(6).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                row.forEach { slide ->
+                    val selected = slide.number == current
+                    val watched = watchedThrough > 0 &&
+                        slide.number <= watchedThrough &&
+                        slide.number != current
+                    val filler = slide.marker == "FILLER"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1.4f)
+                            .clip(shape)
+                            .background(
+                                if (selected) {
+                                    palette.accent
+                                } else {
+                                    palette.text.copy(alpha = 0.06f)
+                                },
+                            )
+                            .border(
+                                width = 0.8.dp,
+                                color = if (selected) {
+                                    palette.accent.copy(alpha = 0.55f)
+                                } else {
+                                    palette.text.copy(alpha = 0.10f)
+                                },
+                                shape = shape,
+                            )
+                            .spacePress { onPick(slide.number) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            slide.number.toString(),
+                            color = when {
+                                selected -> palette.onAccent
+                                watched -> palette.muted
+                                else -> palette.text
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        )
+                        if (filler) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 4.dp)
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) palette.onAccent else palette.accent,
+                                    ),
+                            )
+                        }
+                    }
+                }
+                repeat(6 - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}

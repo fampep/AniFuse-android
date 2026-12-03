@@ -120,6 +120,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.anikitty.app.ui.components.EpisodeCardRow
 import site.anikitty.app.ui.components.EpisodeCardSkeletonRow
+import site.anikitty.app.ui.components.EpisodeNumberGrid
 import site.anikitty.app.ui.components.EpisodeSearchField
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.HeroBanner
@@ -2148,7 +2149,7 @@ private fun EpisodeBlock(
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var asList by rememberSaveable(detail.id) { mutableStateOf(false) }
+    var episodeView by rememberSaveable(detail.id) { mutableStateOf("cards") }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     val shownSlides = remember(slides, hideFiller, episode, episodeQuery, newestFirst) {
@@ -2304,8 +2305,11 @@ private fun EpisodeBlock(
                 }
                 JumpField(epJump, onEpJump, onJumpCommit)
                 SpaceChip(label = "Go", selected = false, onClick = onJumpCommit)
-                SpaceChip(label = "List", selected = asList, onClick = {
-                    asList = !asList
+                SpaceChip(label = "List", selected = episodeView == "list", onClick = {
+                    episodeView = if (episodeView == "list") "cards" else "list"
+                })
+                SpaceChip(label = "Grid", selected = episodeView == "grid", onClick = {
+                    episodeView = if (episodeView == "grid") "cards" else "grid"
                 })
                 if (episode < maxEp) {
                     SpaceChip(
@@ -2339,13 +2343,20 @@ private fun EpisodeBlock(
         }
         Spacer(Modifier.height(KittySpace.sm))
         if (shownSlides.isNotEmpty()) {
-            if (asList) {
+            if (episodeView == "list") {
                 EpisodeListColumn(
                     slides = shownSlides,
                     current = episode,
                     watchedThrough = watchedThrough,
                     currentProgress = episodeFraction,
                     onPlay = onPlayEpisode,
+                )
+            } else if (episodeView == "grid") {
+                EpisodeNumberGrid(
+                    slides = shownSlides,
+                    current = episode,
+                    watchedThrough = watchedThrough,
+                    onPick = onPlayEpisode,
                 )
             } else {
                 EpisodeCardRow(
