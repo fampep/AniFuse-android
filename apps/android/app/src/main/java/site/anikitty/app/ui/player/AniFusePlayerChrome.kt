@@ -100,6 +100,8 @@ internal fun AniFusePlayerChrome(
     title: String,
     episodeLine: String,
     statusPill: String,
+    audioPill: String? = null,
+    onAudio: (() -> Unit)? = null,
     playing: Boolean,
     showCenterTransport: Boolean = true,
     speedLabel: String,
@@ -293,6 +295,14 @@ internal fun AniFusePlayerChrome(
                             label = statusPill.trim(),
                             dot = Color(0xFFF97316),
                             onClick = onSources,
+                        )
+                    }
+                    if (!audioPill.isNullOrBlank() && onAudio != null) {
+                        // Audio is a first-class control, not a Settings detour.
+                        PlayerStatusChip(
+                            label = "Audio · ${audioPill.trim()}",
+                            dot = Color(0xFF3DDC84),
+                            onClick = onAudio,
                         )
                     }
                 }

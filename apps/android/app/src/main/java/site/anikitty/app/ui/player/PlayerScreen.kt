@@ -529,6 +529,8 @@ fun PlayerScreen(
     var buffering by remember { mutableStateOf(false) }
     var isCasting by remember { mutableStateOf(false) }
     var castHint by remember { mutableStateOf<String?>(null) }
+    /** The current source exposes no audio track at all — offer a source switch. */
+    var noAudioNotice by remember { mutableStateOf(false) }
     /** A Chromecast is up, but the episode stream was not ready to load yet. */
     var castPending by remember { mutableStateOf(false) }
     /** Upstream playlist peek finished while Cast was still Connecting. */
@@ -1032,7 +1034,9 @@ fun PlayerScreen(
         } else {
             fun ensureAudio(tracks: Tracks) {
                 val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                if (groups.isEmpty() || groups.any { it.isSelected }) return
+                if (groups.isEmpty()) return
+                noAudioNotice = false
+                if (groups.any { it.isSelected }) return
                 val group = groups.firstOrNull { it.length > 0 } ?: return
                 selector.parameters = selector.buildUponParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
@@ -1053,16 +1057,20 @@ fun PlayerScreen(
     // Last-resort audio recovery: a phone call or another app can hold audio
     // focus while video keeps playing. If the video is running and no audio
     // group is selected after a beat, bypass focus handling once and restart
-    // the output. This is what turns a silent video back into sound.
+    // the output. If the source has no audio group at all, say so instead of
+    // leaving the viewer wondering why the picture is silent.
     LaunchedEffect(player, source?.url, isCasting) {
+        noAudioNotice = false
         val p = player ?: return@LaunchedEffect
         if (isCasting) return@LaunchedEffect
-        delay(2_500)
+        delay(3_000)
         if (!p.isPlaying) return@LaunchedEffect
-        val hasAudio = p.currentTracks.groups.any {
-            it.type == C.TRACK_TYPE_AUDIO && it.isSelected
+        val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (groups.isEmpty()) {
+            noAudioNotice = true
+            return@LaunchedEffect
         }
-        if (hasAudio) return@LaunchedEffect
+        if (groups.any { it.isSelected }) return@LaunchedEffect
         runCatching {
             p.setAudioAttributes(movieAudioAttributes(), false)
             p.play()
@@ -4713,6 +4721,7 @@ fun PlayerScreen(
             }
             PlayerMenuPage.Audio -> {
                 if (onPickAudio != null) {
+                    PlayerMenuSectionLabel("Language")
                     GlassResolutionChipRow(
                         options = listOf("sub" to "Sub", "dub" to "Dub"),
                         selectedId = glassAudioModeSelectedId(audio),
@@ -4724,18 +4733,24 @@ fun PlayerScreen(
                 }
                 val embedded = audioOptions
                 if (embedded.isNotEmpty()) {
+                    PlayerMenuSectionLabel("Track")
+                    val activeName = embedded
+                        .firstOrNull { it.selectedByPlayer }
+                        ?.label
+                        ?.substringBefore(" ·")
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                    val autoLabel = activeName?.let { "Auto · $it" } ?: "Auto"
                     GlassResolutionChipRow(
-                        options = embedded.map { it.id to it.label },
-                        selectedId = embedded
-                            .firstOrNull {
-                                selectedAudioId == it.id ||
-                                    (selectedAudioId == "auto" && it.selectedByPlayer)
-                            }
-                            ?.id
-                            ?: selectedAudioId,
+                        options = listOf("auto" to autoLabel) +
+                            embedded.map { it.id to it.label },
+                        // Auto is a real choice again: it shows which track the
+                        // player picked without locking that track's id.
+                        selectedId = if (selectedAudioId == "auto") "auto" else selectedAudioId,
                         onSelect = { selectedAudioId = it },
                     )
                 } else if (onPickAudio == null) {
+                    PlayerMenuSectionLabel("Track")
                     GlassResolutionChipRow(
                         options = listOf(
                             "auto" to glassAudioModeChipLabel(
@@ -5573,6 +5588,54 @@ fun PlayerScreen(
             )
         }
 
+        // A video-only source should say so and offer the fix, rather than
+        // looking like a device volume problem.
+        AnimatedVisibility(
+            visible = !inPip && noAudioNotice,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 4 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 118.dp, start = 20.dp, end = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .kittyFloatingChrome(
+                        shape = RoundedCornerShape(999.dp),
+                        elevation = 14.dp,
+                    )
+                    .clickable {
+                        sourcePanelFocus = true
+                        panel = PlayerMenuPage.Quality
+                        controlsVisible = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF9F43)),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "No audio in this source",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Change source ›",
+                    color = Color(0xFFFF9F43),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
         if (!inPip && (nearEndOffer || showEndAutoplay)) {
             val playNowFocus = remember { FocusRequester() }
             LaunchedEffect(television, showEndAutoplay) {
@@ -5842,13 +5905,15 @@ fun PlayerScreen(
                                 warmReady = castWarmReady && !isCasting,
                             )
                         } else {
-                            // Provider + track only; the selected quality is the
-                            // green chip beside it, so repeating 1080p here
-                            // just made the top bar noisy.
-                            listOfNotNull(
-                                source?.serverName?.takeIf { it.isNotBlank() },
-                                audioDisplay,
-                            ).joinToString(" · ")
+                            // Provider only — the audio track gets its own chip
+                            // beside it, and the green chip already carries
+                            // quality, so this line stays short.
+                            source?.serverName?.takeIf { it.isNotBlank() } ?: "Player"
+                        },
+                        audioPill = if (castChromeUp) null else audioDisplay,
+                        onAudio = {
+                            panel = PlayerMenuPage.Audio
+                            controlsVisible = true
                         },
                         playing = playing,
                         showCenterTransport = !(nearEndOffer || showEndAutoplay),
