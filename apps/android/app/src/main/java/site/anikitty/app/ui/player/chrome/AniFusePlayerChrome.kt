@@ -289,6 +289,14 @@ internal fun AniFusePlayerChrome(
                     if (sleepPart != null) {
                         PlayerStatusChip(label = sleepPart, dot = Color(0xFFF97316))
                     }
+                    if (!audioPill.isNullOrBlank() && onAudio != null) {
+                        // Audio is a first-class control, not a Settings detour.
+                        PlayerStatusChip(
+                            label = "Audio · ${audioPill.trim()}",
+                            dot = if (audioWarning) Color(0xFFFF5252) else Color(0xFF3DDC84),
+                            onClick = onAudio,
+                        )
+                    }
                     if (statusPill.isNotBlank()) {
                         // The source/status chip is the fastest way back to
                         // Sources: tap it to switch provider, quality or audio.
@@ -296,14 +304,6 @@ internal fun AniFusePlayerChrome(
                             label = statusPill.trim(),
                             dot = Color(0xFFF97316),
                             onClick = onSources,
-                        )
-                    }
-                    if (!audioPill.isNullOrBlank() && onAudio != null) {
-                        // Audio is a first-class control, not a Settings detour.
-                        PlayerStatusChip(
-                            label = "Audio · ${audioPill.trim()}",
-                            dot = if (audioWarning) Color(0xFFFF5252) else Color(0xFF3DDC84),
-                            onClick = onAudio,
                         )
                     }
                 }

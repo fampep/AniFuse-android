@@ -121,12 +121,12 @@ fun KittyBottomNav(
         Box(
             modifier = Modifier
                 .width(tabWidth * tabs.size.coerceAtLeast(1) + 12.dp)
-                .height(if (wide) 70.dp else 64.dp)
+                .height(if (wide) 76.dp else 72.dp)
                 .kittyFloatingChrome(
                     shape = shape,
                     elevation = if (nightDock) 26.dp else 16.dp,
                 )
-                .padding(horizontal = 6.dp, vertical = 7.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
             if (tabs.isNotEmpty()) {
                 val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
