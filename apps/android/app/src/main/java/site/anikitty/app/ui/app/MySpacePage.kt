@@ -76,6 +76,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import site.anikitty.app.ui.components.KittyImage
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.runtime.key
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -972,9 +975,15 @@ private fun CloudSyncBlock(
                 )
                 if (row.isEmpty()) {
                     KittyEmptyState(
-                        title = "Nothing in $selectedTab yet",
+                        title = when (selectedTab) {
+                            "Plan to Watch" -> "Nothing planned yet"
+                            "Watching" -> "Nothing on the go"
+                            else -> "Nothing in $selectedTab yet"
+                        },
                         body = "Favourite a show, or set it to Watching, and it lands here.",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        actionLabel = "Browse seasonal",
+                        onAction = onBrowse,
                     )
                 } else {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1018,23 +1027,42 @@ private fun CloudSyncBlock(
                                 }
                             }
                         } else {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            // Spec library list: one #101010 hairline row per title.
+                            // Long lists reveal 60 at a time so the column stays light.
+                            var shown by remember(selectedTab, row.size) { mutableStateOf(60) }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(row, key = { "cloud-${it.key}" }, contentType = { "poster" }) { card ->
-                                    SpacePoster(
-                                        title = card.title,
-                                        imageUrl = card.imageUrl,
-                                        subtitle = card.subtitle,
-                                        progress = card.progress,
-                                        selected = card.anime.id in selection.ids,
-                                        selecting = selection.active,
-                                        onClick = {
-                                            if (selection.active) selection.onToggle(card.anime.id)
-                                            else onOpen(card.anime)
-                                        },
-                                        onLongClick = { selection.onStart(card.anime.id) },
+                                row.take(shown).forEach { card ->
+                                    key("cloud-${card.key}") {
+                                        LibraryListRow(
+                                            title = card.title,
+                                            imageUrl = card.imageUrl,
+                                            subtitle = card.subtitle,
+                                            progress = card.progress,
+                                            score = card.anime.averageScore,
+                                            selected = card.anime.id in selection.ids,
+                                            onClick = {
+                                                if (selection.active) selection.onToggle(card.anime.id)
+                                                else onOpen(card.anime)
+                                            },
+                                            onLongClick = { selection.onStart(card.anime.id) },
+                                        )
+                                    }
+                                }
+                                if (row.size > shown) {
+                                    Text(
+                                        "Show ${minOf(60, row.size - shown)} more · ${row.size} in $selectedTab",
+                                        color = palette.text,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterHorizontally)
+                                            .spacePress { shown += 60 }
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
                                     )
                                 }
                             }
@@ -2056,4 +2084,127 @@ private fun Modifier.spaceHold(
         onClick = onClick,
         onLongClick = onLongClick,
     )
+}
+
+/**
+ * Library row from the approved preview: poster, title, the shelf line
+ * ("EP 7 of 12"), a green progress bar when started, then score ★ and a chevron.
+ * #101010 card with a #292929 hairline; springs on press, long-press selects.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibraryListRow(
+    title: String,
+    imageUrl: String?,
+    subtitle: String?,
+    progress: Float,
+    score: Int?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.md)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduced) 0.98f else 1f,
+        animationSpec = site.anikitty.app.ui.theme.KittySpring.press(),
+        label = "libraryRowPress",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                if (selected) site.anikitty.app.ui.theme.KittySurfaces.pressed
+                else site.anikitty.app.ui.theme.KittySurfaces.card,
+            )
+            .border(
+                1.dp,
+                if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.hairline,
+                shape,
+            )
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 96.dp, height = 64.dp)
+                .clip(RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.xs))
+                .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
+        ) {
+            if (!imageUrl.isNullOrBlank()) {
+                KittyImage(
+                    url = imageUrl,
+                    contentDescription = null,
+                    widthPx = 288,
+                    heightPx = 192,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                title,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (progress > 0f) {
+                StageProgressBar(
+                    fraction = progress,
+                    barHeight = 4.dp,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth(),
+                )
+            }
+        }
+        score?.takeIf { it > 0 }?.let {
+            Text(
+                "%.1f ★".format(java.util.Locale.US, it / 10.0),
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(end = 4.dp),
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.faint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }
