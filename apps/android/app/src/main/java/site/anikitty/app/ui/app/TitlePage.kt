@@ -288,7 +288,10 @@ internal fun TitleStage(
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
     }
-    LaunchedEffect(detail.id, detail.malId) {
+    LaunchedEffect(detail.id, detailTab, detail.malId) {
+        if (detailTab != "characters" || tenraiCharacters.isNotEmpty()) {
+            return@LaunchedEffect
+        }
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiCharacters = runCatching { TenraiCharacters.load(malId) }
             .getOrDefault(emptyList())
