@@ -400,7 +400,11 @@ internal fun HomeFeatured(
                         modifier = Modifier.weight(1f),
                     )
                     val score = anime.averageScore?.takeIf { it > 0 }
-                    if (score != null) HeroPill("★ $score")
+                    if (score != null) {
+                        HeroPill("★ %.1f".format(java.util.Locale.US, score / 10.0))
+                    }
+                    mediaFormatLabel(anime.format)?.let { HeroPill(it) }
+                    anime.seasonYear?.let { HeroPill(it.toString()) }
                 }
                 if (!logo.isNullOrBlank()) {
                     AsyncImage(
@@ -431,7 +435,6 @@ internal fun HomeFeatured(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     anime.episodes?.takeIf { it > 0 }?.let { HeroPill("$it Episodes") }
-                    anime.seasonYear?.let { HeroPill(it.toString()) }
                     anime.genres.take(2).forEach { genre -> HeroPill(genre) }
                 }
                 val synopsis = plainSynopsis(anime.description)
@@ -1441,10 +1444,17 @@ internal fun HomeLatestEpisodes(
     var audioPref by remember {
         mutableStateOf(prefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub")
     }
-    // An empty Dub list only changes this row. The player preference stays put.
-    val audio = if (audioPref == "dub" && dubSlots.isEmpty()) "sub" else audioPref
-    // Sub and Dub are separate scrape lists — never fall back across audio.
-    val active = if (audio == "dub") dubSlots else slots
+    var showAll by remember { mutableStateOf(false) }
+    val audio = when {
+        showAll -> "all"
+        audioPref == "dub" && dubSlots.isEmpty() -> "sub"
+        else -> audioPref
+    }
+    val active = when (audio) {
+        "dub" -> dubSlots
+        "all" -> mergeLatest(slots, dubSlots)
+        else -> slots
+    }
     if (slots.isEmpty() && dubSlots.isEmpty()) return
     Column(
         modifier = Modifier
@@ -1481,7 +1491,11 @@ internal fun HomeLatestEpisodes(
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                HomeAudioChip(label = "All", selected = audio == "all") {
+                    showAll = true
+                }
                 HomeAudioChip(label = "Sub", selected = audio == "sub") {
+                    showAll = false
                     audioPref = "sub"
                     prefs.edit().putString("audio", "sub").apply()
                 }
@@ -1490,6 +1504,7 @@ internal fun HomeLatestEpisodes(
                     selected = audio == "dub",
                     enabled = dubSlots.isNotEmpty(),
                 ) {
+                    showAll = false
                     audioPref = "dub"
                     prefs.edit().putString("audio", "dub").apply()
                 }
@@ -1499,7 +1514,7 @@ internal fun HomeLatestEpisodes(
         if (active.isEmpty()) {
             Text(
                 if (audio == "dub") "No dubbed episodes yet."
-                else "No recent subbed episodes yet.",
+                else "No recent episodes yet.",
                 color = palette.muted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(vertical = 8.dp),
@@ -1514,12 +1529,21 @@ internal fun HomeLatestEpisodes(
                         slot = slot.forAudio(audio),
                         audio = audio,
                         onOpen = onOpen,
-                        modifier = Modifier.width(144.dp),
+                        modifier = Modifier.width(156.dp),
                     )
                 }
             }
         }
     }
+}
+
+private fun mergeLatest(sub: List<AiringSlot>, dub: List<AiringSlot>): List<AiringSlot> {
+    val byId = LinkedHashMap<Int, AiringSlot>()
+    (sub + dub).forEach { slot ->
+        val current = byId[slot.anime.id]
+        if (current == null || slot.episode > current.episode) byId[slot.anime.id] = slot
+    }
+    return byId.values.sortedByDescending { it.airingAtEpochSec }
 }
 
 private fun AiringSlot.forAudio(audio: String): AiringSlot {
@@ -1610,6 +1634,11 @@ private fun HomeLatestCell(
     val dub = audio.equals("dub", true)
     val subCount = slot.subEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { !dub && it > 0 }
     val dubCount = slot.dubEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { dub && it > 0 }
+    val score = anime.averageScore?.takeIf { it > 0 }
+    val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
+    val runtime = anime.durationMinutes?.takeIf { it > 0 }?.let { "${it}m" }
+    val meta = listOfNotNull(format, runtime).joinToString(" · ")
+    val total = anime.episodes?.takeIf { it > 0 }
     Column(
         modifier = modifier
             .spacePress { onOpen(slot) }
@@ -1629,42 +1658,53 @@ private fun HomeLatestCell(
                     .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp)
                     .sharedPoster(anime.id),
             )
-            LatestOverlayChip(
-                label = "EP ${slot.episode}",
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp),
-            )
-            if (ago.isNotBlank()) {
+            if (score != null) {
                 LatestOverlayChip(
-                    label = ago,
+                    label = "★ %.1f".format(java.util.Locale.US, score / 10.0),
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
+                        .align(Alignment.TopStart)
                         .padding(8.dp),
                 )
             }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (subCount != null) {
-                SeasonalAudioPill(label = "SUB $subCount", emphasized = true)
-            }
-            if (dubCount != null) {
-                SeasonalAudioPill(label = "DUB $dubCount", emphasized = false)
-            }
-            anime.episodes?.takeIf { it > 0 }?.let { total ->
-                Spacer(modifier = Modifier.weight(1f))
+            LatestOverlayChip(
+                label = "EP ${slot.episode}",
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    episodeCountLabel(total),
-                    color = palette.faint,
-                    fontSize = 11.sp,
+                    "S ${subCount ?: "–"}",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
                 )
+                Text("·", color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
+                Text(
+                    "D ${dubCount ?: "–"}",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                if (total != null) {
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "$total",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
         Text(
@@ -1675,8 +1715,18 @@ private fun HomeLatestCell(
             lineHeight = 16.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+            modifier = Modifier.padding(top = 7.dp).clearAndSetSemantics { },
         )
+        if (meta.isNotBlank() || ago.isNotBlank()) {
+            Text(
+                listOf(meta, ago).filter { it.isNotBlank() }.joinToString(" · "),
+                color = palette.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
+            )
+        }
     }
 }
 
