@@ -1461,7 +1461,10 @@ fun LocalFirstApp(
                     onOpenTitle = { entry ->
                         scope.launch { openHistory(entry, null) }
                     },
-                    onRemove = { entry -> ContinueHidden.hide(context, entry.anilistId) },
+                    onRemove = { entry ->
+                        ContinueHidden.hide(context, entry.anilistId)
+                        UndoBar.show(continueUndoMessage(entry.title)) { ContinueHidden.reveal(context, entry.anilistId) }
+                    },
                     onMarkWatched = { entry, episode ->
                         scope.launch {
                             val anime = summaryFrom(entry)
@@ -2688,6 +2691,13 @@ fun LocalFirstApp(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        if (!television && screen !is Screen.Player) {
+            // Clears the floating dock on tab screens; hugs the edge elsewhere.
+            UndoBarHost(
+                bottomInset = if (screen is Screen.Tabs || screen is Screen.Detail) 92.dp else 16.dp,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
     }
     }
@@ -3478,6 +3488,9 @@ private fun HomeFeed(
                                             onOpenTitle = onOpenContinueTitle,
                                             onRemove = { entry ->
                                                 ContinueHidden.hide(context, entry.anilistId)
+                                                UndoBar.show(continueUndoMessage(entry.title)) {
+                                                    ContinueHidden.reveal(context, entry.anilistId)
+                                                }
                                             },
                                             onMarkWatched = { entry, episode ->
                                                 scope.launch {

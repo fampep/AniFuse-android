@@ -184,13 +184,16 @@ fun MySpaceFeed(
     var cloudLists by remember { mutableStateOf<List<AniListMediaListEntry>>(emptyList()) }
     var loadingCloud by remember { mutableStateOf(false) }
     var downloads by remember { mutableStateOf<List<EpisodeDownloadEntity>>(emptyList()) }
+    // Rows waiting out their Undo window: hidden now, deleted when the window closes.
+    var pendingRemoval by remember { mutableStateOf(setOf<Pair<Int, Int>>()) }
     LaunchedEffect(Unit) {
         while (isActive) {
-            downloads = withContext(Dispatchers.IO) {
+            val rows = withContext(Dispatchers.IO) {
                 runCatching {
                     (context.applicationContext as AnikittyApp).database.episodeDownloadDao().recent()
                 }.getOrDefault(emptyList())
             }
+            downloads = rows.filterNot { (it.anilistId to it.episode) in pendingRemoval }
             delay(2_400L)
         }
     }
@@ -544,6 +547,21 @@ fun MySpaceFeed(
                             }
                         }
                     },
+                    onRemoveDownloadsLater = { rows ->
+                        val keys = rows.map { it.anilistId to it.episode }.toSet()
+                        pendingRemoval = pendingRemoval + keys
+                        downloads = downloads.filterNot { (it.anilistId to it.episode) in keys }
+                        val app = context.applicationContext
+                        // Outlives the Library screen so leaving it does not cancel the delete.
+                        val job = DownloadDeleteScope.launch {
+                            delay(UNDO_LIFETIME_MS)
+                            rows.forEach { row -> runCatching { EpisodeDownloads.remove(app, row) } }
+                        }
+                        UndoBar.show(downloadUndoMessage(rows.size)) {
+                            job.cancel()
+                            pendingRemoval = pendingRemoval - keys
+                        }
+                    },
                     selection = selection,
                     onBrowse = onBrowse,
                     grid = libraryGrid,
@@ -649,6 +667,7 @@ private fun CloudSyncBlock(
     onOpenDownload: (anilistId: Int, episode: Int, title: String) -> Unit = { _, _, _ -> },
     onRetryDownload: (EpisodeDownloadEntity) -> Unit = {},
     onRemoveDownload: (EpisodeDownloadEntity) -> Unit = {},
+    onRemoveDownloadsLater: (List<EpisodeDownloadEntity>) -> Unit = { rows -> rows.forEach(onRemoveDownload) },
     selection: ShowSelection,
     onBrowse: () -> Unit = {},
     grid: Boolean = false,
@@ -767,6 +786,7 @@ private fun CloudSyncBlock(
                     onOpenDownload = onOpenDownload,
                     onRetryDownload = onRetryDownload,
                     onRemoveDownload = onRemoveDownload,
+                    onRemoveDownloadsLater = onRemoveDownloadsLater,
                     onOpenAnime = onOpen,
                 )
             } else {
@@ -897,6 +917,7 @@ private fun OfflineDownloadsShelf(
     onOpenDownload: (anilistId: Int, episode: Int, title: String) -> Unit,
     onRetryDownload: (EpisodeDownloadEntity) -> Unit,
     onRemoveDownload: (EpisodeDownloadEntity) -> Unit,
+    onRemoveDownloadsLater: (List<EpisodeDownloadEntity>) -> Unit,
     onOpenAnime: (AnimeSummary) -> Unit,
 ) {
     val playing = PlaybackHostHealth.playingHost()
@@ -934,7 +955,7 @@ private fun OfflineDownloadsShelf(
             if (watched.isNotEmpty()) {
                 SpaceChromeAction(
                     "Clear ${watched.size} watched",
-                    onClick = { watched.forEach(onRemoveDownload) },
+                    onClick = { onRemoveDownloadsLater(watched) },
                 )
             }
             if (failed > 0) {
@@ -950,7 +971,26 @@ private fun OfflineDownloadsShelf(
         }
     }
     Spacer(modifier = Modifier.height(8.dp))
+    var filter by remember { mutableStateOf(DownloadFilter.All) }
+    val filterChips = downloadFilterChips(downloads)
+    // A bucket that emptied out (all retried, all finished) falls back to All.
+    val activeFilter = if (filterChips.any { it.first == filter }) filter else DownloadFilter.All
+    if (filterChips.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            filterChips.forEach { (option, label) ->
+                SpaceChip(label = label, selected = option == activeFilter) { filter = option }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
     val groups = downloads
+        .filter { activeFilter.matches(it.phase) }
         .groupBy { it.anilistId }
         .values
         .sortedByDescending { rows -> rows.maxOf { it.updatedAtEpochMs } }
@@ -2057,3 +2097,11 @@ private fun LibraryListRow(
         )
     }
 }
+
+/** Background lane for deletes that wait out an Undo window. */
+private val DownloadDeleteScope = kotlinx.coroutines.CoroutineScope(
+    kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+)
+
+internal fun downloadUndoMessage(count: Int): String =
+    if (count == 1) "Removed 1 download" else "Removed $count downloads"
