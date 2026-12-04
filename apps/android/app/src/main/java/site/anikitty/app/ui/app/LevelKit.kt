@@ -21,6 +21,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -101,6 +103,8 @@ import site.anikitty.app.data.account.AccountLevels
 import site.anikitty.app.data.account.LevelDto
 import site.anikitty.app.data.account.LevelMoment
 import site.anikitty.app.data.account.LevelRules
+import site.anikitty.app.data.account.levelShareText
+import site.anikitty.app.data.account.nextBadges
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
@@ -428,7 +432,12 @@ private fun grouped(n: Long): String = "%,d".format(n)
 /** Profile card: ring, role, progress, streak, stats, badges, role ladder, how to earn. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ProfileLevelCard(level: LevelDto?, modifier: Modifier = Modifier) {
+internal fun ProfileLevelCard(
+    level: LevelDto?,
+    modifier: Modifier = Modifier,
+    onLeaderboard: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
     var showRules by rememberSaveable { mutableStateOf(false) }
     var showLadder by rememberSaveable { mutableStateOf(false) }
     MonoCard(modifier.padding(horizontal = 14.dp)) {
@@ -512,6 +521,13 @@ internal fun ProfileLevelCard(level: LevelDto?, modifier: Modifier = Modifier) {
                         BadgeChip(b.name, b.about, badgeIcon(b.id), earned = held.containsKey(b.id))
                     }
                 }
+                val upcoming = nextBadges(level)
+                if (upcoming.isNotEmpty()) {
+                    Text("NEXT BADGES", style = KittyType.label, color = KittyMono.Ash)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        upcoming.forEach { (b, have, need) -> BadgeProgressRow(b.name, b.about, badgeIcon(b.id), have, need) }
+                    }
+                }
                 ExpandRow(if (showLadder) "Hide roles" else "All roles", showLadder) { showLadder = !showLadder }
                 if (showLadder) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -559,6 +575,20 @@ internal fun ProfileLevelCard(level: LevelDto?, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            if (onLeaderboard != null || level != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onLeaderboard != null) MonoWhitePill("Leaderboard", onClick = onLeaderboard)
+                    if (level != null) {
+                        MonoOutlinePill("Share level") {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, levelShareText(level))
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share level")) }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -588,6 +618,41 @@ private fun LevelStat(value: String, label: String, modifier: Modifier = Modifie
     ) {
         Text(value, color = KittyMono.White, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1)
         Text(label, style = KittyType.meta, color = KittyMono.Ash, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun BadgeProgressRow(name: String, about: String, icon: ImageVector, have: Long, need: Long) {
+    val fraction = if (need <= 0) 0f else (have.toFloat() / need).coerceIn(0f, 1f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "$name: $about. $have of $need" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = KittyType.chip, color = KittyMono.White, modifier = Modifier.weight(1f), maxLines = 1)
+                Text("${grouped(have)} / ${grouped(need)}", style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(KittyMono.Line),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(KittyGreen),
+                )
+            }
+        }
     }
 }
 

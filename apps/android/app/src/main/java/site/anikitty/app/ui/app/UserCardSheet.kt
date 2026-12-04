@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,6 +51,7 @@ import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.ActivityDto
 import site.anikitty.app.data.account.PublicLevelDto
 import site.anikitty.app.data.account.PublicProfileDto
+import site.anikitty.app.data.account.profileShareText
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
 
@@ -71,6 +74,7 @@ internal fun UserCardSheet(
     var level by remember(username) { mutableStateOf<PublicLevelDto?>(null) }
     var activity by remember(username) { mutableStateOf<List<ActivityDto>>(emptyList()) }
     var failed by remember(username) { mutableStateOf(false) }
+    val context = LocalContext.current
     LaunchedEffect(username) {
         val p = runCatching { accountApi.publicProfile(username) }.getOrNull()
         profile = p
@@ -200,6 +204,13 @@ internal fun UserCardSheet(
                             }
                             if (onModerate != null && p.id > 0) {
                                 MonoOutlinePill("Moderate") { onModerate(p.id) }
+                            }
+                            MonoOutlinePill("Share") {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, profileShareText(p.username, level?.level ?: p.level, p.staffRole ?: level?.staffRole))
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(send, "Share profile")) }
                             }
                         }
                     }

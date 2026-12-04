@@ -824,6 +824,12 @@ class AccountApi(
         parseXpSync(postJson("/v1/me/xp/events", JSONObject().put("events", arr), token))
     }
 
+    /** Top list by XP, all time or the last 7 days; with [token] also your own rank. */
+    suspend fun leaderboard(period: String, token: String?, limit: Int = 50): LeaderboardDto = withContext(Dispatchers.IO) {
+        val p = if (period == "week") "week" else "all"
+        parseLeaderboard(getJson("/v1/levels/leaderboard?period=$p&limit=${limit.coerceIn(1, 100)}", token?.takeIf { it.isNotBlank() }))
+    }
+
     /** Someone's public level (level, title, badge count). */
     suspend fun userLevel(username: String): PublicLevelDto = withContext(Dispatchers.IO) {
         parsePublicLevel(getJson("/v1/users/${java.net.URLEncoder.encode(username, "UTF-8")}/level", null))

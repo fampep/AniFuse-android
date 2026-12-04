@@ -981,6 +981,7 @@ internal fun SettingsFeed(
                                 SpaceChip("Security", selected = false) { page = "security" }
                                 SpaceChip("Account & data", selected = false) { page = "accountdata" }
                                 SpaceChip("Devices", selected = false) { page = "devices" }
+                                SpaceChip("Leaderboard", selected = false) { page = "leaderboard" }
                                 SpaceChip("Data report", selected = false) { page = "data" }
                                 if (accountStore.signedIn && isStaff(myLevel?.staffRole)) {
                                     SpaceChip("Admin", selected = false) { page = "admin" }
@@ -989,7 +990,7 @@ internal fun SettingsFeed(
                         }
                         if (accountStore.signedIn) {
                             item(key = "profile-level") {
-                                ProfileLevelCard(myLevel, modifier = Modifier.padding(bottom = 8.dp))
+                                ProfileLevelCard(myLevel, modifier = Modifier.padding(bottom = 8.dp), onLeaderboard = { page = "leaderboard" })
                             }
                         }
                         item {
@@ -1077,6 +1078,18 @@ internal fun SettingsFeed(
                                 signedIn = !accountStore?.sessionToken.isNullOrBlank(),
                                 bannerUrl = aniListAuth.bannerUrl,
                                 onExport = { page = "data" },
+                                onBack = { page = "hub" },
+                            )
+                        }
+                    }
+                }
+                "leaderboard" -> {
+                    if (accountApi != null) {
+                        item(key = "leaderboard") {
+                            LeaderboardPage(
+                                accountApi = accountApi,
+                                token = accountStore?.takeIf { it.signedIn }?.sessionToken,
+                                myUsername = accountStore?.takeIf { it.signedIn }?.username,
                                 onBack = { page = "hub" },
                             )
                         }
