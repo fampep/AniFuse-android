@@ -451,19 +451,17 @@ fun SearchFeed(
                         )
                     }
                     if (suggestions.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            suggestions.forEach { anime ->
-                                SpaceChip(anime.title, selected = false) {
-                                    scope.launch { historyDao.touchFromCatalog(anime) }
-                                    onOpen(anime)
-                                }
-                            }
-                        }
+                        Spacer(Modifier.height(10.dp))
+                        // Rows with the typed words picked out, MAL score first when cached.
+                        val enriched = shownGrid.take(3).ifEmpty { suggestions.take(3) }
+                        SearchTopMatches(
+                            matches = enriched,
+                            query = query,
+                            onOpen = { anime ->
+                                scope.launch { historyDao.touchFromCatalog(anime) }
+                                onOpen(anime)
+                            },
+                        )
                     }
                     if (chips.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
