@@ -209,6 +209,9 @@ dependencies {
     implementation("io.sentry:sentry-android-core:8.67.0")
     // Home-screen widgets.
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    // Self-hosted server push (UnifiedPush; ntfy as the distributor). 3.0.x
+    // matches this project's Kotlin 2.0.21. No Google services.
+    implementation("org.unifiedpush.android:connector:3.0.10")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")

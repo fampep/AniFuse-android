@@ -101,4 +101,13 @@ class EpisodeAlertsTest {
         )
         assertEquals(plan[0].requestCode + 500, plan[1].requestCode)
     }
+
+    @Test
+    fun parsesUnifiedPushJsonPayload() {
+        val body = """{"type":"episode","anilist_id":"154587","episode":"8","airing_at":"1","title":"Frieren","cover_url":"https://s4.anilist.co/x.jpg"}"""
+        val alert = parsePushMessage(body.toByteArray())
+        assertEquals(EpisodeAlert(154587, 8, "Frieren", "https://s4.anilist.co/x.jpg"), alert)
+        assertEquals(null, parsePushMessage("not json".toByteArray()))
+        assertEquals(null, parsePushMessage("""{"type":"other"}""".toByteArray()))
+    }
 }

@@ -161,6 +161,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Optional server push over UnifiedPush (distributor: e.g. the ntfy app). -->
+        <service
+            android:name=".data.alerts.AniFusePushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- New-episode alerts: "Later" snooze. -->
         <receiver
             android:name=".data.alerts.EpisodeLaterReceiver"

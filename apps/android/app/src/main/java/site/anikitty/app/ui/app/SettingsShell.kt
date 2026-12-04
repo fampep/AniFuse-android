@@ -2245,6 +2245,64 @@ private fun AiringAlertsCard() {
                 },
             )
         }
+        if (enabled) {
+            ServerPushRow()
+        }
+    }
+}
+
+/**
+ * Optional self-hosted server push. Uses a UnifiedPush distributor (the ntfy
+ * app) when one is installed; the app itself never keeps a connection open.
+ */
+@Composable
+private fun ServerPushRow() {
+    val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    val push = site.anikitty.app.data.alerts.ServerPush
+    val distributors = remember { push.distributors(context) }
+    val signedIn = remember {
+        (context.applicationContext as? site.anikitty.app.AnikittyApp)?.accountStore?.signedIn == true
+    }
+    var on by remember { mutableStateOf(push.isOn(context)) }
+    var label by remember { mutableStateOf(push.distributorLabel(context)) }
+    MonoHairline(modifier = Modifier.padding(vertical = 12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Server push",
+                color = palette.text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+            val detail = when {
+                distributors.isEmpty() ->
+                    "Optional. Install the ntfy app and set its server to ${push.NTFY_SERVER} to also get alerts pushed from our server."
+                !signedIn -> "Optional. Sign in to your AniFuse account to use it."
+                on -> "On via ${label ?: "UnifiedPush"}. Alarms on this phone still work without it."
+                else -> "Optional. Uses your UnifiedPush app (such as ntfy); no Google services."
+            }
+            Text(detail, color = palette.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        if (distributors.isNotEmpty() && signedIn) {
+            KittySwitch(
+                checked = on,
+                onCheckedChange = { want ->
+                    if (want) {
+                        push.enable(context) { ok ->
+                            on = ok
+                            label = push.distributorLabel(context)
+                        }
+                    } else {
+                        push.disable(context)
+                        on = false
+                    }
+                },
+            )
+        }
     }
 }
 

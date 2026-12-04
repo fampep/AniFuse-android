@@ -671,6 +671,29 @@ class AccountApi(
         Unit
     }
 
+    /**
+     * Registers this device's UnifiedPush endpoint (from its distributor, e.g.
+     * the ntfy app) with the Web Push keys and the AniList ids it wants
+     * new-episode alerts for. Returns whether the server sends push at all.
+     */
+    suspend fun putPushToken(
+        token: String,
+        endpoint: String,
+        p256dh: String?,
+        auth: String?,
+        followed: List<Long>,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("type", "unifiedpush")
+            .put("token", endpoint)
+            .put("platform", "android")
+            .put("followed", JSONArray().apply { followed.forEach { put(it) } })
+        if (!p256dh.isNullOrBlank() && !auth.isNullOrBlank()) {
+            body.put("p256dh", p256dh).put("auth", auth)
+        }
+        putJson("/v1/me/push-token", body, token).optBoolean("unifiedpush", false)
+    }
+
     suspend fun deletePushToken(token: String, deviceToken: String) = withContext(Dispatchers.IO) {
         postJson("/v1/me/push-token/remove", JSONObject().put("token", deviceToken), token)
         Unit

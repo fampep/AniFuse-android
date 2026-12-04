@@ -168,6 +168,8 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         )
         // Re-arm the six-hour new-episode check when the user has it on.
         site.anikitty.app.data.alerts.AiringAlerts.ensureScheduled(this)
+        // Optional UnifiedPush: refresh the followed list on the server.
+        site.anikitty.app.data.alerts.ServerPush.syncAsync(this)
         // Home widgets read local history; refresh them once per start.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             site.anikitty.app.ui.widget.HomeWidgets.refresh(this@AnikittyApp)

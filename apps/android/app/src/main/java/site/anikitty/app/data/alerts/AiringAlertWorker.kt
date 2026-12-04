@@ -68,6 +68,7 @@ class AiringAlertWorker(
             }.getOrNull()
         }
         if (upcoming != null) AiringAlarms.reschedule(context, upcoming, followed, nowSec)
+        ServerPush.syncAsync(context)
         return Result.success()
     }
 

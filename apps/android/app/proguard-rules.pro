@@ -32,3 +32,12 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.conscrypt.**
 -dontwarn com.google.android.gms.**
+
+# UnifiedPush connector (self-hosted push) and its Tink Web Push decryption.
+-keep class org.unifiedpush.android.connector.** { *; }
+-keep class com.google.crypto.tink.proto.** { *; }
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
+-dontwarn com.google.api.client.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.joda.time.**
