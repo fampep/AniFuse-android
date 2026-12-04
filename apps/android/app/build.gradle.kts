@@ -125,6 +125,13 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            // Robolectric screenshot renders need the merged res/ (drawables, fonts).
+            isIncludeAndroidResources = true
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -208,9 +215,33 @@ dependencies {
     // Android's unit-test stub replaces org.json with methods that throw.
     // The real parser lets resolver fixture tests read recorded JSON.
     testImplementation("org.json:json:20240303")
+    // JVM screenshot renders (no device): Robolectric + Roborazzi. Only run with -Pshots.
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.40.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.40.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
     implementation("androidx.browser:browser:1.8.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Screenshot renders live in site.anikitty.app.screenshots and only run with
+// `./gradlew :app:testDebugUnitTest -Pshots` (the Screenshots workflow).
+// Normal unit-test runs skip them.
+val recordShots = project.hasProperty("shots")
+tasks.withType<Test>().configureEach {
+    if (recordShots) {
+        filter { includeTestsMatching("site.anikitty.app.screenshots.*") }
+        systemProperty("roborazzi.test.record", "true")
+        systemProperty("anifuse.shots.dir", rootProject.file("../../docs/screenshots/raw").absolutePath)
+        maxHeapSize = "3g"
+        ignoreFailures = true
+    } else {
+        exclude("**/screenshots/**")
+    }
 }
 
 // android.jar's org.json is a stub that throws. Put the real parser first.
