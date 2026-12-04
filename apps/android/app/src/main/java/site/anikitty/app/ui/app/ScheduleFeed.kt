@@ -234,13 +234,8 @@ fun ScheduleFeed(
                         .then(
                             if (on) {
                                 Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .border(
-                                        0.5.dp,
-                                        Color.White.copy(alpha = 0.28f),
-                                        RoundedCornerShape(16.dp),
-                                    )
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White)
                             } else {
                                 Modifier
                             },
@@ -256,20 +251,17 @@ fun ScheduleFeed(
                                 .orEmpty()
                                 .uppercase(Locale.getDefault())
                         },
-                        color = if (on) palette.text else palette.muted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
+                        color = if (on) site.anikitty.app.ui.theme.KittyMono.Black else palette.muted,
+                        style = site.anikitty.app.ui.theme.KittyType.label,
                     )
                     Text(
                         day.get(Calendar.DAY_OF_MONTH).toString(),
-                        color = if (on) palette.text else palette.muted,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 15.sp,
+                        color = if (on) site.anikitty.app.ui.theme.KittyMono.Black else palette.muted,
+                        style = site.anikitty.app.ui.theme.KittyType.chip,
                     )
                     Text(
                         if (dayCount > 0) "$dayCount" else "–",
-                        color = if (on) palette.accent else palette.faint,
+                        color = if (on) site.anikitty.app.ui.theme.KittyMono.Ash else palette.faint,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -447,83 +439,115 @@ private fun ScheduleRow(
         hasSub -> "Sub"
         else -> null
     }
+    // Timeline row: time on the left, a hairline rail with a dot, then a
+    // hairline card with the cover, the title and an EP pill.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.text.copy(alpha = 0.035f))
-            .spacePress { onOpen(slot.anime, slot.episode) }
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .width(86.dp)
-                .height(52.dp)
-                .clip(RoundedCornerShape(9.dp)),
+                .width(52.dp)
+                .padding(top = 14.dp),
         ) {
-            KittyImage(
-                url = slot.anime.bannerImageUrl ?: slot.anime.coverImageUrl,
-                contentDescription = null,
-                widthPx = 480,
-                heightPx = 270,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+            Text(
+                timeLabel,
+                style = site.anikitty.app.ui.theme.KittyType.mono,
+                color = palette.text,
+                maxLines = 1,
             )
         }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(dot),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .width(16.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(site.anikitty.app.ui.theme.KittyMono.Line),
+            )
+            Box(
+                Modifier
+                    .padding(top = 18.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dot),
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(site.anikitty.app.ui.theme.KittyMono.Coal)
+                .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(6.dp))
+                .spacePress { onOpen(slot.anime, slot.episode) }
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KittyImage(
+                url = slot.anime.coverImageUrl ?: slot.anime.bannerImageUrl,
+                contentDescription = null,
+                widthPx = 160,
+                heightPx = 240,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(68.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     slot.anime.title,
+                    style = site.anikitty.app.ui.theme.KittyType.cardTitle,
                     color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    buildString {
+                        track?.let { append(it) }
+                        if (relative != timeLabel) {
+                            if (isNotEmpty()) append(" · ")
+                            append(relative)
+                        }
+                        if (sources > 0) {
+                            if (isNotEmpty()) append(" · ")
+                            append("$sources src")
+                        }
+                    }.ifBlank { timeLabel },
+                    style = site.anikitty.app.ui.theme.KittyType.meta,
+                    color = palette.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (!listLabel.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         listLabel,
-                        color = palette.accent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp,
-                        maxLines = 1,
-                    )
-                }
-                if (sources > 0) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        "$sources src",
-                        color = palette.faint,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 9.sp,
+                        style = site.anikitty.app.ui.theme.KittyType.meta,
+                        color = site.anikitty.app.ui.theme.KittyGreen,
                         maxLines = 1,
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 buildString {
-                    append("Ep ${slot.episode}")
+                    append("EP ${slot.episode}")
                     slot.anime.episodes?.takeIf { it > 0 }?.let { append("/$it") }
-                    track?.let { append(" · ").append(it) }
-                    append(" · ").append(timeLabel)
-                    if (relative != timeLabel) append(" · ").append(relative)
                 },
-                color = palette.muted,
-                fontSize = 10.5.sp,
+                style = site.anikitty.app.ui.theme.KittyType.chip,
+                color = palette.text,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Ash, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
     }
