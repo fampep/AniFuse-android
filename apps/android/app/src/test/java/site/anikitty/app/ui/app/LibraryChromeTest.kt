@@ -16,4 +16,12 @@ class LibraryChromeTest {
         assertEquals("Planning", libraryTabLabel("Plan to Watch"))
         assertEquals("Watching", libraryTabLabel("Watching"))
     }
+
+    @Test
+    fun newEpisodeOnlyWhenAiredPastProgress() {
+        org.junit.Assert.assertTrue(libraryHasNewEpisode(7, 9, "RELEASING", 12))
+        org.junit.Assert.assertFalse(libraryHasNewEpisode(8, 9, "RELEASING", 12))
+        org.junit.Assert.assertFalse(libraryHasNewEpisode(0, 9, "RELEASING", 12))
+        org.junit.Assert.assertFalse(libraryHasNewEpisode(5, null, "FINISHED", 12))
+    }
 }

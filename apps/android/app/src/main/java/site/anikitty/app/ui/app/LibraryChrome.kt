@@ -57,6 +57,19 @@ internal fun librarySubtitle(titles: Int, downloads: Int): String {
     }
 }
 
+/**
+ * "New episode" on a library row: AniList's next airing episode (or a
+ * finished show's total) says more has aired than the list progress.
+ */
+internal fun libraryHasNewEpisode(progress: Int, nextAiringEpisode: Int?, status: String?, total: Int?): Boolean {
+    if (progress <= 0) return false
+    // Only airing shows carry a next episode; finished shows never read "new".
+    val next = nextAiringEpisode?.takeIf { it > 0 } ?: return false
+    if (status != null && !status.equals("RELEASING", ignoreCase = true)) return false
+    val aired = next - 1
+    return aired > progress && (total == null || progress < total)
+}
+
 /** Spec pill names. AniList's "Plan to Watch" reads "Planning". */
 internal fun libraryTabLabel(tab: String): String = when (tab) {
     "Plan to Watch" -> "Planning"

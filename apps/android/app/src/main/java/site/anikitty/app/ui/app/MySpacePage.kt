@@ -853,6 +853,7 @@ private fun CloudSyncBlock(
                                             subtitle = card.subtitle,
                                             progress = card.progress,
                                             score = card.anime.averageScore ?: mal.averageScore,
+                                            fresh = card.fresh,
                                             selected = card.anime.id in selection.ids,
                                             onClick = {
                                                 if (selection.active) selection.onToggle(card.anime.id)
@@ -1554,6 +1555,8 @@ private data class SpaceCard(
     val subtitle: String,
     val progress: Float,
     val anime: AnimeSummary,
+    /** AniList says an aired episode is past the list progress. */
+    val fresh: Boolean = false,
 )
 
 private val LIBRARY_CATEGORIES = listOf(
@@ -1651,12 +1654,13 @@ private fun postersForTab(
                 subtitle = if (entry.media.format.equals("MOVIE", ignoreCase = true)) {
                     "Movie"
                 } else if (entry.progress > 0) {
-                    "EP ${entry.progress}"
+                    if (total != null) "EP ${entry.progress} of $total" else "EP ${entry.progress}"
                 } else {
                     formatLine(entry.media.format, entry.media.episodes)
                 },
                 progress = fraction,
                 anime = entry.media,
+                fresh = libraryHasNewEpisode(entry.progress, entry.media.nextAiring?.episode, entry.media.status, total),
             )
         }.ordered()
     }
@@ -1912,6 +1916,7 @@ private fun LibraryListRow(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    fresh: Boolean = false,
 ) {
     val palette = LocalKittyPalette.current
     // library.jpg row: 6dp radius, 5dp inset, 77x59dp art (4dp), 16sp title,
@@ -1992,6 +1997,26 @@ private fun LibraryListRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+            if (fresh) {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(5.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(site.anikitty.app.ui.theme.KittyGreen),
+                    )
+                    Text(
+                        "New episode",
+                        color = Color(0xFFA1A1A1),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
             if (progress > 0f) {
                 StageProgressBar(
