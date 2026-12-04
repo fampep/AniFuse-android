@@ -1387,6 +1387,7 @@ fun LocalFirstApp(
                 WatchStatsPage(
                     history = history,
                     onBack = { screen = Screen.Tabs },
+                    loadEvents = { from, to -> historyDao.eventsBetween(from, to) },
                 )
                 DockOverlay(
                     tabs = tabs,

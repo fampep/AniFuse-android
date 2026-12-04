@@ -5,6 +5,8 @@ package site.anikitty.app.ui.app
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,6 +103,8 @@ internal fun CommentsSection(
     var replyTo by remember(anilistId, episode) { mutableStateOf<CommentDto?>(null) }
     // Staff only: the comment a moderation sheet is open for.
     var modTarget by remember(anilistId, episode) { mutableStateOf<StaffTarget?>(null) }
+    // Whose public card is open.
+    var cardUser by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var roomJoined by remember(anilistId) { mutableStateOf(false) }
     LaunchedEffect(draft) { if (draft.isBlank()) replyTo = null }
     val sortPrefs = remember {
@@ -274,10 +278,35 @@ internal fun CommentsSection(
             }
         }
 
+        StandingNotice(accountApi, accountStore?.takeIf { it.signedIn }?.sessionToken)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          val mentionNames = remember(comments) { comments.map { it.username } }
+          val suggestions = mentionCandidates(draft, mentionNames, accountStore?.username)
+          if (suggestions.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                suggestions.forEach { name ->
+                    Text(
+                        "@$name",
+                        color = palette.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                            .spacePress { draft = applyMention(draft, name) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+          }
           Row(verticalAlignment = Alignment.CenterVertically) {
             ProfileMark(imageUrl = accountStore?.avatarUrl, size = 40.dp)
             Spacer(Modifier.width(8.dp))
@@ -499,6 +528,11 @@ internal fun CommentsSection(
                         }
                     }
                 },
+                onOpenUser = if (accountApi != null && comment.username.isNotBlank()) {
+                    { cardUser = comment.username }
+                } else {
+                    null
+                },
                 onModerate = if (isStaff(staffRole) && accountApi != null && accountStore?.userId != comment.userId) {
                     {
                         modTarget = StaffTarget(comment.userId, comment.username, commentId = comment.id)
@@ -545,6 +579,33 @@ internal fun CommentsSection(
                 replies.forEach { reply ->
                     Box(Modifier.padding(start = 36.dp)) { card(reply, true) }
                 }
+            }
+        }
+        cardUser?.let { name ->
+            if (accountApi != null) {
+                val viewerIsStaff = isStaff(staffRole)
+                UserCardSheet(
+                    username = name,
+                    accountApi = accountApi,
+                    token = accountStore?.sessionToken,
+                    onDismiss = { cardUser = null },
+                    onModerate = if (viewerIsStaff && name != accountStore?.username) {
+                        { uid ->
+                            cardUser = null
+                            modTarget = StaffTarget(uid, name)
+                        }
+                    } else {
+                        null
+                    },
+                    onMention = if (accountStore?.signedIn == true && name != accountStore.username) {
+                        {
+                            val mention = "@$name "
+                            if (!draft.contains(mention)) draft = (draft.trimEnd() + " " + mention).trimStart()
+                        }
+                    } else {
+                        null
+                    },
+                )
             }
         }
         val target = modTarget
@@ -615,6 +676,7 @@ private fun CommentCard(
     onDelete: () -> Unit,
     onReply: () -> Unit,
     onModerate: (() -> Unit)? = null,
+    onOpenUser: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     Row(
@@ -622,7 +684,11 @@ private fun CommentCard(
             .fillMaxWidth()
             .padding(vertical = 6.dp),
     ) {
-        ProfileMark(imageUrl = comment.avatarUrl, size = if (isReply) 32.dp else 36.dp)
+        ProfileMark(
+            imageUrl = comment.avatarUrl,
+            size = if (isReply) 32.dp else 36.dp,
+            modifier = Modifier.nameGestures("avatar-${comment.id}", onOpenUser, null),
+        )
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -639,14 +705,8 @@ private fun CommentCard(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .then(
-                            if (onModerate != null) {
-                                // Staff: long-press the name for moderation.
-                                Modifier.longPressAction(comment.id, onModerate)
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        // Tap: their card. Staff: long-press for moderation.
+                        .nameGestures(comment.id, onOpenUser, onModerate),
                 )
                 RoleTags(comment.authorLevel, comment.authorRole, modifier = Modifier.padding(start = 6.dp))
                 Text(
@@ -734,6 +794,10 @@ private fun CommentCard(
                 }
                 if (mine && canInteract) {
                     CommentAction("Delete", onDelete)
+                }
+                if (showBody && comment.body.isNotBlank()) {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    CommentAction("Copy") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(comment.body)) }
                 }
                 if (onModerate != null) {
                     CommentAction("Moderate", onModerate)
@@ -828,8 +892,15 @@ internal fun threadByMention(ordered: List<CommentDto>): List<Pair<CommentDto, L
     return ordered.filter { it.id !in parentOf }.map { it to replies[it.id].orEmpty() }
 }
 
-/** Long-press handler that leaves taps to the children. */
-internal fun Modifier.longPressAction(key: Any, onLongPress: () -> Unit): Modifier =
-    this.pointerInput(key) {
-        detectTapGestures(onLongPress = { onLongPress() })
+/** Tap and (for staff) long-press on a name. */
+internal fun Modifier.nameGestures(key: Any, onTap: (() -> Unit)?, onLongPress: (() -> Unit)?): Modifier =
+    if (onTap == null && onLongPress == null) {
+        this
+    } else {
+        this.pointerInput(key, onTap != null, onLongPress != null) {
+            detectTapGestures(
+                onTap = onTap?.let { f -> { _: Offset -> f() } },
+                onLongPress = onLongPress?.let { f -> { _: Offset -> f() } },
+            )
+        }
     }

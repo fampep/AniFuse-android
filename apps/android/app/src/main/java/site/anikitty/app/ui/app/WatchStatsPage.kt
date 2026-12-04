@@ -57,6 +57,8 @@ import site.anikitty.app.ui.theme.kittyGlassRail
 fun WatchStatsPage(
     history: List<WatchHistoryEntity>,
     onBack: () -> Unit,
+    /** Episode ledger for a time range; enables the year story. */
+    loadEvents: (suspend (fromMs: Long, toMs: Long) -> List<site.anikitty.app.data.local.WatchEventEntity>)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val stats = remember(history) { computeWatchStats(history) }
@@ -88,6 +90,9 @@ fun WatchStatsPage(
                 return@LazyColumn
             }
             item { StatsHero(stats) }
+            if (loadEvents != null) {
+                item(key = "year-recap") { YearRecapCard(history, loadEvents) }
+            }
             item { StatsGrid(stats) }
             item { ActivityCard(stats) }
             item { StatusCard(stats) }

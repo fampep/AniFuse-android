@@ -117,6 +117,8 @@ internal fun LiveChatPage(
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Int>>>(emptyMap()) }
     var selectedMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
     var modTarget by remember { mutableStateOf<StaffTarget?>(null) }
+    var cardUser by remember { mutableStateOf<String?>(null) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val staffRole = rememberLevel()?.staffRole
     var typingJob by remember { mutableStateOf<Job?>(null) }
     // Which backend room the socket and history follow ("global" = the
@@ -543,7 +545,7 @@ internal fun LiveChatPage(
                     letterSpacing = 1.sp,
                 )
                 online.take(24).forEach { user ->
-                    OnlineChip(user)
+                    OnlineChip(user, onClick = if (accountApi != null) ({ cardUser = user.username }) else null)
                 }
             }
         }
@@ -653,6 +655,32 @@ internal fun LiveChatPage(
                     )
                 }
 
+                cardUser?.let { name ->
+                    if (accountApi != null) {
+                        UserCardSheet(
+                            username = name,
+                            accountApi = accountApi,
+                            token = accountStore?.sessionToken,
+                            onDismiss = { cardUser = null },
+                            onModerate = if (isStaff(staffRole) && name != accountStore?.username) {
+                                { uid ->
+                                    cardUser = null
+                                    modTarget = StaffTarget(uid, name)
+                                }
+                            } else {
+                                null
+                            },
+                            onMention = if (accountStore?.signedIn == true) {
+                                {
+                                    val mention = "@$name "
+                                    if (!draft.startsWith(mention)) draft = mention + draft
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
                 modTarget?.let { mt ->
                     val modToken = accountStore?.sessionToken
                     if (accountApi != null && !modToken.isNullOrBlank()) {
@@ -722,6 +750,35 @@ internal fun LiveChatPage(
                                     }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
+                            if (target.body.isNotBlank()) {
+                                Text(
+                                    "Copy",
+                                    color = palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier
+                                        .spacePress {
+                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(target.body))
+                                            statusLine = "Copied"
+                                            selectedMessage = null
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                            if (accountApi != null && target.username.isNotBlank()) {
+                                Text(
+                                    "Profile",
+                                    color = palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier
+                                        .spacePress {
+                                            cardUser = target.username
+                                            selectedMessage = null
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                             if (isStaff(staffRole) && target.userId != accountStore?.userId && target.id > 0) {
                                 Text(
                                     "Moderate",
@@ -759,6 +816,11 @@ internal fun LiveChatPage(
                     }
                 }
 
+                StandingNotice(
+                    accountApi,
+                    accountStore?.takeIf { it.signedIn }?.sessionToken,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -863,12 +925,13 @@ internal fun LiveChatPage(
 }
 
 @Composable
-private fun OnlineChip(user: OnlineUser) {
+private fun OnlineChip(user: OnlineUser, onClick: (() -> Unit)? = null) {
     val palette = LocalKittyPalette.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+            .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
             .padding(horizontal = 7.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

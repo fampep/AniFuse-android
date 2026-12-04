@@ -74,6 +74,9 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_event ORDER BY watchedAtEpochMs DESC LIMIT :limit")
     suspend fun recentEvents(limit: Int): List<WatchEventEntity>
 
+    @Query("SELECT * FROM watch_event WHERE watchedAtEpochMs >= :fromMs AND watchedAtEpochMs < :toMs ORDER BY watchedAtEpochMs")
+    suspend fun eventsBetween(fromMs: Long, toMs: Long): List<WatchEventEntity>
+
     @Query("SELECT COUNT(*) FROM watch_event")
     suspend fun eventCount(): Int
 
