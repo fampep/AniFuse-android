@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -138,6 +139,21 @@ class AppScreenshots {
             ImageLoader.Builder(app)
                 .allowHardware(false)
                 .crossfade(false)
+                // KittyImage asks for hardware bitmaps per request; Robolectric
+                // can't draw those, so every request is forced to software.
+                .components {
+                    add(
+                        object : coil.intercept.Interceptor {
+                            override suspend fun intercept(chain: coil.intercept.Interceptor.Chain): coil.request.ImageResult =
+                                chain.proceed(
+                                    chain.request.newBuilder()
+                                        .allowHardware(false)
+                                        .transitionFactory(coil.transition.Transition.Factory.NONE)
+                                        .build(),
+                                )
+                        },
+                    )
+                }
                 .build(),
         )
         compose.mainClock.autoAdvance = false
@@ -160,6 +176,7 @@ class AppScreenshots {
     /** Lets frames, springs, Coil decodes and the fixture server finish. */
     private fun settle(rounds: Int = 12) {
         repeat(rounds) {
+            forceOnline()
             compose.mainClock.advanceTimeBy(120)
             Thread.sleep(60)
             shadowOf(Looper.getMainLooper()).idle()
@@ -167,8 +184,29 @@ class AppScreenshots {
         }
     }
 
+    /**
+     * Robolectric's network shadow reports no INTERNET capability, which would
+     * put the offline pill on every screen. The renders show the app online.
+     */
+    private fun forceOnline() {
+        runCatching {
+            val field = site.anikitty.app.data.net.ConnectivityMonitor::class.java.getDeclaredField("_online")
+            field.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            (field.get(site.anikitty.app.data.net.ConnectivityMonitor) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>).value = true
+        }
+    }
+
+    /** Robolectric can't draw a TextureView; the video surface stays black. */
+    private fun hideTextures(view: android.view.View) {
+        if (view is android.view.TextureView) view.visibility = android.view.View.INVISIBLE
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) hideTextures(view.getChildAt(i))
+    }
+
     private fun capture(name: String) {
         settle(8)
+        compose.runOnUiThread { hideTextures(compose.activity.window.decorView) }
+        settle(2)
         val dir = File(System.getProperty("anifuse.shots.dir") ?: "build/outputs/roborazzi")
         dir.mkdirs()
         captureScreenRoboImage(File(dir, "$name.png").absolutePath)
@@ -244,7 +282,17 @@ class AppScreenshots {
     private fun openPlayback() {
         val play = hasText("Continue EP", substring = true) or
             hasText("Watch EP", substring = true) or
-            hasText("Watch Now", substring = true)
+            hasText("Watch Now", substring = true) or
+            hasText("Resume Watching", substring = true) or
+            (hasContentDescription("Play") and hasClickAction())
+        val found = compose.onAllNodes(play).fetchSemanticsNodes()
+        if (found.isEmpty()) {
+            val texts = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map {
+                (it.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: "") + "|" +
+                    (it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "")
+            }
+            println("openPlayback: no play button; clickables=$texts")
+        }
         compose.onAllNodes(play).onFirst().performClick()
         settle(30)
     }
