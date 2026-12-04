@@ -168,6 +168,8 @@ data class AnimeSummary(
     val staff: List<AnimePerson> = emptyList(),
     val recommendations: List<AnimeSummary> = emptyList(),
     val nextAiring: NextAiring? = null,
+    /** Upcoming AniList airingSchedule rows (not yet aired), soonest first. Detail payload only. */
+    val upcomingAiring: List<NextAiring> = emptyList(),
     val favourites: Int? = null,
     val scoreDistribution: List<ScoreBucket> = emptyList(),
     val rankings: List<MediaRank> = emptyList(),

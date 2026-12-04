@@ -84,6 +84,7 @@ class AniListClient(
           edges {
             role
             node { id name { full } image { large } }
+            voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) { id name { full } image { large } }
           }
         }
         staff(perPage: 8, sort: [RELEVANCE]) {
@@ -98,6 +99,7 @@ class AniListClient(
         rankings { rank type context year season allTime }
         stats { scoreDistribution { score amount } }
         nextAiringEpisode { episode airingAt }
+        airingSchedule(notYetAired: true, perPage: 6) { nodes { episode airingAt } }
         mediaListEntry { status progress score }
         recommendations(perPage: 12, sort: RATING_DESC) {
           nodes {
@@ -1114,11 +1116,15 @@ class AniListClient(
         return toObjectList().mapNotNull { edge ->
             val node = edge.optJSONObject("node") ?: return@mapNotNull null
             val name = node.optJSONObject("name")?.nullableString("full") ?: return@mapNotNull null
+            // Characters carry their Japanese voice actor; staff edges have none.
+            val actor = edge.optJSONArray("voiceActors")?.optJSONObject(0)
             AnimePerson(
                 id = node.optInt("id"),
                 name = name,
                 imageUrl = node.optJSONObject("image")?.nullableString("large"),
                 role = edge.nullableString("role"),
+                voiceActor = actor?.optJSONObject("name")?.nullableString("full"),
+                voiceActorImageUrl = actor?.optJSONObject("image")?.nullableString("large"),
             )
         }
     }
@@ -1235,6 +1241,22 @@ class AniListClient(
         } else {
             null
         }
+        val upcomingAiring = if (detail) {
+            val now = System.currentTimeMillis() / 1000L
+            item.optJSONObject("airingSchedule")
+                ?.optJSONArray("nodes")
+                ?.toObjectList()
+                ?.mapNotNull { node ->
+                    val episode = node.optInt("episode")
+                    val at = node.optLong("airingAt")
+                    if (episode > 0 && at > now) NextAiring(episode, at) else null
+                }
+                .orEmpty()
+                .distinctBy { it.episode }
+                .sortedBy { it.airingAtEpochSec }
+        } else {
+            emptyList()
+        }
         val listState = if (detail) {
             item.optJSONObject("mediaListEntry")?.let { entry ->
                 val entryStatus = entry.nullableString("status") ?: return@let null
@@ -1341,6 +1363,7 @@ class AniListClient(
             staff = staff,
             recommendations = recommendations,
             nextAiring = nextAiring,
+            upcomingAiring = upcomingAiring,
             favourites = favourites,
             scoreDistribution = scoreDistribution,
             rankings = rankings,
