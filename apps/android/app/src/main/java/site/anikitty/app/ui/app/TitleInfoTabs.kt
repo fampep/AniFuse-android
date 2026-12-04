@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.rounded.Check
@@ -867,6 +868,7 @@ internal fun EpisodeThumbRows(
     fallbackArt: String?,
     onPlay: (Int) -> Unit,
     onDetails: (Int) -> Unit,
+    onComments: ((Int) -> Unit)? = null,
     pageSize: Int = 24,
 ) {
     val palette = LocalKittyPalette.current
@@ -1001,16 +1003,29 @@ internal fun EpisodeThumbRows(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    Box(
-                        Modifier
-                            .padding(top = 2.dp)
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .spacePress { onDetails(slide.number) }
-                            .semantics { contentDescription = "Episode ${slide.number} details" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = palette.muted, modifier = Modifier.size(16.dp))
+                    Row(Modifier.padding(top = 2.dp)) {
+                        if (onComments != null) {
+                            Box(
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .spacePress { onComments(slide.number) }
+                                    .semantics { contentDescription = "Episode ${slide.number} comments" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = palette.muted, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .spacePress { onDetails(slide.number) }
+                                .semantics { contentDescription = "Episode ${slide.number} details" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = palette.muted, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }

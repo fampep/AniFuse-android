@@ -245,6 +245,9 @@ internal fun TitleStage(
         mutableStateOf(if (openCommentsTab) TitleInfoTab.Episodes else TitleInfoTab.Overview)
     }
     var posterOpen by remember(detail.id) { mutableStateOf(false) }
+    // Rows view "comments" button: scope the thread to that episode, then jump to it.
+    var commentEpisode by remember(detail.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(episode) { commentEpisode = null }
     LaunchedEffect(openCommentsTab, detail.id) {
         if (openCommentsTab) {
             detailTab = "episodes"
@@ -488,6 +491,10 @@ internal fun TitleStage(
         val index = if (television) 1 else 3
         runCatching { listState.animateScrollToItem(index) }
     }
+    // Hero, head, then the tab dock at index 2 on the phone layout.
+    val dockPassed by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 2 }
+    }
     val stuck by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120
@@ -633,7 +640,8 @@ internal fun TitleStage(
             // Keep the dock in view when a tab swaps content under it (not on restore).
             if (shownTab != infoTab) {
                 shownTab = infoTab
-                if (listState.firstVisibleItemIndex > 2) runCatching { listState.scrollToItem(2) }
+                // Land just under the dock so the sticky copy stays on screen.
+                if (listState.firstVisibleItemIndex > 3) runCatching { listState.scrollToItem(3) }
             }
         }
         // Same rule as the Library "New episode" line: more has aired than the list progress.
@@ -1469,6 +1477,10 @@ internal fun TitleStage(
                         onSelectArc = { selectedArc = it },
                         audioAvailability = anipmAudio,
                         thumbRows = spine,
+                        onEpisodeComments = { number ->
+                            commentEpisode = number
+                            pendingTabJump = "comments"
+                        },
                     )
                 }
             }
@@ -1874,7 +1886,7 @@ internal fun TitleStage(
             if (spine && (infoTab == TitleInfoTab.Overview || infoTab == TitleInfoTab.Episodes)) item(key = "spine-comments", contentType = "comments") {
                 CommentsSection(
                     anilistId = detail.id.toLong(),
-                    episode = episode.takeIf { it > 0 },
+                    episode = (commentEpisode ?: episode).takeIf { it > 0 },
                     accountStore = accountStore,
                     accountApi = accountApi,
                     accountSync = accountSync,
@@ -1916,10 +1928,10 @@ internal fun TitleStage(
                 fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 4 }
             },
         ) {
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 14.dp)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
@@ -1951,6 +1963,21 @@ internal fun TitleStage(
                         .padding(horizontal = 8.dp),
                 )
                 HeaderIcon(onPlay, "Play", onDark = true)
+            }
+            // Sticky tab dock: once the in-page dock scrolls away, it rides under the bar.
+            AnimatedVisibility(
+                visible = spine && dockPassed,
+                enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(140)),
+                exit = if (reduced) fadeOut(tween(0)) else fadeOut(tween(100)),
+            ) {
+                InfoTabDock(
+                    selected = infoTab,
+                    onSelect = { infoTab = it },
+                    modifier = Modifier
+                        .background(palette.page)
+                        .padding(vertical = KittySpace.xs),
+                )
+            }
             }
         }
         if (!stuck) {
@@ -2903,6 +2930,7 @@ private fun EpisodeBlock(
     onSelectArc: (String?) -> Unit = {},
     audioAvailability: AnipmEpisodeAvailability? = null,
     thumbRows: Boolean = false,
+    onEpisodeComments: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
@@ -3152,6 +3180,7 @@ private fun EpisodeBlock(
                     fallbackArt = fallbackArt ?: detail.bannerImageUrl ?: detail.coverImageUrl,
                     onPlay = onPlayEpisode,
                     onDetails = { number -> slides.firstOrNull { it.number == number }?.let(onInspect) },
+                    onComments = onEpisodeComments,
                 )
             } else if (episodeView == "list") {
                 EpisodeListColumn(
