@@ -139,7 +139,7 @@ data class ActivityDto(
     val title: String?,
 )
 
-/** Default room the old `/v1/chat/*` endpoints serve. */
+/** Default room the legacy chat history and socket endpoints serve. */
 const val GLOBAL_ROOM_ID = "global"
 
 internal fun JSONObject.optLongOrNull(key: String): Long? =

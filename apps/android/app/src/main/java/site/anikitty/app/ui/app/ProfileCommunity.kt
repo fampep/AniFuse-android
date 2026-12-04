@@ -68,7 +68,7 @@ internal fun ProfileCommunityCard(
     var activityPublic by remember { mutableStateOf<Boolean?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(username, loadGenres) {
+    LaunchedEffect(username, loadGenres != null) {
         val local = loadGenres?.let { load -> runCatching { load() }.getOrNull() }
             ?.map { (name, count) -> GenreCountDto(name, count) }
         val profile = runCatching { accountApi.publicProfile(username) }.getOrNull()
@@ -139,12 +139,12 @@ internal fun ProfileCommunityCard(
                 letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.weight(1f))
-            activityPublic?.let { public ->
-                HairlinePill(if (public) "Public" else "Only you", selected = public) {
+            activityPublic?.let { isPublic ->
+                HairlinePill(if (isPublic) "Public" else "Only you", selected = isPublic) {
                     val token = accountStore.sessionToken ?: return@HairlinePill
                     scope.launch {
-                        runCatching { accountApi.putProfileSummary(token, null, activityPublic = !public) }
-                            .onSuccess { activityPublic = !public }
+                        runCatching { accountApi.putProfileSummary(token, null, activityPublic = !isPublic) }
+                            .onSuccess { activityPublic = !isPublic }
                             .onFailure { note = it.message ?: "Could not update" }
                     }
                 }
