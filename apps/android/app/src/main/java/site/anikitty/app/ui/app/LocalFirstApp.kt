@@ -1587,6 +1587,7 @@ fun LocalFirstApp(
                     onTopWindowName = { homeTopName = it },
                     homeListState = homeListState,
                     profileAvatarUrl = profileAvatarUrl,
+                    viewerName = accountProfile?.username,
                     releasedEpisodes = releasedById,
                     onResumeContinue = { entry, episode ->
                         scope.launch { openHistory(entry, episode, autoPlay = true) }
@@ -2826,6 +2827,7 @@ private fun HomeFeed(
     onFinishedEpisode: suspend (AnimeSummary, Int) -> Unit = { _, _ -> },
     onOpenBuilds: () -> Unit = {},
     profileAvatarUrl: String? = null,
+    viewerName: String? = null,
 ) {
     val context = LocalContext.current
     if (!demo) HomeShelfMemory.hydrate(context.filesDir)
@@ -3372,6 +3374,16 @@ private fun HomeFeed(
                                 onShuffle = shuffleCatalog,
                                 onOpenNotifications = onOpenNotifications,
                             )
+                            if (!wideHome) {
+                                HomeGreeting(
+                                    greeting = homeGreeting(
+                                        java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+                                        viewerName,
+                                    ),
+                                    line = homeGreetingLine(continueWatching.size, airingToday.size),
+                                    onSurprise = shuffleCatalog.takeIf { trending.isNotEmpty() || seasonal.isNotEmpty() },
+                                )
+                            }
                             if (showHero) {
                                 HomeFeatured(
                                     items = heroItems,
