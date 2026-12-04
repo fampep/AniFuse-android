@@ -22,8 +22,10 @@ import java.util.concurrent.TimeUnit
  * plays a sub row.
  *
  * Rows whose file is `/api/stream/` are real HLS masters. The self-hosted
- * `master.m3u8` links are not playlists, so they are left alone. The phone
- * requests the master with the site Referer, Origin, and User-Agent.
+ * `master.m3u8` links are often `SELFP1` tokens, so they are left alone.
+ * The first answer is usually a playlist on totallynotsegments.site; that
+ * host serves real MPEG-TS and is the one the player opens. The phone
+ * requests it with the site Referer, Origin, and User-Agent.
  */
 class AnigatoServer(
     private val cache: ResolveCache? = null,
@@ -58,30 +60,22 @@ class AnigatoServer(
         val watchUrl = anigatoWatchUrl(anilistId, episode, dub)
         var payload = open(watchUrl, page)
         var streams = anigatoStreams(payload, dub) ?: error(BLOCKED)
-        // The API answers partial first (mainPending/loadingMore) and fills in the
-        // fast servers a moment later; one retry used to give up too early.
+        // The API answers partial first (mainPending/loadingMore). The first
+        // row is the segment CDN; the site masters arrive a moment later and
+        // some of them are tokens, not playlists. Keep polling while nothing
+        // we accepted actually opens.
         var attempts = 0
-        while (streams.isEmpty() && anigatoStillLoading(payload) && attempts < 4) {
+        var ranked = playableOf(streams, page, dub)
+        while (ranked.isEmpty() && anigatoStillLoading(payload) && attempts < 4) {
             attempts++
             kotlinx.coroutines.delay(300L)
             payload = open(watchUrl, page)
             streams = anigatoStreams(payload, dub) ?: error(BLOCKED)
+            ranked = playableOf(streams, page, dub)
         }
         if (streams.isEmpty()) error(MISSING)
-        val ranked = ArrayList<Pair<PlayableSource, Int>>()
-        for (stream in streams) {
-            val playlist = playlistOf(stream.url, page) ?: continue
-            val source = anigatoPlayable(
-                url = stream.url,
-                playlist = playlist,
-                dub = dub,
-                tracks = stream.subtitles,
-                userAgent = USER_AGENT,
-            ) ?: continue
-            ranked += source to anigatoHeight(playlist)
-        }
         if (ranked.isEmpty()) error(UNPLAYABLE)
-        ranked.sortedByDescending { it.second }.map { it.first }
+        ranked
     }
 
     private fun episodeNumbers(anilistId: Int): List<Int> {
@@ -124,6 +118,26 @@ class AnigatoServer(
         if (body.code == 404) error(MISSING)
         if (body.code !in 200..299) error(BLOCKED)
         return body.text
+    }
+
+    private fun playableOf(
+        streams: List<AnigatoStream>,
+        page: String,
+        dub: Boolean,
+    ): List<PlayableSource> {
+        val ranked = ArrayList<Pair<PlayableSource, Int>>()
+        for (stream in streams) {
+            val playlist = playlistOf(stream.url, page) ?: continue
+            val source = anigatoPlayable(
+                url = stream.url,
+                playlist = playlist,
+                dub = dub,
+                tracks = stream.subtitles,
+                userAgent = USER_AGENT,
+            ) ?: continue
+            ranked += source to anigatoHeight(playlist)
+        }
+        return ranked.sortedByDescending { it.second }.map { it.first }
     }
 
     private fun playlistOf(url: String, referer: String): String? {
@@ -227,25 +241,33 @@ internal fun anigatoPlaylistUrl(raw: String): String? {
     if (text.isEmpty() || text.contains("..") || text.contains("\\")) return null
     val absolute = when {
         text.startsWith("/") -> "${AnigatoServer.ORIGIN}$text"
-        text.startsWith("${AnigatoServer.ORIGIN}/") -> text
+        text.startsWith("https://") -> text
         else -> return null
     }
     val uri = runCatching { URI(absolute) }.getOrNull() ?: return null
     if (!uri.scheme.equals("https", ignoreCase = true)) return null
     if (uri.userInfo != null) return null
-    if (!uri.host.equals("anigato.lol", ignoreCase = true)) return null
+    val host = uri.host ?: return null
     val path = uri.rawPath ?: return null
-    // The site moved the fast servers off /api/stream/ and onto its own
-    // /<id>/<ep>/<audio>/ and /m3/ playlist paths. Keep accepting both, plus a
-    // .m3u8 extension, and refuse everything else on the host.
-    val allowed = path.startsWith("/api/stream/") ||
-        path.startsWith("/m3/") ||
-        ANIGATO_PLAYLIST_PATH.matches(path)
+    // Site masters stay on anigato.lol. The first watch row is a real HLS
+    // master on the segment CDN, under /v/<token>/lib/<id>/<ep>/<audio>/.
+    val allowed = when {
+        host.equals("anigato.lol", ignoreCase = true) ->
+            path.startsWith("/api/stream/") ||
+                path.startsWith("/m3/") ||
+                ANIGATO_PLAYLIST_PATH.matches(path)
+        host.equals(ANIGATO_CDN_HOST, ignoreCase = true) ->
+            ANIGATO_CDN_PLAYLIST_PATH.matches(path)
+        else -> false
+    }
     if (!allowed) return null
     return absolute
 }
 
+private const val ANIGATO_CDN_HOST = "totallynotsegments.site"
 private val ANIGATO_PLAYLIST_PATH = Regex("""^/\d+/\d+/(?:sub|dub)/.+\.m3u8$""")
+private val ANIGATO_CDN_PLAYLIST_PATH =
+    Regex("""^/v/[A-Za-z0-9._-]+/lib/\d+/\d+/(?:sub|dub)/[^/]+\.m3u8$""")
 
 internal fun anigatoPlaylistBody(text: String): Boolean =
     text.trimStart().startsWith("#EXTM3U")
@@ -318,15 +340,18 @@ private fun anigatoCaptionUrl(raw: String): String? {
     val text = raw.trim()
     if (text.isEmpty() || text.contains("..") || text.contains("\\")) return null
     val absolute = when {
-        text.startsWith("/api/sub.vtt") -> "${AnigatoServer.ORIGIN}$text"
-        text.startsWith("${AnigatoServer.ORIGIN}/api/sub.vtt") -> text
+        text.startsWith("/api/sub.vtt") || text.startsWith("/api/sub-translate.vtt") ->
+            "${AnigatoServer.ORIGIN}$text"
+        text.startsWith("${AnigatoServer.ORIGIN}/api/sub.vtt") ||
+            text.startsWith("${AnigatoServer.ORIGIN}/api/sub-translate.vtt") -> text
         else -> return null
     }
     val uri = runCatching { URI(absolute) }.getOrNull() ?: return null
     if (!uri.scheme.equals("https", ignoreCase = true)) return null
     if (uri.userInfo != null) return null
     if (!uri.host.equals("anigato.lol", ignoreCase = true)) return null
-    if (uri.rawPath != "/api/sub.vtt") return null
+    val path = uri.rawPath
+    if (path != "/api/sub.vtt" && path != "/api/sub-translate.vtt") return null
     return absolute
 }
 

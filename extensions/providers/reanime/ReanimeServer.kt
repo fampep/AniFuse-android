@@ -294,14 +294,7 @@ class ReanimeServer(
         cache?.putShow(ID, anilistId, show.slug, "$origin/watch/${show.slug}")
     }
 
-    private fun coverText(item: JSONObject): String {
-        val cover = item.opt("cover_image") ?: return ""
-        return when (cover) {
-            is String -> cover
-            is JSONObject -> cover.optString("extraLarge") + cover.optString("large")
-            else -> cover.toString()
-        }
-    }
+    private fun coverText(item: JSONObject): String = reanimeCoverText(item.opt("cover_image"))
 
     private fun decode(text: String): ByteArray = Base64.getDecoder().decode(text)
 
@@ -334,6 +327,18 @@ class ReanimeServer(
  * AniList cover URLs look like `bx195604-....jpg`. A shorter id must not match
  * a longer one (`bx12` inside `bx12345`).
  */
+/**
+ * Search covers arrive as snake_case (`extra_large`). A camelCase-only read
+ * misses the AniList id baked into that URL.
+ */
+internal fun reanimeCoverText(cover: Any?): String = when (cover) {
+    null -> ""
+    is String -> cover
+    is JSONObject -> listOf("extra_large", "extraLarge", "large", "medium")
+        .joinToString("") { cover.optString(it) }
+    else -> cover.toString()
+}
+
 internal fun reanimeCoverListsAnilist(cover: String, anilistId: Int): Boolean {
     if (anilistId <= 0 || cover.isEmpty()) return false
     val needle = "bx$anilistId"

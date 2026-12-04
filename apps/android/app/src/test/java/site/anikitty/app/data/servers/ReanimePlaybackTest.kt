@@ -6,6 +6,7 @@ package site.anikitty.app.data.servers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 import site.anikitty.app.data.friendlyFailure
 import java.util.Base64
@@ -101,6 +102,16 @@ class ReanimePlaybackTest {
         )
         val joined = "All installed providers failed — reanime: ${ReanimeServer.BLOCKED}"
         assertEquals(joined, friendlyFailure(joined))
+    }
+
+    @Test
+    fun coverReadsTheSnakeCaseAnilistUrl() {
+        val cover = JSONObject(
+            """{"extra_large":"https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx1735-abc.jpg"}""",
+        )
+        assertTrue(reanimeCoverListsAnilist(reanimeCoverText(cover), 1735))
+        assertFalse(reanimeCoverListsAnilist(reanimeCoverText(cover), 173))
+        assertEquals("", reanimeCoverText(null))
     }
 
     @Test

@@ -104,10 +104,63 @@ class AnigatoPlaybackTest {
         assertNull(anigatoPlaylistUrl("http://anigato.lol/api/stream/proxy?url=1"))
         assertNull(anigatoPlaylistUrl("https://user:pass@anigato.lol/api/stream/proxy?url=1"))
         assertNull(anigatoPlaylistUrl("/api/stream/../watch/1"))
+        assertEquals(
+            "https://totallynotsegments.site/v/1.abc.2.def/lib/20/1/sub/master.m3u8",
+            anigatoPlaylistUrl("https://totallynotsegments.site/v/1.abc.2.def/lib/20/1/sub/master.m3u8"),
+        )
+        assertNull(anigatoPlaylistUrl("https://totallynotsegments.site/watch/20"))
+        assertNull(anigatoPlaylistUrl("https://totallynotsegments.site/v/1.abc/lib/20/1/sub/master.mp4"))
+        assertNull(anigatoPlaylistUrl("https://evil.totallynotsegments.site/v/1.abc/lib/20/1/sub/master.m3u8"))
+        assertNull(anigatoPlaylistUrl("http://totallynotsegments.site/v/1.abc/lib/20/1/sub/master.m3u8"))
+        assertNull(anigatoPlaylistUrl("https://user:pass@totallynotsegments.site/v/1.abc/lib/20/1/sub/master.m3u8"))
         assertTrue(anigatoPlaylistBody("\n#EXTM3U\n"))
         assertFalse(anigatoPlaylistBody("SELFP1.token"))
         assertEquals(1080, anigatoHeight("#EXT-X-STREAM-INF:RESOLUTION=1920x1080"))
         assertEquals(0, anigatoHeight("#EXTM3U"))
+    }
+
+    @Test
+    fun keepsTheSegmentCdnPlaylistAndTranslatedCaptions() {
+        val json = """
+            {
+              "success": true,
+              "streams": [
+                {
+                  "name": "1",
+                  "type": "sub",
+                  "url": "https://totallynotsegments.site/v/1.abc.2.def/lib/20/1/sub/master.m3u8",
+                  "subtitles": [
+                    {"url": "/api/sub.vtt?url=caption", "lang": "English", "label": "English"},
+                    {"url": "/api/sub-translate.vtt?url=caption&lang=es", "lang": "es", "label": "Español"}
+                  ]
+                },
+                {"name": "Evil", "type": "sub", "url": "https://evil.example/v/1.abc/lib/20/1/sub/master.m3u8"}
+              ]
+            }
+        """.trimIndent()
+        val sub = anigatoStreams(json, dub = false)
+        assertEquals(1, sub?.size)
+        assertEquals(
+            "https://totallynotsegments.site/v/1.abc.2.def/lib/20/1/sub/master.m3u8",
+            sub!![0].url,
+        )
+        assertEquals("https://anigato.lol/api/sub.vtt?url=caption", sub[0].subtitles[0].url)
+        assertEquals(
+            "https://anigato.lol/api/sub-translate.vtt?url=caption&lang=es",
+            sub[0].subtitles[1].url,
+        )
+        assertEquals("es", sub[0].subtitles[1].language)
+        val playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=864463,RESOLUTION=1056x800\nvideo.m3u8\n"
+        val source = anigatoPlayable(
+            url = sub[0].url,
+            playlist = playlist,
+            dub = false,
+            tracks = sub[0].subtitles,
+            userAgent = AnigatoServer.USER_AGENT,
+        )
+        assertEquals(sub[0].url, source?.url)
+        assertEquals("https://anigato.lol/", source?.headers?.get("Referer"))
+        assertEquals("800p", source?.quality)
     }
 
     @Test
