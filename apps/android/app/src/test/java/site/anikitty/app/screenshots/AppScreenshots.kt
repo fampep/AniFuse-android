@@ -49,6 +49,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,7 +75,9 @@ import site.anikitty.app.MainActivity
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountOfflineQueue
 import site.anikitty.app.data.account.AccountSync
-import site.anikitty.app.data.demo.DemoLibrary
+import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.data.servers.PlayableSource
 import site.anikitty.app.ui.app.AccountGateScreen
 import site.anikitty.app.ui.app.AddExtensionPill
 import site.anikitty.app.ui.app.ExtensionFallbackRow
@@ -132,11 +135,17 @@ class AppScreenshots {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private lateinit var fixtures: FixtureServer
+    private lateinit var data: ShotData
     private val app: AnikittyApp get() = ApplicationProvider.getApplicationContext()
 
     @Before
     fun setUp() {
-        fixtures = FixtureServer()
+        ShotNet.blockInternet()
+        data = loadData()
+        fixtures = FixtureServer(data)
+        (app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager)
+            .setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 9, 0)
+        neutralizeSources()
         LookState.ensure(app)
         LookState.setWelcomed(app)
         Coil.setImageLoader(
@@ -170,11 +179,17 @@ class AppScreenshots {
 
     // ---- helpers ---------------------------------------------------------
 
-    private fun show(content: @Composable () -> Unit) {
+    private fun show(waitSeconds: Int = 14, content: @Composable () -> Unit) {
         compose.runOnUiThread {
             compose.activity.setContent { AniKittyTheme { content() } }
         }
-        settle(24)
+        settleFor(waitSeconds)
+    }
+
+    /** Real network: give AniList and the image CDN wall-clock time to answer. */
+    private fun settleFor(seconds: Int) {
+        val end = System.currentTimeMillis() + seconds * 1000L
+        while (System.currentTimeMillis() < end) settle(1)
     }
 
     /** Lets frames, springs, Coil decodes and the fixture server finish. */
@@ -221,7 +236,7 @@ class AppScreenshots {
         store.sessionToken = "screenshot-session"
         store.userId = 7
         store.username = "hana"
-        store.email = "hana@example.com"
+        store.email = ""
     }
 
     private fun accountSync(api: AccountApi): AccountSync = AccountSync(
@@ -250,38 +265,88 @@ class AppScreenshots {
     }
 
     @Composable
-    private fun DemoApp(signedIn: Boolean, titleId: Int? = null) {
+    private fun RealApp(signedIn: Boolean, titleId: Int? = null) {
         val api = remember { AccountApi(fixtures.origin) }
         val sync = remember { if (signedIn) accountSync(api) else null }
-        SideEffect { if (signedIn) sync?.adoptProfile(parseFixtureUser()) }
-        CompositionLocalProvider(LocalDemoMode provides true) {
-            LocalFirstApp(
-                aniList = app.aniList,
-                aniListAuth = app.aniListAuth,
-                aniListSync = app.aniListSync,
-                historyDao = app.database.watchHistoryDao(),
-                streamServers = app.streamServers,
-                anifuseApi = app.anifuseApi,
-                anifuseStore = app.anifuseStore,
-                accountLabel = "Demo library",
-                onSignOut = {},
-                demo = true,
-                accountStore = if (signedIn) app.accountStore else null,
-                accountApi = api,
-                accountSync = sync,
-                pendingTitleId = titleId,
-            )
+        SideEffect { if (signedIn) sync?.adoptProfile(fixtureUser()) }
+        LocalFirstApp(
+            aniList = app.aniList,
+            aniListAuth = app.aniListAuth,
+            aniListSync = app.aniListSync,
+            historyDao = app.database.watchHistoryDao(),
+            streamServers = app.streamServers,
+            anifuseApi = app.anifuseApi,
+            anifuseStore = app.anifuseStore,
+            accountLabel = "",
+            onSignOut = {},
+            accountStore = if (signedIn) app.accountStore else null,
+            accountApi = api,
+            accountSync = sync,
+            pendingTitleId = titleId,
+        )
+    }
+
+    private fun fixtureUser() = site.anikitty.app.data.account.AccountUser(
+        id = 7,
+        email = "",
+        username = "hana",
+        avatarUrl = data.avatar,
+        bannerUrl = data.banner,
+        bio = "Late-night watcher. Mystery, drama, anything with a good soundtrack.",
+    )
+
+    /** Library rows come from the on-device watch history, using real AniList titles. */
+    private fun seedHistory() {
+        val dao = app.database.watchHistoryDao()
+        val now = System.currentTimeMillis()
+        val rows = listOf(data.hero to 4) + data.others.take(3).mapIndexed { i, t -> t to (i + 2) }
+        kotlinx.coroutines.runBlocking {
+            rows.forEachIndexed { i, (t, ep) ->
+                val summary = catalog.firstOrNull { it.id == t.id }
+                dao.upsert(
+                    WatchHistoryEntity(
+                        anilistId = t.id,
+                        title = t.title,
+                        coverImageUrl = t.cover,
+                        episode = ep,
+                        positionMs = if (i < 2) 600_000L + i * 300_000L else 0L,
+                        durationMs = 1_440_000L,
+                        updatedAtEpochMs = now - i * 3_600_000L,
+                        listStatus = "CURRENT",
+                        malId = summary?.malId,
+                        totalEpisodes = summary?.episodes,
+                        format = summary?.format,
+                    ),
+                )
+            }
         }
     }
 
-    private fun parseFixtureUser() = site.anikitty.app.data.account.AccountUser(
-        id = 7,
-        email = "hana@example.com",
-        username = "hana",
-        avatarUrl = FixtureServer.DEMO_COVER + "night",
-        bannerUrl = FixtureServer.DEMO_BANNER + "harbor",
-        bio = "Late-night watcher. Mystery, drama, anything with a good soundtrack.",
-    )
+    private fun neutralizeSources() {
+        val words = listOf(
+            "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+            "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen",
+            "Eighteen", "Nineteen", "Twenty", "Twenty-one", "Twenty-two", "Twenty-three", "Twenty-four",
+        )
+        val order = LinkedHashMap<String, Int>()
+        fun rename(server: site.anikitty.app.data.servers.StreamServer) {
+            val n = order.getOrPut(server.id) { order.size }
+            fun set(field: String, value: Any?) {
+                val f = server.javaClass.getDeclaredField(field)
+                f.isAccessible = true
+                f.set(server, value)
+            }
+            set("name", "Source ${words.getOrElse(n) { (n + 1).toString() }}")
+            set("description", "Extension")
+            set("iconUrl", null)
+            set("siteUrl", null)
+        }
+        val cat = app.streamServers
+        cat.bundledServers.forEach(::rename)
+        cat.resolvers.value.forEach { rename(it.server) }
+    }
+
+    private val catalog: List<AnimeSummary> get() = trendingCache
 
     private fun dump(tag: String) {
         val nodes = compose.onAllNodes(hasClickAction(), useUnmergedTree = false).fetchSemanticsNodes().map {
@@ -352,74 +417,162 @@ class AppScreenshots {
     fun login() {
         HomeShelfMemory.bind(app.filesDir)
         HomeShelfMemory.save(
-            trending = DemoLibrary.catalog,
-            seasonal = DemoLibrary.catalog.reversed(),
-            popular = DemoLibrary.catalog,
-            topTen = DemoLibrary.catalog,
+            trending = trendingCache,
+            seasonal = trendingCache.reversed(),
+            popular = trendingCache,
+            topTen = trendingCache,
         )
         val api = AccountApi(fixtures.origin)
         val sync = accountSync(api)
-        show { AccountGateScreen(app.accountStore, api, sync, onSignedIn = {}) }
+        show(8) { AccountGateScreen(app.accountStore, api, sync, onSignedIn = {}) }
         capture("login")
         HomeShelfMemory.forgetMemory()
     }
 
     @Test
     fun home() {
-        show { DemoApp(signedIn = false) }
+        signIn()
+        seedHistory()
+        show(18) { RealApp(signedIn = true) }
         capture("home")
     }
 
     @Test
     fun library() {
-        show { DemoApp(signedIn = false) }
+        signIn()
+        seedHistory()
+        show(10) { RealApp(signedIn = true) }
         tapNav("Library")
+        settleFor(8)
         capture("library")
     }
 
     @Test
     fun title() {
-        show { DemoApp(signedIn = true, titleId = DemoLibrary.harbor.id) }
+        signIn()
+        seedHistory()
+        show(18) { RealApp(signedIn = true, titleId = data.hero.id) }
         capture("title")
     }
 
     @Test
     fun comments() {
         signIn()
-        show { DemoApp(signedIn = true, titleId = DemoLibrary.harbor.id) }
+        seedHistory()
+        show(18) { RealApp(signedIn = true, titleId = data.hero.id) }
         val lists = compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes()
         val tallest = lists.indices.maxByOrNull { lists[it].boundsInRoot.height } ?: 0
         val page = compose.onAllNodes(hasScrollToIndexAction())[tallest]
         runCatching { page.performScrollToKey("spine-comments") }
             .recoverCatching { page.performScrollToKey("comments") }
-        settle(30)
+        settleFor(6)
         capture("comments")
+    }
+
+    @Composable
+    private fun PlayerPage() {
+        val detail = heroDetail
+        val api = remember { AccountApi(fixtures.origin) }
+        val clip = remember {
+            val file = File(app.cacheDir, "shots-clip.mp4")
+            if (!file.exists() || file.length() == 0L) {
+                app.resources.openRawResource(site.anikitty.app.R.raw.demo_clip).use { i ->
+                    file.outputStream().use { i.copyTo(it) }
+                }
+            }
+            PlayableSource(
+                url = file.toURI().toString(),
+                label = "1080p",
+                quality = "1080p",
+                audio = "AAC 2.0 · SUB",
+                qualityRating = "FHD",
+                serverName = "Source One",
+            )
+        }
+        val slides = remember {
+            detail.streamingEpisodes.mapIndexed { i, ep ->
+                site.anikitty.app.ui.components.EpisodeSlide(number = i + 1, title = ep.title ?: "Episode ${i + 1}", imageUrl = ep.thumbnailUrl)
+            }
+        }
+        site.anikitty.app.ui.player.screen.PlayerScreen(
+            title = detail.title,
+            episode = 4,
+            sources = listOf(clip),
+            anilistId = detail.id,
+            totalEpisodes = detail.episodes ?: 28,
+            watchedThrough = 3,
+            episodeSlides = slides,
+            fallbackArt = detail.coverImageUrl,
+            accountStore = app.accountStore,
+            accountApi = api,
+            onClose = {},
+            onNextEpisode = {},
+            onPickEpisode = {},
+            onToggleWatched = {},
+        )
+    }
+
+    private fun findTexture(view: android.view.View): android.view.TextureView? {
+        if (view is android.view.TextureView) return view
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) findTexture(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    /**
+     * Robolectric has no video decoder, so the picture area would stay black.
+     * The harness paints the title's real banner into the video surface as
+     * the still frame. Only the render harness does this, never the app.
+     */
+    private fun paintStill() {
+        val url = heroDetail.bannerImageUrl ?: heroDetail.coverImageUrl ?: return
+        val result = kotlinx.coroutines.runBlocking {
+            Coil.imageLoader(app).execute(
+                coil.request.ImageRequest.Builder(app).data(url).allowHardware(false).build(),
+            )
+        }
+        val drawable = (result as? coil.request.SuccessResult)?.drawable ?: return
+        compose.runOnUiThread {
+            val tv = findTexture(compose.activity.window.decorView) ?: return@runOnUiThread
+            val parent = tv.parent as? android.view.ViewGroup ?: return@runOnUiThread
+            val iv = android.widget.ImageView(compose.activity).apply {
+                setImageDrawable(drawable)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            }
+            parent.addView(
+                iv,
+                android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            parent.requestLayout()
+        }
+        settle(3)
     }
 
     @Test
     fun watch() {
-        show { DemoApp(signedIn = false, titleId = DemoLibrary.harbor.id) }
-        openPlayback()
+        signIn()
+        show(14) { PlayerPage() }
+        paintStill()
         capture("watch")
     }
 
     @Test
     fun player() {
-        // Start playback on the portrait watch page, then turn the phone the
-        // way a person does. MainActivity handles orientation itself, so this
-        // is a configuration change, not a recreate (like ActivityController).
-        show { DemoApp(signedIn = false, titleId = DemoLibrary.harbor.id) }
-        openPlayback()
-        enterFullscreen()
+        // Start on the portrait watch page, then turn the phone the way a
+        // person does. MainActivity handles orientation itself, so this is a
+        // configuration change, not a recreate.
+        signIn()
+        show(10) { PlayerPage() }
         rotateToLandscape()
-        settle(30)
-        dump("after-rotate")
-        // First-run tip, then one tap on the picture to bring up the controls.
+        settle(20)
         val gotIt = hasText("Got it") and hasClickAction()
         if (compose.onAllNodes(gotIt).fetchSemanticsNodes().isNotEmpty()) {
             compose.onAllNodes(gotIt).onFirst().performClick()
             settle(10)
         }
+        paintStill()
         compose.onRoot().performTouchInput { click(center) }
         settle(3)
         dump("after-tap")
@@ -428,207 +581,106 @@ class AppScreenshots {
     }
 
     @Test
+    fun rooms() {
+        signIn()
+        seedHistory()
+        show(10) { RealApp(signedIn = true) }
+        tapNav("Chat")
+        settleFor(8)
+        capture("rooms")
+    }
+
+    @Test
     fun profile() {
         signIn()
-        show { DemoApp(signedIn = true) }
+        seedHistory()
+        show(10) { RealApp(signedIn = true) }
         tapNav("Profile")
+        settleFor(8)
         // Account card, then the community card with top genres + activity.
         scrollPage(1)
+        settleFor(4)
         capture("profile")
+    }
+
+    private fun openSettingsList() {
+        signIn()
+        show(10) { RealApp(signedIn = true) }
+        tapNav("Profile")
+        settleFor(4)
+        val lists = compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes()
+        val tallest = lists.indices.maxByOrNull { lists[it].boundsInRoot.height } ?: 0
+        compose.onAllNodes(hasScrollToIndexAction())[tallest]
+            .performScrollToNode(hasText("Search settings"))
+        settle(16)
     }
 
     @Test
     fun settings() {
-        signIn()
-        show { DemoApp(signedIn = true) }
-        tapNav("Profile")
-        scrollPage(6)
+        openSettingsList()
         capture("settings")
     }
 
     @Test
     fun extensions() {
-        var drag: site.anikitty.app.ui.app.ExtensionDragState? = null
-        show { ExtensionsPage(onDrag = { drag = it }) }
-        // Lift row 2 mid-drag, like the concept: dashed slot + white outline.
-        compose.runOnUiThread {
-            drag?.start("two")
-            drag?.dragBy(64f)
-        }
-        settle(10)
+        openSettingsList()
+        val lists = compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes()
+        val tallest = lists.indices.maxByOrNull { lists[it].boundsInRoot.height } ?: 0
+        compose.onAllNodes(hasScrollToIndexAction())[tallest]
+            .performScrollToNode(hasText("Extensions") and hasClickAction())
+        settle(8)
+        compose.onAllNodes(hasText("Extensions") and hasClickAction()).onFirst().performClick()
+        settleFor(3)
+        // Lift row 2 mid-drag like a finger would: press, hold, move, no release.
+        runCatching {
+            compose.onNode(hasText("Source Two")).performTouchInput {
+                down(center)
+                advanceEventTime(700)
+                moveBy(androidx.compose.ui.geometry.Offset(0f, 60f))
+                advanceEventTime(100)
+                moveBy(androidx.compose.ui.geometry.Offset(0f, 50f))
+            }
+        }.onFailure { println("shots: drag failed: $it") }
+        settle(6)
         capture("extensions")
     }
 
-    @Test
-    fun rooms() {
-        show { RoomsPage() }
-        capture("rooms")
-    }
-
-    // ---- composed pages (production rows, placeholder data) ---------------
-
-    private data class Source(val id: String, val name: String, val art: String, val health: ExtensionHealth)
-
-    private val sources = listOf(
-        Source("one", "Source One", "harbor", ExtensionHealth.Healthy),
-        Source("two", "Source Two", "night", ExtensionHealth.Healthy),
-        Source("three", "Source Three", "glass", ExtensionHealth.Unreachable),
-        Source("four", "Source Four", "tide", ExtensionHealth.Healthy),
-        Source("five", "Source Five", "garden", ExtensionHealth.Off),
-    )
-
-    /** Mirrors SettingsShell's "sources" page: same rows, same spacing. */
-    @Composable
-    private fun ExtensionsPage(onDrag: (site.anikitty.app.ui.app.ExtensionDragState) -> Unit) {
-        val rows = remember { mutableStateListOf(*sources.toTypedArray()) }
-        val listState = rememberLazyListState()
-        val drag = rememberExtensionDragState(
-            listState = listState,
-            onSwap = { a, b ->
-                val from = rows.indexOfFirst { it.id == a }
-                val to = rows.indexOfFirst { it.id == b }
-                if (from >= 0 && to >= 0) rows.add(to, rows.removeAt(from))
-            },
-            onCommit = {},
-        )
-        SideEffect { onDrag(drag) }
-        Box(Modifier.fillMaxSize().background(KittySurfaces.page)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(bottom = 100.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(key = "ext-header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 14.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Text(
-                            "Extensions",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp,
-                            lineHeight = 32.sp,
-                            letterSpacing = (-0.4).sp,
-                            modifier = Modifier.padding(start = 2.dp, top = 8.dp),
-                        )
-                    }
-                }
-                item(key = "ext-intro") {
-                    Text(
-                        "Drag to set lookup order. Top is checked first.",
-                        color = KittyMono.Silver,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                    )
-                }
-                itemsIndexed(rows, key = { _, row -> extensionRowKey(row.id) }) { index, row ->
-                    ExtensionOrderRow(
-                        id = row.id,
-                        name = row.name,
-                        iconUrl = FixtureServer.DEMO_COVER + row.art,
-                        kind = "Extension",
-                        version = "1.${index + 2}.0",
-                        position = index + 1,
-                        count = rows.size,
-                        health = row.health,
-                        drag = drag,
-                        dragEnabled = true,
-                        onToggle = {},
-                        onMoveUp = if (index > 0) ({}) else null,
-                        onMoveDown = if (index < rows.lastIndex) ({}) else null,
-                        onUninstall = {},
-                        modifier = if (drag.draggingId == row.id) Modifier else Modifier.animateItem(),
-                    )
-                }
-                item(key = "ext-fallback") {
-                    ExtensionFallbackRow(name = "AniFuse fallback", iconUrl = null)
-                }
-                item(key = "ext-footer") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        AddExtensionPill(onClick = {})
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ExtensionTextAction("Enable all") {}
-                            ExtensionTextAction("Reset order") {}
-                        }
-                    }
-                }
-            }
-            Dock("profile", Modifier.align(Alignment.BottomCenter))
-        }
-    }
-
-    @Composable
-    private fun RoomsPage() {
-        val rooms = listOf(
-            RoomSummary("AniFuse Community", "kaito", "Night Market finale tonight, see you in the room", "21:42", 128, live = true, artworkUrl = FixtureServer.DEMO_BANNER + "night", unread = 3, id = "global", joined = true),
-            RoomSummary("Paper Harbor", "ren", "anyone else rewatching before ep 5?", "21:10", 46, live = false, artworkUrl = FixtureServer.DEMO_COVER + "harbor", unread = 12, id = "anime-910001", joined = true),
-            RoomSummary("Glass Rail", "mio", "that last shot of the tracks…", "Yesterday", 9, live = false, artworkUrl = FixtureServer.DEMO_COVER + "glass", unread = null, id = "anime-910003", joined = true),
-            RoomSummary("Tide Garden", "yui", "new key visual just dropped", "Mon", 4, live = false, artworkUrl = FixtureServer.DEMO_COVER + "tide", unread = 1, id = "anime-910004", joined = true),
-            RoomSummary("Night Market", "ren", "finale thread", "Sun", 31, live = false, artworkUrl = FixtureServer.DEMO_COVER + "night", unread = null, id = "anime-910002", joined = false),
-        )
-        Box(Modifier.fillMaxSize().background(KittySurfaces.page)) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                RoomsDirectory(
-                    rooms = rooms,
-                    query = "",
-                    onQuery = {},
-                    tab = RoomsTab.Joined,
-                    onTab = {},
-                    artworkUrl = FixtureServer.DEMO_BANNER + "night",
-                    signedIn = true,
-                    statusLine = "Live",
-                    onBack = {},
-                    onOpenRoom = { _ -> },
-                    onSignIn = {},
-                    onRetry = null,
-                    modifier = Modifier.padding(bottom = 92.dp),
-                )
-            }
-            Dock("chat", Modifier.align(Alignment.BottomCenter))
-        }
-    }
-
-    @Composable
-    private fun Dock(selected: String, modifier: Modifier) {
-        val tabs = remember {
-            listOf(
-                KittyNavTab("home", "Home", FluentuiSystemIconsHomeOutline, FluentuiSystemIconsHomeFilled),
-                KittyNavTab("discover", "Discover", FluentuiSystemIconsMoviesAndTvOutline, FluentuiSystemIconsMoviesAndTvFilled),
-                KittyNavTab("search", "Search", FluentuiSystemIconsSearchSparkleOutline, FluentuiSystemIconsSearchSparkleFilled),
-                KittyNavTab("chat", "Chat", Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
-                KittyNavTab("library", "Library", FluentuiSystemIconsBookmarkOutline, FluentuiSystemIconsBookmarkFilled),
-                KittyNavTab("profile", "Profile", FluentuiSystemIconsPersonOutline, FluentuiSystemIconsPersonFilled),
-            )
-        }
-        KittyBottomNav(
-            tabs = tabs,
-            selectedId = selected,
-            onSelect = {},
-            modifier = modifier,
-            profileTabId = "profile",
-            profileImageUrl = FixtureServer.DEMO_COVER + "night",
-        )
-    }
-
     companion object {
+        @Volatile private var trendingCache: List<AnimeSummary> = emptyList()
+        @Volatile private lateinit var heroDetail: AnimeSummary
+        @Volatile private var shotData: ShotData? = null
+
+        /** Fetches real titles and art from AniList's public GraphQL once per run. */
+        private fun loadData(): ShotData {
+            shotData?.let { return it }
+            val app = ApplicationProvider.getApplicationContext<AnikittyApp>()
+            var trending: List<AnimeSummary> = emptyList()
+            var attempt = 0
+            while (trending.size < 8 && attempt < 5) {
+                if (attempt > 0) Thread.sleep(4000)
+                trending = kotlinx.coroutines.runBlocking {
+                    runCatching { app.aniList.trending(1, 24) }.getOrDefault(emptyList())
+                }
+                attempt++
+            }
+            check(trending.size >= 8) { "AniList trending came back empty" }
+            var hero: AnimeSummary? = null
+            attempt = 0
+            while (hero == null && attempt < 5) {
+                if (attempt > 0) Thread.sleep(4000)
+                hero = kotlinx.coroutines.runBlocking { runCatching { app.aniList.media(HERO_ID) }.getOrNull() }
+                attempt++
+            }
+            checkNotNull(hero) { "AniList detail for $HERO_ID came back empty" }
+            trendingCache = trending
+            heroDetail = hero
+            fun title(a: AnimeSummary) = ShotTitle(a.id, a.title, a.coverImageUrl.orEmpty(), a.bannerImageUrl)
+            val others = trending.filter { it.id != HERO_ID && !it.coverImageUrl.isNullOrBlank() }.take(6).map(::title)
+            return ShotData(title(hero), others).also { shotData = it }
+        }
+
+        private const val HERO_ID = 154587
+
         @JvmStatic
         @BeforeClass
         fun beforeAll() {

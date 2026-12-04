@@ -28,9 +28,10 @@ class ShotRunner(klass: Class<*>) : RobolectricTestRunner(klass) {
 /**
  * Renders must not touch the internet: every request except the local
  * fixture server goes to a dead proxy and fails fast. That keeps the install
- * ping, AniList, TMDB and the account API out of the pictures. The one
- * exception is Maven Central, which Robolectric itself (not the app) uses to
- * fetch its android-all runtime jar on a cold cache.
+ * ping, TMDB, extension hosts and the account API out of the pictures.
+ * Exceptions: AniList's public GraphQL + image CDN (real titles and artwork go
+ * through the app's own client and Coil pipeline) and Maven Central, which
+ * Robolectric itself uses to fetch its android-all runtime jar.
  */
 object ShotNet {
     @Volatile private var installed = false
@@ -42,7 +43,8 @@ object ShotNet {
         ProxySelector.setDefault(object : ProxySelector() {
             override fun select(uri: URI?): List<Proxy> {
                 val host = uri?.host.orEmpty()
-                val allowed = host == "127.0.0.1" || host == "localhost" || host == "repo1.maven.org"
+                val allowed = host == "127.0.0.1" || host == "localhost" || host == "repo1.maven.org" ||
+                    host == "anilist.co" || host.endsWith(".anilist.co")
                 return if (allowed) listOf(Proxy.NO_PROXY) else listOf(dead)
             }
 
@@ -55,7 +57,17 @@ object ShotNet {
  * Local stand-in for account.anikitty.moe with fixed demo data, so comments,
  * the profile card and the community cards render real UI with real layouts.
  */
-class FixtureServer {
+class ShotTitle(val id: Int, val title: String, val cover: String, val banner: String?)
+
+/** Real AniList titles and art (fetched at render time) that the account fixtures point at. */
+class ShotData(val hero: ShotTitle, val others: List<ShotTitle>) {
+    val avatar: String get() = others.first().cover
+    val banner: String get() = hero.banner ?: hero.cover
+    fun cover(i: Int): String = others[i % others.size].cover
+    fun other(i: Int): ShotTitle = others[i % others.size]
+}
+
+class FixtureServer(private val data: ShotData) {
     // A tiny HTTP/1.1 server on a plain socket: com.sun.net.httpserver is not
     // on the Android unit-test compile classpath.
     private val server = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
@@ -128,10 +140,10 @@ class FixtureServer {
 
     fun user(): JSONObject = JSONObject()
         .put("id", 7)
-        .put("email", "hana@example.com")
+        .put("email", "")
         .put("username", "hana")
-        .put("avatar_url", DEMO_COVER + "night")
-        .put("banner_url", DEMO_BANNER + "harbor")
+        .put("avatar_url", data.avatar)
+        .put("banner_url", data.banner)
         .put("bio", "Late-night watcher. Mystery, drama, anything with a good soundtrack.")
 
     private fun comment(
@@ -148,34 +160,34 @@ class FixtureServer {
             .put("id", id)
             .put("user_id", 100 + id)
             .put("username", user)
-            .put("anilist_id", 910001)
+            .put("anilist_id", data.hero.id)
             .put("episode", 4)
             .put("body", body)
             .put("likes", likes)
             .put("liked", id == 2L)
             .put("spoiler", spoiler)
             .put("created_at", ago(minutes))
-            .put("avatar_url", DEMO_COVER + listOf("glass", "tide", "garden", "window", "night")[(id % 5).toInt()])
+            .put("avatar_url", data.cover(id.toInt()))
             .put("parent_id", parent ?: JSONObject.NULL)
             .put("reply_count", replies)
 
     private fun comments(): String {
         // Oldest first, like the API. "@name" replies thread under that comment.
         val rows = JSONArray()
-            .put(comment(1, "ren", "The harbor shots in this episode are unreal. Every frame is a wallpaper.", 42, 190, replies = 1))
-            .put(comment(2, "mio", "@ren the rain scene at the end got me. That soundtrack drop.", 18, 150, parent = 1))
-            .put(comment(3, "kaito", "Finally some answers about the lighthouse. Episode 5 can't come soon enough.", 27, 95, replies = 1))
-            .put(comment(4, "hana", "@kaito I have a theory about the keeper but I'll wait a week.", 9, 60, parent = 3))
-            .put(comment(5, "yui", "So that's who was on the boat the whole time…", 14, 25, spoiler = true))
+            .put(comment(1, "ren", "The opening scene alone is worth the rewatch. Every frame is a wallpaper.", 42, 190, replies = 1))
+            .put(comment(2, "mio", "@ren the music in the last minute got me.", 18, 150, parent = 1))
+            .put(comment(3, "kaito", "Finally some answers about the old mage. Episode 5 can't come soon enough.", 27, 95, replies = 1))
+            .put(comment(4, "hana", "@kaito I have a theory about her master but I'll wait a week.", 9, 60, parent = 3))
+            .put(comment(5, "yui", "So that's who was in the photo the whole time…", 14, 25, spoiler = true))
         return JSONObject().put("comments", rows).toString()
     }
 
     private fun chat(): String {
         val rows = JSONArray()
         listOf(
-            Triple("ren", "anyone else rewatching Paper Harbor before ep 5?", 32L),
+            Triple("ren", "anyone else rewatching before ep 5?", 32L),
             Triple("mio", "yes! halfway through again", 28L),
-            Triple("kaito", "Night Market finale tonight, see you in the room", 6L),
+            Triple("kaito", "new episode tonight, see you in the room", 6L),
         ).forEachIndexed { i, (name, text, min) ->
             rows.put(
                 JSONObject()
@@ -216,21 +228,30 @@ class FixtureServer {
         .put("unread", unread ?: JSONObject.NULL)
         .put("online", online)
 
-    private fun rooms(): String = JSONObject().put(
-        "rooms",
-        JSONArray()
-            .put(room("global", "AniFuse Community", DEMO_BANNER + "night", "kaito", "Night Market finale tonight, see you in the room", 6, 1240, 3, 128))
-            .put(room("anime-910001", "Paper Harbor", DEMO_COVER + "harbor", "ren", "anyone else rewatching before ep 5?", 32, 214, 12, 46, 910001))
-            .put(room("anime-910003", "Glass Rail", DEMO_COVER + "glass", "mio", "that last shot of the tracks…", 900, 88, null, 9, 910003)),
-    ).toString()
+    private fun rooms(): String {
+        val arr = JSONArray()
+            .put(room("global", "AniFuse Community", "", "kaito", "new episode tonight, see you in the room", 6, 1240, 3, 128))
+        val msgs = listOf("anyone else rewatching before ep 5?", "that last shot though…", "new key visual just dropped", "opening is so good")
+        val who = listOf("ren", "mio", "yui", "kaito")
+        for (i in 0 until 3) {
+            val t = data.other(i)
+            arr.put(
+                room(
+                    "anime-${t.id}", t.title, t.cover, who[i], msgs[i], listOf(32L, 900L, 4000L)[i],
+                    listOf(214L, 88L, 41L)[i], if (i == 1) null else listOf(12L, 0L, 1L)[i], listOf(46, 9, 4)[i], t.id.toLong(),
+                ),
+            )
+        }
+        return JSONObject().put("rooms", arr).toString()
+    }
 
     private fun publicProfile(): String = JSONObject().put(
         "user",
         JSONObject()
             .put("id", 7)
             .put("username", "hana")
-            .put("avatar_url", DEMO_COVER + "night")
-            .put("banner_url", DEMO_BANNER + "harbor")
+            .put("avatar_url", data.avatar)
+            .put("banner_url", data.banner)
             .put("bio", "Late-night watcher. Mystery, drama, anything with a good soundtrack.")
             .put(
                 "top_genres",
@@ -256,7 +277,7 @@ class FixtureServer {
                 .put("created_at", ago(minutes))
                 .put("body", body)
                 .put("spoiler", false)
-                .put("anilist_id", if (title == null) JSONObject.NULL else 910001)
+                .put("anilist_id", if (title == null) JSONObject.NULL else data.hero.id)
                 .put("episode", episode ?: JSONObject.NULL)
                 .put("room_id", roomId ?: JSONObject.NULL)
                 .put("room_name", roomName ?: JSONObject.NULL)
@@ -264,14 +285,10 @@ class FixtureServer {
         return JSONObject().put(
             "activity",
             JSONArray()
-                .put(row("comment", 4, 60, "@kaito I have a theory about the keeper but I'll wait a week.", "Paper Harbor", 4))
-                .put(row("room_message", 91, 140, "halfway through the rewatch, no spoilers please", null, null, "anime-910001", "Paper Harbor"))
+                .put(row("comment", 4, 60, "@kaito I have a theory about her master but I'll wait a week.", data.hero.title, 4))
+                .put(row("room_message", 91, 140, "halfway through the rewatch, no spoilers please", null, null, "anime-${data.hero.id}", data.hero.title))
                 .put(row("forum_post", 12, 1500, "Best soundtrack of the season? My list inside", null, null)),
         ).toString()
     }
 
-    companion object {
-        const val DEMO_COVER = "android.resource://site.anikitty.app/drawable/demo_cover_"
-        const val DEMO_BANNER = "android.resource://site.anikitty.app/drawable/demo_banner_"
-    }
 }
