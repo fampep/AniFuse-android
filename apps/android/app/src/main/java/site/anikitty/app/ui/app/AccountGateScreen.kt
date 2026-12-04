@@ -6,6 +6,7 @@ package site.anikitty.app.ui.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
@@ -147,35 +148,38 @@ internal fun AccountGateScreen(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(if (formOpen) 120.dp else 300.dp))
+            // signin.jpg (720px = 360dp): wordmark cap top ~300dp down, 60sp
+            // Bold; 16sp #A1A1A1 tagline; 240dp-wide 45dp pills 13dp apart.
+            Spacer(Modifier.height(if (formOpen) 120.dp else 262.dp))
             Text(
                 "AniFuse",
                 color = palette.text,
-                fontWeight = FontWeight.Black,
-                fontSize = 56.sp,
-                lineHeight = 60.sp,
-                letterSpacing = (-2).sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 60.sp,
+                lineHeight = 66.sp,
+                letterSpacing = (-1).sp,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Discover. Stream. Enjoy.",
-                color = palette.muted,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
+                color = KittyMono.Silver,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Normal,
                 letterSpacing = 0.2.sp,
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(26.dp))
             if (!formOpen) {
                 GatePill(
                     label = "Create account",
                     primary = true,
+                    leadingIcon = androidx.compose.material.icons.Icons.Rounded.PersonAdd,
                     onClick = {
                         modeCreate = true
                         formOpen = true
                         status = null
                     },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(13.dp))
                 GatePill(
                     label = "Sign in with email",
                     primary = false,
@@ -240,6 +244,7 @@ internal fun AccountGateScreen(
                         },
                         primary = true,
                         onClick = { submit() },
+                        inset = false,
                     )
                     Text(
                         if (modeCreate) "Already have an account? Sign in" else "Need an account? Create one",
@@ -277,7 +282,7 @@ internal fun AccountGateScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -286,19 +291,19 @@ internal fun AccountGateScreen(
                         .background(KittyGreen),
                 )
                 Text(
-                    "Syncs your list and progress · link AniList after",
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 8.dp),
+                    "Syncs your list and progress",
+                    color = KittyMono.Silver,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 10.dp),
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 "Passwords use Argon2id. Vault + linked AniList tokens are AES-GCM sealed on account.anikitty.moe.\n" +
                     "AniFuse is not affiliated with AniList.",
-                color = palette.faint,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
+                color = KittyMono.Silver,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
             )
@@ -309,24 +314,25 @@ internal fun AccountGateScreen(
 /** 3×3 artwork tiles from the last cached shelves, fading into the page. */
 @Composable
 private fun GateCollage(urls: List<String>) {
-    val tileShape = RoundedCornerShape(KittyRadius.sm)
+    // signin.jpg collage: edge-to-edge 3x3 tiles, 5dp gaps, 4dp radius,
+    // ~90dp rows under the status bar, fading into #080808.
+    val tileShape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(380.dp),
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .height(282.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             repeat(3) { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     repeat(3) { col ->
                         val url = urls.getOrNull(row * 3 + col)
@@ -364,14 +370,25 @@ private fun GateCollage(urls: List<String>) {
     }
 }
 
-/** Full-width 56dp pill. Primary: solid white, black label. Secondary: #292929 outline. */
+/**
+ * signin.jpg pill: 45dp tall, inset 36dp from the 24dp page margin (240dp on
+ * a 360dp phone). Primary: white with a 30dp black icon disc at the start;
+ * secondary: #707070 outline. 17sp Medium labels.
+ */
 @Composable
-private fun GatePill(label: String, primary: Boolean, onClick: () -> Unit) {
+private fun GatePill(
+    label: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    inset: Boolean = true,
+) {
     val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .padding(horizontal = if (inset) 36.dp else 0.dp)
+            .height(45.dp)
             .spacePress(onClick)
             .clip(shape)
             .then(
@@ -383,11 +400,29 @@ private fun GatePill(label: String, primary: Boolean, onClick: () -> Unit) {
             ),
         contentAlignment = Alignment.Center,
     ) {
+        if (leadingIcon != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(if (primary) KittyMono.Black else KittyMono.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    leadingIcon,
+                    contentDescription = null,
+                    tint = if (primary) KittyMono.White else KittyMono.Black,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
         Text(
             label,
             color = if (primary) KittyMono.Black else KittyMono.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
         )
     }
 }
