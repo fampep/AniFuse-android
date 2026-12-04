@@ -1,7 +1,7 @@
 name: Screenshots
 
 # Real Compose renders of the app (Robolectric + Roborazzi on the JVM, no
-# device or emulator). Records docs/screenshots/raw/*.png and uploads them as
+# device or emulator). Records docs/screenshots/renders/*.png and uploads them as
 # the `screenshots` artifact. Never publishes a build.
 on:
   workflow_dispatch:
@@ -62,7 +62,7 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew :app:testDebugUnitTest -Pshots --build-cache --stacktrace --continue || echo "::warning::some renders failed"
-          ls -la ../../docs/screenshots/raw || true
+          ls -la ../../docs/screenshots/renders || true
 
       - name: Test report summary
         if: always()
@@ -80,7 +80,7 @@ jobs:
         with:
           name: screenshots
           path: |
-            docs/screenshots/raw/*.png
+            docs/screenshots/renders/*.png
             apps/android/app/build/test-results/testDebugUnitTest/*.xml
             apps/android/app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: warn

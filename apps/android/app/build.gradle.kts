@@ -236,7 +236,7 @@ tasks.withType<Test>().configureEach {
     if (recordShots) {
         filter { includeTestsMatching("site.anikitty.app.screenshots.*") }
         systemProperty("roborazzi.test.record", "true")
-        systemProperty("anifuse.shots.dir", rootProject.file("../../docs/screenshots/raw").absolutePath)
+        systemProperty("anifuse.shots.dir", rootProject.file("../../docs/screenshots/renders").absolutePath)
         maxHeapSize = "3g"
         ignoreFailures = true
     } else {
