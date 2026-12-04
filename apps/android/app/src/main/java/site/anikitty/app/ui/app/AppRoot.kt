@@ -189,7 +189,8 @@ fun AppRoot(
         )
     }
     val loginStatus = pendingAniListError ?: pairRequest?.let {
-        if (!signedIn) "Sign in with AniList to finish pairing the TV." else null
+        // Only the optional LAN AniList handoff needs AniList; account pairing (Pair TV) never does.
+        if (!signedIn) "Link AniList on this phone to also hand your AniList session to the TV. Pair TV works without it." else null
     }
     CompositionLocalProvider(
         LocalDemoMode provides demo,
@@ -221,10 +222,12 @@ fun AppRoot(
             streamServers = streamServers,
             anifuseApi = anifuseApi,
             anifuseStore = anifuseStore,
+            // AniList is optional: an AniFuse account alone names the library.
             accountLabel = when {
                 demo && !signedIn -> "Demo library"
-                !signedIn -> "Not signed in"
-                else -> aniListAuth.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "@anilist"
+                signedIn -> aniListAuth.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "@anilist"
+                else -> accountStore.username?.takeIf { it.isNotBlank() }?.let { "@$it · AniFuse account" }
+                    ?: "AniFuse account"
             },
             pendingAniListToken = if (demo) null else pendingAniListToken,
             pendingAniListError = if (demo) null else pendingAniListError,
@@ -360,7 +363,7 @@ private fun PairConfirm(
         confirm = if (sending) "Pairing…" else "Pair",
         onConfirm = {
             if (sending || token.isBlank()) {
-                error = "Sign in with AniList on this phone first."
+                error = "This copies your AniList session, so link AniList first. To just sign the TV in, use Settings → Devices → Pair TV."
             } else {
             sending = true
             error = null

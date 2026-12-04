@@ -86,7 +86,7 @@ internal fun DevicePairingPage(
             when {
                 demo -> "The demo library is not an AniList account."
                 linked -> "AniList linked as $accountLabel."
-                else -> "AniList is not linked on this phone."
+                else -> "AniList (optional)"
             },
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
@@ -94,7 +94,11 @@ internal fun DevicePairingPage(
             modifier = Modifier.padding(horizontal = 20.dp),
         )
         Text(
-            "Lists, favourites, and episode progress sync through AniList. Pairing also copies the playhead inside an episode.",
+            if (linked || demo) {
+                "Lists, favourites and scores also sync to AniList. Your AniFuse account keeps the library and progress either way."
+            } else {
+                "Your AniFuse account already keeps your library and progress, and signs TVs in. Link AniList only if you want your AniList lists and scores too."
+            },
             color = palette.muted,
             fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -115,7 +119,7 @@ internal fun DevicePairingPage(
             }
         } else {
             SpaceCard(onClick = onSignIn, grabFocus = television, modifier = Modifier.fillMaxWidth()) {
-                Text("Link AniList", color = palette.text, fontWeight = FontWeight.SemiBold)
+                Text("Link AniList (optional)", color = palette.text, fontWeight = FontWeight.SemiBold)
             }
         }
         if (television) {
