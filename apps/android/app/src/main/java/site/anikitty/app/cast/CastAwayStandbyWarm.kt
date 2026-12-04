@@ -4,6 +4,8 @@
 package site.anikitty.app.cast
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -218,9 +220,17 @@ internal fun castAwayStandbyWarmPlan(
 @OptIn(UnstableApi::class)
 internal object CastAwayStandbyKeeper {
     private val warmIo = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "cast-away-standby-warm").apply { isDaemon = true }
+        Thread(r, "cast-away-standby-warm").apply {
+            isDaemon = true
+            // Best-effort warm. A throw here must never take the process (and
+            // the user's Cast remote) down with it.
+            setUncaughtExceptionHandler { _, e ->
+                android.util.Log.w("AniKittyCast", "Browse-away standby warm failed", e)
+            }
+        }
     }
     private val prefetcher = AtomicReference<ShadowStandbyPrefetcher?>(null)
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var lastTickElapsedMs: Long = -1L
     @Volatile private var lastArmUrl: String? = null
 
@@ -363,13 +373,23 @@ internal object CastAwayStandbyKeeper {
                     }
                 }
             }
-            armShadowPrefetch(
-                app = app,
-                anilistId = anilistId,
-                episode = episode,
-                lead = plan.shadowPrefetch,
-                playheadMs = rollingHead,
-            )
+            // The muted ExoPlayer is main-looper only. Building or arming it
+            // here on warmIo threw "Player is accessed on the wrong thread"
+            // and the uncaught exception killed the app right after the user
+            // left the player while casting.
+            val shadowLead = plan.shadowPrefetch
+            main.post {
+                if (helper.hasScreen()) return@post
+                runCatching {
+                    armShadowPrefetch(
+                        app = app,
+                        anilistId = anilistId,
+                        episode = episode,
+                        lead = shadowLead,
+                        playheadMs = rollingHead,
+                    )
+                }
+            }
             // Second pass — stream ShadowStandbyPrefetch spans into CastRelay by
             // media-sequence so mid-show SoftReplace paints without seek-cold TTFB.
             // Rolling forward: advance under the live Cast playhead (never a stale

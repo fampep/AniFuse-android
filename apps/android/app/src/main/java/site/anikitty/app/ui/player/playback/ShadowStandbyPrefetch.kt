@@ -122,6 +122,17 @@ internal fun shadowPrefetchUrlsMatch(a: String?, b: String?): Boolean {
 internal fun shadowPrefetchIsHot(bufferedDurationMs: Long, readyMs: Long = SHADOW_PREFETCH_READY_MS): Boolean =
     bufferedDurationMs >= readyMs.coerceAtLeast(0L)
 
+/**
+ * ExoPlayer throws IllegalStateException ("Player is accessed on the wrong
+ * thread") when touched off its application looper. The muted prefetcher is
+ * also armed from the browse-away Cast warm executor, so every player call
+ * must hop to main; off-main reads get the last value main observed.
+ */
+internal enum class ShadowPrefetchThread { RunHere, PostToMain }
+
+internal fun shadowPrefetchThreadRoute(onMainThread: Boolean): ShadowPrefetchThread =
+    if (onMainThread) ShadowPrefetchThread.RunHere else ShadowPrefetchThread.PostToMain
+
 /** Glass STANDBY chip — append BUF once the muted player has a hot window. */
 internal fun glassShadowStandbyPrefetchLabel(latencyMs: Long?, prefetchHot: Boolean): String {
     val base = glassShadowStandbyLabel(latencyMs)
@@ -151,7 +162,10 @@ internal class ShadowStandbyPrefetcher(
             .setForceHighestSupportedBitrate(false)
             .build()
     }
+    // Pin the application looper to main: this class may be built on the
+    // browse-away Cast warm executor, which has no Looper of its own.
     private val player: ExoPlayer = ExoPlayer.Builder(appContext)
+        .setLooper(Looper.getMainLooper())
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(
                 shadowStandbyCacheDataSourceFactory(appContext, pipeline.strip),
@@ -162,14 +176,12 @@ internal class ShadowStandbyPrefetcher(
         .setHandleAudioBecomingNoisy(false)
         .setWakeMode(C.WAKE_MODE_NONE)
         .build()
-        .apply {
-            volume = 0f
-            playWhenReady = false
-        }
 
     private val armed = AtomicReference<ShadowPrefetchTarget?>(null)
     private val hot = AtomicReference(false)
     @Volatile private var released = false
+    @Volatile private var lastPositionMs = 0L
+    @Volatile private var lastBufferedMs = 0L
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -189,7 +201,12 @@ internal class ShadowStandbyPrefetcher(
     }
 
     init {
-        player.addListener(listener)
+        runOnMain {
+            if (released) return@runOnMain
+            player.volume = 0f
+            player.playWhenReady = false
+            player.addListener(listener)
+        }
     }
 
     fun currentUrl(): String? = armed.get()?.source?.url
@@ -200,16 +217,21 @@ internal class ShadowStandbyPrefetcher(
 
     fun bufferedDurationMs(): Long {
         if (released) return 0L
+        if (!onMain()) return lastBufferedMs
         return runCatching {
             val pos = player.currentPosition.coerceAtLeast(0L)
             val buffered = player.bufferedPosition.coerceAtLeast(0L)
-            (buffered - pos).coerceAtLeast(0L)
+            lastPositionMs = pos
+            (buffered - pos).coerceAtLeast(0L).also { lastBufferedMs = it }
         }.getOrDefault(0L)
     }
 
     fun positionMs(): Long {
         if (released) return 0L
-        return runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+        if (!onMain()) return lastPositionMs
+        return runCatching {
+            player.currentPosition.coerceAtLeast(0L).also { lastPositionMs = it }
+        }.getOrDefault(0L)
     }
 
     /**
@@ -227,20 +249,20 @@ internal class ShadowStandbyPrefetcher(
             clear()
             return
         }
-        val prev = armed.get()
-        if (
-            !force &&
-            prev != null &&
-            prev.lane == target.lane &&
-            shadowPrefetchUrlsMatch(prev.source.url, url) &&
-            player.playbackState != Player.STATE_IDLE &&
-            player.playbackState != Player.STATE_ENDED
-        ) {
-            refreshHot()
-            return
-        }
         runOnMain {
             if (released) return@runOnMain
+            val prev = armed.get()
+            if (
+                !force &&
+                prev != null &&
+                prev.lane == target.lane &&
+                shadowPrefetchUrlsMatch(prev.source.url, url) &&
+                player.playbackState != Player.STATE_IDLE &&
+                player.playbackState != Player.STATE_ENDED
+            ) {
+                refreshHot()
+                return@runOnMain
+            }
             pipeline.apply(target.source)
             armed.set(target)
             hot.set(false)
@@ -309,17 +331,22 @@ internal class ShadowStandbyPrefetcher(
             hot.set(false)
             return
         }
+        if (!onMain()) {
+            runOnMain { refreshHot() }
+            return
+        }
         val buffered = bufferedDurationMs()
         val state = runCatching { player.playbackState }.getOrDefault(Player.STATE_IDLE)
         val ready = state == Player.STATE_READY || state == Player.STATE_BUFFERING
         hot.set(ready && shadowPrefetchIsHot(buffered))
     }
 
+    private fun onMain(): Boolean = Looper.myLooper() == Looper.getMainLooper()
+
     private fun runOnMain(block: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            block()
-        } else {
-            main.post(block)
+        when (shadowPrefetchThreadRoute(onMain())) {
+            ShadowPrefetchThread.RunHere -> block()
+            ShadowPrefetchThread.PostToMain -> main.post(block)
         }
     }
 }

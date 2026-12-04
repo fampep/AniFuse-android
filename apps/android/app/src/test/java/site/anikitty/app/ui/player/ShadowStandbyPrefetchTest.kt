@@ -169,4 +169,12 @@ class ShadowStandbyPrefetchTest {
         assertTrue(shadowPrefetchUrlsMatch("https://a/x", "https://a/x"))
         assertFalse(shadowPrefetchUrlsMatch("https://a/x", "https://b/x"))
     }
+
+    @Test
+    fun offMainCallsHopToMainLooper() {
+        // Browse-away Cast warm arms the muted ExoPlayer from its executor;
+        // touching the player there threw and killed the app on leave.
+        assertEquals(ShadowPrefetchThread.PostToMain, shadowPrefetchThreadRoute(onMainThread = false))
+        assertEquals(ShadowPrefetchThread.RunHere, shadowPrefetchThreadRoute(onMainThread = true))
+    }
 }
