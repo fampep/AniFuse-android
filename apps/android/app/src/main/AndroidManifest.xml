@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- New-episode alarms at airing time; falls back to inexact if denied. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Same APK on phones and TVs. Leanback is optional; a touchscreen is not required. -->
     <uses-feature
@@ -139,6 +142,23 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_next_episode" />
+        </receiver>
+
+        <!-- New-episode alarms: fire at airing time, re-planned after boot/update/clock change. -->
+        <receiver
+            android:name=".data.alerts.AiringAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".data.alerts.AiringRescheduleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <!-- New-episode alerts: "Later" snooze. -->

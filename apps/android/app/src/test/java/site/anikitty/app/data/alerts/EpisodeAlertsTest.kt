@@ -59,7 +59,10 @@ class EpisodeAlertsTest {
     @Test
     fun followsUnfinishedShowsNewestFirst() {
         val got = followedForAlerts(
-            listOf(entry(1, 3, "CURRENT", 10), entry(2, 12, "COMPLETED", 20), entry(3, 1, null, 30), entry(4, 5, "DROPPED", 40)),
+            listOf(
+                entry(1, 3, "CURRENT", 10), entry(2, 12, "COMPLETED", 20), entry(3, 4, null, 30),
+                entry(4, 5, "DROPPED", 40), entry(5, 1, null, 50), entry(6, 2, "PLANNING", 60),
+            ),
         )
         assertEquals(listOf(3, 1), got.map { it.anilistId })
     }
@@ -74,5 +77,28 @@ class EpisodeAlertsTest {
             now,
         )
         assertEquals(listOf(1 to 8), got.map { it.anime.id to it.episode })
+    }
+
+    @Test
+    fun plansOutAndSoonAlarmsInsideTheHorizon() {
+        val now = 1_000_000L
+        val followed = mapOf(1 to entry(1, 7, "CURRENT"), 2 to entry(2, 3, "CURRENT"))
+        val plan = planAlarms(
+            listOf(
+                slot(1, 8, now + 3 * 3600), // next episode in 3h: out + soon
+                slot(1, 9, now + 30 * 3600), // later one: out only (not the next)
+                slot(2, 3, now + 3600), // already watched
+                slot(1, 10, now + 72 * 3600), // beyond 48h
+                slot(3, 1, now + 3600), // not followed
+                slot(1, 8, now + 3 * 3600), // duplicate
+            ),
+            followed,
+            now,
+        )
+        assertEquals(
+            listOf("out:8:${now + 3 * 3600}", "soon:8:${now + 3600}", "out:9:${now + 30 * 3600}"),
+            plan.map { "${it.kind}:${it.episode}:${it.fireAtSec}" },
+        )
+        assertEquals(plan[0].requestCode + 500, plan[1].requestCode)
     }
 }

@@ -2189,10 +2189,29 @@ private fun AiringAlertsCard() {
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Text(
-                    "Checks your watch history against the AniList airing schedule every six hours.",
+                    "Alerts at airing time for shows you're watching, planned from the AniList schedule. Works with the app closed; no account needed.",
                     color = palette.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (enabled && !site.anikitty.app.data.alerts.AiringAlarms.canExact(context)) {
+                    Text(
+                        "Allow exact timing",
+                        color = palette.text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .spacePress {
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            android.net.Uri.parse("package:${context.packageName}"),
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            },
+                    )
+                }
                 note?.let { message ->
                     Text(
                         message,

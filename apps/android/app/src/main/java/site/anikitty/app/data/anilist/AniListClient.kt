@@ -821,6 +821,62 @@ class AniListClient(
         if (newestFirst) slots.sortedByDescending { it.airingAtEpochSec } else slots.sortedBy { it.airingAtEpochSec }
     }
 
+    /**
+     * Airing schedule for specific titles only (followed shows), so alarms for
+     * the next days never get cut off by the 100-row cap of [airingSchedule].
+     */
+    suspend fun airingScheduleFor(
+        mediaIds: List<Int>,
+        fromSec: Long,
+        toSec: Long,
+    ): List<AiringSlot> = withContext(Dispatchers.IO) {
+        val ids = mediaIds.distinct().filter { it > 0 }
+        if (ids.isEmpty()) return@withContext emptyList()
+        val graphql = """
+            query (${'$'}page: Int, ${'$'}from: Int, ${'$'}to: Int, ${'$'}ids: [Int]) {
+              Page(page: ${'$'}page, perPage: 50) {
+                airingSchedules(airingAt_greater: ${'$'}from, airingAt_lesser: ${'$'}to, mediaId_in: ${'$'}ids, sort: TIME) {
+                  episode
+                  airingAt
+                  media { $mediaFields isAdult }
+                }
+              }
+            }
+        """.trimIndent()
+        val slots = mutableListOf<AiringSlot>()
+        for (chunk in ids.chunked(50)) {
+            for (page in 1..3) {
+                val payload = JSONObject()
+                    .put("query", graphql)
+                    .put(
+                        "variables",
+                        JSONObject()
+                            .put("page", page)
+                            .put("from", fromSec)
+                            .put("to", toSec)
+                            .put("ids", org.json.JSONArray(chunk)),
+                    )
+                    .toString()
+                val rows = JSONObject(execute(payload, accessToken = null))
+                    .optJSONObject("data")
+                    ?.optJSONObject("Page")
+                    ?.optJSONArray("airingSchedules")
+                    ?: break
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val media = row.optJSONObject("media") ?: continue
+                    if (media.optBoolean("isAdult", false)) continue
+                    val episode = row.optInt("episode", 0)
+                    val airingAt = row.optLong("airingAt", 0L)
+                    if (episode <= 0 || airingAt <= 0L) continue
+                    slots += AiringSlot(anime = parseMedia(media), episode = episode, airingAtEpochSec = airingAt)
+                }
+                if (rows.length() < 50) break
+            }
+        }
+        slots.sortedBy { it.airingAtEpochSec }
+    }
+
     /** Resolve MAL ids in batched AniList round-trips (Tenrai seasonal/top/person rows). */
     suspend fun mediaByMalIds(malIds: List<Int>): List<AnimeSummary> = withContext(Dispatchers.IO) {
         val ids = malIds.distinct().filter { it > 0 }

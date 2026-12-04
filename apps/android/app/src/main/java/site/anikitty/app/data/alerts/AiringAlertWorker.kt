@@ -12,7 +12,7 @@ import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.local.WatchHistoryEntity
 
 /**
- * Local "new episode" check, the fallback when server push is not set
+ * Local "new episode" check and alarm planner, the fallback when server push is not set
  * up, and a safety net when it is. The AniList airing schedule is public, so
  * this works for a local-only library too; only shows in watch history are
  * considered, and each episode is notified once across both paths.
@@ -55,6 +55,19 @@ class AiringAlertWorker(
         for (slot in soon) {
             EpisodeNotifier.postAiringSoon(context, slot.toAlert(), slot.airingAtEpochSec)
         }
+
+        // Plan exact alarms for the next 48 hours of followed episodes, so the
+        // alerts fire at airing time with the app closed.
+        val upcoming = withTimeoutOrNull(25_000L) {
+            runCatching {
+                app.aniList.airingScheduleFor(
+                    followed.keys.take(MAX_FOLLOWED),
+                    nowSec,
+                    nowSec + AiringAlarms.HORIZON_SEC,
+                )
+            }.getOrNull()
+        }
+        if (upcoming != null) AiringAlarms.reschedule(context, upcoming, followed, nowSec)
         return Result.success()
     }
 
@@ -66,14 +79,21 @@ class AiringAlertWorker(
         // "airs in 2h" moments without a separate exact alarm.
         const val SOON_SEC = 3L * 60L * 60L
         const val MAX_PER_RUN = 4
+        const val MAX_FOLLOWED = 200
     }
 }
 
-/** Shows worth alerting on: anything in history that is not finished or dropped. */
+/**
+ * Shows worth alerting on: on the watching list, or actually started. Titles
+ * only opened from the catalog, finished or dropped don't count.
+ */
 internal fun followedForAlerts(history: List<WatchHistoryEntity>): List<WatchHistoryEntity> =
     history.filter { entry ->
-        val status = entry.listStatus?.uppercase()
-        status != "COMPLETED" && status != "DROPPED"
+        when (entry.listStatus?.uppercase()) {
+            "CURRENT", "REPEATING" -> true
+            "COMPLETED", "DROPPED", "PLANNING" -> false
+            else -> entry.positionMs > 0L || entry.episodesFinished() > 0
+        }
     }.sortedByDescending { it.updatedAtEpochMs }
 
 /** Episodes that aired in the window and are past what the user has watched. */

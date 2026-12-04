@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * "Tell me when a new episode is out" — a 6-hour WorkManager check against the
- * public AniList airing schedule, filtered to shows already in watch history.
+ * public AniList airing schedule that also plans exact alarms at airing time, filtered to shows already in watch history.
  * No AniList account needed: the schedule is public and the history is local.
  */
 object AiringAlerts {
@@ -36,7 +36,12 @@ object AiringAlerts {
             .edit()
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
-        if (enabled) schedule(context) else cancel(context)
+        if (enabled) {
+            schedule(context)
+            AiringAlarms.refreshSoon(context)
+        } else {
+            cancel(context)
+        }
     }
 
     /** Called on app start so an enabled alert survives reboots and updates. */
@@ -58,6 +63,7 @@ object AiringAlerts {
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        AiringAlarms.cancelAll(context)
     }
 
     /** Android 13+ runtime permission plus the app-level notification switch. */
