@@ -61,6 +61,7 @@ import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -302,6 +303,27 @@ class AppScreenshots {
         dump("after-play")
     }
 
+    private fun rotateToLandscape() {
+        val res = app.resources
+        RuntimeEnvironment.setQualifiers(PHONE_LAND)
+        val config = android.content.res.Configuration(res.configuration)
+        compose.runOnUiThread {
+            val activity = compose.activity
+            activity.resources.updateConfiguration(config, res.displayMetrics)
+            activity.onConfigurationChanged(config)
+            val root = activity.window.decorView.rootView.parent
+            if (root != null) {
+                runCatching {
+                    root.javaClass.getMethod("updateConfiguration", Int::class.javaPrimitiveType)
+                        .invoke(root, android.view.Display.INVALID_DISPLAY)
+                }.onFailure { println("shots: updateConfiguration failed: $it") }
+            }
+            activity.window.decorView.requestLayout()
+        }
+        settle(6)
+        println("shots: decor ${compose.activity.window.decorView.width}x${compose.activity.window.decorView.height}")
+    }
+
     /** Taps the player's own Fullscreen control, if the chrome shows one. */
     private fun enterFullscreen() {
         val full = hasContentDescription("Fullscreen") and hasClickAction()
@@ -370,12 +392,15 @@ class AppScreenshots {
     }
 
     @Test
-    @Config(qualifiers = PHONE_LAND)
     fun player() {
+        // Start playback on the portrait watch page, then turn the phone the
+        // way a person does. MainActivity handles orientation itself, so this
+        // is a configuration change, not a recreate (like ActivityController).
         show { DemoApp(signedIn = false, titleId = DemoLibrary.harbor.id) }
-        dump("land-start")
         openPlayback()
-        enterFullscreen()
+        rotateToLandscape()
+        settle(30)
+        dump("after-rotate")
         capture("player")
     }
 
