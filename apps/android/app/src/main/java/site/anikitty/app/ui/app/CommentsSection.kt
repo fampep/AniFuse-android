@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Icon
@@ -830,5 +831,5 @@ internal fun threadByMention(ordered: List<CommentDto>): List<Pair<CommentDto, L
 /** Long-press handler that leaves taps to the children. */
 internal fun Modifier.longPressAction(key: Any, onLongPress: () -> Unit): Modifier =
     this.pointerInput(key) {
-        androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { onLongPress() })
+        detectTapGestures(onLongPress = { onLongPress() })
     }

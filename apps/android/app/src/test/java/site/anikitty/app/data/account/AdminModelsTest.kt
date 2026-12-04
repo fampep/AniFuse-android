@@ -13,11 +13,7 @@ import org.junit.Test
 
 class AdminModelsTest {
     @Test
-    fun formatsBytesAndUptime() {
-        assertEquals("512 B", formatBytes(512))
-        assertEquals("1.0 KB", formatBytes(1024))
-        assertEquals("1.5 MB", formatBytes(1024L * 1024 * 3 / 2))
-        assertEquals("200 GB", formatBytes(200L * 1024 * 1024 * 1024))
+    fun formatsUptime() {
         assertEquals("40s", formatUptime(40))
         assertEquals("2m", formatUptime(125))
         assertEquals("2h 5m", formatUptime(2 * 3600 + 300))

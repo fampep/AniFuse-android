@@ -227,19 +227,6 @@ internal fun parseAdminOverview(json: JSONObject): AdminOverviewDto {
     )
 }
 
-/** "1.4 GB", "820 KB". */
-internal fun formatBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val units = listOf("KB", "MB", "GB", "TB")
-    var v = bytes / 1024.0
-    var i = 0
-    while (v >= 1024 && i < units.lastIndex) {
-        v /= 1024
-        i++
-    }
-    return if (v >= 100) "${v.toLong()} ${units[i]}" else "%.1f %s".format(java.util.Locale.ROOT, v, units[i])
-}
-
 /** "3d 4h", "2h 5m", "40s". */
 internal fun formatUptime(seconds: Long): String = when {
     seconds >= 86_400 -> "${seconds / 86_400}d ${(seconds % 86_400) / 3600}h"
