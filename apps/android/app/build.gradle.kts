@@ -156,6 +156,7 @@ android {
             java.srcDir("../../../extensions/providers/2dhive")
             java.srcDir("../../../extensions/providers/hinatatv")
             java.srcDir("../../../extensions/providers/mmani")
+            java.srcDir("../../../extensions/providers/anilight")
             java.srcDir("../../../extensions/providers/animenexus")
             java.srcDir("../../../extensions/providers/miruro")
         }
