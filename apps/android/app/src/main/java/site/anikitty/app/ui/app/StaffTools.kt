@@ -591,13 +591,14 @@ private fun UserDetail(
                             action = { accountApi.staffPost(token, "$path/xp", why().put("reset", true)) },
                         )
                     })
-                    listOf("moderator", "admin").forEach { role ->
-                        val has = role in detail.roles
-                        SmallPill(if (has) "Remove $role" else "Make $role", enabled = !busy, onClick = {
+                    // Moderator only: the admin role is fixed to one account on the server.
+                    if ("admin" !in detail.roles) {
+                        val has = "moderator" in detail.roles
+                        SmallPill(if (has) "Remove moderator" else "Make moderator", enabled = !busy, onClick = {
                             confirm = PendingConfirm(
-                                title = if (has) "Remove $role from ${u.username}?" else "Make ${u.username} $role?",
-                                body = if (role == "admin") "Admins see the dashboard, change XP and hand out roles." else "Moderators can warn, time out, ban and hide posts.",
-                                action = { accountApi.staffPost(token, "$path/roles", why().put("role", role).put("grant", !has)) },
+                                title = if (has) "Remove moderator from ${u.username}?" else "Make ${u.username} moderator?",
+                                body = "Moderators can warn, time out, ban and hide posts.",
+                                action = { accountApi.staffPost(token, "$path/roles", why().put("role", "moderator").put("grant", !has)) },
                             )
                         })
                     }

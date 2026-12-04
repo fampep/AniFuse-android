@@ -334,7 +334,7 @@ private fun LevelPage(r: YearRecap, level: site.anikitty.app.data.account.LevelD
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text("Where you stand", color = KittyMono.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         LevelRing(lv.progress, lv.level, 120.dp, stroke = 7.dp)
-        RoleTags(lv.level, lv.staffRole, showName = true)
+        RoleTags(lv.level, lv.staffRole, showName = true, rich = true)
         Text(
             "${"%,d".format(lv.xp)} XP · best streak ${lv.bestStreak} days · ${lv.badges.size} badges",
             color = KittyMono.Silver,

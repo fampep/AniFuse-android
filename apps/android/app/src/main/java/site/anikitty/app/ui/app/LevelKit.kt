@@ -3,6 +3,20 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -109,6 +123,13 @@ internal fun roleIcon(key: String): ImageVector = when (key) {
     "moon" -> Icons.Rounded.NightsStay
     "sparkle" -> Icons.Rounded.AutoAwesome
     "infinity" -> Icons.Rounded.AllInclusive
+    "rocket" -> Icons.Rounded.RocketLaunch
+    "trophy" -> Icons.Rounded.WorkspacePremium
+    "sun" -> Icons.Rounded.WbSunny
+    "planet" -> Icons.Rounded.Public
+    "medal" -> Icons.Rounded.MilitaryTech
+    "mountain" -> Icons.Rounded.Landscape
+    "phoenix" -> Icons.Rounded.Whatshot
     "admin" -> Icons.Rounded.AdminPanelSettings
     "gavel" -> Icons.Rounded.Gavel
     else -> Icons.Rounded.Star
@@ -128,23 +149,117 @@ internal fun badgeIcon(id: String): ImageVector = when {
     else -> Icons.Rounded.Star
 }
 
-/** Soft coloured halo behind a pill: three widening rounded rects. */
-private fun Modifier.roleGlow(color: Color, strength: Float = 1f): Modifier = drawBehind {
+/**
+ * Static halo behind a pill: widening rounded rects. Higher glow tiers get
+ * more layers and a wider spread; still a handful of rects, cheap enough for
+ * every row of a long comment or chat list.
+ */
+private fun Modifier.roleGlow(color: Color, tier: Int, boost: Float = 1f): Modifier = drawBehind {
     val r = size.height / 2
-    for (i in 3 downTo 1) {
-        val spread = i * 2.5.dp.toPx()
+    val layers = if (tier >= 1) 4 else 3
+    val step = (if (tier >= 1) 3.2.dp else 2.5.dp).toPx()
+    val strength = (if (tier >= 1) 1.35f else 1f) * boost
+    for (i in layers downTo 1) {
+        val spread = i * step
         drawRoundRect(
-            color = color.copy(alpha = 0.09f * strength * (4 - i)),
+            color = color.copy(alpha = (0.085f * strength * (layers + 1 - i)).coerceAtMost(0.5f)),
             topLeft = Offset(-spread, -spread),
             size = Size(size.width + spread * 2, size.height + spread * 2),
             cornerRadius = CornerRadius(r + spread, r + spread),
         )
     }
+    // Tier 3+: a second hairline ring just outside the pill.
+    if (tier >= 3) {
+        val o = 2.5.dp.toPx()
+        drawRoundRect(
+            color = color.copy(alpha = 0.55f),
+            topLeft = Offset(-o, -o),
+            size = Size(size.width + o * 2, size.height + o * 2),
+            cornerRadius = CornerRadius(r + o, r + o),
+            style = Stroke(0.8.dp.toPx()),
+        )
+    }
+    // Tier 4+: two fixed sparkle points on the ring.
+    if (tier >= 4) {
+        val dot = 1.6.dp.toPx()
+        drawCircle(Color.White.copy(alpha = 0.9f), dot, Offset(size.width - r * 0.4f, -1.5.dp.toPx()))
+        drawCircle(Color.White.copy(alpha = 0.7f), dot * 0.8f, Offset(r * 0.5f, size.height + 1.5.dp.toPx()))
+    }
+}
+
+/**
+ * Animated extras for profile and level-up only ([rich]): pulsing halo
+ * (tier 2+), a rotating light on the ring (3+), twinkling sparkles (4+) and
+ * hue cycling (5). One infinite transition per pill; draw-phase reads only.
+ */
+@Composable
+private fun richGlow(color: Color, tier: Int, enabled: Boolean): Pair<Modifier, Color> {
+    if (!enabled || tier < 2) return Modifier to color
+    val t = rememberInfiniteTransition(label = "role-glow")
+    val pulse = t.animateFloat(0.75f, 1.35f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse")
+    val spin = t.animateFloat(0f, 360f, infiniteRepeatable(tween(if (tier >= 5) 2600 else 3600, easing = LinearEasing)), label = "spin")
+    val hue = if (tier >= 5) {
+        t.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "hue").value
+    } else {
+        0f
+    }
+    val tint = if (tier >= 5) {
+        val base = FloatArray(3)
+        android.graphics.Color.colorToHSV(color.toArgb(), base)
+        Color.hsv((base[0] + hue) % 360f, base[1].coerceAtLeast(0.55f), 1f)
+    } else {
+        color
+    }
+    val m = Modifier.drawBehind {
+        val r = size.height / 2
+        val p = pulse.value
+        for (i in 3 downTo 1) {
+            val spread = i * 3.dp.toPx() * p
+            drawRoundRect(
+                color = tint.copy(alpha = (0.07f * p * (4 - i)).coerceAtMost(0.45f)),
+                topLeft = Offset(-spread, -spread),
+                size = Size(size.width + spread * 2, size.height + spread * 2),
+                cornerRadius = CornerRadius(r + spread, r + spread),
+            )
+        }
+        if (tier >= 3) {
+            val o = 2.5.dp.toPx()
+            rotate(spin.value) {
+                drawRoundRect(
+                    brush = Brush.sweepGradient(
+                        listOf(Color.Transparent, tint, Color.White, tint, Color.Transparent, Color.Transparent),
+                    ),
+                    topLeft = Offset(-o, -o),
+                    size = Size(size.width + o * 2, size.height + o * 2),
+                    cornerRadius = CornerRadius(r + o, r + o),
+                    style = Stroke(1.4.dp.toPx()),
+                )
+            }
+        }
+        if (tier >= 4) {
+            val cx = size.width / 2
+            val cy = size.height / 2
+            val rx = cx + 5.dp.toPx()
+            val ry = cy + 5.dp.toPx()
+            for (k in 0 until 5) {
+                val a = Math.toRadians((spin.value + k * 72f).toDouble())
+                val tw = ((kotlin.math.sin(a * 3 + k) + 1) / 2).toFloat()
+                drawCircle(
+                    Color.White.copy(alpha = 0.25f + 0.7f * tw),
+                    (0.8f + 1.2f * tw) * density,
+                    Offset(cx + (rx * kotlin.math.cos(a)).toFloat(), cy + (ry * kotlin.math.sin(a)).toFloat()),
+                )
+            }
+        }
+    }
+    return m to tint
 }
 
 /**
  * One glowing role pill: icon + label in the role's colour on a dark tint.
  * [label] is e.g. "12" (compact), "Lv 12 · Wanderer" or "Admin".
+ * [glow] is the level's glow tier; [rich] turns on animation (profile and
+ * level-up only, never in lists, and never with reduced motion).
  */
 @Composable
 internal fun RolePill(
@@ -154,12 +269,16 @@ internal fun RolePill(
     modifier: Modifier = Modifier,
     description: String = label,
     big: Boolean = false,
+    glow: Int = 0,
+    rich: Boolean = false,
 ) {
-    val c = Color(color)
+    val reduced = prefersReducedMotion()
+    val (animated, tint) = richGlow(Color(color), glow, enabled = rich && !reduced)
+    val c = tint
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
-            .roleGlow(c, if (big) 1.3f else 1f)
+            .then(if (rich && !reduced && glow >= 2) animated else Modifier.roleGlow(c, glow, if (big) 1.3f else 1f))
             .clip(shape)
             .background(Color(0xFF0E0E0E))
             .background(c.copy(alpha = 0.16f))
@@ -182,26 +301,71 @@ internal fun RolePill(
 }
 
 /**
- * Tags after a name: the staff role (if any) then the level role with the
- * level number. Level 0 means the server did not say; nothing is drawn.
+ * Staff tag: its own look, above every level — a solid filled pill in the
+ * staff colour with dark text and a white inner hairline. Never hue-cycles.
  */
 @Composable
-internal fun RoleTags(level: Int, staffRole: String?, modifier: Modifier = Modifier, showName: Boolean = false) {
+internal fun StaffPill(staff: LevelRules.Staff, modifier: Modifier = Modifier, big: Boolean = false) {
+    val c = Color(staff.color)
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .roleGlow(c, tier = 1, boost = if (big) 1.5f else 1.2f)
+            .clip(shape)
+            .background(c)
+            .border(1.dp, Color.White.copy(alpha = 0.85f), shape)
+            .padding(horizontal = if (big) 10.dp else 6.dp, vertical = if (big) 4.dp else 1.5.dp)
+            .semantics { contentDescription = "${staff.name} staff" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(roleIcon(staff.icon), contentDescription = null, tint = Color(0xFF0E0E0E), modifier = Modifier.size(if (big) 15.dp else 11.dp))
+        Spacer(Modifier.width(if (big) 5.dp else 3.dp))
+        Text(
+            staff.name.uppercase(),
+            color = Color(0xFF0E0E0E),
+            fontSize = if (big) 12.sp else 10.sp,
+            lineHeight = if (big) 15.sp else 12.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Level pill: per-level colour, glow by tier. */
+@Composable
+internal fun LevelPill(level: Int, showName: Boolean, modifier: Modifier = Modifier, big: Boolean = false, rich: Boolean = false) {
+    val role = LevelRules.titleFor(level).first
+    RolePill(
+        role.icon,
+        LevelRules.levelColor(level),
+        if (showName) "Lv $level · ${role.name}" else "$level",
+        modifier = modifier,
+        description = "Level $level, ${role.name}",
+        big = big,
+        glow = LevelRules.glowTier(level),
+        rich = rich,
+    )
+}
+
+/**
+ * Tags after a name: the staff role (if any) then the level pill. Level 0
+ * means the server did not say; nothing is drawn. [rich] only on single,
+ * prominent places (profile, cards); lists keep the static look.
+ */
+@Composable
+internal fun RoleTags(
+    level: Int,
+    staffRole: String?,
+    modifier: Modifier = Modifier,
+    showName: Boolean = false,
+    rich: Boolean = false,
+) {
     val staff = LevelRules.staffFor(staffRole)
     if (level <= 0 && staff == null) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (staff != null) {
-            RolePill(staff.icon, staff.color, staff.name, description = "${staff.name} staff")
-        }
-        if (level > 0) {
-            val role = LevelRules.titleFor(level).first
-            RolePill(
-                role.icon,
-                role.color,
-                if (showName) "Lv $level · ${role.name}" else "$level",
-                description = "Level $level, ${role.name}",
-            )
-        }
+        if (staff != null) StaffPill(staff)
+        if (level > 0) LevelPill(level, showName, rich = rich)
     }
 }
 
@@ -250,7 +414,7 @@ internal fun HomeLevelChip(level: LevelDto, onClick: () -> Unit, modifier: Modif
     ) {
         LevelRing(level.progress, level.level, 30.dp, stroke = 2.5.dp)
         Spacer(Modifier.width(7.dp))
-        Icon(roleIcon(role.icon), contentDescription = null, tint = Color(role.color), modifier = Modifier.size(14.dp))
+        Icon(roleIcon(role.icon), contentDescription = null, tint = Color(LevelRules.levelColor(level.level)), modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text(role.name, style = KittyType.chip, color = KittyMono.White, maxLines = 1)
         if (level.streakDays > 1) {
@@ -283,8 +447,16 @@ internal fun ProfileLevelCard(level: LevelDto?, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LevelRules.staffFor(level.staffRole)?.let { RolePill(it.icon, it.color, it.name, big = true) }
-                            RolePill(role.icon, role.color, role.name, big = true, description = "Role ${role.name}")
+                            LevelRules.staffFor(level.staffRole)?.let { StaffPill(it, big = true) }
+                            RolePill(
+                                role.icon,
+                                LevelRules.levelColor(level.level),
+                                role.name,
+                                big = true,
+                                description = "Role ${role.name}",
+                                glow = LevelRules.glowTier(level.level),
+                                rich = true,
+                            )
                         }
                         Text(
                             "${grouped(level.xp)} XP total",
@@ -347,7 +519,7 @@ internal fun ProfileLevelCard(level: LevelDto?, modifier: Modifier = Modifier) {
                             val reached = level.level >= t.minLevel
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (reached) {
-                                    RolePill(t.icon, t.color, t.name)
+                                    RolePill(t.icon, t.color, t.name, glow = LevelRules.glowTier(t.minLevel))
                                 } else {
                                     Row(
                                         Modifier
@@ -504,7 +676,14 @@ internal fun LevelMomentHost(suppressed: Boolean = false) {
             if (m.leveledUp) {
                 Text("LEVEL UP", style = KittyType.label.copy(fontSize = 12.sp), color = KittyMono.Silver)
                 LevelRing(fill.value, m.level, 132.dp, stroke = 7.dp)
-                RolePill(role.icon, role.color, role.name, big = true)
+                RolePill(
+                    role.icon,
+                    LevelRules.levelColor(m.level),
+                    role.name,
+                    big = true,
+                    glow = LevelRules.glowTier(m.level),
+                    rich = true,
+                )
                 if (m.level == role.minLevel && m.level > 1) {
                     Text("New role unlocked", style = KittyType.meta.copy(fontSize = 13.sp), color = KittyMono.White)
                 }

@@ -13,7 +13,7 @@ import kotlin.math.max
  * is earned. The numbers here never award anything.
  */
 object LevelRules {
-    const val MAX_LEVEL = 100
+    const val MAX_LEVEL = 1000
     const val XP_EPISODE = 50
     const val XP_DAILY = 20
     const val XP_STREAK_STEP = 5
@@ -27,12 +27,12 @@ object LevelRules {
     const val MAX_COMMENTS_PER_DAY = 10
 
     /** XP from level [level] to the next one. */
-    fun xpToNext(level: Int): Long = 120L + 30L * (level.coerceAtLeast(1) - 1)
+    fun xpToNext(level: Int): Long = 100L + 6L * (level.coerceAtLeast(1) - 1)
 
     /** Total XP at which [level] starts. */
     fun xpForLevel(level: Int): Long {
         val n = (level.coerceIn(1, MAX_LEVEL) - 1).toLong()
-        return 120L * n + 30L * n * (n - 1) / 2
+        return 100L * n + 3L * n * (n - 1)
     }
 
     fun levelForXp(xp: Long): Int {
@@ -49,24 +49,69 @@ object LevelRules {
         if (days <= 1) XP_DAILY else XP_DAILY + minOf(XP_STREAK_STEP * (days - 1), XP_STREAK_MAX_BONUS)
 
     /**
-     * A level role: one tier every 10 levels with its own icon key and colour
-     * (the one place colour is allowed outside art). Mirrors the server list.
+     * A level role: a named tier across 1–1000 with its own icon key; its
+     * colour is the level colour at its first level (role tags are the one
+     * place colour is allowed outside art). Mirrors the server list.
      */
     data class Title(val minLevel: Int, val name: String, val id: String, val icon: String, val color: Long)
 
     val titles = listOf(
-        Title(1, "Newcomer", "newcomer", "sprout", 0xFFB4B4BE),
-        Title(10, "Wanderer", "wanderer", "compass", 0xFF7DD3FC),
-        Title(20, "Adept", "adept", "bolt", 0xFF5EEAD4),
-        Title(30, "Vanguard", "vanguard", "shield", 0xFF86EFAC),
-        Title(40, "Ace", "ace", "star", 0xFFFDE047),
-        Title(50, "Elite", "elite", "flame", 0xFFFDBA74),
-        Title(60, "Master", "master", "crown", 0xFFFB7185),
-        Title(70, "Grandmaster", "grandmaster", "diamond", 0xFFF472B6),
-        Title(80, "Mythic", "mythic", "moon", 0xFFC084FC),
-        Title(90, "Celestial", "celestial", "sparkle", 0xFFA5B4FC),
-        Title(100, "Eternal", "eternal", "infinity", 0xFFFFD166),
-    )
+        1 to Triple("Newcomer", "newcomer", "sprout"),
+        10 to Triple("Wanderer", "wanderer", "compass"),
+        25 to Triple("Adept", "adept", "bolt"),
+        50 to Triple("Vanguard", "vanguard", "shield"),
+        75 to Triple("Ace", "ace", "star"),
+        100 to Triple("Elite", "elite", "flame"),
+        150 to Triple("Master", "master", "crown"),
+        200 to Triple("Grandmaster", "grandmaster", "diamond"),
+        250 to Triple("Mythic", "mythic", "moon"),
+        300 to Triple("Celestial", "celestial", "sparkle"),
+        400 to Triple("Ascendant", "ascendant", "rocket"),
+        500 to Triple("Paragon", "paragon", "trophy"),
+        600 to Triple("Luminary", "luminary", "sun"),
+        700 to Triple("Voyager", "voyager", "planet"),
+        800 to Triple("Sovereign", "sovereign", "medal"),
+        900 to Triple("Titan", "titan", "mountain"),
+        950 to Triple("Immortal", "immortal", "phoenix"),
+        1000 to Triple("Eternal", "eternal", "infinity"),
+    ).map { (min, t) -> Title(min, t.first, t.second, t.third, levelColor(min)) }
+
+    /** Badge hue for a level: one smooth sweep from sky blue (1) round the wheel to 1000. */
+    fun levelHue(level: Int): Double {
+        val l = level.coerceIn(1, MAX_LEVEL)
+        return (200.0 + 345.0 * (l - 1) / (MAX_LEVEL - 1)) % 360.0
+    }
+
+    /** ARGB badge colour for a level (HSV s 0.62, v 1), same as the server's `LevelColor`. */
+    fun levelColor(level: Int): Long = hsvToArgb(levelHue(level), 0.62, 1.0)
+
+    internal fun hsvToArgb(h: Double, s: Double, v: Double): Long {
+        val c = v * s
+        val hp = h / 60.0
+        val x = c * (1.0 - kotlin.math.abs(hp % 2.0 - 1.0))
+        val (r, g, b) = when {
+            hp < 1.0 -> Triple(c, x, 0.0)
+            hp < 2.0 -> Triple(x, c, 0.0)
+            hp < 3.0 -> Triple(0.0, c, x)
+            hp < 4.0 -> Triple(0.0, x, c)
+            hp < 5.0 -> Triple(x, 0.0, c)
+            else -> Triple(c, 0.0, x)
+        }
+        val m = v - c
+        // Half away from zero, like Go's math.Round.
+        fun ch(f: Double): Long = kotlin.math.floor((f + m) * 255.0 + 0.5).toLong().coerceIn(0L, 255L)
+        return (0xFFL shl 24) or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
+    }
+
+    /** How elaborate a level's glow is, 0..5 (soft, strong, pulse, ring, sparkles, hue cycling). */
+    fun glowTier(level: Int): Int = when {
+        level >= 850 -> 5
+        level >= 650 -> 4
+        level >= 450 -> 3
+        level >= 250 -> 2
+        level >= 100 -> 1
+        else -> 0
+    }
 
     fun titleFor(level: Int): Pair<Title, Title?> {
         val i = titles.indexOfLast { it.minLevel <= level }.coerceAtLeast(0)
@@ -102,7 +147,11 @@ object LevelRules {
         Badge("voice", "Voice", "Post 25 comments"),
         Badge("level_10", "Double digits", "Reach level 10"),
         Badge("level_25", "Quarter way", "Reach level 25"),
-        Badge("level_50", "Halfway", "Reach level 50"),
+        Badge("level_50", "Fifty", "Reach level 50"),
+        Badge("level_100", "Hundred", "Reach level 100"),
+        Badge("level_250", "Mythic road", "Reach level 250"),
+        Badge("level_500", "Halfway", "Reach level 500"),
+        Badge("level_1000", "Eternal", "Reach level 1000"),
     )
 
     /** "How to earn" lines for the profile. */

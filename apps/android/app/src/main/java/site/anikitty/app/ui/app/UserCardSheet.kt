@@ -133,7 +133,7 @@ internal fun UserCardSheet(
                     modifier = Modifier.semantics { heading() },
                 )
                 val lv = level?.level ?: p?.level ?: 0
-                RoleTags(lv, p?.staffRole ?: level?.staffRole, showName = true)
+                RoleTags(lv, p?.staffRole ?: level?.staffRole, showName = true, rich = true)
                 when {
                     p == null && !failed -> Text("Loading…", style = KittyType.meta, color = KittyMono.Silver)
                     p == null -> Text("This profile could not be loaded.", style = KittyType.meta, color = KittyMono.Silver)

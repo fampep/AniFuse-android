@@ -159,7 +159,7 @@ internal fun AniFuseAccountCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         rememberLevel()?.let { lv ->
-                            RoleTags(lv.level, lv.staffRole, showName = true, modifier = Modifier.padding(vertical = 3.dp))
+                            RoleTags(lv.level, lv.staffRole, showName = true, rich = true, modifier = Modifier.padding(vertical = 3.dp))
                         }
                         Text(
                             profile?.email ?: accountStore.email.orEmpty(),

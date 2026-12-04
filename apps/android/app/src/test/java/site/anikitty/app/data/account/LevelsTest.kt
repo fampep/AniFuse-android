@@ -15,16 +15,19 @@ class LevelsTest {
     @Test
     fun curveMatchesServer() {
         assertEquals(0L, LevelRules.xpForLevel(1))
-        assertEquals(120L, LevelRules.xpForLevel(2))
-        assertEquals(270L, LevelRules.xpForLevel(3))
-        assertEquals(120L, LevelRules.xpToNext(1))
-        assertEquals(150L, LevelRules.xpToNext(2))
+        assertEquals(100L, LevelRules.xpForLevel(2))
+        assertEquals(206L, LevelRules.xpForLevel(3))
+        assertEquals(1116L, LevelRules.xpForLevel(10))
+        assertEquals(100L, LevelRules.xpToNext(1))
+        assertEquals(106L, LevelRules.xpToNext(2))
+        assertEquals(1000, LevelRules.MAX_LEVEL)
+        assertTrue(LevelRules.xpForLevel(1000) > 3L * 365 * 2000)
         for (lv in 1 until LevelRules.MAX_LEVEL) {
             assertEquals(LevelRules.xpForLevel(lv) + LevelRules.xpToNext(lv), LevelRules.xpForLevel(lv + 1))
         }
         assertEquals(1, LevelRules.levelForXp(0))
-        assertEquals(1, LevelRules.levelForXp(119))
-        assertEquals(2, LevelRules.levelForXp(120))
+        assertEquals(1, LevelRules.levelForXp(99))
+        assertEquals(2, LevelRules.levelForXp(100))
         assertEquals(LevelRules.MAX_LEVEL, LevelRules.levelForXp(Long.MAX_VALUE / 4))
     }
 
@@ -36,15 +39,45 @@ class LevelsTest {
     }
 
     @Test
-    fun rolesEveryTenLevels() {
+    fun roleTiersSpanOneToThousand() {
         assertEquals("Newcomer", LevelRules.titleFor(1).first.name)
         assertEquals("Newcomer", LevelRules.titleFor(9).first.name)
         assertEquals("Wanderer", LevelRules.titleFor(10).first.name)
         assertEquals("Adept", LevelRules.titleFor(10).second?.name)
-        assertEquals("Eternal", LevelRules.titleFor(100).first.name)
-        assertNull(LevelRules.titleFor(100).second)
-        assertEquals(11, LevelRules.titles.size)
-        assertEquals(LevelRules.titles.map { it.color }.toSet().size, LevelRules.titles.size)
+        assertEquals("Elite", LevelRules.titleFor(100).first.name)
+        assertEquals("Eternal", LevelRules.titleFor(1000).first.name)
+        assertNull(LevelRules.titleFor(1000).second)
+        val mins = LevelRules.titles.map { it.minLevel }
+        assertEquals(mins.sorted(), mins)
+        assertEquals(1, mins.first())
+        assertEquals(1000, mins.last())
+        assertEquals(LevelRules.titles.size, LevelRules.titles.map { it.icon }.toSet().size)
+        assertEquals(LevelRules.titles.size, LevelRules.titles.map { it.color }.toSet().size)
+        LevelRules.titles.forEach { assertEquals(LevelRules.levelColor(it.minLevel), it.color) }
+    }
+
+    @Test
+    fun levelColoursSweepSmoothlyAndMatchServer() {
+        // Same value the server's LevelColor(1) gives (#61CAFF).
+        assertEquals(0xFF61CAFFL, LevelRules.levelColor(1))
+        var prev = LevelRules.levelHue(1)
+        val colours = HashSet<Long>()
+        for (l in 1..LevelRules.MAX_LEVEL) {
+            val h = LevelRules.levelHue(l)
+            if (l > 1) {
+                val step = (h - prev + 360.0) % 360.0
+                assertTrue("hue step at $l", step > 0.0 && step <= 1.0)
+            }
+            prev = h
+            colours += LevelRules.levelColor(l)
+        }
+        assertTrue(colours.size >= LevelRules.MAX_LEVEL * 9 / 10)
+        assertEquals(0, LevelRules.glowTier(99))
+        assertEquals(1, LevelRules.glowTier(100))
+        assertEquals(2, LevelRules.glowTier(250))
+        assertEquals(3, LevelRules.glowTier(450))
+        assertEquals(4, LevelRules.glowTier(650))
+        assertEquals(5, LevelRules.glowTier(1000))
     }
 
     @Test
