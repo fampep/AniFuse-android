@@ -70,6 +70,23 @@ internal fun AniFuseAccountCard(
     var busy by remember { mutableStateOf(false) }
     var signedIn by remember { mutableStateOf(accountStore.signedIn) }
     var editing by remember { mutableStateOf(false) }
+    // Set when the password was right but the account has two-factor on.
+    var challenge by remember { mutableStateOf<String?>(null) }
+    challenge?.let { c ->
+        TwoFactorLoginDialog(
+            accountApi = accountApi,
+            challengeToken = c,
+            onSignedIn = { token, user ->
+                challenge = null
+                accountStore.saveSession(token, user)
+                accountSync.adoptProfile(user)
+                accountSync.pushAndPull()
+                signedIn = true
+                status = null
+            },
+            onCancel = { challenge = null },
+        )
+    }
     val profile by accountSync.profile.collectAsState()
     val shape = RoundedCornerShape(18.dp)
 
@@ -308,7 +325,14 @@ internal fun AniFuseAccountCard(
                                         accountSync.pushAndPull()
                                         signedIn = true
                                         null
-                                    }.getOrElse { it.message ?: "Sign-in failed" }
+                                    }.getOrElse {
+                                        if (it is site.anikitty.app.data.account.TwoFactorRequiredException) {
+                                            challenge = it.challengeToken
+                                            null
+                                        } else {
+                                            it.message ?: "Sign-in failed"
+                                        }
+                                    }
                                     busy = false
                                 }
                             }

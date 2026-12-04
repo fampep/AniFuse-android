@@ -972,6 +972,7 @@ internal fun SettingsFeed(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 SpaceChip("AniList", selected = false) { page = "account" }
+                                SpaceChip("Security", selected = false) { page = "security" }
                                 SpaceChip("Devices", selected = false) { page = "devices" }
                                 SpaceChip("Data report", selected = false) { page = "data" }
                             }
@@ -1037,6 +1038,19 @@ internal fun SettingsFeed(
                             onOpenStats = onOpenStats,
                             onOpenSnapshots = onOpenSnapshots,
                         )
+                    }
+                }
+                "security" -> {
+                    if (accountStore != null && accountApi != null) {
+                        item(key = "account-security") {
+                            AccountSecurityPage(
+                                accountStore = accountStore,
+                                accountApi = accountApi,
+                                bannerUrl = aniListAuth.bannerUrl,
+                                onOpenDevices = { page = "devices" },
+                                onBack = { page = "hub" },
+                            )
+                        }
                     }
                 }
                 "devices" -> {
