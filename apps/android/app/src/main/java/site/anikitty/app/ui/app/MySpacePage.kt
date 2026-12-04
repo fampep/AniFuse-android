@@ -51,6 +51,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.GridView
+import site.anikitty.app.ui.components.KittyMenu
+import site.anikitty.app.ui.components.KittyMenuEntry
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
@@ -426,6 +431,8 @@ fun MySpaceFeed(
 
     var librarySort by rememberSaveable { mutableStateOf("newest") }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
+    var filterOpen by rememberSaveable { mutableStateOf(false) }
+    var libraryGrid by rememberSaveable { mutableStateOf(false) }
     val hiddenContinue = ContinueHidden.ids
     val continueWatching = remember(history, hiddenContinue, librarySort, libraryQuery) {
         val q = libraryQuery.trim()
@@ -464,66 +471,22 @@ fun MySpaceFeed(
                 .widthIn(max = 1040.dp)
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(bottom = if (selecting) 176.dp else 88.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                // library.jpg: title + count line; tools live on the pill row.
+                val titleCount = if (cloudLists.isNotEmpty()) {
+                    cloudLists.map { it.media.id }.distinct().size
+                } else {
+                    history.count { !it.listStatus.isNullOrBlank() }
+                }
                 Column(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                    SpacePageHeader(
+                    LibraryHeader(
                         title = "Library",
                         subtitle = when {
-                            demo -> "Sample shelf. Not your AniList account."
                             selecting -> "${selectedIds.size} selected"
-                            aniListLinked -> accountLabel.ifBlank { "Your AniList shelf" }
-                            else -> "Local shelf — connect AniList to sync"
-                        },
-                        eyebrow = "YOUR STAGE",
-                        trailing = {
-                            SpaceHeaderChrome {
-                                SpaceChromeIcon(onClick = onOpenHistory, size = 40.dp) {
-                                    Icon(
-                                        FluentuiSystemIconsCalendarClockOutline,
-                                        contentDescription = "Watch history",
-                                        tint = palette.muted,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                SpaceChromeIcon(onClick = onOpenStats, size = 40.dp) {
-                                    Icon(
-                                        FluentuiSystemIconsArrowTrending,
-                                        contentDescription = "Watch stats",
-                                        tint = palette.muted,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                SpaceChromeAction("Chat", onClick = onOpenChat)
-                                SpaceChromeAction(
-                                    if (selecting) "Cancel" else "Select",
-                                    onClick = {
-                                        if (selecting) leaveSelection() else selecting = true
-                                    },
-                                    selected = selecting,
-                                )
-                                if (aniListLinked && !accessToken.isNullOrBlank()) {
-                                    SpaceChromeIcon(
-                                        onClick = { if (!syncing) onSync() },
-                                        size = 40.dp,
-                                    ) {
-                                        Icon(
-                                            FluentuiSystemIconsArrowSync,
-                                            contentDescription = "Sync AniList",
-                                            tint = if (syncing) palette.text else palette.muted,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                ProfileMark(
-                                    imageUrl = viewer?.avatarUrl ?: avatarUrl,
-                                    size = 30.dp,
-                                    modifier = Modifier
-                                        .padding(start = 2.dp, end = 2.dp)
-                                        .spacePress(onOpenAccount),
-                                )
-                            }
+                            demo -> "Sample shelf · " + librarySubtitle(titleCount, downloads.count { it.phase == "READY" })
+                            else -> librarySubtitle(titleCount, downloads.count { it.phase == "READY" })
                         },
                     )
                     if (!glassSyncLabel.isNullOrBlank() && glassSyncLabel != "Connected") {
@@ -531,119 +494,9 @@ fun MySpaceFeed(
                     }
                 }
             }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LibraryStat("Continue", continueWatching.size.toString(), Modifier.weight(1f))
-                    LibraryStat("Week", "${weekMinutes}m", Modifier.weight(1f))
-                    LibraryStat("Saved", history.size.toString(), Modifier.weight(1f))
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(
-                        "newest" to "Newest",
-                        "watched" to "Most watched",
-                        "alpha" to "A–Z",
-                    ).forEach { (id, label) ->
-                        SpaceChip(
-                            label = label,
-                            selected = librarySort == id,
-                            onClick = { librarySort = id },
-                        )
-                    }
-                }
-            }
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(52.dp)
-                        .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 12.dp)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = palette.text.copy(alpha = 0.55f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (libraryQuery.isEmpty()) {
-                            Text(
-                                "Filter library…",
-                                color = palette.text.copy(alpha = 0.38f),
-                                fontSize = 14.sp,
-                            )
-                        }
-                        BasicTextField(
-                            value = libraryQuery,
-                            onValueChange = { libraryQuery = it },
-                            textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                            cursorBrush = SolidColor(palette.text),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { contentDescription = "Filter library" },
-                        )
-                    }
-                    if (libraryQuery.isNotEmpty()) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Clear library filter",
-                            tint = palette.text.copy(alpha = 0.7f),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clickable { libraryQuery = "" }
-                                .padding(10.dp),
-                        )
-                    }
-                }
-            }
-            item {
-                val weekShape = RoundedCornerShape(18.dp)
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth()
-                        .kittyGlassRail(shape = weekShape, elevation = 8.dp)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    site.anikitty.app.ui.components.WeekGoalRing(
-                        minutes = weekMinutes,
-                        goal = site.anikitty.app.ui.theme.LookState.weekGoalMinutes,
-                        modifier = Modifier.size(64.dp),
-                    )
-                    Column(modifier = Modifier.padding(start = 14.dp)) {
-                        Text(
-                            "This week",
-                            color = palette.muted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            "$weekMinutes of ${site.anikitty.app.ui.theme.LookState.weekGoalMinutes} min",
-                            color = palette.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
+            if (filterOpen || libraryQuery.isNotEmpty()) {
+                item(key = "library-filter") {
+                    LibraryFilterField(query = libraryQuery, onQuery = { libraryQuery = it })
                 }
             }
 
@@ -692,39 +545,31 @@ fun MySpaceFeed(
                         }
                     },
                     selection = selection,
+                    onBrowse = onBrowse,
+                    grid = libraryGrid,
+                    onToggleGrid = { libraryGrid = !libraryGrid },
+                    toolsMarked = librarySort != "newest" || libraryQuery.isNotEmpty(),
+                    tools = buildList {
+                        add(KittyMenuEntry((if (librarySort == "newest") "✓ " else "") + "Sort: Newest") { librarySort = "newest" })
+                        add(KittyMenuEntry((if (librarySort == "watched") "✓ " else "") + "Sort: Most watched") { librarySort = "watched" })
+                        add(KittyMenuEntry((if (librarySort == "alpha") "✓ " else "") + "Sort: A–Z") { librarySort = "alpha" })
+                        add(KittyMenuEntry(if (filterOpen) "Hide title filter" else "Filter by title") {
+                            filterOpen = !filterOpen
+                            if (!filterOpen) libraryQuery = ""
+                        })
+                        add(KittyMenuEntry(if (selecting) "Cancel selection" else "Select titles") {
+                            if (selecting) leaveSelection() else selecting = true
+                        })
+                        add(KittyMenuEntry("Watch history", onOpenHistory))
+                        add(KittyMenuEntry("Watch stats", onOpenStats))
+                        if (aniListLinked && !accessToken.isNullOrBlank()) {
+                            add(KittyMenuEntry(if (syncing) "Syncing AniList…" else "Sync AniList") { if (!syncing) onSync() })
+                            add(KittyMenuEntry("Sign out of AniList", onSignOut))
+                        }
+                    },
                 )
             }
 
-            if (continueWatching.isNotEmpty()) item {
-                ContinueBlock(
-                    rows = continueWatching.take(12),
-                    selection = selection,
-                    onSeeAll = onSeeAllContinue,
-                    onOpen = { entry ->
-                        scope.launch {
-                            val detail = site.anikitty.app.data.demo.DemoLibrary.find(entry.anilistId)
-                                ?: aniList.media(entry.anilistId) ?: AnimeSummary(
-                                id = entry.anilistId,
-                                title = entry.title,
-                                coverImageUrl = entry.coverImageUrl,
-                                episodes = null,
-                                format = null,
-                                averageScore = null,
-                                malId = entry.malId,
-                            )
-                            onOpen(detail)
-                        }
-                    },
-                    onRemove = { entry -> ContinueHidden.hide(context, entry.anilistId) },
-                    onMarkWatched = { entry, episode ->
-                        scope.launch {
-                            val anime = summaryFor(entry)
-                            val finished = historyDao.markEpisode(anime, episode) ?: return@launch
-                            if (!demo) onFinishedEpisode(anime, finished)
-                        }
-                    },
-                )
-            }
             item {
                 FavoritesBlock(
                     favourites = favouritesShown,
@@ -802,72 +647,47 @@ private fun CloudSyncBlock(
     onRetryDownload: (EpisodeDownloadEntity) -> Unit = {},
     onRemoveDownload: (EpisodeDownloadEntity) -> Unit = {},
     selection: ShowSelection,
+    onBrowse: () -> Unit = {},
+    grid: Boolean = false,
+    onToggleGrid: () -> Unit = {},
+    toolsMarked: Boolean = false,
+    tools: List<KittyMenuEntry> = emptyList(),
 ) {
     val palette = LocalKittyPalette.current
-    val spin = rememberInfiniteTransition(label = "sync")
-    val rotation by spin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "rotation",
-    )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SpaceLabel("ANILIST", padded = false)
-            Spacer(modifier = Modifier.weight(1f))
-            if (linked) {
-                SpaceHeaderChrome {
-                    SpaceChromeIcon(
-                        onClick = { if (!syncing) onSync() },
-                        size = 40.dp,
-                    ) {
-                        Icon(
-                            imageVector = FluentuiSystemIconsArrowSync,
-                            contentDescription = "Sync AniList",
-                            tint = if (syncing) palette.text else palette.muted,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = if (syncing) rotation else 0f },
-                        )
-                    }
-                    SpaceChromeAction("Sign out", onClick = onSignOut)
+        if (!linked) {
+            // Honest state: local shelf until AniList is connected. Flat card,
+            // 8dp radius, #292929 hairline like the rest of library.jpg.
+            val cardShape = RoundedCornerShape(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LibraryGutter)
+                    .clip(cardShape)
+                    .background(Color(0xFF101010))
+                    .border(1.dp, Color(0xFF292929), cardShape)
+                    .then(if (demo) Modifier else Modifier.spacePress(onConnect))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (demo) "Demo library. Not your AniList account." else "Local shelf · Connect AniList to sync",
+                    color = palette.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!demo) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = Color(0xFFA1A1A1),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
-
-        if (!linked) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .then(
-                        if (demo) {
-                            Modifier.kittyGlassRail(shape = RoundedCornerShape(18.dp), elevation = 6.dp)
-                        } else {
-                            Modifier
-                                .kittyGlassRail(shape = RoundedCornerShape(18.dp), elevation = 6.dp)
-                                .spacePress(onConnect)
-                        },
-                    )
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (demo) "Demo library. Not your AniList account." else "Connect AniList",
-                    color = palette.text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else if (loading && viewer == null) {
+        if (linked && loading && viewer == null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -884,71 +704,54 @@ private fun CloudSyncBlock(
                 }
             }
         } else {
+            // library.jpg pill row: status pills scroll, the sort/filter and
+            // grid tools stay pinned at the right edge.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .kittyGlassRail(shape = RoundedCornerShape(22.dp), elevation = 8.dp)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(end = LibraryGutter),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ProfileMark(
-                    imageUrl = viewer?.avatarUrl,
-                    size = 48.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = viewer?.name ?: accountLabel.ifBlank { "AniList" },
-                        color = palette.text,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    AnimatedContent(
-                        targetState = syncLabel ?: "Connected",
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                        label = "cloudSyncStatus",
-                    ) { label ->
-                        Text(
-                            text = label,
-                            color = palette.text.copy(alpha = if (syncing) 1f else 0.5f),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    if (syncing) {
-                        val pulse by spin.animateFloat(
-                            initialValue = 0.18f,
-                            targetValue = 0.92f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(900, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse,
-                            ),
-                            label = "syncPulse",
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        StageProgressBar(
-                            fraction = pulse,
-                            modifier = Modifier.fillMaxWidth(),
-                            barHeight = 2.dp,
-                        )
-                    }
-                }
-            }
-
-            if (tabs.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    contentPadding = PaddingValues(start = LibraryGutter, end = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                 ) {
                     items(tabs, key = { it }, contentType = { "chip" }) { tab ->
-                        val count = tabCount(tab, favourites, cloudLists, history, downloads)
-                        SpaceChip(
-                            label = "$tab ($count)",
+                        LibraryTabPill(
+                            label = libraryTabLabel(tab),
                             selected = selectedTab == tab,
                             onClick = { onSelectTab(tab) },
                         )
                     }
+                }
+                var toolsOpen by remember { mutableStateOf(false) }
+                Box {
+                    LibraryToolButton(
+                        contentDescription = "Sort and filter",
+                        onClick = { toolsOpen = true },
+                        marked = toolsMarked,
+                    ) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    KittyMenu(expanded = toolsOpen, onDismiss = { toolsOpen = false }, entries = tools)
+                }
+                Spacer(Modifier.width(6.dp))
+                LibraryToolButton(
+                    contentDescription = if (grid) "Show as list" else "Show as grid",
+                    onClick = onToggleGrid,
+                ) {
+                    Icon(
+                        if (grid) androidx.compose.material.icons.Icons.AutoMirrored.Rounded.List else androidx.compose.material.icons.Icons.Rounded.GridView,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
@@ -974,28 +777,31 @@ private fun CloudSyncBlock(
                     query = query,
                 )
                 if (row.isEmpty()) {
-                    KittyEmptyState(
-                        title = when (selectedTab) {
-                            "Plan to Watch" -> "Nothing planned yet"
-                            "Watching" -> "Nothing on the go"
-                            else -> "Nothing in $selectedTab yet"
+                    LibraryEmptyCard(
+                        title = when {
+                            query.isNotBlank() -> "No titles match \"${query.trim()}\""
+                            selectedTab == "Plan to Watch" -> "Nothing planned yet"
+                            selectedTab == "Watching" -> "Nothing on the go"
+                            else -> "Nothing in ${libraryTabLabel(selectedTab)} yet"
                         },
-                        body = "Favourite a show, or set it to Watching, and it lands here.",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        actionLabel = "Browse seasonal",
+                        actionLabel = if (query.isBlank()) "Browse seasonal" else null,
                         onAction = onBrowse,
                     )
                 } else {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val tablet = maxWidth >= 700.dp
-                        if (tablet) {
-                            val gap = 12.dp
-                            val cell = (maxWidth - 40.dp - gap) / 2
+                        if (tablet || grid) {
+                            // Grid tool: 3 portrait posters across on phones,
+                            // the two-column cards on tablets.
+                            val columns = if (tablet) 2 else 3
+                            val gap = if (tablet) 12.dp else 8.dp
+                            val pad = if (tablet) 20.dp else LibraryGutter
+                            val cell = (maxWidth - pad * 2 - gap * (columns - 1)) / columns
                             Column(
-                                modifier = Modifier.padding(horizontal = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.padding(horizontal = pad),
+                                verticalArrangement = Arrangement.spacedBy(if (tablet) 14.dp else 10.dp),
                             ) {
-                                row.chunked(2).forEach { pair ->
+                                row.chunked(columns).forEach { pair ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(gap),
@@ -1017,10 +823,10 @@ private fun CloudSyncBlock(
                                                 },
                                                 onLongClick = { selection.onStart(card.anime.id) },
                                                 widthOverride = cell,
-                                                heightOverride = cell * 0.58f,
+                                                heightOverride = if (tablet) cell * 0.58f else cell * 1.42f,
                                             )
                                         }
-                                        if (pair.size == 1) {
+                                        repeat(columns - pair.size) {
                                             Spacer(Modifier.width(cell))
                                         }
                                     }
@@ -1035,8 +841,8 @@ private fun CloudSyncBlock(
                             val tenraiRows = rememberTenraiCards(row.take(shown).map { it.anime }, warm = true)
                                 .associateBy { it.id }
                             Column(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(horizontal = LibraryGutter),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 row.take(shown).forEach { card ->
                                     val mal = tenraiRows[card.anime.id] ?: card.anime
@@ -1101,10 +907,9 @@ private fun OfflineDownloadsShelf(
             .getOrDefault(0L)
     }
     if (downloads.isEmpty()) {
-        KittyEmptyState(
+        LibraryEmptyCard(
             title = "Nothing in Downloads yet",
-            body = "Save an episode offline from the player and it will show up here.",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            body = "Save an episode offline from the player and it shows up here.",
         )
         return
     }
@@ -2109,7 +1914,9 @@ private fun LibraryListRow(
     onLongClick: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.md)
+    // library.jpg row: 6dp radius, 5dp inset, 77x59dp art (4dp), 16sp title,
+    // 14sp shelf line, 4dp green bar, "8.7 ★" 16sp and a #A1A1A1 chevron.
+    val shape = RoundedCornerShape(6.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
@@ -2141,13 +1948,13 @@ private fun LibraryListRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(8.dp),
+            .padding(start = 5.dp, top = 5.dp, bottom = 5.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 96.dp, height = 64.dp)
-                .clip(RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.xs))
+                .size(width = 77.dp, height = 59.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
         ) {
             if (!imageUrl.isNullOrBlank()) {
@@ -2164,13 +1971,13 @@ private fun LibraryListRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp),
+                .padding(start = 9.dp, end = 10.dp),
         ) {
             Text(
                 title,
                 color = palette.text,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 lineHeight = 20.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2178,9 +1985,9 @@ private fun LibraryListRow(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    color = Color(0xFFA1A1A1),
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -2191,24 +1998,29 @@ private fun LibraryListRow(
                     fraction = progress,
                     barHeight = 4.dp,
                     modifier = Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth(),
+                        .padding(top = 7.dp)
+                        .fillMaxWidth(0.86f),
                 )
             }
         }
         score?.takeIf { it > 0 }?.let {
             Text(
-                "%.1f ★".format(java.util.Locale.US, it / 10.0),
+                "%.1f".format(java.util.Locale.US, it / 10.0),
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(end = 4.dp),
+                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
+            )
+            Icon(
+                FluentuiSystemIconsStarFilled,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.padding(start = 4.dp, end = 8.dp).size(15.dp),
             )
         }
         Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = palette.faint,
+            tint = Color(0xFFA1A1A1),
             modifier = Modifier.size(20.dp),
         )
     }
