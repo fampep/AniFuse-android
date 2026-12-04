@@ -114,6 +114,7 @@ class ServerCatalog(
         TwoDHiveServer(cache = resolveCache),
         HinataTvServer(cache = resolveCache),
         MmaniServer(cache = resolveCache),
+        AnilightServer(cache = resolveCache),
         AnimeNexusServer(
             cache = resolveCache,
             tokenHarvester = nexusHarvester,
