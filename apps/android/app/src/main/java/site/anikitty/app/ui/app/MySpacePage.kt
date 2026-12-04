@@ -337,6 +337,76 @@ fun MySpaceFeed(
         }
     }
 
+    /** Select bar "Move to": local rows first, then AniList through the offline queue. */
+    fun moveSelected(status: String) {
+        if (demo) return
+        val ids = selectedIds.toList()
+        if (ids.isEmpty() || bulkBusy) return
+        bulkBusy = true
+        bulkNote = null
+        scope.launch {
+            val token = accessToken?.takeIf { aniListLinked && it.isNotBlank() }
+            val sync = (context.applicationContext as AnikittyApp).aniListSync
+            val updated = cloudLists.toMutableList()
+            // What each title was before, so Undo can put it back.
+            val before = ArrayList<Triple<Int, String?, String?>>()
+            for (id in ids) {
+                val index = updated.indexOfFirst { it.media.id == id }
+                val fromList = updated.getOrNull(index)
+                val existing = historyDao.get(id)
+                before += Triple(id, fromList?.status, existing?.listStatus)
+                val progress = libraryMoveProgress(fromList?.progress, existing?.episode)
+                if (existing != null) {
+                    // Status only: keep updatedAt so the "Newest" order does not jump.
+                    historyDao.upsert(existing.copy(listStatus = status))
+                }
+                if (fromList != null) {
+                    updated[index] = fromList.copy(status = status, progress = maxOf(fromList.progress, progress))
+                } else {
+                    val anime = favourites.firstOrNull { it.id == id } ?: existing?.let { entry ->
+                        AnimeSummary(
+                            id = entry.anilistId,
+                            title = entry.title,
+                            coverImageUrl = entry.coverImageUrl,
+                            episodes = null,
+                            format = null,
+                            averageScore = null,
+                            malId = entry.malId,
+                        )
+                    }
+                    if (anime != null) updated += AniListMediaListEntry(status = status, progress = progress, media = anime)
+                }
+                if (token != null) {
+                    sync.pushListStatus(id, status, progress, fromList?.media?.episodes)
+                }
+            }
+            cloudLists = updated
+            bulkBusy = false
+            leaveSelection()
+            UndoBar.show(libraryMoveNote(ids.size, status)) {
+                scope.launch {
+                    val restored = cloudLists.toMutableList()
+                    for ((id, listStatus, localStatus) in before) {
+                        historyDao.get(id)?.let { historyDao.upsert(it.copy(listStatus = localStatus)) }
+                        val index = restored.indexOfFirst { it.media.id == id }
+                        if (listStatus != null) {
+                            if (index >= 0) restored[index] = restored[index].copy(status = listStatus)
+                            if (token != null) {
+                                val row = restored.getOrNull(index)
+                                sync.pushListStatus(id, listStatus, row?.progress ?: 0, row?.media?.episodes)
+                            }
+                        } else {
+                            // It was not on the list before the move: take it back off.
+                            if (index >= 0) restored.removeAt(index)
+                            if (token != null) sync.pushDelete(id)
+                        }
+                    }
+                    cloudLists = restored
+                }
+            }
+        }
+    }
+
     val listStamp = remember(history) {
         history.joinToString("|") { "${it.anilistId}:${it.listStatus}" }
     }
@@ -608,6 +678,7 @@ fun MySpaceFeed(
                 note = bulkNote,
                 onWatched = { markSelected(watched = true) },
                 onNotWatched = { markSelected(watched = false) },
+                onMove = { status -> moveSelected(status) },
                 onAll = {
                     val visible = postersForTab(
                         selectedTab,
@@ -1821,6 +1892,7 @@ private fun WatchSelectBar(
     onNotWatched: () -> Unit,
     onAll: () -> Unit,
     modifier: Modifier = Modifier,
+    onMove: ((String) -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val ready = count > 0 && !busy
@@ -1890,6 +1962,37 @@ private fun WatchSelectBar(
                     .then(if (ready) Modifier.spacePress(onWatched) else Modifier)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             )
+        }
+        if (onMove != null) {
+            // Quick status change for the whole selection.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Move to",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 6.dp, end = 2.dp),
+                )
+                LibraryMoveTargets.forEach { (status, label) ->
+                    Text(
+                        text = label,
+                        color = if (ready) palette.text else palette.faint,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                            .then(if (ready) Modifier.spacePress { onMove(status) } else Modifier)
+                            .semantics { contentDescription = "Move selected to $label" }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                }
+            }
         }
         if (!note.isNullOrBlank()) {
             Text(
