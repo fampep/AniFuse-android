@@ -34,6 +34,9 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.outlined.FilterAlt
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyErrorState
 import site.anikitty.app.ui.components.KittyShimmerBox
@@ -100,6 +103,7 @@ internal fun CommentsSection(
         mutableStateOf(!(preferEpisodeScope && episode != null))
     }
     val filterEpisode = if (scopeAll) null else episode
+    var filtersOpen by remember(anilistId) { mutableStateOf(false) }
 
     var loading by remember(anilistId, episode) { mutableStateOf(true) }
     var loadFailed by remember(anilistId, episode) { mutableStateOf(false) }
@@ -129,8 +133,8 @@ internal fun CommentsSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Spec header: "Comments 248" with the Top / Newest sort pill.
         Row(
@@ -140,17 +144,17 @@ internal fun CommentsSection(
             Text(
                 "Comments",
                 color = palette.text,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 24.sp,
-                letterSpacing = (-0.5).sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                letterSpacing = (-0.3).sp,
             )
             if (comments.isNotEmpty()) {
                 Text(
                     "${comments.size}",
                     color = palette.text,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 24.sp,
-                    modifier = Modifier.padding(start = 8.dp),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    modifier = Modifier.padding(start = 6.dp),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -164,13 +168,13 @@ internal fun CommentsSection(
                     }
                     .clip(RoundedCornerShape(999.dp))
                     .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.Sort,
                     contentDescription = null,
                     tint = palette.text,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     if (commentSort == "top") "Top" else "Newest",
@@ -183,12 +187,42 @@ internal fun CommentsSection(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
                     tint = palette.text,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
+            }
+            // Filter (funnel): the real filter the API has is episode vs
+            // whole title. A green dot marks a non-default filter.
+            if (episode != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .spacePress { filtersOpen = !filtersOpen }
+                        .semantics { contentDescription = "Filter comments" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.FilterAlt,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    if (scopeAll != !preferEpisodeScope) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(5.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(site.anikitty.app.ui.theme.KittyGreen),
+                        )
+                    }
+                }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF292929)))
-        if (episode != null) {
+        if (episode != null && filtersOpen) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScopeChip(
                     label = "This episode",
@@ -208,30 +242,30 @@ internal fun CommentsSection(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            ProfileMark(imageUrl = accountStore?.avatarUrl, size = 44.dp)
-            Spacer(Modifier.width(12.dp))
+            ProfileMark(imageUrl = accountStore?.avatarUrl, size = 40.dp)
+            Spacer(Modifier.width(8.dp))
             BasicTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 2000) draft = it },
                 enabled = accountStore?.signedIn == true && accountApi != null && !busy,
                 textStyle = TextStyle(
                     color = palette.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal,
                 ),
                 cursorBrush = SolidColor(site.anikitty.app.ui.theme.KittyGreen),
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF101010))
-                    .border(1.dp, Color(0xFF292929), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF080808))
+                    .border(1.dp, Color(0xFF707070), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 11.dp, vertical = 12.dp),
                 decorationBox = { inner ->
                     if (draft.isEmpty()) {
                         Text(
                             if (accountStore?.signedIn == true) "Add a comment…" else "Sign in to join the thread",
-                            color = palette.muted.copy(alpha = 0.7f),
-                            fontSize = 15.sp,
+                            color = palette.muted,
+                            fontSize = 14.sp,
                         )
                     }
                     inner()
@@ -260,20 +294,21 @@ internal fun CommentsSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
-                        .padding(start = 14.dp, end = 8.dp),
+                        .height(30.dp)
+                        .padding(start = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         Icons.Outlined.Flag,
                         contentDescription = null,
                         tint = palette.text,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                     Text(
                         "Spoiler",
                         color = palette.text,
                         fontSize = 14.sp,
-                        modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+                        modifier = Modifier.padding(start = 6.dp, end = 8.dp),
                     )
                     site.anikitty.app.ui.components.KittySwitch(
                         checked = spoiler,
@@ -283,7 +318,7 @@ internal fun CommentsSection(
                 val canPost = draft.isNotBlank() && accountStore?.signedIn == true && !busy
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(if (canPost) Color.White else Color(0xFF1C1C1C))
                         .semantics { contentDescription = if (busy) "Posting" else "Post comment" }
@@ -326,7 +361,7 @@ internal fun CommentsSection(
                         Icons.AutoMirrored.Rounded.Send,
                         contentDescription = null,
                         tint = if (canPost) Color.Black else Color(0xFF707070),
-                        modifier = Modifier.size(20.dp).padding(start = 2.dp),
+                        modifier = Modifier.size(16.dp).padding(start = 1.dp),
                     )
                 }
             }
@@ -366,11 +401,16 @@ internal fun CommentsSection(
             )
             else -> comments.asReversed()
         }
-        shownComments.forEach { comment ->
+        // Client-side threads: a comment that starts with "@name" (what
+        // Reply writes) hangs under that person's latest earlier comment.
+        // No API field is involved; without a match it stays top level.
+        val threads = remember(shownComments) { threadByMention(shownComments) }
+        val card: @Composable (CommentDto, Boolean) -> Unit = { comment, isReply ->
             val showBody = !comment.spoiler || comment.id in revealed ||
                 accountStore?.userId == comment.userId
             CommentCard(
                 comment = comment,
+                isReply = isReply,
                 showBody = showBody,
                 mine = accountStore?.userId == comment.userId,
                 canInteract = accountStore?.signedIn == true && accountApi != null,
@@ -422,6 +462,33 @@ internal fun CommentsSection(
                     }
                 },
             )
+                }
+        threads.forEach { (parent, replies) ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (replies.isEmpty()) {
+                            Modifier
+                        } else {
+                            // #292929 thread line from under the parent avatar.
+                            Modifier.drawBehind {
+                                val x = 18.dp.toPx()
+                                drawLine(
+                                    color = Color(0xFF292929),
+                                    start = Offset(x, 44.dp.toPx()),
+                                    end = Offset(x, size.height),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                            }
+                        },
+                    ),
+            ) {
+                card(parent, false)
+                replies.forEach { reply ->
+                    Box(Modifier.padding(start = 36.dp)) { card(reply, true) }
+                }
+            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -464,12 +531,13 @@ private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 /**
  * Spec comment: avatar, "name · 2h", body (or a #1C1C1C "Spoiler · tap to
  * reveal" block), then a heart that turns green when liked, Reply, and
- * Report or Delete. Replies are @mentions; the backend has no parent id, so
- * there is no nested thread line yet.
+ * Report or Delete. Replies are @mentions; threadByMention groups them under
+ * the mentioned comment with a #292929 line (the API has no parent id).
  */
 @Composable
 private fun CommentCard(
     comment: CommentDto,
+    isReply: Boolean = false,
     showBody: Boolean,
     mine: Boolean,
     canInteract: Boolean,
@@ -483,21 +551,21 @@ private fun CommentCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
     ) {
-        ProfileMark(imageUrl = comment.avatarUrl, size = 40.dp)
+        ProfileMark(imageUrl = comment.avatarUrl, size = if (isReply) 32.dp else 36.dp)
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(start = 9.dp, top = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     comment.username,
                     color = palette.text,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                 )
                 Text(
                     listOfNotNull(
@@ -514,10 +582,11 @@ private fun CommentCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1C1C1C))
+                        .padding(top = 2.dp, end = 16.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF292929))
                         .spacePress(onReveal)
-                        .padding(vertical = 16.dp),
+                        .padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -525,12 +594,12 @@ private fun CommentCard(
                         Icons.Rounded.Lock,
                         contentDescription = null,
                         tint = palette.text,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
                         "Spoiler · tap to reveal",
                         color = palette.text,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
@@ -548,7 +617,7 @@ private fun CommentCard(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
@@ -567,13 +636,13 @@ private fun CommentCard(
                     Icon(
                         if (comment.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = null,
-                        tint = if (comment.liked) site.anikitty.app.ui.theme.KittyGreen else palette.muted,
-                        modifier = Modifier.size(20.dp),
+                        tint = if (comment.liked) site.anikitty.app.ui.theme.KittyGreen else palette.text,
+                        modifier = Modifier.size(17.dp),
                     )
                     Text(
                         "${comment.likes}",
                         color = palette.muted,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
@@ -594,7 +663,7 @@ private fun CommentAction(label: String, onClick: () -> Unit) {
     Text(
         label,
         color = LocalKittyPalette.current.muted,
-        fontSize = 14.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
             .spacePress(onClick)
@@ -627,6 +696,27 @@ private fun CommentBody(body: String) {
         styled,
         color = palette.text.copy(alpha = 0.92f),
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 19.sp,
     )
+}
+
+/**
+ * One-level threads from @mentions: a comment whose text starts with
+ * "@name" attaches to [name]'s most recent earlier top-level comment.
+ * Pure client-side grouping of what the API returns; no parent id.
+ */
+internal fun threadByMention(ordered: List<CommentDto>): List<Pair<CommentDto, List<CommentDto>>> {
+    val mention = Regex("""^@([A-Za-z0-9_]{2,32})\b""")
+    val parentOf = HashMap<Long, Long>()
+    val byTime = ordered.sortedWith(compareBy<CommentDto> { it.createdAt }.thenBy { it.id })
+    val topLevel = ArrayList<CommentDto>()
+    for (c in byTime) {
+        val name = mention.find(c.body.trimStart())?.groupValues?.get(1)
+        val parent = name?.let { n ->
+            topLevel.lastOrNull { it.username.equals(n, ignoreCase = true) && it.id != c.id }
+        }
+        if (parent != null) parentOf[c.id] = parent.id else topLevel.add(c)
+    }
+    val replies = byTime.filter { it.id in parentOf }.groupBy { parentOf.getValue(it.id) }
+    return ordered.filter { it.id !in parentOf }.map { it to replies[it.id].orEmpty() }
 }
