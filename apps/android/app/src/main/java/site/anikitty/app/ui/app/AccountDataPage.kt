@@ -155,9 +155,19 @@ private fun BackupsCard(status: BackupStatusDto, bannerUrl: String?) {
         MonoValueRow("Where", status.storageLabel)
         MonoHairline()
         MonoValueRow("Off-site", offsiteLabel(status.offsiteState, status.offsiteLastSync), KittyMono.Silver)
+        offsiteCopyLabel(status)?.let { copy ->
+            MonoHairline()
+            MonoValueRow("Off-site copy", copy, KittyMono.Silver)
+            Text(
+                "Only the newest backup is kept off-site.",
+                color = KittyMono.Silver,
+                style = KittyType.meta,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
         MonoHairline()
         MonoValueRow(
-            "Kept",
+            "Kept on server",
             buildString {
                 append("${status.retentionDays} days")
                 if (status.kept > 0) append(" · ${status.kept} copies")
@@ -238,6 +248,13 @@ private fun SizeBars(daily: List<Pair<String, Long>>) {
             Text("Today", style = KittyType.meta, color = KittyMono.Silver)
         }
     }
+}
+
+/** "anifuse-….tar.age · 1.2 MB" when the server keeps a single off-site copy. */
+internal fun offsiteCopyLabel(status: BackupStatusDto): String? {
+    if (status.offsiteState == "not_configured" || status.offsiteRetentionPolicy != "single_latest") return null
+    val size = status.offsiteRemoteBytes.takeIf { it > 0L }?.let { formatBytes(it) }
+    return listOfNotNull(status.offsiteRemoteName, size).joinToString(" · ").ifBlank { "Newest backup" }
 }
 
 /** "Not set up" is neutral, never an error. */

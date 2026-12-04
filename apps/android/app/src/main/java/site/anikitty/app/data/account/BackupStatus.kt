@@ -21,6 +21,10 @@ data class BackupStatusDto(
     /** Proton Drive copy: ok, failed or not_configured. */
     val offsiteState: String = "not_configured",
     val offsiteLastSync: Instant? = null,
+    /** "single_latest": only the newest archive is kept off-site. */
+    val offsiteRetentionPolicy: String? = null,
+    val offsiteRemoteName: String? = null,
+    val offsiteRemoteBytes: Long = 0L,
 )
 
 internal fun parseBackupStatus(json: JSONObject): BackupStatusDto {
@@ -54,6 +58,10 @@ internal fun parseBackupStatus(json: JSONObject): BackupStatusDto {
         },
         offsiteState = offsiteState,
         offsiteLastSync = offsiteSync,
+        offsiteRetentionPolicy = offsite?.optString("retention_policy")?.takeIf { it == "single_latest" },
+        offsiteRemoteName = offsite?.optString("remote_name")
+            ?.takeIf { it.isNotBlank() && it != "null" && !it.contains('/') }?.take(80),
+        offsiteRemoteBytes = offsite?.optLong("remote_bytes", 0L)?.coerceAtLeast(0L) ?: 0L,
     )
 }
 
