@@ -3,14 +3,16 @@
 
 package site.anikitty.app.screenshots
 
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
+import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketAddress
 import java.net.URI
 import java.time.OffsetDateTime
@@ -51,37 +53,72 @@ object ShotNet {
  * the profile card and the community cards render real UI with real layouts.
  */
 class FixtureServer {
-    private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    val origin: String get() = "http://127.0.0.1:${server.address.port}"
+    // A tiny HTTP/1.1 server on a plain socket: com.sun.net.httpserver is not
+    // on the Android unit-test compile classpath.
+    private val server = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+    val origin: String get() = "http://127.0.0.1:${server.localPort}"
 
     init {
-        server.createContext("/") { exchange ->
-            val path = exchange.requestURI.path
-            val body: String? = when {
-                path == "/v1/comments" -> comments()
-                path == "/v1/me" -> JSONObject().put("user", user()).toString()
-                path == "/v1/stats" -> JSONObject()
-                    .put("total_users", 1240)
-                    .put("active_users_24h", 318)
-                    .put("total_installs", 5210)
-                    .put("active_installs_24h", 902)
-                    .put("total_downloads", 8840)
-                    .toString()
-                path == "/v1/chat/history" -> chat()
-                path == "/v1/rooms" -> rooms()
-                path == "/v1/users/hana" -> publicProfile()
-                path == "/v1/users/hana/activity" -> activity()
-                else -> null
+        Thread({
+            while (!server.isClosed) {
+                val socket = try { server.accept() } catch (_: IOException) { break }
+                Thread({ serve(socket) }, "fixture-conn").apply { isDaemon = true }.start()
             }
-            val bytes = (body ?: """{"error":"not found"}""").toByteArray()
-            exchange.responseHeaders.add("Content-Type", "application/json")
-            exchange.sendResponseHeaders(if (body == null) 404 else 200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
-        server.start()
+        }, "fixture-server").apply { isDaemon = true }.start()
     }
 
-    fun stop() = server.stop(0)
+    private fun serve(socket: Socket) = socket.use { s ->
+        try {
+            val input = BufferedInputStream(s.getInputStream())
+            fun line(): String {
+                val sb = StringBuilder()
+                while (true) {
+                    val c = input.read()
+                    if (c < 0 || c == '\n'.code) break
+                    if (c != '\r'.code) sb.append(c.toChar())
+                }
+                return sb.toString()
+            }
+            val request = line()
+            var length = 0
+            while (true) {
+                val h = line()
+                if (h.isEmpty()) break
+                if (h.startsWith("content-length:", ignoreCase = true)) length = h.substringAfter(':').trim().toIntOrNull() ?: 0
+            }
+            repeat(length) { input.read() }
+            val path = request.split(' ').getOrNull(1).orEmpty().substringBefore('?')
+            val body = route(path)
+            val bytes = (body ?: """{"error":"not found"}""").toByteArray()
+            val status = if (body == null) "404 Not Found" else "200 OK"
+            val out = s.getOutputStream()
+            out.write(
+                ("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(),
+            )
+            out.write(bytes)
+            out.flush()
+        } catch (_: IOException) {
+        }
+    }
+
+    private fun route(path: String): String? = when {
+        path == "/v1/comments" -> comments()
+        path == "/v1/me" -> JSONObject().put("user", user()).toString()
+        path == "/v1/stats" -> JSONObject()
+            .put("total_users", 1240)
+            .put("active_users_24h", 318)
+            .put("total_installs", 5210)
+            .put("active_installs_24h", 902)
+            .put("total_downloads", 8840)
+            .toString()
+        path == "/v1/chat/history" -> chat()
+        path == "/v1/rooms" -> rooms()
+        path == "/v1/users/hana" -> publicProfile()
+        path == "/v1/users/hana/activity" -> activity()
+        else -> null
+    }
+
+    fun stop() = server.close()
 
     private fun ago(minutes: Long): String =
         OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(minutes).toString()
