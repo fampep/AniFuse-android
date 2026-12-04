@@ -14,9 +14,9 @@ internal fun playerOpensInTheater(television: Boolean, savedTheater: Boolean): B
     if (television) true else savedTheater
 
 /**
- * The split watch page and the fullscreen theater both follow the phone, so an
- * episode change can never strand the player in the previous orientation. TV
- * stays landscape.
+ * The phone's split watch page stays portrait; the fullscreen theater follows
+ * the phone, so an episode change can never strand it in the previous
+ * orientation. TV stays landscape.
  */
 internal fun playerRequestedOrientation(television: Boolean, theater: Boolean): Int =
     when {
