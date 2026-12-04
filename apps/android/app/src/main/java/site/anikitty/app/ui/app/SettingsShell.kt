@@ -55,6 +55,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.ToggleOff
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
@@ -596,10 +600,9 @@ private fun androidx.compose.foundation.layout.RowScope.ProfileStatCard(value: S
 private fun androidx.compose.foundation.layout.RowScope.StatDivider() {
     Box(
         Modifier
-            .padding(vertical = 6.dp)
             .width(1.dp)
-            .height(28.dp)
-            .background(LocalKittyPalette.current.hairline),
+            .height(60.dp)
+            .background(KittyMono.Line),
     )
 }
 
@@ -1130,20 +1133,53 @@ internal fun SettingsFeed(
                         sourceRows.filter { it.name.contains(needle, ignoreCase = true) }
                     }
                     item(key = "ext-header") {
-                        SpacePageHeader(
-                            title = "Extensions",
-                            subtitle = "${sourceRows.size} installed · $healthyCount healthy",
-                            onBack = { page = "hub" },
-                        )
+                        // extensions.jpg: back arrow, 26sp Bold title at 54dp,
+                        // 15sp #A1A1A1 count line under it.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, end = 14.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .spacePress { page = "hub" }
+                                    .semantics { contentDescription = "Back" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.padding(start = 2.dp, top = 6.dp)) {
+                                Text(
+                                    "Extensions",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 26.sp,
+                                    lineHeight = 32.sp,
+                                    letterSpacing = (-0.4).sp,
+                                )
+                                Text(
+                                    "${sourceRows.size} installed · $healthyCount healthy",
+                                    color = KittyMono.Silver,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                )
+                            }
+                        }
                     }
                     item(key = "ext-search") {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             ExtensionSearchField(extensionQuery) { extensionQuery = it }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ExtensionTab("Installed", selected = true, modifier = Modifier.weight(1f)) {}
@@ -1151,26 +1187,34 @@ internal fun SettingsFeed(
                                     onOpenStore()
                                 }
                             }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(KittySurfaces.hairline))
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp)
+                                    .height(1.dp)
+                                    .background(KittyMono.Line),
+                            )
                         }
                     }
                     item(key = "ext-stats") {
-                        val shape = RoundedCornerShape(KittyRadius.md)
+                        // 92dp stats card: 24dp outline glyph, 28sp Bold value,
+                        // 15sp #A1A1A1 label, #292929 dividers, 6dp radius.
+                        val shape = RoundedCornerShape(6.dp)
                         Row(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = 14.dp)
                                 .fillMaxWidth()
                                 .clip(shape)
                                 .background(KittySurfaces.card)
-                                .border(1.dp, KittySurfaces.hairline, shape)
-                                .padding(vertical = 16.dp),
+                                .border(1.dp, KittyMono.Line, shape)
+                                .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ProfileStat(sourceRows.size.toString(), "Installed")
+                            ExtensionStat(Icons.Outlined.Layers, sourceRows.size.toString(), "Installed")
                             StatDivider()
-                            ProfileStat(healthyCount.toString(), "Healthy")
+                            ExtensionStat(Icons.Outlined.VerifiedUser, healthyCount.toString(), "Healthy")
                             StatDivider()
-                            ProfileStat((sourceRows.size - enabledCount).toString(), "Off")
+                            ExtensionStat(Icons.Outlined.ToggleOff, (sourceRows.size - enabledCount).toString(), "Off")
                         }
                     }
                     if (extensionStatus != null) {
@@ -2563,27 +2607,31 @@ private fun stripAniListAbout(raw: String?): String {
 /** Search box on the Extensions page: #101010, hairline, magnifier. */
 @Composable
 private fun ExtensionSearchField(query: String, onQuery: (String) -> Unit) {
-    val palette = LocalKittyPalette.current
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        placeholder = { Text("Search extensions", color = palette.faint) },
-        leadingIcon = {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.muted)
-        },
-        shape = RoundedCornerShape(KittyRadius.md),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = palette.text,
-            unfocusedTextColor = palette.text,
-            focusedBorderColor = KittyMono.Ash,
-            unfocusedBorderColor = KittySurfaces.hairline,
-            focusedContainerColor = KittySurfaces.card,
-            unfocusedContainerColor = KittySurfaces.card,
-            cursorColor = KittyGreen,
-        ),
-    )
+    LibraryFilterField(query = query, onQuery = onQuery, placeholder = "Search extensions")
+}
+
+/** extensions.jpg stat column: outline glyph, big value, quiet label. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ExtensionStat(
+    icon: ImageVector,
+    value: String,
+    label: String,
+) {
+    Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(24.dp))
+        Text(
+            value,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 28.sp,
+            lineHeight = 32.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(label, color = KittyMono.Silver, fontSize = 15.sp, lineHeight = 18.sp)
+    }
 }
 
 /** Pill tab: solid white with black type when selected, quiet grey otherwise. */
@@ -2597,7 +2645,7 @@ private fun ExtensionTab(
     val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(28.dp)
             .spacePress(onClick)
             .clip(shape)
             .background(if (selected) KittyMono.White else Color.Transparent),
@@ -2606,8 +2654,8 @@ private fun ExtensionTab(
         Text(
             label,
             color = if (selected) KittyMono.Black else KittyMono.Silver,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
         )
     }
 }
@@ -2644,37 +2692,39 @@ private fun ExtensionRow(
             .semantics(mergeDescendants = true) {
                 contentDescription = sourceRowDescription(server.name, kind == "Extension", active) + ", $status"
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // extensions.jpg row: 35dp #1C1C1C tile (6dp), 16sp name, 14sp
+        // "v1.4.2 · kind · Healthy" with a 6dp health dot, switch on the right.
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(KittyRadius.sm))
-                .background(KittySurfaces.raised)
-                .border(1.dp, KittySurfaces.hairline, RoundedCornerShape(KittyRadius.sm)),
+                .size(35.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(KittyMono.Graphite)
+                .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            ExtensionIcon(iconUrl = server.iconUrl, contentDescription = null, size = 28.dp)
+            ExtensionIcon(iconUrl = server.iconUrl, contentDescription = null, size = 22.dp)
         }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp),
+                .padding(start = 11.dp, end = 10.dp),
         ) {
             Text(
                 server.name,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     listOfNotNull(version?.let { "v$it" }, kind, status).joinToString(" · "),
-                    color = palette.muted,
-                    fontSize = 12.sp,
+                    color = KittyMono.Silver,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -2682,7 +2732,7 @@ private fun ExtensionRow(
                 Box(
                     Modifier
                         .padding(start = 6.dp)
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(if (enabled && !cold) KittyGreen else KittyMono.Ash),
                 )
@@ -2716,14 +2766,15 @@ private fun ExtensionFooterPill(
         modifier = Modifier
             .spacePress(onClick)
             .clip(shape)
-            .border(1.dp, KittyMono.Line, shape)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .border(1.dp, KittyMono.Ash, shape)
+            .height(34.dp)
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
         }
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 16.sp)
     }
 }
