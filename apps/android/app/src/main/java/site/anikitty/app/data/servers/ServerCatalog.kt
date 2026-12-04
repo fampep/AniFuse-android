@@ -117,6 +117,10 @@ class ServerCatalog(
         AnimeNexusServer(
             cache = resolveCache,
             tokenHarvester = nexusHarvester,
+            fetchBridge = WebViewFetchBridge(
+                context.applicationContext,
+                timeoutMs = 3_500L,
+            ),
         ),
     )
     private val bundled: List<StreamResolver> = siteResolvers

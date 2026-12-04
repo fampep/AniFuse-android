@@ -4,6 +4,7 @@
 package site.anikitty.app.data.servers
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -31,6 +32,11 @@ class AnimeNexusServer(
     private val cache: ResolveCache? = null,
     private val http: OkHttpClient = defaultClient(),
     private val tokenHarvester: NexusTokenHarvester = NexusTokenHarvester.Noop,
+    /**
+     * Cloudflare blocks OkHttp on `/episode/stream` even when search still
+     * answers. A fetch inside the site page is the request the API accepts.
+     */
+    private val fetchBridge: WebFetchBridge = WebFetchBridge.Noop,
 ) : StreamResolver {
     override val server = StreamServer(
         id = ID,
@@ -56,21 +62,35 @@ class AnimeNexusServer(
         val show = findShow(anilistId, titleHint) ?: error(MISSING)
         cache?.putShow(ID, anilistId, show.id, "$SITE/anime/${show.slug}")
         val ep = findEpisode(show.id, episode) ?: error(MISSING)
-        val meta = fetchStreamMeta(ep.id) ?: error(if (jar.hasSession()) MISSING else BLOCKED)
-        if (meta.hls.isBlank()) error(MISSING)
-        if (mode == "dub" && !nexusHasDub(meta.audioLanguages)) error(DUB)
-
         val fp = fingerprint.get()
         val watchUrl = "$SITE/watch/${ep.id}/${ep.slug}"
-        val tokens = tokenHarvester.harvest(
-            NexusHarvestRequest(
-                episodeId = ep.id,
-                watchUrl = watchUrl,
-                hlsUrl = meta.hls,
-                fingerprint = fp,
-                cookies = jar.snapshot(),
-            ),
-        )
+        // The signed playlist is harvested from the watch page. Start that while
+        // the stream JSON is fetched, so a Cloudflare retry does not eat the
+        // whole resolve budget before the token wait begins.
+        val tokenJob = async {
+            tokenHarvester.harvest(
+                NexusHarvestRequest(
+                    episodeId = ep.id,
+                    watchUrl = watchUrl,
+                    hlsUrl = "",
+                    fingerprint = fp,
+                    cookies = jar.snapshot(),
+                ),
+            )
+        }
+        val meta = fetchStreamMeta(ep, watchUrl) ?: run {
+            tokenJob.cancel()
+            error(if (jar.hasSession()) MISSING else BLOCKED)
+        }
+        if (meta.hls.isBlank()) {
+            tokenJob.cancel()
+            error(MISSING)
+        }
+        if (mode == "dub" && !nexusHasDub(meta.audioLanguages)) {
+            tokenJob.cancel()
+            error(DUB)
+        }
+        val tokens = tokenJob.await()
         if (tokens == null || tokens.sessionId.isBlank() || tokens.masterToken.isBlank()) {
             error(BLOCKED)
         }
@@ -120,7 +140,7 @@ class AnimeNexusServer(
         )
     }
 
-    private fun findShow(anilistId: Int, titleHint: String?): NexusShow? {
+    private suspend fun findShow(anilistId: Int, titleHint: String?): NexusShow? {
         cache?.getShow(ID, anilistId)?.siteId?.takeIf { it.isNotBlank() }?.let { cached ->
             fetchDetails(cached)?.takeIf { it.anilistId == anilistId }?.let {
                 return NexusShow(id = it.id, slug = it.slug, name = it.name, anilistId = it.anilistId)
@@ -144,7 +164,7 @@ class AnimeNexusServer(
         return null
     }
 
-    private fun findEpisode(showId: String, episode: Int): NexusEpisode? {
+    private suspend fun findEpisode(showId: String, episode: Int): NexusEpisode? {
         var page = 1
         while (page <= 40) {
             val batch = fetchEpisodes(showId, page) ?: break
@@ -156,55 +176,64 @@ class AnimeNexusServer(
         return null
     }
 
-    private fun searchShows(query: String): List<NexusShowHit> {
+    private suspend fun searchShows(query: String): List<NexusShowHit> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val url = "$API/api/anime/shows?search=${urlEncode(q)}&sortBy=name+asc&page=1" +
-            "&includes[]=poster&includes[]=genres&hasVideos=1"
+        val url = nexusShowsUrl(q)
         val body = get(url, jsonHeaders()) ?: return emptyList()
         return nexusParseShows(body)
     }
 
-    private fun fetchDetails(showId: String): NexusShowDetails? {
+    private suspend fun fetchDetails(showId: String): NexusShowDetails? {
         val body = get("$API/api/anime/details?id=${urlEncode(showId)}", jsonHeaders()) ?: return null
         return nexusParseDetails(body)
     }
 
-    private fun fetchEpisodes(showId: String, page: Int): List<NexusEpisode>? {
+    private suspend fun fetchEpisodes(showId: String, page: Int): List<NexusEpisode>? {
         val url = "$API/api/anime/details/episodes?id=${urlEncode(showId)}" +
             "&page=$page&perPage=24&order=asc&fillers=true&recaps=true"
         val body = get(url, jsonHeaders()) ?: return null
         return nexusParseEpisodes(body)
     }
 
-    private fun fetchStreamMeta(episodeId: String): NexusStreamMeta? {
-        val url = "$API/api/anime/details/episode/stream?id=${urlEncode(episodeId)}" +
+    private suspend fun fetchStreamMeta(episode: NexusEpisode, watchUrl: String): NexusStreamMeta? {
+        val url = "$API/api/anime/details/episode/stream?id=${urlEncode(episode.id)}" +
             "&fillers=true&recaps=true"
-        val body = get(
-            url,
-            jsonHeaders(referer = "$SITE/watch/$episodeId"),
-        ) ?: return null
+        val body = get(url, jsonHeaders(referer = watchUrl)) ?: return null
         return nexusParseStreamMeta(body)
     }
 
-    private fun get(url: String, headers: Map<String, String>): String? {
-        val builder = Request.Builder().url(url).get()
-        headers.forEach { (k, v) -> builder.header(k, v) }
-        return execute(builder.build())
+    private suspend fun get(url: String, headers: Map<String, String>): String? {
+        val direct = read(url, headers)
+        if (direct.code in 200..299 &&
+            direct.text.isNotBlank() &&
+            !providerChallenged(direct.code, direct.text)
+        ) {
+            return direct.text
+        }
+        if (direct.code == 404) return null
+        // /episode/stream is a Cloudflare "Page error" for OkHttp. The same
+        // URL from the site page is the request the API accepts.
+        val bridged = fetchBridge.fetchFrom(SITE, url, "GET", null, headers) ?: return null
+        val trimmed = bridged.trimStart()
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
+        if (providerChallenged(403, trimmed)) return null
+        return bridged
     }
 
-    private fun execute(request: Request): String? {
-        val call = client.newCall(request)
-        call.timeout().timeout(14, TimeUnit.SECONDS)
-        val response = runCatching { call.execute() }.getOrNull() ?: return null
+    private fun read(url: String, headers: Map<String, String>): Reply {
+        val builder = Request.Builder().url(url).get()
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        val call = client.newCall(builder.build())
+        call.timeout().timeout(8, TimeUnit.SECONDS)
+        val response = runCatching { call.execute() }.getOrNull()
+            ?: return Reply(0, "")
         response.use {
-            val text = it.body?.string().orEmpty()
-            if (providerChallenged(it.code, text)) return null
-            if (it.code == 404) return null
-            if (it.code !in 200..299) return null
-            return text.takeIf { body -> body.isNotBlank() }
+            return Reply(it.code, it.body?.string().orEmpty())
         }
     }
+
+    private data class Reply(val code: Int, val text: String)
 
     private fun jsonHeaders(referer: String = "$SITE/"): Map<String, String> {
         val fp = fingerprint.get()
@@ -313,6 +342,13 @@ internal fun nexusNewFingerprint(): String {
     val a = UUID.randomUUID().toString()
     val b = UUID.randomUUID().toString()
     return "$a:$b"
+}
+
+internal fun nexusShowsUrl(query: String): String {
+    val q = query.trim()
+    if (q.isEmpty()) return ""
+    return "${AnimeNexusServer.API}/api/anime/shows?search=${urlEncode(q)}" +
+        "&sortBy=name+asc&page=1&hasVideos=1"
 }
 
 internal fun nexusSearchQueries(titleHint: String?): List<String> {

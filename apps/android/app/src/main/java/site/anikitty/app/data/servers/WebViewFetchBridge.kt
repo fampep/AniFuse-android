@@ -27,6 +27,19 @@ import kotlin.coroutines.resume
 fun interface WebFetchBridge {
     suspend fun fetch(url: String, method: String, body: String?): String?
 
+    /**
+     * Fetch [url] from a page loaded at [pageOrigin], with extra headers.
+     * The default ignores the page and headers so callers that only need
+     * [fetch] stay the same.
+     */
+    suspend fun fetchFrom(
+        pageOrigin: String,
+        url: String,
+        method: String,
+        body: String?,
+        headers: Map<String, String> = emptyMap(),
+    ): String? = fetch(url, method, body)
+
     object Noop : WebFetchBridge {
         override suspend fun fetch(url: String, method: String, body: String?): String? = null
     }
@@ -48,14 +61,23 @@ class WebViewFetchBridge(
             val u = URI(url)
             "${u.scheme}://${u.host}"
         }.getOrNull() ?: return null
-        return renderOnOrigin(origin, url, method, body)
+        return renderOnOrigin(origin, url, method, body, emptyMap())
     }
+
+    override suspend fun fetchFrom(
+        pageOrigin: String,
+        url: String,
+        method: String,
+        body: String?,
+        headers: Map<String, String>,
+    ): String? = renderOnOrigin(pageOrigin, url, method, body, headers)
 
     private suspend fun renderOnOrigin(
         origin: String,
         url: String,
         method: String,
         body: String?,
+        headers: Map<String, String>,
     ): String? = suspendCancellableCoroutine { cont ->
         main.post {
             var done = false
@@ -99,8 +121,8 @@ class WebViewFetchBridge(
                     fetch(${jsString(url)}, {
                       method: ${jsString(method.uppercase())},
                       credentials: 'include',
-                      headers: { 'Accept': 'application/json, text/plain, */*' }${if (body == null) "" else ""},
-                      ${if (body == null) "" else "body: $payload,"}
+                      headers: ${jsHeaders(headers)}${if (body == null) "" else ","}
+                      ${if (body == null) "" else "body: $payload"}
                     }).then(function(r){ return r.text(); })
                       .then(function(t){ window.__afFetch = t || ' '; })
                       .catch(function(e){ window.__afFetch = ' '; });
@@ -129,6 +151,16 @@ class WebViewFetchBridge(
                 }
             }
             runCatching { web.loadUrl(origin) }.onFailure { finish(null) }
+        }
+    }
+
+    private fun jsHeaders(extra: Map<String, String>): String {
+        val all = linkedMapOf("Accept" to "application/json, text/plain, */*")
+        extra.forEach { (name, value) ->
+            if (name.isNotBlank() && value.isNotBlank()) all[name] = value
+        }
+        return all.entries.joinToString(prefix = "{", postfix = "}") { (name, value) ->
+            "${jsString(name)}: ${jsString(value)}"
         }
     }
 

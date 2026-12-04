@@ -25,6 +25,15 @@ class AnimeNexusPlaybackTest {
     }
 
     @Test
+    fun showSearchDoesNotAskForIncludesThatTheEdgeBlocks() {
+        val url = nexusShowsUrl("Frieren")
+        assertTrue(url.startsWith("https://api.anime.nexus/api/anime/shows?search=Frieren"))
+        assertTrue(url.contains("hasVideos=1"))
+        assertFalse(url.contains("includes"))
+        assertEquals("", nexusShowsUrl("  "))
+    }
+
+    @Test
     fun searchQueriesSplitTitleHint() {
         val queries = nexusSearchQueries("Frieren: Beyond Journey's End || mal:52991")
         assertEquals("Frieren: Beyond Journey's End", queries.first())
