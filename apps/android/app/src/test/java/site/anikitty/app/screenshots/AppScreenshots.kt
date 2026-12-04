@@ -306,22 +306,31 @@ class AppScreenshots {
     private fun rotateToLandscape() {
         val res = app.resources
         RuntimeEnvironment.setQualifiers(PHONE_LAND)
+        runCatching {
+            org.robolectric.shadows.ShadowDisplayManager.changeDisplay(android.view.Display.DEFAULT_DISPLAY, PHONE_LAND)
+        }.onFailure { println("shots: changeDisplay failed: $it") }
         val config = android.content.res.Configuration(res.configuration)
         compose.runOnUiThread {
             val activity = compose.activity
             activity.resources.updateConfiguration(config, res.displayMetrics)
             activity.onConfigurationChanged(config)
-            val root = activity.window.decorView.rootView.parent
+            val root = activity.window.decorView.parent
             if (root != null) {
                 runCatching {
                     root.javaClass.getMethod("updateConfiguration", Int::class.javaPrimitiveType)
                         .invoke(root, android.view.Display.INVALID_DISPLAY)
                 }.onFailure { println("shots: updateConfiguration failed: $it") }
+                runCatching {
+                    org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowViewRootImpl>(root).callDispatchResized()
+                }.onFailure { println("shots: callDispatchResized failed: $it") }
+            } else {
+                println("shots: no view root")
             }
             activity.window.decorView.requestLayout()
         }
         settle(6)
-        println("shots: decor ${compose.activity.window.decorView.width}x${compose.activity.window.decorView.height}")
+        val decor = compose.activity.window.decorView
+        println("shots: decor ${decor.width}x${decor.height} orientation=${compose.activity.resources.configuration.orientation}")
     }
 
     /** Taps the player's own Fullscreen control, if the chrome shows one. */
@@ -398,6 +407,7 @@ class AppScreenshots {
         // is a configuration change, not a recreate (like ActivityController).
         show { DemoApp(signedIn = false, titleId = DemoLibrary.harbor.id) }
         openPlayback()
+        enterFullscreen()
         rotateToLandscape()
         settle(30)
         dump("after-rotate")
