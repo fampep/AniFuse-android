@@ -657,6 +657,7 @@ internal fun SettingsFeed(
     onOpenStore: () -> Unit,
     onClose: () -> Unit = {},
     onOpenBuilds: () -> Unit,
+    onOpenChangelog: (() -> Unit)? = null,
     onOpenDiagnostics: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenSnapshots: () -> Unit = {},
@@ -979,6 +980,7 @@ internal fun SettingsFeed(
                             onOpenDownloads = { onOpenLibrary("downloads") },
                             onOpenForum = onOpenForum,
                             onOpenBuilds = onOpenBuilds,
+                            onOpenChangelog = onOpenChangelog,
                             onOpenDiagnostics = onOpenDiagnostics,
                             onOpenStats = onOpenStats,
                             onOpenSnapshots = onOpenSnapshots,
@@ -1373,6 +1375,9 @@ internal fun SettingsFeed(
                             },
                         )
                     }
+                    onOpenChangelog?.let { open ->
+                        item { UpdateChangelogRow(onClick = open) }
+                    }
                     item { AppBuildsRow(onClick = onOpenBuilds) }
                     item {
                         SpaceCard(onClick = {
@@ -1519,6 +1524,7 @@ private fun SettingsHubBody(
     onOpenDownloads: () -> Unit = {},
     onOpenForum: (() -> Unit)? = null,
     onOpenBuilds: (() -> Unit)? = null,
+    onOpenChangelog: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
     onOpenStats: (() -> Unit)? = null,
     onOpenSnapshots: (() -> Unit)? = null,
@@ -1647,7 +1653,7 @@ private fun SettingsHubBody(
             title = "What's new",
             detail = "Release notes for v${BuildConfig.VERSION_NAME}",
             action = {
-                val open = onOpenBuilds
+                val open = onOpenChangelog ?: onOpenBuilds
                 if (open != null) {
                     open()
                 } else {
