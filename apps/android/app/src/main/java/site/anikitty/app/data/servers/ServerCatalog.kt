@@ -22,6 +22,7 @@ import site.anikitty.app.data.extensions.ExtensionInstaller
 import site.anikitty.app.data.extensions.ExtensionManifest
 import site.anikitty.app.data.extensions.ExtensionRepository
 import site.anikitty.app.data.extensions.ExtensionStoreClient
+import site.anikitty.app.data.extensions.applySourceOrder
 import site.anikitty.app.data.extensions.HttpExtensionResolver
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
@@ -154,13 +155,39 @@ class ServerCatalog(
         // (e.g. ani.pm) must not stay disabled from an older cut.
         extensions.ensureEnabled(bundledSiteIds)
         scope.launch {
-            combine(extensions.installed, extensions.disabled, apiStore.baseUrl) { installed, _, _ ->
-                installed
-            }.collect { installed ->
+            combine(
+                extensions.installed,
+                extensions.disabled,
+                apiStore.baseUrl,
+                extensions.order,
+            ) { installed, _, _, _ -> installed }.collect { installed ->
                 _resolvers.value = buildResolvers(installed)
                 ensureSelectionValid()
+                leadWithUserOrder()
             }
         }
+    }
+
+    /**
+     * Saves the user's lookup order (top is checked first). The sources page
+     * calls this after every drag or move.
+     */
+    fun setSourceOrder(ids: List<String>) {
+        extensions.setOrder(ids)
+    }
+
+    /**
+     * Once the user has ordered sources, the top enabled one leads the lookup:
+     * it becomes the selected provider and the rest follow in saved order.
+     * Untouched installs keep the old selection rules.
+     */
+    private fun leadWithUserOrder() {
+        if (!extensions.customOrder.value) return
+        val lead = _resolvers.value
+            .firstOrNull { it.server.id != ANIFUSE_EXTENSION_ID }
+            ?.server?.id
+            ?: return
+        if (lead != _selectedId.value) select(lead)
     }
 
     fun select(id: String) {
@@ -354,8 +381,15 @@ class ServerCatalog(
         // else is ordered by recent CDN health so the parallel window burns on
         // hosts that just played.
         val affinity = episodeAffinity.recall(anilistId, episode, audio)
-        val boosted = boostAffinityProvider(sunk, affinity?.providerId) { it.server.id }
-        val ordered = preferHealthyHosts(boosted) { resolver ->
+        // The user's saved order is the priority order: skip the score re-sort and
+        // the affinity boost, keep only "known-down sources go last" (sinkUnhealthy).
+        val userOrdered = extensions.customOrder.value
+        val boosted = if (userOrdered) {
+            sunk
+        } else {
+            boostAffinityProvider(sunk, affinity?.providerId) { it.server.id }
+        }
+        val ordered = if (userOrdered) boosted else preferHealthyHosts(boosted) { resolver ->
             val hostScore = PlaybackHostHealth.scoreProvider(
                 providerId = resolver.server.id,
                 siteUrl = resolver.server.siteUrl,
@@ -586,7 +620,13 @@ class ServerCatalog(
             }
             .map { HttpExtensionResolver(it) }
         // Hosted parallel resolve last — parachute when every on-device scraper misses.
-        return fromSites + fromExt + listOf(hostedAnifuseResolver())
+        val local = fromSites + fromExt
+        val ranked = if (extensions.customOrder.value) {
+            applySourceOrder(local, extensions.order.value) { it.server.id }
+        } else {
+            local
+        }
+        return ranked + listOf(hostedAnifuseResolver())
     }
 
     /** Live [AnifuseApiStore.baseUrl] → /v1/resolve, rebuilt whenever the endpoint changes. */

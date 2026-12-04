@@ -43,6 +43,19 @@ class ExtensionRepository(
     private val _disabled = MutableStateFlow(seedDisabled())
     val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
 
+    private val _order = MutableStateFlow(decodeSourceOrder(prefs.getString(KEY_ORDER, null)))
+
+    /**
+     * Saved lookup order of source ids, top is checked first. Only meaningful
+     * while [customOrder] is true; before that the implicit order applies.
+     */
+    val order: StateFlow<List<String>> = _order.asStateFlow()
+
+    private val _customOrder = MutableStateFlow(prefs.getBoolean(KEY_ORDER_CUSTOM, false))
+
+    /** True once the user dragged a source. An untouched install keeps today's order. */
+    val customOrder: StateFlow<Boolean> = _customOrder.asStateFlow()
+
     init {
         scope.launch {
             dao.observeAll().collect { rows ->
@@ -54,6 +67,27 @@ class ExtensionRepository(
                 _disabled.value = rows.filterNot { it.enabled }.map { it.id }.toSet()
             }
         }
+    }
+
+    /**
+     * Saves the user's lookup order. [ids] is the full list as shown, top
+     * first. Ids no longer installed are dropped on the next merge.
+     */
+    fun setOrder(ids: List<String>) {
+        val clean = ids.distinct()
+        _customOrder.value = true
+        _order.value = clean
+        prefs.edit()
+            .putString(KEY_ORDER, encodeSourceOrder(clean))
+            .putBoolean(KEY_ORDER_CUSTOM, true)
+            .apply()
+    }
+
+    /** Back to the implicit order (bundled sites first, then extensions by name). */
+    fun resetOrder() {
+        _order.value = emptyList()
+        _customOrder.value = false
+        prefs.edit().remove(KEY_ORDER).putBoolean(KEY_ORDER_CUSTOM, false).apply()
     }
 
     fun get(id: String): ExtensionManifest? = _installed.value.firstOrNull { it.id == id }
@@ -105,6 +139,11 @@ class ExtensionRepository(
     fun remove(id: String) {
         _installed.update { list -> list.filterNot { it.id == id } }
         _disabled.update { it - id }
+        if (id in _order.value) {
+            val next = _order.value - id
+            _order.value = next
+            prefs.edit().putString(KEY_ORDER, encodeSourceOrder(next)).apply()
+        }
         scope.launch {
             dao.delete(id)
             stateDao.clear(id)
@@ -209,6 +248,8 @@ class ExtensionRepository(
         const val PREFS = "anikitty_extensions"
         const val KEY_LIST = "installed_json"
         const val KEY_DISABLED = "disabled_ids"
+        const val KEY_ORDER = "source_order"
+        const val KEY_ORDER_CUSTOM = "source_order_custom"
     }
 }
 
