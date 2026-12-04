@@ -1,0 +1,259 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import site.anikitty.app.data.account.AccountApi
+import site.anikitty.app.data.account.AccountSync
+import site.anikitty.app.data.account.BackupStatusDto
+import site.anikitty.app.data.account.formatBytes
+import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.components.KittyShimmerBox
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyType
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Settings > Account & data: the server's nightly backups (kept on the
+ * AniFuse server, plus the Proton Drive copy when it is set up), the
+ * encrypted vault, and the way to export everything.
+ */
+@Composable
+internal fun AccountDataPage(
+    accountApi: AccountApi,
+    accountSync: AccountSync?,
+    signedIn: Boolean,
+    bannerUrl: String?,
+    onExport: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var status by remember { mutableStateOf<BackupStatusDto?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    var snapshots by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(reload) {
+        failed = false
+        runCatching { accountApi.backupStatus() }
+            .onSuccess { status = it }
+            .onFailure { failed = true }
+    }
+    LaunchedEffect(signedIn) {
+        if (signedIn && accountSync != null) snapshots = accountSync.listRevisions().size
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        MonoSubHeader("Account & data", onBack)
+        val current = status
+        when {
+            current != null -> BackupsCard(current, bannerUrl)
+            failed -> MonoCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Backups", style = KittyType.heading, color = KittyMono.White)
+                    Text(
+                        "Couldn't reach the AniFuse server to check backups.",
+                        style = KittyType.meta,
+                        color = KittyMono.Silver,
+                    )
+                    MonoOutlinePill("Try again") { reload++ }
+                }
+            }
+            else -> KittyShimmerBox(
+                modifier = Modifier.fillMaxWidth().height(320.dp),
+                shape = RoundedCornerShape(6.dp),
+            )
+        }
+        MonoCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Your vault", style = KittyType.heading, color = KittyMono.White)
+                Text(
+                    "Encrypted on our server. Restorable after a password reset.",
+                    style = KittyType.meta,
+                    color = KittyMono.Silver,
+                )
+                if (signedIn) {
+                    val synced = accountSync?.lastSyncedAtMs?.takeIf { it > 0 }
+                    val parts = listOfNotNull(
+                        synced?.let { "Last synced ${backupTimeLabel(Instant.ofEpochMilli(it))}" },
+                        snapshots?.let { "$it snapshot${if (it == 1) "" else "s"} kept" },
+                    )
+                    if (parts.isNotEmpty()) {
+                        Text(parts.joinToString(" · "), style = KittyType.mono, color = KittyMono.Ash)
+                    }
+                } else {
+                    Text("Sign in to keep a vault on the server.", style = KittyType.meta, color = KittyMono.Ash)
+                }
+                Spacer(Modifier.height(8.dp))
+                MonoWhitePill("Export my data", modifier = Modifier.fillMaxWidth(), onClick = onExport)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun BackupsCard(status: BackupStatusDto, bannerUrl: String?) {
+    MonoCard {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Backups", style = KittyType.heading, color = KittyMono.White)
+                HealthLine(status.health)
+            }
+            if (!bannerUrl.isNullOrBlank()) {
+                KittyImage(
+                    url = bannerUrl,
+                    contentDescription = null,
+                    widthPx = 480,
+                    heightPx = 270,
+                    modifier = Modifier
+                        .width(132.dp)
+                        .height(74.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        MonoValueRow("Last backup", status.lastBackupAt?.let { backupTimeLabel(it) } ?: "None yet")
+        MonoHairline()
+        MonoValueRow("Where", status.storageLabel)
+        MonoHairline()
+        MonoValueRow("Off-site", offsiteLabel(status.offsiteState, status.offsiteLastSync), KittyMono.Silver)
+        MonoHairline()
+        MonoValueRow(
+            "Kept",
+            buildString {
+                append("${status.retentionDays} days")
+                if (status.kept > 0) append(" · ${status.kept} copies")
+            },
+        )
+        status.diskFreePercent?.let {
+            MonoHairline()
+            MonoValueRow("Server space free", "$it%", KittyMono.Silver)
+        }
+        if (status.daily.isNotEmpty()) {
+            SizeBars(status.daily)
+        }
+        if (status.lastBackupBytes > 0) {
+            Text(
+                "Latest copy ${formatBytes(status.lastBackupBytes)}",
+                style = KittyType.mono,
+                color = KittyMono.Ash,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HealthLine(health: String) {
+    val (label, filled) = when (health) {
+        "healthy" -> "Healthy" to true
+        "stale" -> "Late: no backup in 36 hours" to false
+        "failed" -> "Last run failed" to false
+        else -> "Not reported yet" to false
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .then(
+                    if (filled) {
+                        Modifier.background(KittyMono.White)
+                    } else {
+                        Modifier.border(1.5.dp, KittyMono.Silver, CircleShape)
+                    },
+                ),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = KittyType.body, color = if (filled) KittyMono.White else KittyMono.Silver)
+    }
+}
+
+/** One white bar per day; days without a dump show a faint stub. */
+@Composable
+private fun SizeBars(daily: List<Pair<String, Long>>) {
+    val max = daily.maxOf { it.second }.coerceAtLeast(1L)
+    val withDumps = daily.count { it.second > 0 }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .semantics { contentDescription = "Daily backup sizes, $withDumps of ${daily.size} days" },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            daily.forEach { (_, bytes) ->
+                val fraction = if (bytes > 0) (bytes.toFloat() / max).coerceIn(0.12f, 1f) else 0.04f
+                Box(
+                    Modifier
+                        .width(6.dp)
+                        .fillMaxHeight(fraction)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (bytes > 0) KittyMono.White else KittyMono.Line),
+                )
+            }
+        }
+        MonoHairline(Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text("${daily.size} days ago", style = KittyType.meta, color = KittyMono.Silver, modifier = Modifier.weight(1f))
+            Text("Today", style = KittyType.meta, color = KittyMono.Silver)
+        }
+    }
+}
+
+/** "Not set up" is neutral, never an error. */
+internal fun offsiteLabel(state: String, lastSync: Instant?, zone: ZoneId = ZoneId.systemDefault()): String = when (state) {
+    "ok" -> "Proton Drive · " + (lastSync?.let { backupTimeLabel(it, zone) } ?: "synced")
+    "failed" -> "Proton Drive · last sync failed"
+    else -> "Not set up"
+}
+
+/** "Today 04:30", "Yesterday 04:30", "2 Dec 04:30" in the phone's zone. */
+internal fun backupTimeLabel(at: Instant, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {
+    val local = at.atZone(zone)
+    val time = local.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+    return when (local.toLocalDate()) {
+        today -> "Today $time"
+        today.minusDays(1) -> "Yesterday $time"
+        else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) + " " + time
+    }
+}

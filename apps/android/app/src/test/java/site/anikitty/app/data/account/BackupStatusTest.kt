@@ -15,7 +15,8 @@ class BackupStatusTest {
         val json = JSONObject(
             """{"health":"healthy","last_backup_at":"2026-12-04T03:30:00Z","last_backup_bytes":1162804,
             "last_run_at":"2026-12-04T03:30:01Z","last_run_ok":true,"retention_days":14,"kept":7,
-            "storage":"server","storage_label":"Stored on server","offsite":false,
+            "storage":"server","storage_label":"Stored on server",
+            "offsite":{"provider":"proton_drive","state":"ok","last_sync":"2026-12-04T04:00:00Z"},
             "daily":[{"date":"2026-12-03","bytes":1100000},{"date":"2026-12-04","bytes":1162804}],
             "disk_free_percent":79,"checked_at":"2026-12-04T12:00:00Z"}""",
         )
@@ -28,6 +29,15 @@ class BackupStatusTest {
         assertEquals("Stored on server", s.storageLabel)
         assertEquals(listOf("2026-12-03" to 1_100_000L, "2026-12-04" to 1_162_804L), s.daily)
         assertEquals(79, s.diskFreePercent)
+        assertEquals("ok", s.offsiteState)
+        assertEquals(Instant.parse("2026-12-04T04:00:00Z"), s.offsiteLastSync)
+    }
+
+    @Test
+    fun legacyOffsiteFlagMeansNotSetUp() {
+        val s = parseBackupStatus(JSONObject("""{"health":"healthy","offsite":false}"""))
+        assertEquals("not_configured", s.offsiteState)
+        assertNull(s.offsiteLastSync)
     }
 
     @Test

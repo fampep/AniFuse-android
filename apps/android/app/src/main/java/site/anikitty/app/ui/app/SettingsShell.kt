@@ -22,6 +22,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -968,11 +969,13 @@ internal fun SettingsFeed(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
                                     .padding(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 SpaceChip("AniList", selected = false) { page = "account" }
                                 SpaceChip("Security", selected = false) { page = "security" }
+                                SpaceChip("Account & data", selected = false) { page = "accountdata" }
                                 SpaceChip("Devices", selected = false) { page = "devices" }
                                 SpaceChip("Data report", selected = false) { page = "data" }
                             }
@@ -1048,6 +1051,20 @@ internal fun SettingsFeed(
                                 accountApi = accountApi,
                                 bannerUrl = aniListAuth.bannerUrl,
                                 onOpenDevices = { page = "devices" },
+                                onBack = { page = "hub" },
+                            )
+                        }
+                    }
+                }
+                "accountdata" -> {
+                    if (accountApi != null) {
+                        item(key = "account-data") {
+                            AccountDataPage(
+                                accountApi = accountApi,
+                                accountSync = accountSync,
+                                signedIn = !accountStore?.sessionToken.isNullOrBlank(),
+                                bannerUrl = aniListAuth.bannerUrl,
+                                onExport = { page = "data" },
                                 onBack = { page = "hub" },
                             )
                         }

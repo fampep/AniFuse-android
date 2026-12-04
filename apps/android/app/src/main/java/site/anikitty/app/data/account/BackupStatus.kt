@@ -18,10 +18,18 @@ data class BackupStatusDto(
     val storageLabel: String,
     val daily: List<Pair<String, Long>>,
     val diskFreePercent: Int?,
+    /** Proton Drive copy: ok, failed or not_configured. */
+    val offsiteState: String = "not_configured",
+    val offsiteLastSync: Instant? = null,
 )
 
 internal fun parseBackupStatus(json: JSONObject): BackupStatusDto {
     val daily = json.optJSONArray("daily")
+    // Older servers sent `offsite: false`; treat anything but an object as not set up.
+    val offsite = json.optJSONObject("offsite")
+    val offsiteState = offsite?.optString("state")?.takeIf { it == "ok" || it == "failed" } ?: "not_configured"
+    val offsiteSync = offsite?.optString("last_sync")?.takeIf { it.isNotBlank() && it != "null" }
+        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
     return BackupStatusDto(
         health = json.optString("health").ifBlank { "unknown" },
         lastBackupAt = json.optString("last_backup_at").takeIf { it.isNotBlank() && it != "null" }
@@ -44,6 +52,8 @@ internal fun parseBackupStatus(json: JSONObject): BackupStatusDto {
         } else {
             json.optInt("disk_free_percent")
         },
+        offsiteState = offsiteState,
+        offsiteLastSync = offsiteSync,
     )
 }
 

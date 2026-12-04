@@ -59,7 +59,7 @@ internal fun CrashReportsCard(modifier: Modifier = Modifier) {
     ) {
         Text(
             "PRIVACY",
-            style = KittyType.section,
+            style = KittyType.label,
             color = KittyMono.Silver,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
