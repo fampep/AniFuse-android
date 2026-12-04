@@ -88,6 +88,8 @@ class AccountStore(context: Context) {
     }
 
     fun saveSession(token: String, user: AccountUser) {
+        // Levels are per account; another sign-in must not show the last one's.
+        if (prefs.getLong(KEY_ID, 0L) != user.id) AccountLevels.reset()
         prefs.edit()
             .putString(KEY_TOKEN, token)
             .putLong(KEY_ID, user.id)
@@ -113,6 +115,7 @@ class AccountStore(context: Context) {
     }
 
     fun clear() {
+        AccountLevels.reset()
         prefs.edit().clear().apply()
     }
 

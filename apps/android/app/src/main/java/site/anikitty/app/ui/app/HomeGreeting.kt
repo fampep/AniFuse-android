@@ -66,6 +66,27 @@ internal fun HomeGreeting(
     line: String,
     onSurprise: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    level: site.anikitty.app.data.account.LevelDto? = null,
+    onLevel: () -> Unit = {},
+) {
+    Column(modifier.fillMaxWidth()) {
+        HomeGreetingRow(greeting, line, onSurprise, Modifier)
+        if (level != null) {
+            HomeLevelChip(
+                level = level,
+                onClick = onLevel,
+                modifier = Modifier.padding(start = KittySpace.md, bottom = KittySpace.smd),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeGreetingRow(
+    greeting: String,
+    line: String,
+    onSurprise: (() -> Unit)?,
+    modifier: Modifier,
 ) {
     val palette = LocalKittyPalette.current
     val pill = RoundedCornerShape(KittyRadius.pill)

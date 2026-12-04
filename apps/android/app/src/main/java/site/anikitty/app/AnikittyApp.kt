@@ -147,6 +147,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             aniListAuth,
             AccountOfflineQueue(this),
         )
+        site.anikitty.app.data.account.AccountLevels.install(this, accountApi, accountStore)
         anifuseStore = AnifuseApiStore(this)
         anifuseApi = AnifuseApi(anifuseStore, java.io.File(filesDir, "anifuse-cache"))
         streamServers = ServerCatalog(this, anifuseStore, database)

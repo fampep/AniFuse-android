@@ -1000,9 +1000,11 @@ fun LocalFirstApp(
     LaunchedEffect(accountStore?.sessionToken) {
         if (accountStore?.signedIn != true || accountSync == null) return@LaunchedEffect
         runCatching { accountSync.pullFirst() }
+        site.anikitty.app.data.account.AccountLevels.syncNow()
         while (true) {
             delay(3 * 60_000L)
             runCatching { accountSync.pushAndPull() }
+            site.anikitty.app.data.account.AccountLevels.scheduleFlush()
         }
     }
 
@@ -2054,6 +2056,8 @@ fun LocalFirstApp(
             var reportInFlight by remember(current.anime.id, current.episode) { mutableStateOf(false) }
             // Local frontier already moved for this episode, and AniList still needs the same count.
             var localMarked by remember(current.anime.id, current.episode) { mutableStateOf(false) }
+            // Real playback time for XP; seeks and scrubs do not count.
+            val watchMeter = remember(current.anime.id, current.episode) { site.anikitty.app.data.account.WatchMeter() }
             val warmEpisode: suspend (Int) -> Unit = { episodeNumber ->
                 // Captions race the CDN resolve so autoplay opens with dialogue ready.
                 coroutineScope {
@@ -2271,6 +2275,15 @@ fun LocalFirstApp(
                     }
                 },
                 onProgress = { pos, dur, skip ->
+                    if (!demo && !isolated(current.anime.id)) {
+                        val before = watchMeter.watchedMs
+                        watchMeter.sample(pos, System.currentTimeMillis())
+                        site.anikitty.app.data.account.AccountLevels.addWatched(
+                            current.anime.id.toLong(),
+                            current.episode,
+                            watchMeter.watchedMs - before,
+                        )
+                    }
                     if (!isolated(current.anime.id)) scope.launch {
                         val existing = historyWrite.withLock {
                             val row = historyDao.get(current.anime.id)
@@ -2314,6 +2327,16 @@ fun LocalFirstApp(
                                         AutoMarkDecision.RetryPush -> current.episode
                                         AutoMarkDecision.MarkLocal ->
                                             historyDao.markEpisode(current.anime, current.episode)
+                                                ?.also {
+                                                    if (!demo) {
+                                                        site.anikitty.app.data.account.AccountLevels.episodeFinished(
+                                                            mediaId = current.anime.id.toLong(),
+                                                            episode = current.episode,
+                                                            durationMs = dur,
+                                                            totalEpisodes = current.anime.episodes,
+                                                        )
+                                                    }
+                                                }
                                     }
                                 }
                                 if (completed != null) localMarked = true
@@ -2698,6 +2721,7 @@ fun LocalFirstApp(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        if (!demo) LevelMomentHost(suppressed = television || screen is Screen.Player)
     }
     }
     }
@@ -3392,6 +3416,8 @@ private fun HomeFeed(
                                     ),
                                     line = homeGreetingLine(continueWatching.size, airingToday.size),
                                     onSurprise = shuffleCatalog.takeIf { trending.isNotEmpty() || seasonal.isNotEmpty() },
+                                    level = rememberLevel(),
+                                    onLevel = onOpenAccount,
                                 )
                             }
                             if (showHero) {
@@ -4295,6 +4321,7 @@ private fun TitleDetailScreen(
             // Pending after drain is offline success — SYNC · N owns it.
             // Never roll stars back on a network miss.
             aniListSync.pushScore(detail.id, nextScore)
+            if (nextScore > 0) site.anikitty.app.data.account.AccountLevels.rated(detail.id.toLong(), nextScore)
             listBusy = false
         }
     }
