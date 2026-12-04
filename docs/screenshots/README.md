@@ -1,5 +1,30 @@
 # Screenshots
 
+## CI renders (current)
+
+`framed/` holds the shots the project README uses. They are real renders of
+the app's Compose screens, not mock-ups and not emulator captures:
+
+- Made in Forgejo Actions by the **Screenshots** workflow
+  (`.forgejo/workflows/screenshots.yml` on the `feature/screenshot-renders`
+  branch, PR "Screenshot renders (do not merge yet)").
+- Robolectric (native graphics) + Roborazzi, phone canvas `w384dp-h832dp`,
+  night theme, xxhdpi (1152 × 2496 px; the player is the same phone turned
+  sideways).
+- The app runs in its built-in demo mode with a local fixture server and no
+  internet. Artwork is the bundled placeholder art; titles, people, comments
+  and numbers are sample data. Extension rows use neutral placeholder names
+  (Source One, Source Two, ...).
+- The video surface is a TextureView, which Robolectric can't draw, so the
+  picture area in the player shots is black.
+- `framed/` adds a plain black phone outline around each render
+  (transparent outside the frame).
+
+Re-run: Actions → Screenshots → Run workflow, then download the
+`screenshots` artifact.
+
+## Older emulator captures
+
 Raw captures live in `raw/`. The PNGs next to this file are the same shots
 composited onto Google's Pixel 8 device art (2× supersampled, system nav
 cropped, soft contact shadow).

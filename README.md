@@ -40,17 +40,15 @@
 > Code, issues, PRs, Actions, and APK releases live on Forgejo. The marketing/download page is `anikitty.moe`. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="AniFuse Home on Pixel 8" width="220">
+  <img src="docs/screenshots/framed/home.png" alt="AniFuse Home screen" width="200">
   &nbsp;
-  <img src="docs/screenshots/title.png" alt="AniFuse Title page on Pixel 8" width="220">
+  <img src="docs/screenshots/framed/title.png" alt="AniFuse title page" width="200">
   &nbsp;
-  <img src="docs/screenshots/player.png" alt="AniFuse Player on Pixel 8" width="220">
+  <img src="docs/screenshots/framed/watch.png" alt="AniFuse watch page with the player on top" width="200">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/library.png" alt="AniFuse Library on Pixel 8" width="220">
-  &nbsp;
-  <img src="docs/screenshots/profile.png" alt="AniFuse Profile on Pixel 8" width="220">
+  <img src="docs/screenshots/framed/player.png" alt="AniFuse fullscreen player in landscape" width="616">
 </p>
 
 > [!WARNING]
@@ -96,7 +94,25 @@ Inside the app: **Profile → App** → Stable or Dev. A newer build on the chan
 
 ## Screens
 
-Pixel 8 device frames of the current monochrome glass UI (night theme, public catalog). Capture notes: [`docs/screenshots/README.md`](docs/screenshots/README.md).
+Real renders of the app's own Compose screens, made in Forgejo Actions with Robolectric + Roborazzi on a phone-sized canvas (384 × 832 dp, night theme). They use the built-in demo library, so the artwork is placeholder art and every title, name and number is sample data. Extension names are neutral placeholders. How they are made: [`docs/screenshots/README.md`](docs/screenshots/README.md).
+
+<p align="center">
+  <img src="docs/screenshots/framed/library.png" alt="AniFuse Library with list tabs and saved titles" width="180">
+  &nbsp;
+  <img src="docs/screenshots/framed/comments.png" alt="AniFuse comments under an episode with reply threads" width="180">
+  &nbsp;
+  <img src="docs/screenshots/framed/rooms.png" alt="AniFuse Rooms with a live community room and title rooms" width="180">
+  &nbsp;
+  <img src="docs/screenshots/framed/profile.png" alt="AniFuse Profile with the account card and live pulse" width="180">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/framed/settings.png" alt="AniFuse Settings hub" width="180">
+  &nbsp;
+  <img src="docs/screenshots/framed/extensions.png" alt="AniFuse Extensions order with one row mid-drag" width="180">
+  &nbsp;
+  <img src="docs/screenshots/framed/login.png" alt="AniFuse sign-in screen" width="180">
+</p>
 
 | Screen | What you get |
 | --- | --- |
@@ -110,6 +126,16 @@ Pixel 8 device frames of the current monochrome glass UI (night theme, public ca
 | **Player** | Media3 — Source / Quality / Audio card, failover, PiP, Cast |
 | **Library** | Week goal, AniList lists, continue row |
 | **Profile** | AniFuse account, GIF avatar/banner/bio editor, device list with IPs, stats, settings hub |
+
+### App layout
+
+The floating dock (Home, Discover, Search, Chat, Library, Profile) is the root. Everything else opens on top of it.
+
+| Flow | Path |
+| --- | --- |
+| **Watch** | Home → tap a poster → Title → Watch EP → watch page (player on top, episodes and comments below) → rotate for the fullscreen player. Library is one dock tab away. |
+| **Social** | Title → scroll to Comments (reply threads per episode) → Join room → Rooms (community room plus one room per title, unread counts). |
+| **Customise** | Sign in → Profile tab (account, live pulse, top genres, activity) → Settings hub → Extensions (drag to set lookup order). |
 
 ---
 
