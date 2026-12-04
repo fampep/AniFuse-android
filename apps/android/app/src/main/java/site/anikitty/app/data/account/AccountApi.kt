@@ -286,6 +286,47 @@ internal fun roomSocketUrl(origin: String, roomId: String, token: String): Strin
     }
 }
 
+/** `/v1/login` answered "password ok, now a code" for a 2FA account. */
+class TwoFactorRequiredException(val challengeToken: String) : Exception("Enter the code from your authenticator app")
+
+data class TwoFactorStatusDto(val enabled: Boolean, val pending: Boolean, val backupCodesLeft: Int)
+
+data class TwoFactorSetupDto(
+    val secret: String,
+    val otpauthUri: String,
+    val label: String,
+    val digits: Int,
+    val period: Int,
+)
+
+internal fun parseLoginChallenge(json: JSONObject): String? =
+    if (json.optBoolean("two_factor_required")) json.optStringOrNull("challenge_token") else null
+
+internal fun parseTwoFactorStatus(json: JSONObject) = TwoFactorStatusDto(
+    enabled = json.optBoolean("enabled"),
+    pending = json.optBoolean("pending"),
+    backupCodesLeft = json.optInt("backup_codes_left"),
+)
+
+internal fun parseTwoFactorSetup(json: JSONObject) = TwoFactorSetupDto(
+    secret = json.getString("secret"),
+    otpauthUri = json.getString("otpauth_uri"),
+    label = json.optString("label"),
+    digits = json.optInt("digits", 6),
+    period = json.optInt("period", 30),
+)
+
+internal fun parseBackupCodes(json: JSONObject): List<String> {
+    val arr = json.optJSONArray("backup_codes") ?: return emptyList()
+    return (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+}
+
+/** Digits only, at most six — what a paste or SMS-style autofill leaves after cleanup. */
+internal fun otpDigits(raw: String, length: Int = 6): String = raw.filter { it in '0'..'9' }.take(length)
+
+/** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP" for typing it in by hand. */
+internal fun groupSetupKey(secret: String): String = secret.uppercase().filter { it.isLetterOrDigit() }.chunked(4).joinToString(" ")
+
 class AccountApi(
     private val origin: String = ACCOUNT_API_ORIGIN,
 ) {
@@ -315,8 +356,42 @@ class AccountApi(
                 .put("email", email.trim())
                 .put("password", password)
             val json = postJson("/v1/login", body, token = null)
+            // Accounts with 2FA get a short-lived challenge instead of a token.
+            parseLoginChallenge(json)?.let { throw TwoFactorRequiredException(it) }
             parseAuth(json)
         }
+
+    /** Second login step: a 6-digit TOTP code or a backup code. */
+    suspend fun loginTwoFactor(challengeToken: String, code: String, backup: Boolean): Pair<String, AccountUser> =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("challenge_token", challengeToken)
+            if (backup) body.put("backup_code", code.trim()) else body.put("code", otpDigits(code))
+            parseAuth(postJson("/v1/login/2fa", body, token = null))
+        }
+
+    suspend fun twoFactorStatus(token: String): TwoFactorStatusDto = withContext(Dispatchers.IO) {
+        parseTwoFactorStatus(getJson("/v1/me/2fa", token))
+    }
+
+    /** Starts setup: a fresh pending secret (2FA stays off until [confirmTwoFactor]). */
+    suspend fun setupTwoFactor(token: String): TwoFactorSetupDto = withContext(Dispatchers.IO) {
+        parseTwoFactorSetup(postJson("/v1/me/2fa/setup", JSONObject(), token))
+    }
+
+    /** Turns 2FA on; returns the 10 backup codes (shown once). */
+    suspend fun confirmTwoFactor(token: String, code: String): List<String> = withContext(Dispatchers.IO) {
+        parseBackupCodes(postJson("/v1/me/2fa/confirm", JSONObject().put("code", otpDigits(code)), token))
+    }
+
+    /** Turning 2FA off needs the password and a TOTP or backup code. */
+    suspend fun disableTwoFactor(token: String, password: String, code: String) = withContext(Dispatchers.IO) {
+        postJson("/v1/me/2fa/disable", JSONObject().put("password", password).put("code", code.trim()), token)
+        Unit
+    }
+
+    suspend fun regenerateBackupCodes(token: String, code: String): List<String> = withContext(Dispatchers.IO) {
+        parseBackupCodes(postJson("/v1/me/2fa/backup-codes", JSONObject().put("code", code.trim()), token))
+    }
 
     suspend fun logout(token: String) = withContext(Dispatchers.IO) {
         runCatching { postJson("/v1/logout", JSONObject(), token) }

@@ -28,8 +28,9 @@ class PlayerStageTest {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             playerRequestedOrientation(television = true, theater = true),
         )
+        // Phone split watch page stays portrait until fullscreen (14062d9).
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
             playerRequestedOrientation(television = false, theater = false),
         )
         assertEquals(
