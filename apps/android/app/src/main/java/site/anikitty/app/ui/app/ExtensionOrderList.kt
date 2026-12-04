@@ -1,0 +1,547 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.app
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import site.anikitty.app.ui.components.ExtensionIcon
+import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.KittySurfaces
+import site.anikitty.app.ui.theme.prefersReducedMotion
+
+/** Lazy item key for one reorderable extension row. */
+internal fun extensionRowKey(id: String): String = "ext-row-$id"
+
+private const val ROW_KEY_PREFIX = "ext-row-"
+
+/**
+ * Drag state for the extension rows that live directly in the settings page's
+ * LazyColumn. The dragged row is translated to follow the finger in viewport
+ * coordinates, so reorders and edge auto-scroll never make it jump. Swaps are
+ * reported to the caller as (draggedId, targetId); the caller owns the list.
+ */
+@Stable
+internal class ExtensionDragState(
+    private val listState: LazyListState,
+    private val scope: CoroutineScope,
+    private val edgeZonePx: Float,
+    private val onSwap: (draggedId: String, targetId: String) -> Unit,
+    private val onCommit: () -> Unit,
+    private val onHaptic: (KittyHaptics.Kind) -> Unit,
+) {
+    var draggingId by mutableStateOf<String?>(null)
+        private set
+
+    private var startOffset by mutableFloatStateOf(0f)
+    private var delta by mutableFloatStateOf(0f)
+    private var autoScroll: Job? = null
+
+    /** Visible key order right after the last swap; no second swap until the layout reflects it. */
+    private var swappedAtOrder: List<Any>? = null
+
+    fun start(id: String) {
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == extensionRowKey(id) } ?: return
+        draggingId = id
+        swappedAtOrder = null
+        startOffset = info.offset.toFloat()
+        delta = 0f
+        onHaptic(KittyHaptics.Kind.Confirm)
+        autoScroll?.cancel()
+        autoScroll = scope.launch {
+            while (isActive && draggingId != null) {
+                val speed = edgeSpeed()
+                if (speed != 0f) listState.scrollBy(speed)
+                checkSwap()
+                delay(16)
+            }
+        }
+    }
+
+    fun dragBy(dy: Float) {
+        if (draggingId == null) return
+        delta += dy
+        checkSwap()
+    }
+
+    fun end() {
+        if (draggingId == null) return
+        draggingId = null
+        autoScroll?.cancel()
+        autoScroll = null
+        onHaptic(KittyHaptics.Kind.Tick)
+        onCommit()
+    }
+
+    /** Pixels the dragged row sits away from its list slot, for graphicsLayer. */
+    fun translationFor(id: String): Float {
+        if (draggingId != id) return 0f
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == extensionRowKey(id) }
+            ?: return 0f
+        return startOffset + delta - info.offset
+    }
+
+    private fun edgeSpeed(): Float {
+        val id = draggingId ?: return 0f
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == extensionRowKey(id) }
+            ?: return 0f
+        val layout = listState.layoutInfo
+        val top = startOffset + delta
+        val bottom = top + info.size
+        val nearTop = (layout.viewportStartOffset + edgeZonePx) - top
+        val nearBottom = bottom - (layout.viewportEndOffset - edgeZonePx)
+        return when {
+            nearTop > 0f -> -(nearTop / edgeZonePx).coerceAtMost(1f) * MAX_SCROLL_PX
+            nearBottom > 0f -> (nearBottom / edgeZonePx).coerceAtMost(1f) * MAX_SCROLL_PX
+            else -> 0f
+        }
+    }
+
+    private fun checkSwap() {
+        val id = draggingId ?: return
+        val items = listState.layoutInfo.visibleItemsInfo
+        if (items.map { it.key } == swappedAtOrder) return
+        val dragged = items.firstOrNull { it.key == extensionRowKey(id) } ?: return
+        val center = startOffset + delta + dragged.size / 2f
+        val target = items.firstOrNull { item ->
+            val key = item.key as? String
+            key != null && key.startsWith(ROW_KEY_PREFIX) && key != extensionRowKey(id) &&
+                center >= item.offset && center <= item.offset + item.size
+        } ?: return
+        swappedAtOrder = items.map { it.key }
+        onSwap(id, (target.key as String).removePrefix(ROW_KEY_PREFIX))
+        onHaptic(KittyHaptics.Kind.Tick)
+    }
+
+    private companion object {
+        const val MAX_SCROLL_PX = 22f
+    }
+}
+
+@Composable
+internal fun rememberExtensionDragState(
+    listState: LazyListState,
+    onSwap: (draggedId: String, targetId: String) -> Unit,
+    onCommit: () -> Unit,
+): ExtensionDragState {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val view = LocalView.current
+    val edge = with(LocalDensity.current) { 72.dp.toPx() }
+    val swap = androidx.compose.runtime.rememberUpdatedState(onSwap)
+    val commit = androidx.compose.runtime.rememberUpdatedState(onCommit)
+    return remember(listState) {
+        ExtensionDragState(
+            listState = listState,
+            scope = scope,
+            edgeZonePx = edge,
+            onSwap = { a, b -> swap.value(a, b) },
+            onCommit = { commit.value() },
+            onHaptic = { KittyHaptics.perform(view, it) },
+        )
+    }
+}
+
+/** What the page really knows about a source. Never a per-title guess. */
+internal enum class ExtensionHealth { Healthy, Unreachable, Off }
+
+/**
+ * One numbered, draggable extension card (extensions.jpg concept): grey
+ * priority number, thumbnail, name, a status line from real provider health,
+ * a monochrome toggle and a six-dot drag handle. Long-press anywhere or drag
+ * the handle. TalkBack gets Move up / Move down actions.
+ */
+@Composable
+internal fun ExtensionOrderRow(
+    id: String,
+    name: String,
+    iconUrl: String?,
+    kind: String,
+    version: String?,
+    position: Int,
+    count: Int,
+    health: ExtensionHealth,
+    drag: ExtensionDragState,
+    dragEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
+    onUninstall: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val reduced = prefersReducedMotion()
+    val dragging = drag.draggingId == id
+    val enabled = health != ExtensionHealth.Off
+    val shape = RoundedCornerShape(6.dp)
+    val lift by animateFloatAsState(
+        targetValue = if (dragging && !reduced) 1.03f else 1f,
+        animationSpec = if (reduced) snap() else KittySpring.press(),
+        label = "extLift",
+    )
+    val outline by animateColorAsState(
+        targetValue = if (dragging) KittyMono.White else KittyMono.Line,
+        animationSpec = if (reduced) snap() else tween(120),
+        label = "extOutline",
+    )
+    val statusText = when (health) {
+        ExtensionHealth.Healthy -> "Healthy"
+        ExtensionHealth.Unreachable -> "Unreachable"
+        ExtensionHealth.Off -> "Off"
+    }
+    val actions = buildList {
+        if (onMoveUp != null) add(CustomAccessibilityAction("Move up") { onMoveUp(); true })
+        if (onMoveDown != null) add(CustomAccessibilityAction("Move down") { onMoveDown(); true })
+        if (onUninstall != null) add(CustomAccessibilityAction("Uninstall") { onUninstall(); true })
+    }
+    // Outer box is the slot. While lifted it shows the dashed drop marker.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .zIndex(if (dragging) 1f else 0f)
+            .drawBehind {
+                if (dragging) {
+                    drawRoundRect(
+                        color = KittyMono.Ash,
+                        cornerRadius = CornerRadius(6.dp.toPx()),
+                        style = Stroke(
+                            width = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                        ),
+                        size = Size(size.width, size.height),
+                    )
+                }
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = drag.translationFor(id)
+                    scaleX = lift
+                    scaleY = lift
+                }
+                .clip(shape)
+                .background(if (dragging) KittySurfaces.raised else KittySurfaces.card)
+                .border(1.dp, outline, shape)
+                .then(
+                    if (dragEnabled) {
+                        Modifier.pointerInput(id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { drag.start(id) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    drag.dragBy(amount.y)
+                                },
+                                onDragEnd = { drag.end() },
+                                onDragCancel = { drag.end() },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "$name, $kind, $statusText"
+                    stateDescription = "Position $position of $count"
+                    customActions = actions
+                }
+                .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (enabled) 1f else 0.4f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    position.toString(),
+                    color = if (position <= 5) KittyMono.White else KittyMono.Silver,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 18.sp,
+                    modifier = Modifier.width(28.dp),
+                )
+                ExtensionIcon(iconUrl = iconUrl, contentDescription = null, size = 48.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp, end = 8.dp),
+                ) {
+                    Text(
+                        name,
+                        color = KittyMono.White,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusDot(filled = health == ExtensionHealth.Healthy)
+                        Text(
+                            listOfNotNull(statusText, kind, version?.let { "v$it" }).joinToString(" · "),
+                            color = KittyMono.Silver,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    if (onUninstall != null) {
+                        Text(
+                            "Uninstall",
+                            color = KittyMono.Ash,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .spacePress(onUninstall)
+                                .padding(vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            MonoSwitch(checked = enabled, onCheckedChange = onToggle)
+            DragHandle(
+                enabled = dragEnabled,
+                onDragStart = { drag.start(id) },
+                onDrag = { drag.dragBy(it) },
+                onDragEnd = { drag.end() },
+            )
+        }
+    }
+}
+
+/** Fixed last row for the hosted fallback. It is always checked after every other source. */
+@Composable
+internal fun ExtensionFallbackRow(name: String, iconUrl: String?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .clip(shape)
+            .background(KittySurfaces.card)
+            .border(1.dp, KittyMono.Line, shape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$name, fallback, always checked last"
+            }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(28.dp))
+        ExtensionIcon(iconUrl = iconUrl, contentDescription = null, size = 48.dp)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(name, color = KittyMono.White, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(
+                "Fallback · always checked last",
+                color = KittyMono.Silver,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusDot(filled: Boolean) {
+    Box(
+        Modifier
+            .size(10.dp)
+            .clip(CircleShape)
+            .then(
+                if (filled) {
+                    Modifier.background(KittyMono.White)
+                } else {
+                    Modifier.border(1.5.dp, KittyMono.Silver, CircleShape)
+                },
+            ),
+    )
+}
+
+/** Monochrome toggle: white track and black knob when on, #292929 track and grey knob when off. */
+@Composable
+private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val reduced = prefersReducedMotion()
+    val view = LocalView.current
+    val knobX by animateDpAsState(
+        targetValue = if (checked) 22.dp else 0.dp,
+        animationSpec = if (reduced) snap() else KittySpring.toggle(),
+        label = "monoKnob",
+    )
+    val track by animateColorAsState(
+        targetValue = if (checked) KittyMono.White else KittyMono.Line,
+        animationSpec = if (reduced) snap() else tween(160),
+        label = "monoTrack",
+    )
+    val knob by animateColorAsState(
+        targetValue = if (checked) KittyMono.Black else KittyMono.Silver,
+        animationSpec = if (reduced) snap() else tween(160),
+        label = "monoKnobColor",
+    )
+    Box(
+        modifier = Modifier
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onValueChange = {
+                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                    onCheckedChange(it)
+                },
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .size(width = 52.dp, height = 30.dp)
+            .clip(CircleShape)
+            .background(track)
+            .padding(4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .offset(x = knobX)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(knob),
+        )
+    }
+}
+
+/** Six-dot grip. Dragging it starts the reorder at once, no long-press needed. */
+@Composable
+private fun DragHandle(
+    enabled: Boolean,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 44.dp, height = 48.dp)
+            .alpha(if (enabled) 1f else 0.3f)
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                onDrag(amount.y)
+                            },
+                            onDragEnd = onDragEnd,
+                            onDragCancel = onDragEnd,
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(width = 14.dp, height = 22.dp)) {
+            val r = 1.8.dp.toPx()
+            val xs = listOf(size.width * 0.18f, size.width * 0.82f)
+            val ys = listOf(size.height * 0.1f, size.height * 0.5f, size.height * 0.9f)
+            for (x in xs) for (y in ys) drawCircle(Color(0xFFA1A1A1), radius = r, center = Offset(x, y))
+        }
+    }
+}
+
+/** White "Add extension" pill from the concept. */
+@Composable
+internal fun AddExtensionPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(56.dp)
+            .spacePress(onClick)
+            .clip(RoundedCornerShape(999.dp))
+            .background(KittyMono.White),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Add extension", color = KittyMono.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+    }
+}
+
+/** Quiet text action under the pill. */
+@Composable
+internal fun ExtensionTextAction(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = KittyMono.Silver,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        modifier = Modifier
+            .spacePress(onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+

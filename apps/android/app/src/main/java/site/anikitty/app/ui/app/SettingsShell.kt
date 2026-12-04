@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -804,7 +805,6 @@ internal fun SettingsFeed(
     // linkTick bumps after save/clear so Compose re-reads prefs-backed isLinked.
     val isLinked = linkTick.let { aniListAuth.isLinked }
     var page by rememberSaveable { mutableStateOf("hub") }
-    var extensionQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(openAccountTick) {
         if (openAccountTick > 0) page = "account"
     }
@@ -844,6 +844,22 @@ internal fun SettingsFeed(
             }
         }.distinctBy { it.id }
     }
+    // Lookup order. Until the user drags something, today's implicit order shows.
+    val savedOrder by catalog.extensions.order.collectAsState()
+    val customOrder by catalog.extensions.customOrder.collectAsState()
+    val reorderRows = remember(sourceRows) { sourceRows.filter { it.id != catalog.anifuseExtensionId } }
+    val fallbackRow = remember(sourceRows) { sourceRows.firstOrNull { it.id == catalog.anifuseExtensionId } }
+    val rowById = remember(reorderRows) { reorderRows.associateBy { it.id } }
+    val baseIds = remember(reorderRows, savedOrder, customOrder) {
+        site.anikitty.app.data.extensions.mergeSourceOrder(
+            if (customOrder) savedOrder else emptyList(),
+            reorderRows.map { it.id },
+        )
+    }
+    // Live order while a drag is in flight; cleared once the saved order catches up.
+    var dragIds by remember { mutableStateOf<List<String>?>(null) }
+    val shownIds = dragIds ?: baseIds
+    LaunchedEffect(baseIds) { if (dragIds == baseIds) dragIds = null }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -861,11 +877,36 @@ internal fun SettingsFeed(
             },
             label = "settingsPage",
         ) { current ->
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val extDrag = rememberExtensionDragState(
+            listState = listState,
+            onSwap = { dragged, target ->
+                val cur = dragIds ?: baseIds
+                val from = cur.indexOf(dragged)
+                val to = cur.indexOf(target)
+                if (from >= 0 && to >= 0) {
+                    dragIds = site.anikitty.app.data.extensions.moveSource(cur, from, to)
+                }
+            },
+            onCommit = {
+                val next = dragIds
+                if (next != null && next != baseIds) {
+                    catalog.setSourceOrder(next)
+                    val lead = next.firstOrNull { catalog.extensions.isEnabled(it) }
+                    extensionStatus = lead?.let { id ->
+                        "${rowById[id]?.name ?: id} is checked first"
+                    }
+                } else {
+                    dragIds = null
+                }
+            },
+        )
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
         LazyColumn(
+            state = listState,
             modifier = if (television && current != "hub") {
                 Modifier
                     .widthIn(max = 720.dp)
@@ -1120,23 +1161,10 @@ internal fun SettingsFeed(
                     item { HomeLayoutSettings(homeLayout) }
                 }
                 "sources" -> {
-                    // Extensions page after the approved preview. Display only: the
-                    // rows, toggles, select and uninstall call the same catalog APIs.
-                    val enabledCount = sourceRows.count { catalog.extensions.isEnabled(it.id) }
-                    val coldCount = sourceRows.count { server ->
-                        catalog.extensions.isEnabled(server.id) &&
-                            (server.id.lowercase() in coldKeys || server.name.trim().lowercase() in coldKeys)
-                    }
-                    val healthyCount = enabledCount - coldCount
-                    val needle = extensionQuery.trim()
-                    val shownRows = if (needle.isEmpty()) {
-                        sourceRows
-                    } else {
-                        sourceRows.filter { it.name.contains(needle, ignoreCase = true) }
-                    }
+                    // extensions.jpg concept: numbered hairline rows the user drags into
+                    // lookup order. Top is checked first. Status comes from real provider
+                    // health; there is no per-title availability on this page.
                     item(key = "ext-header") {
-                        // extensions.jpg: back arrow, 26sp Bold title at 54dp,
-                        // 15sp #A1A1A1 count line under it.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1157,135 +1185,118 @@ internal fun SettingsFeed(
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
-                            Column(modifier = Modifier.padding(start = 2.dp, top = 6.dp)) {
-                                Text(
-                                    "Extensions",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 26.sp,
-                                    lineHeight = 32.sp,
-                                    letterSpacing = (-0.4).sp,
-                                )
-                                Text(
-                                    "${sourceRows.size} installed · $healthyCount healthy",
-                                    color = KittyMono.Silver,
-                                    fontSize = 15.sp,
-                                    lineHeight = 20.sp,
-                                )
-                            }
-                        }
-                    }
-                    item(key = "ext-search") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ExtensionSearchField(extensionQuery) { extensionQuery = it }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ExtensionTab("Installed", selected = true, modifier = Modifier.weight(1f)) {}
-                                ExtensionTab("Available", selected = false, modifier = Modifier.weight(1f)) {
-                                    onOpenStore()
-                                }
-                            }
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp)
-                                    .height(1.dp)
-                                    .background(KittyMono.Line),
+                            Text(
+                                "Extensions",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 26.sp,
+                                lineHeight = 32.sp,
+                                letterSpacing = (-0.4).sp,
+                                modifier = Modifier.padding(start = 2.dp, top = 8.dp),
                             )
                         }
                     }
-                    item(key = "ext-stats") {
-                        // 92dp stats card: 24dp outline glyph, 28sp Bold value,
-                        // 15sp #A1A1A1 label, #292929 dividers, 6dp radius.
-                        val shape = RoundedCornerShape(6.dp)
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 14.dp)
-                                .fillMaxWidth()
-                                .clip(shape)
-                                .background(KittySurfaces.card)
-                                .border(1.dp, KittyMono.Line, shape)
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExtensionStat(Icons.Outlined.Layers, sourceRows.size.toString(), "Installed")
-                            StatDivider()
-                            ExtensionStat(Icons.Outlined.VerifiedUser, healthyCount.toString(), "Healthy")
-                            StatDivider()
-                            ExtensionStat(Icons.Outlined.ToggleOff, (sourceRows.size - enabledCount).toString(), "Off")
-                        }
+                    item(key = "ext-intro") {
+                        Text(
+                            "Drag to set lookup order. Top is checked first.",
+                            color = KittyMono.Silver,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                        )
                     }
                     if (extensionStatus != null) {
                         item(key = "ext-status") {
                             SpaceStatusChip(extensionStatus!!)
                         }
                     }
-                    item(key = "ext-list") {
-                        if (shownRows.isEmpty()) {
+                    if (shownIds.isEmpty()) {
+                        item(key = "ext-empty") {
                             site.anikitty.app.ui.components.KittyEmptyState(
-                                title = if (needle.isEmpty()) "No extensions yet" else "No match for “$needle”",
+                                title = "No extensions yet",
                                 body = "Installed extensions and live sites show up here.",
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 actionLabel = "Open the store",
                                 onAction = onOpenStore,
                             )
-                        } else {
-                            SettingsGroup(title = "Installed") {
-                                shownRows.forEachIndexed { index, server ->
-                                    if (index > 0) SettingsDivider()
-                                    val manifest = installedExt.firstOrNull { it.id == server.id }
-                                    val isExtension = manifest != null
-                                    val isBundled = server.id in catalog.bundledSiteIds
-                                    val isEnabled = catalog.extensions.isEnabled(server.id)
-                                    val cold = server.id.lowercase() in coldKeys ||
-                                        server.name.trim().lowercase() in coldKeys
-                                    ExtensionRow(
-                                        server = server,
-                                        version = manifest?.version,
-                                        kind = when {
-                                            isBundled -> "Live site"
-                                            isExtension -> "Extension"
-                                            else -> "Source"
-                                        },
-                                        active = server.id == selectedId && isEnabled,
-                                        enabled = isEnabled,
-                                        cold = cold,
-                                        toggleable = isBundled || isExtension,
-                                        onSelect = { if (isEnabled) catalog.select(server.id) },
-                                        onToggle = { enabled ->
-                                            catalog.extensions.setEnabled(server.id, enabled)
-                                            extensionStatus = if (enabled) {
-                                                "${server.name} is back in the failover chain"
-                                            } else {
-                                                "${server.name} won't be used until you enable it again"
-                                            }
-                                        },
-                                        onUninstall = if (isExtension) {
-                                            {
-                                                catalog.uninstallExtension(server.id)
-                                                extensionStatus = "Removed ${server.name}"
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
+                        }
+                    }
+                    itemsIndexed(shownIds, key = { _, id -> extensionRowKey(id) }) { index, id ->
+                        val server = rowById[id] ?: return@itemsIndexed
+                        val manifest = installedExt.firstOrNull { it.id == id }
+                        val isBundled = id in catalog.bundledSiteIds
+                        val isEnabled = catalog.extensions.isEnabled(id)
+                        val cold = id.lowercase() in coldKeys || server.name.trim().lowercase() in coldKeys
+                        fun moveTo(target: Int) {
+                            catalog.setSourceOrder(
+                                site.anikitty.app.data.extensions.moveSource(shownIds, index, target),
+                            )
+                            extensionStatus = "${server.name} moved to position ${target + 1}"
+                        }
+                        ExtensionOrderRow(
+                            id = id,
+                            name = server.name,
+                            iconUrl = server.iconUrl,
+                            kind = when {
+                                isBundled -> "Live site"
+                                manifest != null -> "Extension"
+                                else -> "Source"
+                            },
+                            version = manifest?.version,
+                            position = index + 1,
+                            count = shownIds.size,
+                            health = when {
+                                !isEnabled -> ExtensionHealth.Off
+                                cold -> ExtensionHealth.Unreachable
+                                else -> ExtensionHealth.Healthy
+                            },
+                            drag = extDrag,
+                            dragEnabled = shownIds.size > 1,
+                            onToggle = { enabled ->
+                                catalog.extensions.setEnabled(id, enabled)
+                                extensionStatus = if (enabled) {
+                                    "${server.name} is back in the lookup"
+                                } else {
+                                    "${server.name} won't be checked until you enable it again"
                                 }
-                            }
+                            },
+                            onMoveUp = if (index > 0) ({ moveTo(index - 1) }) else null,
+                            onMoveDown = if (index < shownIds.lastIndex) ({ moveTo(index + 1) }) else null,
+                            onUninstall = if (manifest != null) {
+                                {
+                                    catalog.uninstallExtension(id)
+                                    extensionStatus = "Removed ${server.name}"
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = if (extDrag.draggingId == id) Modifier else Modifier.animateItem(),
+                        )
+                    }
+                    if (fallbackRow != null) {
+                        item(key = "ext-fallback") {
+                            ExtensionFallbackRow(name = fallbackRow.name, iconUrl = fallbackRow.iconUrl)
                         }
                     }
                     item(key = "ext-footer") {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ExtensionFooterPill("Add repository", Icons.Rounded.Add, onOpenStore)
-                            ExtensionFooterPill("Enable all", null) {
-                                catalog.extensions.enableAll()
-                                extensionStatus = "All live sites and extensions enabled"
+                            AddExtensionPill(onClick = onOpenStore)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ExtensionTextAction("Enable all") {
+                                    catalog.extensions.enableAll()
+                                    extensionStatus = "All live sites and extensions enabled"
+                                }
+                                if (customOrder) {
+                                    ExtensionTextAction("Reset order") {
+                                        catalog.extensions.resetOrder()
+                                        dragIds = null
+                                        extensionStatus = "Lookup order is back to the default"
+                                    }
+                                }
                             }
                         }
                     }
@@ -2608,179 +2619,4 @@ private fun stripAniListAbout(raw: String?): String {
         .joinToString(" ") { it.trim() }
         .replace(Regex("\\s{2,}"), " ")
         .trim()
-}
-
-/** Search box on the Extensions page: #101010, hairline, magnifier. */
-@Composable
-private fun ExtensionSearchField(query: String, onQuery: (String) -> Unit) {
-    LibraryFilterField(query = query, onQuery = onQuery, placeholder = "Search extensions")
-}
-
-/** extensions.jpg stat column: outline glyph, big value, quiet label. */
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.ExtensionStat(
-    icon: ImageVector,
-    value: String,
-    label: String,
-) {
-    Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(24.dp))
-        Text(
-            value,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 28.sp,
-            lineHeight = 32.sp,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(label, color = KittyMono.Silver, fontSize = 15.sp, lineHeight = 18.sp)
-    }
-}
-
-/** Pill tab: solid white with black type when selected, quiet grey otherwise. */
-@Composable
-private fun ExtensionTab(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = modifier
-            .height(28.dp)
-            .spacePress(onClick)
-            .clip(shape)
-            .background(if (selected) KittyMono.White else Color.Transparent),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (selected) KittyMono.Black else KittyMono.Silver,
-            fontWeight = FontWeight.Medium,
-            fontSize = 16.sp,
-        )
-    }
-}
-
-/**
- * One extension: icon tile, name, "vX · kind · status" with a green health
- * dot (grey when cooled or off), and the green toggle. Tapping an enabled row
- * makes it the active source.
- */
-@Composable
-private fun ExtensionRow(
-    server: site.anikitty.app.data.servers.StreamServer,
-    version: String?,
-    kind: String,
-    active: Boolean,
-    enabled: Boolean,
-    cold: Boolean,
-    toggleable: Boolean,
-    onSelect: () -> Unit,
-    onToggle: (Boolean) -> Unit,
-    onUninstall: (() -> Unit)?,
-) {
-    val palette = LocalKittyPalette.current
-    val status = when {
-        !enabled -> "Off"
-        cold -> "Unreachable"
-        active -> "Active"
-        else -> "Healthy"
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .spacePress(onSelect)
-            .semantics(mergeDescendants = true) {
-                contentDescription = sourceRowDescription(server.name, kind == "Extension", active) + ", $status"
-            }
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // extensions.jpg row: 35dp #1C1C1C tile (6dp), 16sp name, 14sp
-        // "v1.4.2 · kind · Healthy" with a 6dp health dot, switch on the right.
-        Box(
-            modifier = Modifier
-                .size(35.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(KittyMono.Graphite)
-                .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExtensionIcon(iconUrl = server.iconUrl, contentDescription = null, size = 22.dp)
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 11.dp, end = 10.dp),
-        ) {
-            Text(
-                server.name,
-                color = palette.text,
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    listOfNotNull(version?.let { "v$it" }, kind, status).joinToString(" · "),
-                    color = KittyMono.Silver,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Box(
-                    Modifier
-                        .padding(start = 6.dp)
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (enabled && !cold) KittyGreen else KittyMono.Ash),
-                )
-            }
-            if (onUninstall != null) {
-                Text(
-                    "Uninstall",
-                    color = palette.faint,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .spacePress(onUninstall)
-                        .padding(vertical = 4.dp),
-                )
-            }
-        }
-        if (toggleable) {
-            KittySwitch(checked = enabled, onCheckedChange = onToggle)
-        }
-    }
-}
-
-@Composable
-private fun ExtensionFooterPill(
-    label: String,
-    icon: ImageVector?,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        modifier = Modifier
-            .spacePress(onClick)
-            .clip(shape)
-            .border(1.dp, KittyMono.Ash, shape)
-            .height(34.dp)
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 16.sp)
-    }
 }
