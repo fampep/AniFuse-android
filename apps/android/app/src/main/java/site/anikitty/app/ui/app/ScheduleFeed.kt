@@ -368,6 +368,20 @@ fun ScheduleFeed(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomInset),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        if (day == 0) {
+                            val nowSec = System.currentTimeMillis() / 1000L
+                            val next = nextUpSlot(daySlots, nowSec, followedEpisodes.keys)
+                            if (next != null) {
+                                item(key = "next-up", contentType = "next-up") {
+                                    ScheduleNextUpCard(
+                                        slot = next,
+                                        onList = followedEpisodes.containsKey(next.anime.id),
+                                        timeLabel = clock.format(Date(next.airingAtEpochSec * 1000L)),
+                                        onOpen = onOpen,
+                                    )
+                                }
+                            }
+                        }
                         grouped.forEach { (section, sectionSlots) ->
                             item(key = "section-$section") {
                                 Text(
