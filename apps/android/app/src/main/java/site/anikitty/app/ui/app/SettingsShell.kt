@@ -806,6 +806,10 @@ internal fun SettingsFeed(
     // linkTick bumps after save/clear so Compose re-reads prefs-backed isLinked.
     val isLinked = linkTick.let { aniListAuth.isLinked }
     var page by rememberSaveable { mutableStateOf("hub") }
+    val myLevel = rememberLevel()
+    LaunchedEffect(accountStore?.sessionToken) {
+        if (accountStore?.signedIn == true) site.anikitty.app.data.account.AccountLevels.syncNow()
+    }
     LaunchedEffect(openAccountTick) {
         if (openAccountTick > 0) page = "account"
     }
@@ -978,6 +982,14 @@ internal fun SettingsFeed(
                                 SpaceChip("Account & data", selected = false) { page = "accountdata" }
                                 SpaceChip("Devices", selected = false) { page = "devices" }
                                 SpaceChip("Data report", selected = false) { page = "data" }
+                                if (accountStore.signedIn && isStaff(myLevel?.staffRole)) {
+                                    SpaceChip("Admin", selected = false) { page = "admin" }
+                                }
+                            }
+                        }
+                        if (accountStore.signedIn) {
+                            item(key = "profile-level") {
+                                ProfileLevelCard(myLevel, modifier = Modifier.padding(bottom = 8.dp))
                             }
                         }
                         item {
@@ -1065,6 +1077,19 @@ internal fun SettingsFeed(
                                 signedIn = !accountStore?.sessionToken.isNullOrBlank(),
                                 bannerUrl = aniListAuth.bannerUrl,
                                 onExport = { page = "data" },
+                                onBack = { page = "hub" },
+                            )
+                        }
+                    }
+                }
+                "admin" -> {
+                    val token = accountStore?.sessionToken
+                    if (accountApi != null && !token.isNullOrBlank() && isStaff(myLevel?.staffRole)) {
+                        item(key = "admin") {
+                            AdminPage(
+                                accountApi = accountApi,
+                                token = token,
+                                myRole = myLevel?.staffRole,
                                 onBack = { page = "hub" },
                             )
                         }

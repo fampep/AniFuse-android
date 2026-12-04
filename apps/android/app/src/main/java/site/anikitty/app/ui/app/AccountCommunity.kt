@@ -289,12 +289,15 @@ internal fun LiveChatPanel(
                         .kittyGlassRail(shape = RoundedCornerShape(12.dp), elevation = 0.dp)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
-                    Text(
-                        "@${msg.username}",
-                        color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "@${msg.username}",
+                            color = palette.text,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                        )
+                        RoleTags(msg.authorLevel, msg.authorRole, modifier = Modifier.padding(start = 6.dp))
+                    }
                     Text(msg.body, color = palette.text.copy(alpha = 0.9f), fontSize = 13.sp)
                 }
             }

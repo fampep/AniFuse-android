@@ -116,6 +116,8 @@ internal fun LiveChatPage(
     var typingUsers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Int>>>(emptyMap()) }
     var selectedMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
+    var modTarget by remember { mutableStateOf<StaffTarget?>(null) }
+    val staffRole = rememberLevel()?.staffRole
     var typingJob by remember { mutableStateOf<Job?>(null) }
     // Which backend room the socket and history follow ("global" = the
     // original community room the legacy endpoints serve).
@@ -246,6 +248,8 @@ internal fun LiveChatPage(
                                         createdAt = root.optString("created_at"),
                                         avatarUrl = root.optString("avatar_url"),
                                         gifUrl = root.optString("gif_url"),
+                                        authorLevel = root.optInt("author_level"),
+                                        authorRole = root.optString("author_role").takeIf { it.isNotBlank() },
                                     )
                                 }.getOrNull() ?: return
                                 scope.launch {
@@ -257,6 +261,17 @@ internal fun LiveChatPage(
                                         }
                                     }
                                 }
+                            }
+                            // A moderator hid a message: drop it for everyone in the room.
+                            "deleted" -> {
+                                val id = root.optLong("message_id")
+                                if (id <= 0) return
+                                scope.launch { messages = messages.filterNot { it.id == id } }
+                            }
+                            // The server refused our message (timeout or ban): say why.
+                            "error" -> {
+                                val why = root.optString("error").take(160)
+                                if (why.isNotBlank()) scope.launch { statusLine = why }
                             }
                             // Frame types this build doesn't know are ignored, never shown as chat.
                             else -> Unit
@@ -638,6 +653,18 @@ internal fun LiveChatPage(
                     )
                 }
 
+                modTarget?.let { mt ->
+                    val modToken = accountStore?.sessionToken
+                    if (accountApi != null && !modToken.isNullOrBlank()) {
+                        StaffActionSheet(
+                            target = mt,
+                            accountApi = accountApi,
+                            token = modToken,
+                            onDismiss = { modTarget = null },
+                            onHidden = { messages = messages.filterNot { it.id == mt.chatId } },
+                        )
+                    }
+                }
                 selectedMessage?.let { target ->
                     Column(
                         modifier = Modifier
@@ -695,6 +722,20 @@ internal fun LiveChatPage(
                                     }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
+                            if (isStaff(staffRole) && target.userId != accountStore?.userId && target.id > 0) {
+                                Text(
+                                    "Moderate",
+                                    color = palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier
+                                        .spacePress {
+                                            modTarget = StaffTarget(target.userId, target.username, chatId = target.id)
+                                            selectedMessage = null
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -876,8 +917,10 @@ private fun ChatMessageRow(
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                RoleTags(msg.authorLevel, msg.authorRole, modifier = Modifier.padding(start = 6.dp))
+                Spacer(Modifier.weight(1f))
                 Text(
                     chatClock(msg.createdAt),
                     color = palette.faint,

@@ -69,6 +69,8 @@ data class ChatMessageDto(
     val createdAt: String,
     val avatarUrl: String = "",
     val gifUrl: String = "",
+    val authorLevel: Int = 0,
+    val authorRole: String? = null,
 )
 
 data class CommentDto(
@@ -87,6 +89,10 @@ data class CommentDto(
     /** Top-level comment this reply hangs under; null for roots and old servers. */
     val parentId: Long? = null,
     val replyCount: Long = 0,
+    /** Author's level when the server knows it; 0 on old servers. */
+    val authorLevel: Int = 0,
+    /** "admin" / "moderator" when the author is staff. */
+    val authorRole: String? = null,
 )
 
 /** One room from `/v1/rooms`. Null fields are unknown, never invented. */
@@ -129,6 +135,8 @@ data class PublicProfileDto(
     val forumPostCount: Long,
     val roomMessageCount: Long,
     val likesReceived: Long,
+    val level: Int = 0,
+    val staffRole: String? = null,
 )
 
 /** One row of `/v1/users/{username}/activity`. */
@@ -162,6 +170,8 @@ internal fun parseChatMessage(m: JSONObject) = ChatMessageDto(
     createdAt = m.optString("created_at"),
     avatarUrl = m.optString("avatar_url"),
     gifUrl = m.optString("gif_url"),
+    authorLevel = m.optInt("author_level"),
+    authorRole = m.optStringOrNull("author_role"),
 )
 
 internal fun parseCommentJson(obj: JSONObject) = CommentDto(
@@ -179,6 +189,8 @@ internal fun parseCommentJson(obj: JSONObject) = CommentDto(
     gifUrl = obj.optString("gif_url"),
     parentId = obj.optLongOrNull("parent_id")?.takeIf { it > 0 },
     replyCount = obj.optLong("reply_count"),
+    authorLevel = obj.optInt("author_level"),
+    authorRole = obj.optStringOrNull("author_role"),
 )
 
 internal fun parseRoom(obj: JSONObject): RoomDto {
@@ -240,6 +252,8 @@ internal fun parsePublicProfile(json: JSONObject): PublicProfileDto {
         forumPostCount = u.optLong("forum_post_count"),
         roomMessageCount = u.optLong("room_message_count"),
         likesReceived = u.optLong("likes_received"),
+        level = u.optInt("level"),
+        staffRole = u.optStringOrNull("staff_role"),
     )
 }
 
@@ -294,6 +308,9 @@ internal fun roomSocketUrl(origin: String, roomId: String, token: String): Strin
         "$base/v1/rooms/${java.net.URLEncoder.encode(roomId, Charsets.UTF_8.name())}/ws?token=$t"
     }
 }
+
+/** 403: not allowed (staff only, or this account is banned / timed out). Never worth a retry. */
+class AccountForbiddenException(message: String) : IllegalStateException(message)
 
 /** `/v1/login` answered "password ok, now a code" for a 2FA account. */
 class TwoFactorRequiredException(val challengeToken: String) : Exception("Enter the code from your authenticator app")
@@ -768,6 +785,50 @@ class AccountApi(
             Unit
         }
 
+    // ——— staff tools (the server checks the role on every call) ———
+
+    private fun staffPath(path: String): String {
+        require(path.startsWith("/v1/admin/")) { "not a staff path" }
+        return path
+    }
+
+    suspend fun staffGet(token: String, path: String): JSONObject = withContext(Dispatchers.IO) {
+        getJson(staffPath(path), token)
+    }
+
+    suspend fun staffPost(token: String, path: String, body: JSONObject = JSONObject()): JSONObject =
+        withContext(Dispatchers.IO) { postJson(staffPath(path), body, token) }
+
+    suspend fun staffDelete(token: String, path: String): JSONObject = withContext(Dispatchers.IO) {
+        deleteJson(staffPath(path), token)
+    }
+
+    /** Own ban / timeout / warnings, and staff role. */
+    suspend fun standing(token: String): StandingDto = withContext(Dispatchers.IO) {
+        parseStanding(getJson("/v1/me/standing", token))
+    }
+
+    suspend fun markWarningsSeen(token: String) = withContext(Dispatchers.IO) {
+        postJson("/v1/me/standing/seen", JSONObject(), token)
+    }
+
+    /** Own level, XP, streak and badges. */
+    suspend fun myLevel(token: String): LevelDto = withContext(Dispatchers.IO) {
+        parseLevel(getJson("/v1/me/level", token).optJSONObject("level") ?: JSONObject())
+    }
+
+    /** Send up to 50 XP claims; the server answers per claim and with the new level. */
+    suspend fun postXpEvents(token: String, events: List<JSONObject>): XpSyncDto = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        events.take(50).forEach { arr.put(it) }
+        parseXpSync(postJson("/v1/me/xp/events", JSONObject().put("events", arr), token))
+    }
+
+    /** Someone's public level (level, title, badge count). */
+    suspend fun userLevel(username: String): PublicLevelDto = withContext(Dispatchers.IO) {
+        parsePublicLevel(getJson("/v1/users/${java.net.URLEncoder.encode(username, "UTF-8")}/level", null))
+    }
+
     /**
      * Phone side of TV sign-in by QR: approve (or deny) the code the TV shows.
      * Returns the TV's name. Unknown, used and expired codes all fail the same way.
@@ -868,6 +929,9 @@ class AccountApi(
             BufferedReader(InputStreamReader(inp, Charsets.UTF_8)).readText()
         }.orEmpty()
         val json = if (text.isBlank()) JSONObject() else JSONObject(text)
+        if (code == 403) {
+            throw AccountForbiddenException(json.optString("error").ifBlank { "Not allowed" })
+        }
         if (code !in 200..299) {
             throw IllegalStateException(json.optString("error").ifBlank { "HTTP $code" })
         }

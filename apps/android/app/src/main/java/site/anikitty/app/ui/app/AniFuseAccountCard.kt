@@ -158,6 +158,9 @@ internal fun AniFuseAccountCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        rememberLevel()?.let { lv ->
+                            RoleTags(lv.level, lv.staffRole, showName = true, modifier = Modifier.padding(vertical = 3.dp))
+                        }
                         Text(
                             profile?.email ?: accountStore.email.orEmpty(),
                             color = Color.White.copy(alpha = 0.72f),

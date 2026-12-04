@@ -354,7 +354,10 @@ class AccountSync(
                         true
                     }
                 }
-            }.getOrDefault(false)
+            }.getOrElse { e ->
+                // A refusal (ban, timeout) will not change on retry; drop it.
+                e is AccountForbiddenException
+            }
             if (!ok) kept += item
         }
         offlineQueue.replaceAll(kept)

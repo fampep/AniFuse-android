@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Icon
@@ -97,6 +98,8 @@ internal fun CommentsSection(
     var busy by remember(anilistId, episode) { mutableStateOf(false) }
     // Root comment the draft replies to (sent as parent_id).
     var replyTo by remember(anilistId, episode) { mutableStateOf<CommentDto?>(null) }
+    // Staff only: the comment a moderation sheet is open for.
+    var modTarget by remember(anilistId, episode) { mutableStateOf<StaffTarget?>(null) }
     var roomJoined by remember(anilistId) { mutableStateOf(false) }
     LaunchedEffect(draft) { if (draft.isBlank()) replyTo = null }
     val sortPrefs = remember {
@@ -373,11 +376,18 @@ internal fun CommentsSection(
                                         parentId = replyTo?.id,
                                     )
                                     comments = comments + created
+                                    site.anikitty.app.data.account.AccountLevels.commented()
                                     replyTo = null
                                     draft = ""
                                     spoiler = false
                                     status = null
-                                }.onFailure {
+                                }.onFailure { e ->
+                                    if (e is site.anikitty.app.data.account.AccountForbiddenException) {
+                                        // Timed out or banned: the server said why; nothing is queued.
+                                        status = e.message
+                                        busy = false
+                                        return@launch
+                                    }
                                     accountSync?.enqueueComment(
                                         anilistId = anilistId,
                                         body = text,
@@ -440,6 +450,7 @@ internal fun CommentsSection(
         // Reply writes) hangs under that person's latest earlier comment.
         // No API field is involved; without a match it stays top level.
         val threads = remember(shownComments) { threadComments(shownComments) }
+        val staffRole = rememberLevel()?.staffRole
         val card: @Composable (CommentDto, Boolean) -> Unit = { comment, isReply ->
             val showBody = !comment.spoiler || comment.id in revealed ||
                 accountStore?.userId == comment.userId
@@ -487,6 +498,13 @@ internal fun CommentsSection(
                         }
                     }
                 },
+                onModerate = if (isStaff(staffRole) && accountApi != null && accountStore?.userId != comment.userId) {
+                    {
+                        modTarget = StaffTarget(comment.userId, comment.username, commentId = comment.id)
+                    }
+                } else {
+                    null
+                },
                 onDelete = {
                     val api = accountApi ?: return@CommentCard
                     val token = accountStore?.sessionToken ?: return@CommentCard
@@ -527,6 +545,17 @@ internal fun CommentsSection(
                     Box(Modifier.padding(start = 36.dp)) { card(reply, true) }
                 }
             }
+        }
+        val target = modTarget
+        val modToken = accountStore?.sessionToken
+        if (target != null && accountApi != null && !modToken.isNullOrBlank()) {
+            StaffActionSheet(
+                target = target,
+                accountApi = accountApi,
+                token = modToken,
+                onDismiss = { modTarget = null },
+                onHidden = { comments = comments.filterNot { it.id == target.commentId } },
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -584,6 +613,7 @@ private fun CommentCard(
     onReport: () -> Unit,
     onDelete: () -> Unit,
     onReply: () -> Unit,
+    onModerate: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     Row(
@@ -604,7 +634,20 @@ private fun CommentCard(
                     color = palette.text,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(
+                            if (onModerate != null) {
+                                // Staff: long-press the name for moderation.
+                                Modifier.longPressAction(comment.id, onModerate)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
+                RoleTags(comment.authorLevel, comment.authorRole, modifier = Modifier.padding(start = 6.dp))
                 Text(
                     listOfNotNull(
                         commentAge(comment.createdAt),
@@ -690,6 +733,9 @@ private fun CommentCard(
                 }
                 if (mine && canInteract) {
                     CommentAction("Delete", onDelete)
+                }
+                if (onModerate != null) {
+                    CommentAction("Moderate", onModerate)
                 }
             }
         }
@@ -780,3 +826,9 @@ internal fun threadByMention(ordered: List<CommentDto>): List<Pair<CommentDto, L
     val replies = byTime.filter { it.id in parentOf }.groupBy { parentOf.getValue(it.id) }
     return ordered.filter { it.id !in parentOf }.map { it to replies[it.id].orEmpty() }
 }
+
+/** Long-press handler that leaves taps to the children. */
+internal fun Modifier.longPressAction(key: Any, onLongPress: () -> Unit): Modifier =
+    this.pointerInput(key) {
+        androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { onLongPress() })
+    }
