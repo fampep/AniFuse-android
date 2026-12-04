@@ -480,7 +480,7 @@ fun KittyPosterCard(
                     },
                 ),
             )
-            anime.averageScore?.takeIf { it > 0 }?.let { score ->
+            anime.shownScore?.let { score ->
                 KittyScoreBadge(
                     score = score,
                     modifier = Modifier
@@ -931,7 +931,7 @@ fun KittyHero(
                 overflow = TextOverflow.Ellipsis,
             )
             val meta = listOfNotNull(
-                anime.averageScore?.let { "★ ${String.format("%.1f", it / 10f)}" },
+                anime.scoreLabel()?.let { "★ $it" },
                 mediaFormatLabel(anime.format),
                 anime.episodes?.let(::episodeCountLabel),
             )

@@ -435,7 +435,7 @@ private fun heroCardMeta(anime: AnimeSummary): String {
         ?: anime.episodes?.takeIf { it > 0 }?.let { "$it eps" }
     val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
     val year = anime.seasonYear?.toString()
-    val score = anime.averageScore?.takeIf { it > 0 }?.let { "★ $it" }
+    val score = anime.scoreLabel()?.let { "★ $it" }
     return listOfNotNull(format, ep, year, score).joinToString(" · ").ifBlank { heroMeta(anime) }
 }
 
@@ -1017,7 +1017,7 @@ private fun HomePosterCell(
                     .clip(RoundedCornerShape(5.dp))
                     .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
             )
-            val score = anime.averageScore?.takeIf { it > 0 }
+            val score = anime.shownScore
             if (score != null) {
                 // home.jpg: a flat green plate with "8.7" in white; quieter
                 // grey plate below 75 so green keeps meaning "good".
@@ -1555,7 +1555,7 @@ private fun HomeLatestCell(
     val dub = audio.equals("dub", true)
     val subCount = slot.subEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { !dub && it > 0 }
     val dubCount = slot.dubEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { dub && it > 0 }
-    val score = anime.averageScore?.takeIf { it > 0 }
+    val score = anime.shownScore
     val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
     val runtime = anime.durationMinutes?.takeIf { it > 0 }?.let { "${it}m" }
     val meta = listOfNotNull(format, runtime).joinToString(" · ")

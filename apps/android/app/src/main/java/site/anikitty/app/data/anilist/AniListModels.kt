@@ -258,7 +258,13 @@ data class AnimeSummary(
         else -> status?.replace('_', ' ')?.lowercase()?.replaceFirstChar { it.titlecase() }
     }
 
-    fun scoreLabel(): String? = averageScore?.let { String.format("%.1f", it / 10f) }
+    /** MAL score when Tenrai filled it, else AniList; 0–100 for badges and plates. */
+    val shownScore: Int?
+        get() = malScore?.takeIf { it > 0.0 }?.let { kotlin.math.round(it * 10.0).toInt() }
+            ?: averageScore?.takeIf { it > 0 }
+
+    /** "8.6": MAL first, AniList as the fallback. */
+    fun scoreLabel(): String? = shownScore?.let { String.format(java.util.Locale.US, "%.1f", it / 10f) }
 
     /**
      * Season switcher from AniList only: this media + direct PREQUEL/SEQUEL TV/ONA entries.

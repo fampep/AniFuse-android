@@ -1097,8 +1097,8 @@ private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Un
                 heightPx = 540,
                 modifier = Modifier.fillMaxSize(),
             )
-            anime.averageScore?.let { score ->
-                ScoreBadge("$score%", Modifier.align(Alignment.BottomStart).padding(4.dp))
+            anime.scoreLabel()?.let { score ->
+                ScoreBadge("★ $score", Modifier.align(Alignment.BottomStart).padding(4.dp))
             }
         }
         Spacer(Modifier.width(12.dp))

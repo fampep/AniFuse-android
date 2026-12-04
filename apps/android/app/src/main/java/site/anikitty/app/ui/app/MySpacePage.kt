@@ -855,7 +855,7 @@ private fun CloudSyncBlock(
                                             imageUrl = card.imageUrl?.takeIf { it.isNotBlank() } ?: mal.coverImageUrl,
                                             subtitle = card.subtitle,
                                             progress = card.progress,
-                                            score = card.anime.averageScore ?: mal.averageScore,
+                                            score = mal.shownScore ?: card.anime.shownScore,
                                             fresh = card.fresh,
                                             selected = card.anime.id in selection.ids,
                                             onClick = {
@@ -1392,7 +1392,7 @@ private fun FavoriteRow(
     onLongClick: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
-    val score = anime.averageScore?.takeIf { it > 0 }
+    val score = anime.shownScore
     val stroke by animateColorAsState(
         if (selected) palette.text else palette.text.copy(alpha = 0.08f),
         tween(KittyMotion.duration(160)),
@@ -1588,7 +1588,7 @@ private fun postersForTab(
         "alpha" -> sortedBy { it.title.lowercase() }
         "watched" -> sortedByDescending { it.progress }
         // Unscored titles (local history rows) keep their order at the end.
-        "score" -> sortedByDescending { it.anime.averageScore ?: -1 }
+        "score" -> sortedByDescending { it.anime.shownScore ?: -1 }
         "fresh" -> sortedByDescending { it.fresh }
         "airing" -> sortedByDescending { it.anime.status.equals("RELEASING", ignoreCase = true) }
         else -> this

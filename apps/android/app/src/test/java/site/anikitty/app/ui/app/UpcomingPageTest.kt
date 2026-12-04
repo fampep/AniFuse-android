@@ -70,7 +70,7 @@ class UpcomingPageTest {
     @Test
     fun metaLineReadsLikeACard() {
         assertEquals(
-            "TV · 12 episodes · WINTER 2027 · 82%",
+            "TV · 12 episodes · WINTER 2027 · ★ 8.2",
             upcomingMetaLine(anime(1, score = 82)),
         )
         assertEquals("TV", upcomingMetaLine(anime(2, episodes = 0, season = null, seasonYear = null)))

@@ -878,7 +878,7 @@ private fun TenraiSeasonRail(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                    anime.averageScore?.let { score ->
+                    anime.shownScore?.let { score ->
                         Text(
                             "★ " + String.format(
                                 java.util.Locale.US,
@@ -971,7 +971,7 @@ private fun TopRankRow(rank: Int, anime: AnimeSummary, onOpen: () -> Unit) {
             val bits = listOfNotNull(
                 anime.format?.let { discoverFormatLabel(it) }?.takeIf { it.isNotBlank() },
                 anime.seasonYear?.toString(),
-                anime.averageScore?.let { "$it%" },
+                anime.scoreLabel()?.let { "★ $it" },
             )
             Text(
                 bits.joinToString(" · "),

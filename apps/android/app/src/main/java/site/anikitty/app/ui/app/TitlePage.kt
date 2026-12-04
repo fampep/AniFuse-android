@@ -598,7 +598,9 @@ internal fun TitleStage(
             )
         }
         val spineRuntime = detail.durationMinutes ?: art?.runtimeMinutes
-        val spinePills = remember(detail, total, spineRuntime) { infoStatPills(detail, total, spineRuntime) }
+        val spinePills = remember(detail, total, spineRuntime, tenraiAnime) {
+            infoStatPills(detail, total, spineRuntime, tenraiAnime)
+        }
         val spineSubline = infoWatchSubline(
             movie = movie,
             episode = shownEpisode,
@@ -609,27 +611,11 @@ internal fun TitleStage(
             runtimeMinutes = spineRuntime,
         )
         val spineFranchise = remember(detail.id, detail.relations) { franchiseOrder(detail) }
+        // MAL first (Tenrai), AniList fills the gaps. Display only; sync still reads AniList.
         val spineFacts = remember(detail, total, spineRuntime, tenraiAnime) {
-            listOfNotNull(
-                infoFormatLabel(detail.format)?.let { SpineFact("Type", it) },
-                if (movie) null else SpineFact("Episodes", total.takeIf { it > 0 }?.toString() ?: "Ongoing"),
-                spineRuntime?.takeIf { it > 0 }?.let { SpineFact(if (movie) "Runtime" else "Duration", if (movie) "$it min" else "$it min / ep") },
-                detail.statusLabel()?.let { SpineFact("Status", it) },
-                detail.seasonLabel()?.let { SpineFact("Season", it) },
-                detail.airedRangeLabel()?.let { SpineFact("Aired", it) },
-                tenraiAnime?.source?.takeIf { it.isNotBlank() }?.let { SpineFact("Source", it.replace('_', ' ')) },
-                tenraiAnime?.broadcast?.takeIf { it.isNotBlank() }?.let { SpineFact("Broadcast", it) },
-            )
+            malDetailFacts(detail, tenraiAnime, total, spineRuntime)
         }
-        val spineStats = remember(detail, tenraiAnime) {
-            listOfNotNull(
-                detail.averageScore?.takeIf { it > 0 }?.let { SpineFact("AniList", "$it%") },
-                (detail.malScore ?: tenraiAnime?.score)?.let { SpineFact("MAL", String.format(Locale.US, "%.2f", it)) },
-                (detail.malRank ?: tenraiAnime?.rank)?.let { SpineFact("Rank", "#$it") },
-                detail.popularity?.takeIf { it > 0 }?.let { SpineFact("Members", infoCount(it)) },
-                detail.favourites?.takeIf { it > 0 }?.let { SpineFact("Favourites", infoCount(it)) },
-            ).take(4)
-        }
+        val spineStats = remember(detail, tenraiAnime) { malStatCallouts(detail, tenraiAnime) }
         val factsOn = if (spine) infoTab == TitleInfoTab.Details else detailTab == "info"
         val mediaOn = if (spine) infoTab == TitleInfoTab.More else detailTab == "info"
         var shownTab by remember(detail.id) { mutableStateOf(infoTab) }
@@ -680,11 +666,22 @@ internal fun TitleStage(
                 }
             }
         }
-        val spineRecs = remember(detail.recommendations, onOpenRelated) {
-            detail.recommendations.filter { it.id != detail.id }.map { rec ->
-                val caption = listOfNotNull(formatName(rec.format), rec.scoreLabel()?.let { "★ $it" })
-                    .joinToString(" · ")
-                SpinePoster(rec.id, rec.title, rec.coverImageUrl, caption) { onOpenRelated(rec) }
+        // MAL user recommendations lead; AniList's own picks fill in when MAL has none.
+        val spineMalRecs = tenraiExtras?.recommendations.orEmpty()
+        val spineRecs = remember(detail.recommendations, spineMalRecs, onOpenRelated, onOpenMalTitle) {
+            if (spineMalRecs.isNotEmpty()) {
+                spineMalRecs.map { rec ->
+                    // Negative ids keep MAL keys apart from AniList shared-element keys.
+                    SpinePoster(-rec.malId, rec.title, rec.imageUrl, rec.votes?.let { "$it recs" } ?: "MAL") {
+                        onOpenMalTitle(rec.malId)
+                    }
+                }
+            } else {
+                detail.recommendations.filter { it.id != detail.id }.map { rec ->
+                    val caption = listOfNotNull(formatName(rec.format), rec.scoreLabel()?.let { "★ $it" })
+                        .joinToString(" · ")
+                    SpinePoster(rec.id, rec.title, rec.coverImageUrl, caption) { onOpenRelated(rec) }
+                }
             }
         }
         val spineAbout = remember(detail, tenraiAnime) {
@@ -1818,7 +1815,8 @@ internal fun TitleStage(
                 }
             }
             val malRecs = tenraiExtras?.recommendations.orEmpty()
-            if (mediaOn && malRecs.isNotEmpty()) {
+            // The phone spine already leads its "You might also like" row with these.
+            if (mediaOn && !spine && malRecs.isNotEmpty()) {
                 item(key = "mal-recs", contentType = "posters") {
                     PosterLane(
                         title = "MAL users recommend",

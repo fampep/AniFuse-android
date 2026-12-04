@@ -35,6 +35,14 @@ internal data class TenraiAnime(
     val themes: List<String> = emptyList(),
     val demographics: List<String> = emptyList(),
     val studios: List<String> = emptyList(),
+    val producers: List<String> = emptyList(),
+    val licensors: List<String> = emptyList(),
+    /** MAL airing status ("Currently Airing", "Finished Airing"…). */
+    val status: String? = null,
+    /** MAL aired range as MAL prints it ("Apr 3, 2024 to Jun 26, 2024"). */
+    val aired: String? = null,
+    /** Minutes per episode parsed from MAL's "24 min per ep" / "1 hr 50 min". */
+    val durationMinutes: Int? = null,
     /** Anime-only relations (sequels, prequels, side stories…); manga adaptations are dropped. */
     val relations: List<MalRelation> = emptyList(),
     /** MAL large cover, used only when AniList has none. */
@@ -109,6 +117,16 @@ private fun JSONObject.names(key: String): List<String> {
     return out
 }
 
+/** "24 min per ep" -> 24, "1 hr 50 min" -> 110, "45 sec" -> 1. Null when MAL has nothing. */
+internal fun malDurationMinutes(text: String?): Int? {
+    if (text.isNullOrBlank()) return null
+    val hours = Regex("(\\d+)\\s*hr").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val mins = Regex("(\\d+)\\s*min").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val total = hours * 60 + mins
+    if (total > 0) return total
+    return if (Regex("\\d+\\s*sec").containsMatchIn(text)) 1 else null
+}
+
 /** Parses the `data` object of `/anime/{id}/full` (Jikan v4 shape). Pure, unit-tested. */
 internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
     val synonyms = LinkedHashSet<String>()
@@ -175,6 +193,11 @@ internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
         themes = data.names("themes"),
         demographics = data.names("demographics"),
         studios = data.names("studios"),
+        producers = data.names("producers"),
+        licensors = data.names("licensors"),
+        status = data.clean("status"),
+        aired = data.optJSONObject("aired")?.clean("string"),
+        durationMinutes = malDurationMinutes(data.clean("duration")),
         relations = relations,
         coverUrl = data.optJSONObject("images")?.optJSONObject("jpg")
             ?.let { it.clean("large_image_url") ?: it.clean("image_url") },

@@ -122,14 +122,25 @@ internal data class InfoPill(val text: String, val kind: Kind = Kind.Plain) {
 }
 
 /** Score, season, format, episode count, runtime and status, only those the app really has. */
-internal fun infoStatPills(detail: AnimeSummary, episodeCount: Int, runtimeMinutes: Int?): List<InfoPill> {
+internal fun infoStatPills(
+    detail: AnimeSummary,
+    episodeCount: Int,
+    runtimeMinutes: Int?,
+    mal: site.anikitty.app.data.tenrai.TenraiAnime? = null,
+): List<InfoPill> {
     val movie = detail.format.equals("MOVIE", true)
+    // MAL first where it knows the field; AniList fills the rest.
+    val score = (mal?.score ?: detail.malScore)?.let(::malScoreText) ?: detail.scoreLabel()
+    val episodes = mal?.episodes ?: episodeCount.takeIf { it > 0 }
+    val runtime = mal?.durationMinutes ?: runtimeMinutes
     return listOfNotNull(
-        detail.scoreLabel()?.let { InfoPill(it, InfoPill.Kind.Score) },
-        (detail.seasonLabel() ?: (detail.seasonYear ?: detail.startYear)?.toString())?.let { InfoPill(it) },
+        score?.let { InfoPill(it, InfoPill.Kind.Score) },
+        (mal?.rank ?: detail.malRank)?.let { InfoPill("#$it") },
+        (malSeasonLabel(mal) ?: detail.seasonLabel() ?: (detail.seasonYear ?: detail.startYear)?.toString())?.let { InfoPill(it) },
         infoFormatLabel(detail.format)?.let { InfoPill(it) },
-        if (movie) null else episodeCount.takeIf { it > 0 }?.let { InfoPill(if (it == 1) "1 episode" else "$it episodes") },
-        runtimeMinutes?.takeIf { it > 0 }?.let { InfoPill(if (movie) "$it min" else "${it}m / ep") },
+        if (movie) null else episodes?.let { InfoPill(if (it == 1) "1 episode" else "$it episodes") },
+        runtime?.takeIf { it > 0 }?.let { InfoPill(if (movie) "$it min" else "${it}m / ep") },
+        malRatingShort(mal?.rating)?.let { InfoPill(it) },
         detail.statusLabel()?.let { label ->
             val live = detail.status.equals("RELEASING", true)
             InfoPill(label, if (live) InfoPill.Kind.Airing else InfoPill.Kind.Ended)
@@ -782,28 +793,39 @@ internal fun InfoThemePreview(
 internal fun InfoStatCallouts(stats: List<SpineFact>) {
     if (stats.isEmpty()) return
     val palette = LocalKittyPalette.current
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = KittySpace.md)
             .padding(top = KittySpace.md),
-        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
-        stats.take(4).forEach { stat ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .infoCard()
-                    .padding(horizontal = KittySpace.smd, vertical = KittySpace.smd),
-            ) {
-                Text(
-                    stat.value,
-                    style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
-                    color = palette.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(stat.label, style = KittyType.meta, color = palette.muted, maxLines = 1)
+        stats.take(6).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
+                row.forEach { stat ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .infoCard()
+                            .padding(horizontal = KittySpace.smd, vertical = KittySpace.smd),
+                    ) {
+                        Text(
+                            stat.value,
+                            style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            stat.label,
+                            style = KittyType.meta,
+                            color = palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

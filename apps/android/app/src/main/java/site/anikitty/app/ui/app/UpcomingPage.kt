@@ -230,7 +230,7 @@ internal fun upcomingMetaLine(anime: AnimeSummary): String = listOfNotNull(
     anime.season?.takeIf { it.isNotBlank() }?.let { season ->
         anime.seasonYear?.let { year -> "$season $year" } ?: season
     } ?: anime.seasonYear?.let { "$it" },
-    anime.averageScore?.takeIf { it > 0 }?.let { "$it%" },
+    anime.scoreLabel()?.let { "★ $it" },
 ).joinToString(" · ")
 
 @Composable
