@@ -106,7 +106,13 @@ data class RoomDto(
     /** Null for signed-out viewers and rooms never joined. */
     val unread: Long?,
     val online: Int,
-)
+    /** Watch parties only: the host's user id and what is on. */
+    val hostId: Long? = null,
+    val partyAnilistId: Long? = null,
+    val partyEpisode: Int? = null,
+) {
+    val isParty: Boolean get() = kind == "party"
+}
 
 data class GenreCountDto(val name: String, val count: Int)
 
@@ -194,6 +200,9 @@ internal fun parseRoom(obj: JSONObject): RoomDto {
         joined = obj.optBoolean("joined"),
         unread = obj.optLongOrNull("unread"),
         online = obj.optInt("online"),
+        hostId = obj.optLongOrNull("host_id"),
+        partyAnilistId = obj.optLongOrNull("party_anilist_id"),
+        partyEpisode = obj.optLongOrNull("party_episode")?.toInt(),
     )
 }
 
@@ -600,6 +609,22 @@ class AccountApi(
         }
 
     /** Marks the room read up to [messageId] (0 = everything); returns unread left. */
+    /** Starts a watch party (an invite-only room you host) for one episode. */
+    suspend fun createParty(token: String, anilistId: Long, episode: Int, name: String, coverUrl: String?): RoomDto =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("anilist_id", anilistId)
+                .put("episode", episode)
+                .put("name", name.take(80))
+                .put("cover_url", roomCoverUrlOrEmpty(coverUrl))
+            parseRoom(postJson("/v1/rooms/party", body, token).getJSONObject("room"))
+        }
+
+    /** One room by id (joins nothing). 404 surfaces as an exception. */
+    suspend fun getRoom(token: String?, roomId: String): RoomDto = withContext(Dispatchers.IO) {
+        parseRoom(getJson("/v1/rooms/${java.net.URLEncoder.encode(roomId, "UTF-8")}", token).getJSONObject("room"))
+    }
+
     suspend fun markRoomRead(token: String, roomId: String, messageId: Long = 0): Long =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("message_id", messageId)

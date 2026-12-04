@@ -122,6 +122,11 @@ internal fun LiveChatPage(
     var roomId by rememberSaveable { mutableStateOf(GLOBAL_ROOM_ID) }
     var inRoom by rememberSaveable { mutableStateOf(false) }
     var rooms by remember { mutableStateOf<List<RoomDto>>(emptyList()) }
+    // Watch party: the room (fetched by id, since invite-only rooms may not
+    // be in the list yet) and the host's last playback frame.
+    var partyRoom by remember { mutableStateOf<RoomDto?>(null) }
+    var partySync by remember { mutableStateOf<site.anikitty.app.data.account.PartySync?>(null) }
+    var partyDialog by remember { mutableStateOf<String?>(null) }
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
@@ -135,6 +140,12 @@ internal fun LiveChatPage(
 
     LaunchedEffect(accountApi, retryTick, roomId) {
         if (accountApi == null) return@LaunchedEffect
+        partySync = null
+        partyRoom = if (roomId.startsWith("party-")) {
+            runCatching { accountApi.getRoom(accountStore?.sessionToken, roomId) }.getOrNull()
+        } else {
+            null
+        }
         reactions = emptyMap()
         typingUsers = emptySet()
         messages = runCatching { accountApi.chatHistory(roomId) }.getOrElse { emptyList() }
@@ -182,6 +193,11 @@ internal fun LiveChatPage(
                         val frameRoom = root.optString("room_id")
                         if (frameRoom.isNotEmpty() && frameRoom != socketRoom) return
                         when (root.optString("type").lowercase()) {
+                            "sync" -> {
+                                val parsed = site.anikitty.app.data.account.PartySync.parse(root, System.currentTimeMillis())
+                                    ?: return
+                                scope.launch { partySync = parsed }
+                            }
                             "presence" -> {
                                 val users = ArrayList<OnlineUser>()
                                 val arr = root.optJSONArray("users")
@@ -220,7 +236,7 @@ internal fun LiveChatPage(
                                     reactions = next
                                 }
                             }
-                            else -> {
+                            "" -> {
                                 val msg = runCatching {
                                     ChatMessageDto(
                                         id = root.optLong("id"),
@@ -242,6 +258,8 @@ internal fun LiveChatPage(
                                     }
                                 }
                             }
+                            // Frame types this build doesn't know are ignored, never shown as chat.
+                            else -> Unit
                         }
                     }
 
@@ -378,6 +396,8 @@ internal fun LiveChatPage(
                     }
                 },
                 onSignIn = onOpenAccount,
+                onStartParty = { partyDialog = "start" },
+                onJoinParty = { partyDialog = "join" },
                 onRetry = if (state == ChatState.Offline) {
                     { retryTick++ }
                 } else {
@@ -386,6 +406,68 @@ internal fun LiveChatPage(
                 modifier = Modifier.padding(bottom = bottomInset),
             )
         }
+        when (partyDialog) {
+            "start" -> StartPartyDialog(
+                onDismiss = { partyDialog = null },
+                onPick = { anilistId, episode, title, cover ->
+                    val token = accountStore?.sessionToken
+                    if (accountApi != null && !token.isNullOrBlank()) {
+                        scope.launch {
+                            runCatching { accountApi.createParty(token, anilistId.toLong(), episode, title, cover) }
+                                .onSuccess { created ->
+                                    partyDialog = null
+                                    rooms = listOf(created) + rooms
+                                    roomId = created.id
+                                    inRoom = true
+                                }
+                                .onFailure { statusLine = it.message ?: "Couldn't start the party" }
+                        }
+                    }
+                },
+            )
+            "join" -> JoinPartyDialog(
+                onDismiss = { partyDialog = null },
+                onJoin = { id, onError ->
+                    if (accountApi != null) {
+                        scope.launch {
+                            runCatching { accountApi.getRoom(accountStore?.sessionToken, id) }
+                                .onSuccess {
+                                    partyDialog = null
+                                    roomId = id
+                                    inRoom = true
+                                }
+                                .onFailure { onError("No party with that code") }
+                        }
+                    }
+                },
+            )
+        }
+        return
+    }
+
+    if (roomId.startsWith("party-")) {
+        val context = LocalContext.current
+        WatchPartyPage(
+            room = partyRoom,
+            roomId = roomId,
+            messages = messages,
+            online = online.map { it.username to it.avatarUrl },
+            myUserId = accountStore?.userId?.takeIf { it > 0 },
+            live = state == ChatState.Live,
+            statusLine = statusLine,
+            sync = partySync,
+            onSendText = { body ->
+                if (socket?.send(JSONObject().put("body", body).toString()) != true) {
+                    statusLine = "Not connected — retry"
+                    state = ChatState.Offline
+                }
+            },
+            onSync = { frame -> socket?.send(frame) },
+            onWatch = { anilistId, episode -> openPartyEpisode(context, anilistId, episode) },
+            onInvite = { sharePartyInvite(context, partyRoom?.name, roomId) },
+            onBack = { inRoom = false },
+            bottomInset = bottomInset,
+        )
         return
     }
 

@@ -106,6 +106,8 @@ internal fun RoomsDirectory(
     onSignIn: () -> Unit,
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onStartParty: (() -> Unit)? = null,
+    onJoinParty: (() -> Unit)? = null,
 ) {
     val tabRooms = when (tab) {
         RoomsTab.Discover -> rooms.filter { !it.joined }
@@ -173,6 +175,14 @@ internal fun RoomsDirectory(
                         cursorBrush = SolidColor(KittyGreen),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+            }
+        }
+        if (signedIn && (onStartParty != null || onJoinParty != null)) {
+            item("party") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    onStartParty?.let { MonoOutlinePill("Start a watch party", onClick = it) }
+                    onJoinParty?.let { MonoOutlinePill("Join a party", onClick = it) }
                 }
             }
         }
