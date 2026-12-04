@@ -983,6 +983,17 @@ internal fun SettingsFeed(
                                 modifier = Modifier.padding(bottom = 8.dp),
                             )
                         }
+                        if (accountStore.signedIn) {
+                            item(key = "profile-community") {
+                                ProfileCommunityCard(
+                                    accountStore = accountStore,
+                                    accountApi = accountApi,
+                                    loadGenres = aniListAuth.accessToken?.takeIf { it.isNotBlank() && isLinked && !demo }
+                                        ?.let { token -> suspend { aniList.viewerTopGenres(token) } },
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
+                        }
                         item {
                             LiveChatEntry(
                                 accountStore = accountStore,

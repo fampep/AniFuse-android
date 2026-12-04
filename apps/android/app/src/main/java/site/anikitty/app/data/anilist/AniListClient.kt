@@ -132,6 +132,28 @@ class AniListClient(
         }
     """.trimIndent()
 
+    /**
+     * The signed-in viewer's most-watched genres (AniList statistics, by
+     * count). Used for the opt-in AniFuse profile summary; read-only.
+     */
+    suspend fun viewerTopGenres(accessToken: String, limit: Int = 8): List<Pair<String, Int>> =
+        withContext(Dispatchers.IO) {
+            val graphql = """
+                query {
+                  Viewer {
+                    statistics {
+                      anime {
+                        genres(limit: $limit, sort: COUNT_DESC) { genre count }
+                      }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val payload = JSONObject().put("query", graphql).toString()
+            val body = execute(payload, accessToken, background = true)
+            parseViewerTopGenres(JSONObject(body))
+        }
+
     suspend fun viewer(accessToken: String): AniListViewer? = withContext(Dispatchers.IO) {
         val graphql = """
             query {
@@ -1445,4 +1467,18 @@ internal fun favouritesLookupUserId(liveUserId: Int, storedUserId: Int): Int = w
     liveUserId > 0 -> liveUserId
     storedUserId > 0 -> storedUserId
     else -> 0
+}
+
+/** `data.Viewer.statistics.anime.genres` → (genre, count), blanks dropped. */
+internal fun parseViewerTopGenres(root: JSONObject): List<Pair<String, Int>> {
+    val arr = root.optJSONObject("data")?.optJSONObject("Viewer")
+        ?.optJSONObject("statistics")?.optJSONObject("anime")?.optJSONArray("genres")
+        ?: return emptyList()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            val g = arr.optJSONObject(i) ?: continue
+            val name = g.optString("genre").trim()
+            if (name.isNotEmpty() && name != "null") add(name to g.optInt("count"))
+        }
+    }
 }
