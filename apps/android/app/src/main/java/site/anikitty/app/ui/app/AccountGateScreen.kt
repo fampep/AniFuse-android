@@ -111,6 +111,16 @@ internal fun AccountGateScreen(
         focusedContainerColor = KittySurfaces.raised,
         unfocusedContainerColor = KittySurfaces.raised,
     )
+    var challenge by remember { mutableStateOf<String?>(null) }
+    suspend fun finish(token: String, user: site.anikitty.app.data.account.AccountUser): String {
+        accountStore.saveSession(token, user)
+        accountSync.adoptProfile(user)
+        // Pull vault before Home paints Continue Watching.
+        runCatching { accountSync.pullFirst() }
+        runCatching { accountSync.pushAndPull() }
+        onSignedIn()
+        return "Welcome, ${user.username}"
+    }
     fun submit() {
         if (busy) return
         busy = true
@@ -121,16 +131,28 @@ internal fun AccountGateScreen(
                 } else {
                     accountApi.login(email, password)
                 }
-                accountStore.saveSession(token, user)
-                accountSync.adoptProfile(user)
-                // Pull vault before Home paints Continue Watching.
-                runCatching { accountSync.pullFirst() }
-                runCatching { accountSync.pushAndPull() }
-                onSignedIn()
-                "Welcome, ${user.username}"
-            }.getOrElse { it.message ?: "Failed" }
+                finish(token, user)
+            }.getOrElse {
+                if (it is site.anikitty.app.data.account.TwoFactorRequiredException) {
+                    challenge = it.challengeToken
+                    null
+                } else {
+                    it.message ?: "Failed"
+                }
+            }
             busy = false
         }
+    }
+    challenge?.let { c ->
+        TwoFactorLoginDialog(
+            accountApi = accountApi,
+            challengeToken = c,
+            onSignedIn = { token, user ->
+                challenge = null
+                status = finish(token, user)
+            },
+            onCancel = { challenge = null },
+        )
     }
 
     Box(
