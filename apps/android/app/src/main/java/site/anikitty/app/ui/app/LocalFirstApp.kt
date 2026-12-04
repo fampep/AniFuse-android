@@ -3329,6 +3329,13 @@ private fun HomeFeed(
                     }
                 ProvideHomeAdaptive(maxWidth) {
                 val wideHome = homeAdaptive.wide
+                // The spec bar carries no refresh icon; pulling the feed refreshes it.
+                @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = { reload(fromPull = true) },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                 LazyColumn(
                     state = homeListState,
                     modifier = Modifier
@@ -3342,23 +3349,10 @@ private fun HomeFeed(
                     val enabledIds = enabledSections.map { it.id }.toSet()
                     val showHero = "featured" in enabledIds && heroItems.isNotEmpty()
 
-                    // Miruro phone grammar: one full-bleed hero with the brand bar
-                    // over it, then every shelf as a horizontal row.
+                    // home.jpg: the brand bar, then the hero as an inset card
+                    // under it (not full-bleed behind the bar).
                     item(key = "hero", contentType = "hero") {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            if (showHero) {
-                                HomeFeatured(
-                                    items = heroItems,
-                                    onOpen = { openAt(it, null) },
-                                    onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
-                                    onAdd = ::addToPlan,
-                                    savedIds = savedIds,
-                                    resumeById = resumeById,
-                                    logos = heroLogos,
-                                    inset = false,
-                                    heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
-                                )
-                            }
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             HomeBar(
                                 onRefresh = { reload(fromPull = true) },
                                 refreshBusy = catalogBusy,
@@ -3368,6 +3362,19 @@ private fun HomeFeed(
                                 onShuffle = shuffleCatalog,
                                 onOpenNotifications = onOpenNotifications,
                             )
+                            if (showHero) {
+                                HomeFeatured(
+                                    items = heroItems,
+                                    onOpen = { openAt(it, null) },
+                                    onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
+                                    onAdd = ::addToPlan,
+                                    savedIds = savedIds,
+                                    resumeById = resumeById,
+                                    logos = heroLogos,
+                                    inset = true,
+                                    heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
+                                )
+                            }
                         }
                     }
                     if (!demo) {
@@ -3775,6 +3782,7 @@ private fun HomeFeed(
                             )
                         }
                     }
+                }
                 }
                 }
                 }

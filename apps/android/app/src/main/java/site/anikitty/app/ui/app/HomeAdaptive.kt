@@ -80,22 +80,24 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
         continueColumns = 3,
     )
     else -> {
-        // Phone hero follows the banner's own proportions instead of a fixed
-        // 438 dp box, which used to crop ~half of every 16:9 backdrop.
-        val gutter = 16.dp
+        // Phone values measured from spec-v2/home.jpg (1.6 px/dp): 12dp
+        // gutter, a 1.96:1 inset hero card, three Continue cards and four
+        // posters across, 8dp apart.
+        val gutter = 12.dp
         val content = (maxWidth - gutter * 2).coerceAtLeast(240.dp)
+        val poster = ((content - 8.dp * 3) / 4f).coerceIn(80.dp, 120.dp)
         HomeAdaptive(
             maxWidth = maxWidth,
             contentMaxWidth = maxWidth,
             gutter = gutter,
-            posterWidth = 144.dp,
-            railPosterWidth = 124.dp,
-            continueWidth = 196.dp,
+            posterWidth = poster,
+            railPosterWidth = poster,
+            continueWidth = ((content - 8.dp * 2) / 3f).coerceIn(108.dp, 160.dp),
             miruroSideWidth = 300.dp,
-            heroHeight = (content * 0.82f).coerceIn(260.dp, 360.dp),
+            heroHeight = (content * 0.51f).coerceIn(176.dp, 240.dp),
             bottomPad = 124.dp,
             shelfTake = 8,
-            continueColumns = 2,
+            continueColumns = 3,
         )
     }
 }

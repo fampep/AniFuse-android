@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,8 +47,6 @@ import kotlinx.coroutines.launch
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
 import androidx.compose.ui.graphics.vector.ImageVector
-import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
-import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsSearchSparkleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -106,6 +106,7 @@ import site.anikitty.app.ui.theme.kittyGlassRail
 private val Hairline = Color.White.copy(alpha = 0.14f)
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun HomeBar(
     onRefresh: () -> Unit,
     refreshBusy: Boolean,
@@ -125,62 +126,25 @@ internal fun HomeBar(
             .padding(horizontal = homeAdaptive.gutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Spec top bar: the AniFuse wordmark on the left, quiet tools and the
-        // avatar on the right. No capsule behind them.
+        // home.jpg bar: the AniFuse wordmark (30sp Bold) and the 40dp avatar,
+        // nothing else. Notifications live in Profile; refresh is pull-down.
         Text(
             "AniFuse",
             color = ink,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 28.sp,
-            lineHeight = 32.sp,
-            letterSpacing = (-0.8).sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 30.sp,
+            lineHeight = 36.sp,
+            letterSpacing = (-0.6).sp,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        HomeBarIcon(onClick = onOpenNotifications) {
-            Icon(
-                FluentuiSystemIconsAlertOutline,
-                contentDescription = "Notifications",
-                tint = ink,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        HomeBarIcon(onClick = onRefresh) {
-            if (refreshBusy) {
-                site.anikitty.app.ui.components.KittyFace(
-                    modifier = Modifier.size(18.dp),
-                    waving = true,
-                    contentDescription = "Refreshing",
-                )
-            } else {
-                Icon(
-                    FluentuiSystemIconsArrowSync,
-                    contentDescription = "Refresh",
-                    tint = ink,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
         ProfileMark(
             imageUrl = avatarUrl,
-            size = 36.dp,
+            size = 40.dp,
             modifier = Modifier
-                .padding(start = 4.dp)
                 .spacePress(onOpenAccount)
-                .border(1.dp, Color(0xFF292929), CircleShape),
+                .border(1.dp, Color(0xFF707070), CircleShape),
         )
-    }
-}
-
-@Composable
-private fun HomeBarIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .spacePress(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
     }
 }
 
@@ -315,8 +279,9 @@ internal fun HomeFeatured(
     val compact = homeAdaptive.maxWidth < 600.dp
     val heroAutoplay = context.getSharedPreferences("anikitty_home", android.content.Context.MODE_PRIVATE)
         .getBoolean(HomeLayoutStore.KEY_HERO_AUTOPLAY, true)
-    val stageShape = RoundedCornerShape(if (inset) 24.dp else 0.dp)
-    val heroHeight = if (inset) homeAdaptive.heroHeight + 22.dp else homeAdaptive.heroHeight
+    // home.jpg: inset card under the bar, 10dp radius, 1.96:1, hairline edge.
+    val stageShape = RoundedCornerShape(if (inset) 10.dp else 0.dp)
+    val heroHeight = homeAdaptive.heroHeight
     StageSlider(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
@@ -327,11 +292,12 @@ internal fun HomeFeatured(
             .fillMaxWidth()
             .padding(
                 start = if (inset) homeAdaptive.gutter else 0.dp,
-                top = if (inset) 8.dp else 0.dp,
+                top = if (inset) 4.dp else 0.dp,
                 end = if (inset) homeAdaptive.gutter else 0.dp,
             )
             .height(heroHeight)
-            .clip(stageShape),
+            .clip(stageShape)
+            .then(if (inset) Modifier.border(1.dp, Color(0xFF292929), stageShape) else Modifier),
     ) { page ->
         val anime = pages[page]
         val saved = anime.id in savedIds
@@ -366,7 +332,7 @@ internal fun HomeFeatured(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 15.dp),
             ) {
                 val airingEp = anime.nextAiring?.episode?.takeIf { it > 0 }
                 Text(
@@ -395,56 +361,56 @@ internal fun HomeFeatured(
                     Text(
                         anime.title,
                         color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = if (compact) 28.sp else 34.sp,
                         lineHeight = if (compact) 33.sp else 39.sp,
-                        letterSpacing = (-0.6).sp,
+                        letterSpacing = (-0.4).sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
                 Row(
-                    modifier = Modifier.padding(top = 16.dp),
+                    modifier = Modifier.padding(top = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val watchEp = resumeEp ?: airingEp?.minus(1)?.takeIf { it > 0 }
                     Row(
                         modifier = Modifier
-                            .height(44.dp)
+                            .height(30.dp)
                             .spacePress { onWatch(anime) }
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White)
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.Black,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (watchEp != null) "Watch EP $watchEp" else "Watch now",
                             color = Color.Black,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
                         )
                     }
                     Row(
                         modifier = Modifier
-                            .height(44.dp)
+                            .height(30.dp)
                             .spacePress { onAdd(anime) }
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color(0xFF080808).copy(alpha = 0.55f))
-                            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 16.dp),
+                            .border(1.dp, Color(0xFF707070), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
+                            if (saved) Icons.Rounded.Check else androidx.compose.material.icons.Icons.Outlined.AddCircleOutline,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(18.dp),
@@ -453,8 +419,8 @@ internal fun HomeFeatured(
                         Text(
                             if (saved) "On your list" else "Add to list",
                             color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
                         )
                     }
                 }
@@ -618,6 +584,7 @@ private fun heroMeta(anime: AnimeSummary): String {
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun HomeBlock(
     title: String,
     subtitle: String? = null,
@@ -625,16 +592,43 @@ internal fun HomeBlock(
     onMore: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(top = KittySpace.lg)) {
-        KittySectionHeading(
-            title = title,
-            subtitle = subtitle,
-            note = note,
-            onMore = onMore,
-            mark = false,
-            moreBesideSubtitle = true,
-        )
-        Spacer(modifier = Modifier.height(KittySpace.sm))
+    // home.jpg: "Continue watching" 17sp Bold with a quiet 13sp "View all"
+    // on the same line; no count line. 16dp above, 10dp to the row.
+    val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = homeAdaptive.gutter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                color = palette.text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onMore != null) {
+                Text(
+                    "View all",
+                    color = Color(0xFFA1A1A1),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 40.dp)
+                        .semantics { contentDescription = "View all $title" }
+                        .spacePress(onMore)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(start = 12.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
         content()
     }
 }
@@ -696,7 +690,7 @@ internal fun HomePosterRow(
     val shownItems = rememberTenraiCards(items)
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(shownItems, key = { it.id }, contentType = { "poster" }) { anime ->
             val openAnime = remember(anime.id) { { clicked: AnimeSummary -> open(clicked) } }
@@ -1020,22 +1014,28 @@ private fun HomePosterCell(
                     .sharedPoster(anime.id)
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 12.dp),
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
             )
             val score = anime.averageScore?.takeIf { it > 0 }
             if (score != null) {
+                // home.jpg: a flat green plate with "8.7" in white; quieter
+                // grey plate below 75 so green keeps meaning "good".
                 Text(
-                    "★ %.1f".format(java.util.Locale.US, score / 10.0),
+                    "%.1f".format(java.util.Locale.US, score / 10.0),
                     color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(7.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            if (score >= 75) site.anikitty.app.ui.theme.KittyGreen.copy(alpha = 0.82f)
+                            else Color(0xE6292929),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -1043,17 +1043,18 @@ private fun HomePosterCell(
             anime.title,
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            maxLines = 1,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        val meta = caption ?: listOfNotNull(
+        // Spec meta line is the studio; fall back to year · format.
+        val meta = caption ?: anime.studios.firstOrNull()?.takeIf { it.isNotBlank() } ?: listOfNotNull(
             anime.airedLabel(),
             anime.format?.takeIf { it.isNotBlank() }?.let(::mediaFormatLabel),
         ).joinToString(" · ")
-        if (meta.isNotEmpty() || anime.status.equals("RELEASING", true)) {
+        if (meta.isNotEmpty()) {
             Row(
                 modifier = Modifier.padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1062,20 +1063,10 @@ private fun HomePosterCell(
                     Text(
                         meta,
                         color = palette.muted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                if (anime.status.equals("RELEASING", true)) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .height(5.dp)
-                            .width(5.dp)
-                            .clip(CircleShape)
-                            .background(palette.text),
                     )
                 }
             }

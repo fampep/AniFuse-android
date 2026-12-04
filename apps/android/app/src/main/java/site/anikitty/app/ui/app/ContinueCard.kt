@@ -35,11 +35,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -111,7 +109,7 @@ fun ContinueWatchRow(
     val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
-        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(entries, key = { it.anilistId }, contentType = { "continue" }) { entry ->
             ContinueWatchCard(
@@ -449,9 +447,6 @@ fun ContinueWatchCard(
     }
     val image = frame?.stillUrl ?: frame?.backdropUrl ?: entry.coverImageUrl
     val season = frame?.season
-    val episodeTitle = frame?.episodeTitle?.takeIf { name ->
-        name.isNotBlank() && !name.equals("Episode ${shown.episode}", ignoreCase = true)
-    }
     val percent = if (shown.progress > 0f) (shown.progress * 100).toInt() else null
     val epLabel = season?.takeIf { it > 0 }?.let { "S$it · Episode ${shown.episode}" }
         ?: "Episode ${shown.episode}"
@@ -484,7 +479,8 @@ fun ContinueWatchCard(
     }
     // Spec card: #101010 with a hairline; 16:9 still, "EP n · 12m left",
     // a two-line title and the green progress bar. Springs on press.
-    val cardShape = RoundedCornerShape(KittyRadius.md)
+    // Measured from home.jpg: 8dp radius, 16:10 still, 11sp meta, 14sp title.
+    val cardShape = RoundedCornerShape(8.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
@@ -537,7 +533,7 @@ fun ContinueWatchCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(16f / 10f)
                 .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
         ) {
             if (image.isNullOrBlank()) {
@@ -561,32 +557,12 @@ fun ContinueWatchCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(2.dp)
-                    .size(44.dp)
-                    .spacePress { menu = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xCC080808)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.MoreVert,
-                        contentDescription = "More actions for ${entry.title}",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            // Actions stay on long-press; the preview shows no overflow button.
+            Box(modifier = Modifier.align(Alignment.TopEnd)) {
                 KittyMenu(expanded = menu, onDismiss = { menu = false }, entries = entries)
             }
         }
-        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
+        Column(modifier = Modifier.padding(start = 9.dp, end = 9.dp, top = 8.dp, bottom = 9.dp)) {
             AnimatedContent(
                 targetState = shown.episode,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
@@ -607,9 +583,9 @@ fun ContinueWatchCard(
                         }
                     },
                     color = palette.muted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clearAndSetSemantics { },
@@ -619,29 +595,18 @@ fun ContinueWatchCard(
                 entry.title,
                 color = palette.text,
                 fontSize = 14.sp,
-                lineHeight = 18.sp,
+                lineHeight = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
             )
-            episodeTitle?.let { label ->
-                Text(
-                    label,
-                    color = palette.faint,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { },
-                )
-            }
             StageProgressBar(
                 fraction = shown.progress,
-                barHeight = 4.dp,
+                barHeight = 3.dp,
                 modifier = Modifier
-                    .padding(top = 10.dp)
+                    .padding(top = 6.dp)
                     .fillMaxWidth(),
             )
         }

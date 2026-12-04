@@ -14,8 +14,10 @@ class HomeAdaptiveTest {
     fun phoneStaysCompact() {
         val phone = homeAdaptiveFor(411.dp)
         assertFalse(phone.wide)
-        assertEquals(144.dp, phone.posterWidth)
-        assertEquals(2, phone.continueColumns)
+        // Spec: just under four posters and three Continue cards across.
+        org.junit.Assert.assertTrue(phone.posterWidth in 80.dp..120.dp)
+        assertEquals(3, phone.continueColumns)
+        assertEquals(12.dp, phone.gutter)
         assertEquals(8, phone.shelfTake)
     }
 
