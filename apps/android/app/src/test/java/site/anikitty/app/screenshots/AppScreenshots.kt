@@ -319,6 +319,8 @@ class AppScreenshots {
         signIn()
         show { DemoApp(signedIn = true) }
         tapNav("Profile")
+        // Account card, then the community card with top genres + activity.
+        scrollPage(1)
         capture("profile")
     }
 
@@ -327,7 +329,7 @@ class AppScreenshots {
         signIn()
         show { DemoApp(signedIn = true) }
         tapNav("Profile")
-        scrollPage(5)
+        scrollPage(6)
         capture("settings")
     }
 
@@ -463,10 +465,11 @@ class AppScreenshots {
     @Composable
     private fun RoomsPage() {
         val rooms = listOf(
-            RoomSummary("AniFuse Community", "kaito", "Night Market finale tonight, see you in the room", "21:42", 128, live = true, artworkUrl = FixtureServer.DEMO_BANNER + "night", unread = 3),
-            RoomSummary("Paper Harbor", "ren", "anyone else rewatching before ep 5?", "21:10", 46, live = false, artworkUrl = FixtureServer.DEMO_COVER + "harbor", unread = 12),
-            RoomSummary("Glass Rail", "mio", "that last shot of the tracks…", "Yesterday", 9, live = false, artworkUrl = FixtureServer.DEMO_COVER + "glass", unread = null),
-            RoomSummary("Tide Garden", "yui", "new key visual just dropped", "Mon", 4, live = false, artworkUrl = FixtureServer.DEMO_COVER + "tide", unread = 1),
+            RoomSummary("AniFuse Community", "kaito", "Night Market finale tonight, see you in the room", "21:42", 128, live = true, artworkUrl = FixtureServer.DEMO_BANNER + "night", unread = 3, id = "global", joined = true),
+            RoomSummary("Paper Harbor", "ren", "anyone else rewatching before ep 5?", "21:10", 46, live = false, artworkUrl = FixtureServer.DEMO_COVER + "harbor", unread = 12, id = "anime-910001", joined = true),
+            RoomSummary("Glass Rail", "mio", "that last shot of the tracks…", "Yesterday", 9, live = false, artworkUrl = FixtureServer.DEMO_COVER + "glass", unread = null, id = "anime-910003", joined = true),
+            RoomSummary("Tide Garden", "yui", "new key visual just dropped", "Mon", 4, live = false, artworkUrl = FixtureServer.DEMO_COVER + "tide", unread = 1, id = "anime-910004", joined = true),
+            RoomSummary("Night Market", "ren", "finale thread", "Sun", 31, live = false, artworkUrl = FixtureServer.DEMO_COVER + "night", unread = null, id = "anime-910002", joined = false),
         )
         Box(Modifier.fillMaxSize().background(KittySurfaces.page)) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -480,7 +483,7 @@ class AppScreenshots {
                     signedIn = true,
                     statusLine = "Live",
                     onBack = {},
-                    onOpenRoom = {},
+                    onOpenRoom = { _ -> },
                     onSignIn = {},
                     onRetry = null,
                     modifier = Modifier.padding(bottom = 92.dp),
