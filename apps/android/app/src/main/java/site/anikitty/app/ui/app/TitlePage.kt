@@ -240,8 +240,16 @@ internal fun TitleStage(
     var detailTab by rememberSaveable(detail.id) {
         mutableStateOf("episodes")
     }
+    // Phone title page tabs (Overview / Episodes / Details / More).
+    var infoTab by rememberSaveable(detail.id) {
+        mutableStateOf(if (openCommentsTab) TitleInfoTab.Episodes else TitleInfoTab.Overview)
+    }
+    var posterOpen by remember(detail.id) { mutableStateOf(false) }
     LaunchedEffect(openCommentsTab, detail.id) {
-        if (openCommentsTab) detailTab = "episodes"
+        if (openCommentsTab) {
+            detailTab = "episodes"
+            infoTab = TitleInfoTab.Episodes
+        }
     }
     var episodeDetail by remember(detail.id) { mutableStateOf<EpisodeDetail?>(null) }
     var tmdbPersonId by remember(detail.id) { mutableStateOf<Int?>(null) }
@@ -582,6 +590,52 @@ internal fun TitleStage(
                 detail.statusLabel(),
             )
         }
+        val spineRuntime = detail.durationMinutes ?: art?.runtimeMinutes
+        val spinePills = remember(detail, total, spineRuntime) { infoStatPills(detail, total, spineRuntime) }
+        val spineSubline = infoWatchSubline(
+            movie = movie,
+            episode = shownEpisode,
+            resumingThis = resumingThis,
+            resumeAtMs = resumeAtMs,
+            resumeDurationMs = resumeDurationMs,
+            watchedThrough = watchedThrough,
+            runtimeMinutes = spineRuntime,
+        )
+        val spineFranchise = remember(detail.id, detail.relations) { franchiseOrder(detail) }
+        val spineFacts = remember(detail, total, spineRuntime, tenraiAnime) {
+            listOfNotNull(
+                infoFormatLabel(detail.format)?.let { SpineFact("Type", it) },
+                if (movie) null else SpineFact("Episodes", total.takeIf { it > 0 }?.toString() ?: "Ongoing"),
+                spineRuntime?.takeIf { it > 0 }?.let { SpineFact(if (movie) "Runtime" else "Duration", if (movie) "$it min" else "$it min / ep") },
+                detail.statusLabel()?.let { SpineFact("Status", it) },
+                detail.seasonLabel()?.let { SpineFact("Season", it) },
+                detail.airedRangeLabel()?.let { SpineFact("Aired", it) },
+                tenraiAnime?.source?.takeIf { it.isNotBlank() }?.let { SpineFact("Source", it.replace('_', ' ')) },
+                tenraiAnime?.broadcast?.takeIf { it.isNotBlank() }?.let { SpineFact("Broadcast", it) },
+            )
+        }
+        val spineStats = remember(detail, tenraiAnime) {
+            listOfNotNull(
+                detail.averageScore?.takeIf { it > 0 }?.let { SpineFact("AniList", "$it%") },
+                (detail.malScore ?: tenraiAnime?.score)?.let { SpineFact("MAL", String.format(Locale.US, "%.2f", it)) },
+                (detail.malRank ?: tenraiAnime?.rank)?.let { SpineFact("Rank", "#$it") },
+                detail.popularity?.takeIf { it > 0 }?.let { SpineFact("Members", infoCount(it)) },
+                detail.favourites?.takeIf { it > 0 }?.let { SpineFact("Favourites", infoCount(it)) },
+            ).take(4)
+        }
+        val factsOn = if (spine) infoTab == TitleInfoTab.Details else detailTab == "info"
+        val mediaOn = if (spine) infoTab == TitleInfoTab.More else detailTab == "info"
+        var shownTab by remember(detail.id) { mutableStateOf(infoTab) }
+        LaunchedEffect(infoTab, spine) {
+            if (!spine) return@LaunchedEffect
+            // Overview, Details and More all read the Tenrai/AnimeThemes extras.
+            detailTab = if (infoTab == TitleInfoTab.Episodes) "episodes" else "info"
+            // Keep the dock in view when a tab swaps content under it (not on restore).
+            if (shownTab != infoTab) {
+                shownTab = infoTab
+                if (listState.firstVisibleItemIndex > 2) runCatching { listState.scrollToItem(2) }
+            }
+        }
         // Same rule as the Library "New episode" line: more has aired than the list progress.
         val listProgress = maxOf(watchedThrough, detail.listState?.progress ?: 0)
         val freshEpisode = libraryHasNewEpisode(
@@ -662,69 +716,69 @@ internal fun TitleStage(
         ) {
             if (spine) {
                 item(key = "spine-hero", contentType = "hero") {
-                    SpineHero(
+                    InfoHero(
                         detail = detail,
                         bannerUrl = spineBanner,
                         bannerHeight = spineBannerHeight,
                         posterModifier = posterModifier,
+                        pills = spinePills,
+                        onPosterClick = { if (!detail.coverImageUrl.isNullOrBlank()) posterOpen = true },
                     )
                 }
                 item(key = "spine-head", contentType = "copy") {
                     Column(Modifier.fillMaxWidth()) {
-                        SpineTitle(detail.title, spineMeta, detail.scoreLabel())
-                        SpineActions(
-                            label = spineLabel,
-                            busy = resolving,
-                            busyLabel = status?.takeIf { resolving },
-                            fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
-                            onList = listStatus != null,
-                            onPlay = onPlay,
-                            onListClick = { if (canEditList) listSheet = true else onMyList() },
-                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = KittySpace.xs),
-                            horizontalArrangement = Arrangement.Center,
+                                .padding(horizontal = KittySpace.md)
+                                .padding(top = KittySpace.mdl),
+                            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            InfoWatchButton(
+                                label = spineLabel,
+                                subline = spineSubline,
+                                fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
+                                busy = resolving,
+                                busyLabel = status?.takeIf { resolving },
+                                onClick = onPlay,
+                                modifier = Modifier.weight(1f),
+                            )
                             if (trailerClick != null) {
-                                TitleTextAction(
-                                    icon = FluentuiSystemIconsPlayFilled,
+                                InfoSecondaryButton(
                                     label = "Trailer",
+                                    icon = FluentuiSystemIconsPlayFilled,
                                     onClick = trailerClick,
                                 )
                             }
-                            TitleTextAction(
-                                icon = Icons.Outlined.Extension,
-                                label = "Sources",
-                                onClick = onSources,
-                            )
                         }
                         if (status != null && !resolving) {
                             Text(
                                 status,
                                 style = KittyType.meta,
                                 color = palette.muted,
-                                textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = KittySpace.lg),
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(top = KittySpace.sm),
                             )
                         }
                         freshLine?.let { SpineNewEpisodeLine(it) }
-                        SpineChipRow(
-                            labels = detail.genres.filter { it.isNotBlank() },
-                            onClick = onOpenGenre,
-                            modifier = Modifier.padding(top = KittySpace.md),
-                        )
+                    }
+                }
+                item(key = "spine-tabs", contentType = "tabs") {
+                    InfoTabDock(
+                        selected = infoTab,
+                        onSelect = { infoTab = it },
+                        modifier = Modifier.padding(top = KittySpace.mdl, bottom = KittySpace.xs),
+                    )
+                }
+                if (infoTab == TitleInfoTab.Overview) {
+                    item(key = "spine-storyline", contentType = "copy") {
                         if (detailLoading && synopsis.isNullOrBlank()) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = KittySpace.lg, vertical = KittySpace.md),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
+                            Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
                                 repeat(3) {
                                     ShimmerBox(
                                         Modifier
@@ -736,7 +790,13 @@ internal fun TitleStage(
                                 }
                             }
                         } else if (!synopsis.isNullOrBlank()) {
-                            SpineSynopsis(synopsis)
+                            InfoStoryline(synopsis, maxLines = 4) { infoTab = TitleInfoTab.Details }
+                        }
+                    }
+                    val genres = detail.genres.filter { it.isNotBlank() }
+                    if (genres.isNotEmpty()) {
+                        item(key = "spine-genres", contentType = "tags") {
+                            InfoChipFlow("Genres", genres, onOpenGenre)
                         }
                     }
                 }
@@ -1369,7 +1429,7 @@ internal fun TitleStage(
                     }
                 }
             }
-            if (spine || detailTab != "info") item(key = "episodes", contentType = "episodes") {
+            if (if (spine) infoTab == TitleInfoTab.Episodes else detailTab != "info") item(key = "episodes", contentType = "episodes") {
                 if (detailLoading && episodeSlides.size <= 1 && detail.streamingEpisodes.isEmpty()) {
                     Column {
                         KittySectionHeading(title = "Episodes")
@@ -1408,13 +1468,32 @@ internal fun TitleStage(
                         selectedArc = selectedArc,
                         onSelectArc = { selectedArc = it },
                         audioAvailability = anipmAudio,
+                        thumbRows = spine,
                     )
                 }
             }
-            if (spine) {
+            if (spine && infoTab == TitleInfoTab.Overview) {
                 if (spineSchedule.isNotEmpty()) {
                     item(key = "spine-schedule", contentType = "schedule") {
                         SpineSchedule(spineSchedule, tenraiAnime?.broadcast)
+                    }
+                }
+                if (spineFranchise.size > 1) {
+                    item(key = "spine-franchise", contentType = "posters") {
+                        FranchiseLane(spineFranchise, onOpenRelation)
+                    }
+                }
+                val themeFallback = tenraiExtras?.themes?.let { themes ->
+                    themes.openings.map { "OP" to it } + themes.endings.map { "ED" to it }
+                }.orEmpty()
+                if (themeClips.isNotEmpty() || themeFallback.isNotEmpty()) {
+                    item(key = "spine-theme-preview", contentType = "themes") {
+                        InfoThemePreview(
+                            clips = themeClips,
+                            fallback = themeFallback,
+                            onPlay = { playingTheme = it },
+                            onViewAll = { infoTab = TitleInfoTab.More },
+                        )
                     }
                 }
                 if (castWithVoice.isNotEmpty()) {
@@ -1435,14 +1514,11 @@ internal fun TitleStage(
                         }
                     }
                 }
-                if (spineCrew.isNotEmpty()) {
-                    item(key = "spine-crew", contentType = "facts") {
-                        SpineFactCard("Crew", spineCrew)
-                    }
-                }
-                if (spineRelated.isNotEmpty()) {
+                val franchiseIds = spineFranchise.map { it.id }.toSet()
+                val otherRelated = spineRelated.filter { it.id !in franchiseIds }
+                if (otherRelated.isNotEmpty()) {
                     item(key = "spine-related", contentType = "posters") {
-                        SpinePosterRow("Related", spineRelated)
+                        SpinePosterRow(if (spineFranchise.size > 1) "More from this world" else "Related", otherRelated)
                     }
                 }
                 if (spineRecs.isNotEmpty()) {
@@ -1450,19 +1526,37 @@ internal fun TitleStage(
                         SpinePosterRow("You might also like", spineRecs)
                     }
                 }
-                if (spineAbout.isNotEmpty()) {
+            }
+            if (spine && infoTab == TitleInfoTab.Details) {
+                if (spineStats.isNotEmpty()) {
+                    item(key = "spine-stats", contentType = "stats") {
+                        InfoStatCallouts(spineStats)
+                    }
+                }
+                if (spineFacts.isNotEmpty()) {
+                    item(key = "spine-facts", contentType = "facts") {
+                        InfoFactGrid("Details", spineFacts)
+                    }
+                }
+                if (!synopsis.isNullOrBlank()) {
+                    item(key = "spine-synopsis-full", contentType = "copy") {
+                        InfoStoryline(synopsis, maxLines = Int.MAX_VALUE, onReadMore = null)
+                    }
+                }
+                if (spineCrew.isNotEmpty()) {
+                    item(key = "spine-crew", contentType = "facts") {
+                        SpineFactCard("Crew", spineCrew)
+                    }
+                }
+                val spineAlso = spineAbout.filter { it.label == "Also known as" || it.label == "Studios" || it.label == "MAL score" }
+                if (spineAlso.isNotEmpty()) {
                     item(key = "spine-about", contentType = "facts") {
-                        SpineFactCard("About", spineAbout)
+                        SpineFactCard("Also", spineAlso)
                     }
                 }
                 if (spineThemes.isNotEmpty()) {
                     item(key = "spine-themes", contentType = "tags") {
-                        SpineThemes(spineThemes)
-                    }
-                }
-                item(key = "spine-more", contentType = "toggle") {
-                    SpineMoreToggle(open = detailTab == "info") {
-                        detailTab = if (detailTab == "info") "episodes" else "info"
+                        InfoChipFlow("Themes", spineThemes, null)
                     }
                 }
             }
@@ -1513,8 +1607,8 @@ internal fun TitleStage(
                     onOpenVoiceActor = onOpenPerson,
                 )
             }
-            if (detailTab == "info") {
-            item(key = "about", contentType = "about") {
+            if (factsOn || mediaOn) {
+            if (!spine) item(key = "about", contentType = "about") {
                 if (detailLoading && !detail.detailLoaded) {
                     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md)) {
                         ShimmerBox(
@@ -1539,25 +1633,25 @@ internal fun TitleStage(
                 }
             }
             val tenraiThemes = tenraiExtras?.themes
-            if (detailTab == "info" && tenraiThemes != null) {
+            if (mediaOn && tenraiThemes != null) {
                 item(key = "themes", contentType = "themes") {
                     ThemeSection(tenraiThemes, themeClips) { playingTheme = it }
                 }
             }
             val malVideos = tenraiExtras?.videos.orEmpty()
-            if (detailTab == "info" && malVideos.isNotEmpty()) {
+            if (mediaOn && malVideos.isNotEmpty()) {
                 item(key = "mal-videos", contentType = "videos") {
                     MalVideoRow(malVideos, onOpenUrl)
                 }
             }
             val malPictures = tenraiExtras?.pictures.orEmpty()
-            if (detailTab == "info" && malPictures.isNotEmpty()) {
+            if (mediaOn && malPictures.isNotEmpty()) {
                 item(key = "mal-pictures", contentType = "gallery") {
                     MalPictureStrip(malPictures, onOpenUrl)
                 }
             }
             val gallery = galleryTiles(art)
-            if (gallery.size > 1) {
+            if (mediaOn && gallery.size > 1) {
                 item(key = "gallery", contentType = "gallery") {
                     BackdropStrip(
                         tiles = gallery,
@@ -1566,25 +1660,25 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (!spine && detailTab == "info" && detail.tags.isNotEmpty()) {
+            if (!spine && factsOn && detail.tags.isNotEmpty()) {
                 item(key = "tags", contentType = "tags") {
                     KeywordRow(detail.tags)
                 }
             }
             }
-            if (detailTab == "info" && !art?.clips.isNullOrEmpty()) {
+            if (mediaOn && !art?.clips.isNullOrEmpty()) {
                 item(key = "trailers", contentType = "trailers") {
                     TrailerRow(art?.clips.orEmpty(), onOpenUrl)
                 }
             }
             val malStaff = tenraiExtras?.staff.orEmpty()
-            if (detailTab == "info" && malStaff.isNotEmpty()) {
+            if (factsOn && malStaff.isNotEmpty()) {
                 item(key = "mal-staff", contentType = "people") {
                     MalStaffSection(malStaff, onOpenPerson)
                 }
             }
             if (
-                detailTab == "info" &&
+                factsOn &&
                 !detailLoading &&
                 detail.staff.isNotEmpty() &&
                 tenraiExtras?.staff.isNullOrEmpty()
@@ -1593,7 +1687,7 @@ internal fun TitleStage(
                     PeopleRow("Staff", detail.staff) { person = it to "staff" }
                 }
             }
-            if (detailTab == "info" && !art?.crew.isNullOrEmpty()) {
+            if (factsOn && !art?.crew.isNullOrEmpty()) {
                 item(key = "crew", contentType = "people") {
                     PeopleRow(
                         "Crew",
@@ -1604,7 +1698,7 @@ internal fun TitleStage(
                 }
             }
             val tmdbCast = art?.castList.orEmpty()
-            if (detailTab == "info" && tmdbCast.isNotEmpty()) {
+            if (factsOn && tmdbCast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
                     PeopleRow(
                         "Cast",
@@ -1624,17 +1718,17 @@ internal fun TitleStage(
                         )
                     }
                 }
-            } else if (!spine && detailTab == "info" && !detailLoading && cast.isNotEmpty()) {
+            } else if (!spine && factsOn && !detailLoading && cast.isNotEmpty()) {
                 item(key = "cast", contentType = "people") {
                     PeopleRow("Cast", castWithVoice) { person = it to "character" }
                 }
             }
-            if (detailTab == "info" && !art?.providers.isNullOrEmpty()) {
+            if (factsOn && !art?.providers.isNullOrEmpty()) {
                 item(key = "watch", contentType = "watch") {
                     ProviderRow(art?.providers.orEmpty(), art?.providerLink, onOpenUrl)
                 }
             }
-            if (detailTab == "info" && !art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
+            if (mediaOn && !art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
                 item(key = "collection", contentType = "posters") {
                     PosterLane(
                         title = art?.collectionName ?: "Collection",
@@ -1686,7 +1780,7 @@ internal fun TitleStage(
             val fromTmdb = art?.suggestions.orEmpty().filter { suggestion ->
                 suggestion.anilistId != detail.id && picks.none { it.id == suggestion.anilistId }
             }
-            if (detailTab == "info" && (fromTmdb.isNotEmpty() || (!spine && picks.isNotEmpty()))) {
+            if (mediaOn && (fromTmdb.isNotEmpty() || (!spine && picks.isNotEmpty()))) {
                 item(key = "recs", contentType = "posters") {
                     PosterLane(
                         title = "More like this",
@@ -1712,7 +1806,7 @@ internal fun TitleStage(
                 }
             }
             val malRecs = tenraiExtras?.recommendations.orEmpty()
-            if (detailTab == "info" && malRecs.isNotEmpty()) {
+            if (mediaOn && malRecs.isNotEmpty()) {
                 item(key = "mal-recs", contentType = "posters") {
                     PosterLane(
                         title = "MAL users recommend",
@@ -1730,7 +1824,7 @@ internal fun TitleStage(
                 }
             }
             if (
-                detailTab == "info" &&
+                mediaOn &&
                 related.isEmpty() &&
                 art?.collectionItems.isNullOrEmpty() &&
                 detail.recommendations.none { it.id != detail.id } &&
@@ -1747,7 +1841,7 @@ internal fun TitleStage(
                 }
             }
             if (
-                detailTab == "info" &&
+                factsOn &&
                 tenraiExtras?.stats == null &&
                 (detail.scoreDistribution.isNotEmpty() || detail.rankings.isNotEmpty())
             ) {
@@ -1756,12 +1850,12 @@ internal fun TitleStage(
                 }
             }
             val malStats = tenraiExtras?.stats
-            if (detailTab == "info" && malStats != null) {
+            if (factsOn && malStats != null) {
                 item(key = "mal-stats", contentType = "stats") {
                     MalCommunitySection(malStats)
                 }
             }
-            if (detailTab == "info") item(key = "links", contentType = "links") {
+            if (factsOn) item(key = "links", contentType = "links") {
                 LinkRow(
                     detail = detail,
                     art = art,
@@ -1769,7 +1863,7 @@ internal fun TitleStage(
                     external = tenraiExtras?.links.orEmpty(),
                 )
             }
-            if (detailTab == "info") item(key = "reviews", contentType = "reviews") {
+            if (factsOn) item(key = "reviews", contentType = "reviews") {
                 TenraiReviewList(
                     reviews = tenraiReviews,
                     loading = reviewsLoading,
@@ -1777,7 +1871,7 @@ internal fun TitleStage(
                 )
             }
             // Phone spine: comments close the page, under every section (ReAnimate order).
-            if (spine) item(key = "spine-comments", contentType = "comments") {
+            if (spine && (infoTab == TitleInfoTab.Overview || infoTab == TitleInfoTab.Episodes)) item(key = "spine-comments", contentType = "comments") {
                 CommentsSection(
                     anilistId = detail.id.toLong(),
                     episode = episode.takeIf { it > 0 },
@@ -1868,15 +1962,32 @@ internal fun TitleStage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeaderIcon(onClick = onBack, description = "Back")
-                Spacer(Modifier.weight(1f))
                 if (spine) {
-                    // Preview 8: back and share only; the list button lives beside Continue.
-                    HeaderIcon(
-                        onClick = onShare,
-                        description = "Share",
-                        icon = FluentuiSystemIconsShareOutline,
+                    Text(
+                        detail.title.uppercase(Locale.getDefault()),
+                        style = KittyType.label.copy(fontWeight = FontWeight.ExtraBold),
+                        color = Color.White.copy(alpha = heroMetaAlpha),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = KittySpace.sm),
                     )
-                } else if (!television) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
+                        InfoCircleButton(FluentuiSystemIconsShareOutline, "Share", onShare)
+                        InfoCircleButton(Icons.Outlined.Extension, "Sources", onSources)
+                        InfoCircleButton(
+                            icon = if (listStatus != null) FluentuiSystemIconsBookmarkFilled else FluentuiSystemIconsBookmarkOutline,
+                            description = if (listStatus != null) "On your list" else "Add to list",
+                            onClick = { if (canEditList) listSheet = true else onMyList() },
+                            active = listStatus != null,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (!spine && !television) {
                     HeaderIcon(
                         onClick = { if (canEditList) listSheet = true else onMyList() },
                         description = "Watchlist",
@@ -1897,6 +2008,13 @@ internal fun TitleStage(
                     )
                 }
             }
+        }
+    }
+
+    if (posterOpen) {
+        val posterUrl = detail.coverImageUrl
+        if (!posterUrl.isNullOrBlank()) {
+            PosterPreview(url = posterUrl, title = detail.title, onDismiss = { posterOpen = false })
         }
     }
 
@@ -2784,10 +2902,11 @@ private fun EpisodeBlock(
     selectedArc: String? = null,
     onSelectArc: (String?) -> Unit = {},
     audioAvailability: AnipmEpisodeAvailability? = null,
+    thumbRows: Boolean = false,
 ) {
     val palette = LocalKittyPalette.current
     var hideFiller by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var episodeView by rememberSaveable(detail.id) { mutableStateOf("grid") }
+    var episodeView by rememberSaveable(detail.id) { mutableStateOf(if (thumbRows) "rows" else "grid") }
     var filtersOpen by rememberSaveable(detail.id) { mutableStateOf(false) }
     var episodeQuery by rememberSaveable(detail.id) { mutableStateOf("") }
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
@@ -2896,7 +3015,11 @@ private fun EpisodeBlock(
                     onSelect = onAudio,
                 )
                 TitleSegment(
-                    options = listOf("grid" to "Grid", "list" to "List", "cards" to "Cards"),
+                    options = if (thumbRows) {
+                        listOf("rows" to "Rows", "grid" to "Grid", "list" to "List")
+                    } else {
+                        listOf("grid" to "Grid", "list" to "List", "cards" to "Cards")
+                    },
                     selected = episodeView,
                     onSelect = { episodeView = it },
                 )
@@ -3020,7 +3143,17 @@ private fun EpisodeBlock(
         }
         Spacer(Modifier.height(KittySpace.sm))
         if (shownSlides.isNotEmpty()) {
-            if (episodeView == "list") {
+            if (episodeView == "rows") {
+                EpisodeThumbRows(
+                    slides = shownSlides,
+                    current = episode,
+                    watchedThrough = watchedThrough,
+                    currentProgress = episodeFraction,
+                    fallbackArt = fallbackArt ?: detail.bannerImageUrl ?: detail.coverImageUrl,
+                    onPlay = onPlayEpisode,
+                    onDetails = { number -> slides.firstOrNull { it.number == number }?.let(onInspect) },
+                )
+            } else if (episodeView == "list") {
                 EpisodeListColumn(
                     slides = shownSlides,
                     current = episode,

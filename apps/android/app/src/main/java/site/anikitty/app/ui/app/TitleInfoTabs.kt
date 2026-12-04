@@ -1,0 +1,1095 @@
+// Copyright 2026 fampep
+// Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+package site.anikitty.app.ui.app
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import site.anikitty.app.data.anilist.AnimeRelation
+import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.animethemes.AnimeThemeClip
+import site.anikitty.app.ui.components.EpisodeSlide
+import site.anikitty.app.ui.components.HeroBanner
+import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyGreenSoft
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.prefersReducedMotion
+import java.util.Locale
+
+/*
+ * Phone title page, tabbed: banner → poster beside title and stat pills →
+ * one wide watch action → Overview / Episodes / Details / More dock, in
+ * AniFuse's monochrome language: #080808 page, hairline #292929 cards with 6dp radius,
+ * solid white pills, artwork as the only colour, green only for score,
+ * progress and "airing".
+ */
+
+internal enum class TitleInfoTab(val label: String) {
+    Overview("Overview"),
+    Episodes("Episodes"),
+    Details("Details"),
+    More("More"),
+}
+
+private val InfoCard = RoundedCornerShape(KittyRadius.xs)
+private val InfoPillShape = RoundedCornerShape(KittyRadius.pill)
+
+/** Flat hairline card: #101010 fill, #292929 edge, 6dp radius. */
+private fun Modifier.infoCard(selected: Boolean = false): Modifier = this
+    .clip(InfoCard)
+    .background(if (selected) KittyMono.Graphite else KittyMono.Coal)
+    .border(1.dp, if (selected) KittyMono.White else KittyMono.Line, InfoCard)
+
+@Immutable
+internal data class InfoPill(val text: String, val kind: Kind = Kind.Plain) {
+    enum class Kind { Plain, Score, Airing, Ended }
+}
+
+/** Score, season, format, episode count, runtime and status, only those the app really has. */
+internal fun infoStatPills(detail: AnimeSummary, episodeCount: Int, runtimeMinutes: Int?): List<InfoPill> {
+    val movie = detail.format.equals("MOVIE", true)
+    return listOfNotNull(
+        detail.scoreLabel()?.let { InfoPill(it, InfoPill.Kind.Score) },
+        (detail.seasonLabel() ?: (detail.seasonYear ?: detail.startYear)?.toString())?.let { InfoPill(it) },
+        infoFormatLabel(detail.format)?.let { InfoPill(it) },
+        if (movie) null else episodeCount.takeIf { it > 0 }?.let { InfoPill(if (it == 1) "1 episode" else "$it episodes") },
+        runtimeMinutes?.takeIf { it > 0 }?.let { InfoPill(if (movie) "$it min" else "${it}m / ep") },
+        detail.statusLabel()?.let { label ->
+            val live = detail.status.equals("RELEASING", true)
+            InfoPill(label, if (live) InfoPill.Kind.Airing else InfoPill.Kind.Ended)
+        },
+    )
+}
+
+internal fun infoFormatLabel(format: String?): String? = when (format?.uppercase(Locale.US)) {
+    null, "" -> null
+    "TV" -> "TV"
+    "TV_SHORT" -> "TV Short"
+    "MOVIE" -> "Movie"
+    "SPECIAL" -> "Special"
+    "OVA" -> "OVA"
+    "ONA" -> "ONA"
+    "MUSIC" -> "Music"
+    else -> format.orEmpty().lowercase(Locale.US).replace('_', ' ').replaceFirstChar { it.titlecase(Locale.US) }
+}
+
+/**
+ * Second line of the watch button: how far into the episode, what comes next,
+ * or how long the movie is. Null when there is nothing honest to say.
+ */
+internal fun infoWatchSubline(
+    movie: Boolean,
+    episode: Int,
+    resumingThis: Boolean,
+    resumeAtMs: Long,
+    resumeDurationMs: Long,
+    watchedThrough: Int,
+    runtimeMinutes: Int?,
+): String? {
+    if (resumingThis && resumeDurationMs > 0L && resumeAtMs in 1 until resumeDurationMs) {
+        val leftMin = ((resumeDurationMs - resumeAtMs) / 60_000L).coerceAtLeast(1L)
+        return "$leftMin min left"
+    }
+    if (movie) return runtimeMinutes?.takeIf { it > 0 }?.let { "$it min" }
+    return when {
+        watchedThrough > 0 -> "Up next · $watchedThrough watched"
+        episode <= 1 -> "Start from the beginning"
+        else -> "Pick up at episode $episode"
+    }
+}
+
+@Immutable
+internal data class FranchiseEntry(
+    val id: Int,
+    val title: String,
+    val cover: String?,
+    val caption: String,
+    val current: Boolean,
+    val relation: AnimeRelation?,
+)
+
+private val franchiseLinks = setOf("PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY")
+private val nonAnimeFormats = setOf("MANGA", "NOVEL", "ONE_SHOT")
+private val seasonOrder = listOf("WINTER", "SPRING", "SUMMER", "FALL")
+
+/**
+ * The title's place in its franchise: direct prequels, sequels, parent and
+ * side stories plus this title, in release order. Undated prequels sort just
+ * before this title and undated sequels just after. Empty when there is no
+ * franchise to show.
+ */
+internal fun franchiseOrder(detail: AnimeSummary): List<FranchiseEntry> {
+    fun key(year: Int?, season: String?): Int? = year?.let {
+        it * 4 + seasonOrder.indexOf(season?.uppercase(Locale.US)).coerceAtLeast(0)
+    }
+    val links = detail.relations
+        .filter { it.relationType.uppercase(Locale.US) in franchiseLinks }
+        .filter { (it.format?.uppercase(Locale.US) ?: "") !in nonAnimeFormats }
+        .filter { it.id != detail.id }
+        .distinctBy { it.id }
+    if (links.isEmpty()) return emptyList()
+    val here = key(detail.seasonYear ?: detail.startYear, detail.season) ?: 0
+    val rows = links.map { rel ->
+        val k = key(rel.seasonYear, rel.season) ?: when (rel.relationType.uppercase(Locale.US)) {
+            "PREQUEL", "PARENT" -> here - 1
+            else -> here + 1
+        }
+        val caption = listOfNotNull(
+            rel.relationType.lowercase(Locale.US).replace('_', ' ').replaceFirstChar { it.titlecase(Locale.US) },
+            infoFormatLabel(rel.format),
+            rel.seasonYear?.toString(),
+        ).joinToString(" · ")
+        k to FranchiseEntry(rel.id, rel.title, rel.coverImageUrl, caption, current = false, relation = rel)
+    }
+    val self = here to FranchiseEntry(
+        detail.id,
+        detail.title,
+        detail.coverImageUrl,
+        listOfNotNull("Now viewing", infoFormatLabel(detail.format), (detail.seasonYear ?: detail.startYear)?.toString())
+            .joinToString(" · "),
+        current = true,
+        relation = null,
+    )
+    // Stable sort: ties keep this title in the middle of its dated neighbours.
+    return (rows + self).sortedWith(compareBy({ it.first }, { if (it.second.current) 0 else 1 })).map { it.second }
+}
+
+/** Banner fading into the page, poster on the left over the fade, title and stat pills beside it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun InfoHero(
+    detail: AnimeSummary,
+    bannerUrl: String?,
+    bannerHeight: Dp,
+    posterModifier: Modifier,
+    pills: List<InfoPill>,
+    onPosterClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val overlap = 76.dp
+    Box(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(bannerHeight),
+        ) {
+            HeroBanner(
+                anilistId = detail.id,
+                bannerUrl = bannerUrl,
+                coverUrl = detail.coverImageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                title = detail.title,
+                year = detail.seasonYear,
+                movie = detail.format.equals("MOVIE", true),
+                locked = !bannerUrl.isNullOrBlank(),
+                modifier = Modifier.fillMaxSize(),
+            )
+            // The one gradient the rules allow: the banner fading into the page.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.30f),
+                            0.30f to Color.Transparent,
+                            0.62f to palette.page.copy(alpha = 0.42f),
+                            1f to palette.page,
+                        ),
+                    ),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .padding(top = bannerHeight - overlap)
+                .fillMaxWidth()
+                .padding(horizontal = KittySpace.md),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.md),
+        ) {
+            KittyImage(
+                url = detail.coverImageUrl,
+                contentDescription = "${detail.title} poster",
+                widthPx = 360,
+                heightPx = 520,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .then(posterModifier)
+                    .width(112.dp)
+                    .height(164.dp)
+                    .clip(InfoCard)
+                    .border(1.dp, Color.White.copy(alpha = 0.72f), InfoCard)
+                    .spacePress(onPosterClick)
+                    .semantics { contentDescription = "Open poster" },
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(bottom = KittySpace.xs),
+                verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+            ) {
+                Text(
+                    detail.title,
+                    style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.text,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (pills.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        pills.forEach { InfoStatPill(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoStatPill(pill: InfoPill) {
+    val palette = LocalKittyPalette.current
+    val score = pill.kind == InfoPill.Kind.Score
+    Row(
+        modifier = Modifier
+            .clip(InfoPillShape)
+            .background(if (score) KittyGreenSoft else KittyMono.Coal)
+            .border(1.dp, if (score) KittyGreen.copy(alpha = 0.45f) else KittyMono.Line, InfoPillShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        when (pill.kind) {
+            InfoPill.Kind.Score -> Icon(
+                Icons.Rounded.Star,
+                contentDescription = "Score",
+                tint = KittyGreen,
+                modifier = Modifier.size(13.dp),
+            )
+            InfoPill.Kind.Airing, InfoPill.Kind.Ended -> Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (pill.kind == InfoPill.Kind.Airing) KittyGreen else KittyMono.Ash),
+            )
+            InfoPill.Kind.Plain -> Unit
+        }
+        Text(pill.text, style = KittyType.chip, color = palette.text, maxLines = 1)
+    }
+}
+
+/**
+ * The one primary action: a wide solid white pill with a black play disc,
+ * the target on the first line, progress or "up next" on the second, and a
+ * thin progress line when resuming.
+ */
+@Composable
+internal fun InfoWatchButton(
+    label: String,
+    subline: String?,
+    fraction: Float,
+    busy: Boolean,
+    busyLabel: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(InfoPillShape)
+            .background(Color.White)
+            .spacePress(onClick = { if (!busy) onClick() }, grabFocus = false)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (busy) busyLabel ?: label else listOfNotNull(label, subline).joinToString(", ")
+            }
+            .padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(KittySpace.smd),
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White,
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (busy) busyLabel ?: "Opening…" else label,
+                style = KittyType.body.copy(fontWeight = FontWeight.ExtraBold),
+                color = Color.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!busy && !subline.isNullOrBlank()) {
+                Text(
+                    subline,
+                    style = KittyType.meta,
+                    color = Color.Black.copy(alpha = 0.62f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!busy && fraction > 0f) {
+                Box(
+                    Modifier
+                        .padding(top = KittySpace.xs)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(InfoPillShape)
+                        .background(Color.Black.copy(alpha = 0.14f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(fraction.coerceIn(0.04f, 1f))
+                            .height(3.dp)
+                            .background(KittyGreen),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Outline pill beside the watch button (Trailer). */
+@Composable
+internal fun InfoSecondaryButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(InfoPillShape)
+            .border(1.dp, Color.White, InfoPillShape)
+            .spacePress(onClick)
+            .semantics { role = Role.Button }
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(KittySpace.sm))
+        Text(label, style = KittyType.cardTitle, color = palette.text, maxLines = 1)
+    }
+}
+
+/** Round hairline icon button for the hero top bar. */
+@Composable
+internal fun InfoCircleButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (active) Color.White else Color.Black.copy(alpha = 0.56f))
+            .border(1.dp, if (active) Color.White else KittyMono.Hairline, CircleShape)
+            .spacePress(onClick)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (active) Color.Black else Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** Overview / Episodes / Details / More: flat hairline bar, the active tab a solid white pill. */
+@Composable
+internal fun InfoTabDock(
+    selected: TitleInfoTab,
+    onSelect: (TitleInfoTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reduced = prefersReducedMotion()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
+            .infoCard()
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TitleInfoTab.entries.forEach { tab ->
+            val active = tab == selected
+            val fill by animateColorAsState(
+                targetValue = if (active) Color.White else Color.Transparent,
+                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                label = "infoTabFill",
+            )
+            val ink by animateColorAsState(
+                targetValue = if (active) Color.Black else KittyMono.Silver,
+                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                label = "infoTabInk",
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .clip(InfoPillShape)
+                    .background(fill)
+                    .spacePress { onSelect(tab) }
+                    .semantics {
+                        role = Role.Tab
+                        this.selected = active
+                        contentDescription = tab.label
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(tab.icon(), contentDescription = null, tint = ink, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(tab.label, style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun TitleInfoTab.icon(): ImageVector = when (this) {
+    TitleInfoTab.Overview -> Icons.Rounded.Dashboard
+    TitleInfoTab.Episodes -> Icons.Rounded.VideoLibrary
+    TitleInfoTab.Details -> Icons.Outlined.Info
+    TitleInfoTab.More -> Icons.Rounded.MusicNote
+}
+
+/** Left-aligned section head with an optional "View all"-style link. */
+@Composable
+internal fun InfoSectionHead(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
+            .padding(top = KittySpace.lg, bottom = KittySpace.smd),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = KittyType.section, color = palette.text, modifier = Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            Text(
+                action,
+                style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.text,
+                modifier = Modifier
+                    .clip(InfoPillShape)
+                    .spacePress(onAction)
+                    .padding(horizontal = KittySpace.sm, vertical = KittySpace.xs),
+            )
+        }
+    }
+}
+
+/** Storyline clipped to a few lines with "Read more", or the whole text on Details. */
+@Composable
+internal fun InfoStoryline(text: String, maxLines: Int, onReadMore: (() -> Unit)?) {
+    val palette = LocalKittyPalette.current
+    var overflows by remember(text, maxLines) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        InfoSectionHead("Storyline")
+        Text(
+            text,
+            style = KittyType.body,
+            color = palette.muted,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow) overflows = true },
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+        )
+        if (overflows && onReadMore != null) {
+            Text(
+                "Read more",
+                style = KittyType.cardTitle,
+                color = palette.text,
+                modifier = Modifier
+                    .padding(start = KittySpace.sm, top = KittySpace.xs)
+                    .clip(InfoPillShape)
+                    .spacePress(onReadMore)
+                    .padding(horizontal = KittySpace.sm, vertical = KittySpace.sm),
+            )
+        }
+    }
+}
+
+/** Genre chips that wrap instead of scrolling sideways. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun InfoChipFlow(title: String, labels: List<String>, onClick: ((String) -> Unit)?) {
+    if (labels.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    Column(Modifier.fillMaxWidth()) {
+        InfoSectionHead(title)
+        FlowRow(
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+            verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        ) {
+            labels.forEach { label ->
+                Text(
+                    label,
+                    style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.text,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 32.dp)
+                        .clip(InfoPillShape)
+                        .border(1.dp, KittyMono.Line, InfoPillShape)
+                        .then(if (onClick != null) Modifier.spacePress { onClick(label) } else Modifier)
+                        .padding(horizontal = KittySpace.smd, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Release-order lane: numbered hairline cards, this title outlined in white. */
+@Composable
+internal fun FranchiseLane(entries: List<FranchiseEntry>, onOpen: (AnimeRelation) -> Unit) {
+    if (entries.size < 2) return
+    val palette = LocalKittyPalette.current
+    Column(Modifier.fillMaxWidth()) {
+        InfoSectionHead("Franchise order")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = KittySpace.md),
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        ) {
+            itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "franchise" }) { index, entry ->
+                Row(
+                    modifier = Modifier
+                        .width(248.dp)
+                        .infoCard(selected = entry.current)
+                        .then(
+                            if (entry.relation != null) Modifier.spacePress { onOpen(entry.relation) } else Modifier,
+                        )
+                        .padding(KittySpace.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KittyImage(
+                        url = entry.cover,
+                        contentDescription = null,
+                        widthPx = 160,
+                        heightPx = 240,
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(80.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(start = KittySpace.smd),
+                    ) {
+                        Text(
+                            (index + 1).toString().padStart(2, '0'),
+                            style = KittyType.mono,
+                            color = if (entry.current) palette.text else palette.muted,
+                        )
+                        Text(
+                            entry.title,
+                            style = KittyType.cardTitle,
+                            color = palette.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            entry.caption,
+                            style = KittyType.meta,
+                            color = if (entry.current) palette.text else palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Two opening/ending cards on Overview; "View all" opens the More tab. */
+@Composable
+internal fun InfoThemePreview(
+    clips: List<AnimeThemeClip>,
+    fallback: List<Pair<String, String>>,
+    onPlay: (AnimeThemeClip) -> Unit,
+    onViewAll: () -> Unit,
+) {
+    if (clips.isEmpty() && fallback.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    val cards: List<Triple<String, String, (() -> Unit)>> = if (clips.isNotEmpty()) {
+        clips.take(2).map { clip ->
+            val line = listOfNotNull(clip.songTitle, clip.artist).joinToString(" · ").ifBlank { clip.label }
+            Triple(clip.label, line, if (clip.bestVideo != null) ({ onPlay(clip) }) else onViewAll)
+        }
+    } else {
+        fallback.take(2).map { (kind, line) -> Triple(kind, line, onViewAll) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        InfoSectionHead("Openings & endings", action = "View all", onAction = onViewAll)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = KittySpace.md),
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        ) {
+            cards.forEach { (kind, line, open) ->
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .infoCard()
+                        .spacePress(open)
+                        .padding(KittySpace.smd),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(KittyMono.Graphite),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(start = KittySpace.smd),
+                    ) {
+                        Text(kind, style = KittyType.meta, color = palette.muted, maxLines = 1)
+                        Text(
+                            line,
+                            style = KittyType.cardTitle,
+                            color = palette.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (cards.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Big-number callouts (score, rank, popularity, favourites). */
+@Composable
+internal fun InfoStatCallouts(stats: List<SpineFact>) {
+    if (stats.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
+            .padding(top = KittySpace.md),
+        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+    ) {
+        stats.take(4).forEach { stat ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .infoCard()
+                    .padding(horizontal = KittySpace.smd, vertical = KittySpace.smd),
+            ) {
+                Text(
+                    stat.value,
+                    style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(stat.label, style = KittyType.meta, color = palette.muted, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Two-column grid of label / value cells for the Details tab. */
+@Composable
+internal fun InfoFactGrid(title: String, facts: List<SpineFact>) {
+    if (facts.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    Column(Modifier.fillMaxWidth()) {
+        InfoSectionHead(title)
+        Column(
+            modifier = Modifier.padding(horizontal = KittySpace.md),
+            verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        ) {
+            facts.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
+                    pair.forEach { fact ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .infoCard()
+                                .padding(horizontal = KittySpace.smd, vertical = 10.dp),
+                        ) {
+                            Text(fact.label, style = KittyType.meta, color = palette.muted, maxLines = 1)
+                            Text(
+                                fact.value,
+                                style = KittyType.cardTitle,
+                                color = palette.text,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+internal fun infoCount(value: Int): String = when {
+    value >= 1_000_000 -> String.format(Locale.US, "%.1fM", value / 1_000_000f).replace(".0M", "M")
+    value >= 10_000 -> "${value / 1_000}K"
+    value >= 1_000 -> String.format(Locale.US, "%.1fK", value / 1_000f).replace(".0K", "K")
+    else -> value.toString()
+}
+
+/**
+ * Episode rows with a still: number badge on the thumbnail, title, then
+ * watched / in-progress / runtime, and a play disc. Shows rows in pages of
+ * [pageSize] so a long cour never composes a hundred stills at once.
+ */
+@Composable
+internal fun EpisodeThumbRows(
+    slides: List<EpisodeSlide>,
+    current: Int,
+    watchedThrough: Int,
+    currentProgress: Float,
+    fallbackArt: String?,
+    onPlay: (Int) -> Unit,
+    onDetails: (Int) -> Unit,
+    pageSize: Int = 24,
+) {
+    val palette = LocalKittyPalette.current
+    var shown by remember(slides.firstOrNull()?.number, slides.size) {
+        val focus = slides.indexOfFirst { it.number == current }
+        mutableIntStateOf(maxOf(pageSize, focus + 4))
+    }
+    Column(
+        modifier = Modifier.padding(horizontal = KittySpace.md),
+        verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+    ) {
+        slides.take(shown).forEach { slide ->
+            val isCurrent = slide.number == current
+            val watched = watchedThrough > 0 && slide.number <= watchedThrough
+            val progress = when {
+                isCurrent && currentProgress > 0f -> currentProgress.coerceIn(0f, 1f)
+                watched -> 1f
+                else -> 0f
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp)
+                    .infoCard(selected = isCurrent)
+                    .spacePress { onPlay(slide.number) }
+                    .semantics { contentDescription = "Episode ${slide.number}" }
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(112.dp)
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(4.dp)),
+                ) {
+                    KittyImage(
+                        url = slide.imageUrl ?: fallbackArt,
+                        contentDescription = null,
+                        widthPx = 320,
+                        heightPx = 180,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Text(
+                        slide.number.toString().padStart(2, '0'),
+                        style = KittyType.mono,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.78f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = KittySpace.smd),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "Episode ${slide.number}",
+                        style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
+                        color = palette.text,
+                        maxLines = 1,
+                    )
+                    val name = slide.title.takeIf { it.isNotBlank() && it != "Episode ${slide.number}" }
+                    if (name != null) {
+                        Text(name, style = KittyType.meta, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    when {
+                        progress >= 0.9f || (watched && !isCurrent) -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = KittyGreen, modifier = Modifier.size(13.dp))
+                            Text(
+                                "Watched",
+                                style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
+                                color = KittyGreen,
+                                modifier = Modifier.padding(start = 3.dp),
+                            )
+                        }
+                        progress > 0f -> Column {
+                            Text(
+                                "In progress · ${(progress * 100).toInt()}%",
+                                style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.text,
+                            )
+                            Box(
+                                Modifier
+                                    .padding(top = 3.dp)
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .clip(InfoPillShape)
+                                    .background(KittyMono.Line),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(progress.coerceIn(0.04f, 1f))
+                                        .height(2.dp)
+                                        .background(KittyGreen),
+                                )
+                            }
+                        }
+                        else -> {
+                            val facts = listOfNotNull(
+                                slide.marker?.takeIf { it.isNotBlank() },
+                                slide.runtimeMinutes?.takeIf { it > 0 }?.let { "${it}m" },
+                                slide.airLabel?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ")
+                            if (facts.isNotEmpty()) {
+                                Text(facts, style = KittyType.meta, color = KittyMono.Ash, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                Column(
+                    Modifier.padding(start = KittySpace.sm),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (isCurrent) Color.White else Color.Transparent)
+                            .border(1.dp, if (isCurrent) Color.White else KittyMono.Line, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = if (isCurrent) Color.Black else Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .padding(top = 2.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .spacePress { onDetails(slide.number) }
+                            .semantics { contentDescription = "Episode ${slide.number} details" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = palette.muted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+        if (slides.size > shown) {
+            Text(
+                "Show ${minOf(pageSize, slides.size - shown)} more · ${slides.size - shown} left",
+                style = KittyType.cardTitle,
+                color = palette.text,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .infoCard()
+                    .spacePress { shown += pageSize }
+                    .padding(horizontal = KittySpace.md, vertical = 14.dp),
+            )
+        }
+    }
+}
+
+/** Full-screen poster with pinch-zoom, pan and double-tap; tap outside or Close to leave. */
+@Composable
+internal fun PosterPreview(url: String, title: String, onDismiss: () -> Unit) {
+    var scale by remember(url) { mutableFloatStateOf(1f) }
+    var offset by remember(url) { mutableStateOf(Offset.Zero) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(KittyMono.Black.copy(alpha = 0.97f))
+                .pointerInput(url) {
+                    detectTapGestures(
+                        onTap = { if (scale <= 1.01f) onDismiss() },
+                        onDoubleTap = {
+                            if (scale > 1.01f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.5f
+                            }
+                        },
+                    )
+                }
+                .pointerInput(url) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        offset = if (scale <= 1.01f) Offset.Zero else offset + pan
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            KittyImage(
+                url = url,
+                contentDescription = title,
+                widthPx = 1000,
+                heightPx = 1500,
+                contentScale = ContentScale.Fit,
+                placeholder = Color.Transparent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(KittySpace.lg)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(KittySpace.md),
+            ) {
+                InfoCircleButton(Icons.Rounded.Close, "Close", onDismiss)
+            }
+        }
+    }
+}

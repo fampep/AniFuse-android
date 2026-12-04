@@ -70,11 +70,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /*
- * Phone title page ("spine"): one cinematic scroll that follows the approved
- * detail-page previews 8 and 8b. Banner fades into #080808, the poster sits
- * on the fade, then title → meta → one white Continue pill → chips → synopsis
- * → episodes → schedule → cast → crew → related → recommendations → about →
- * themes. Every section hides itself when the app has no real data for it.
+ * Shared rows for the phone title page. The hero, watch action and tab dock
+ * live in TitleInfoTabs.kt; these are the schedule, cast, fact and poster
+ * sections the tabs reuse. Every section hides itself when the app has no
+ * real data for it.
  */
 
 private val SpineCardShape = RoundedCornerShape(KittyRadius.xs)
@@ -97,202 +96,6 @@ internal data class SpinePoster(
 
 @Immutable
 internal data class SpineFact(val label: String, val value: String)
-
-/** Banner (AniList → backdrop → Tenrai picture → poster) fading into the page, poster on the fade. */
-@Composable
-internal fun SpineHero(
-    detail: AnimeSummary,
-    bannerUrl: String?,
-    bannerHeight: Dp,
-    posterModifier: Modifier,
-    bannerModifier: Modifier = Modifier,
-) {
-    val palette = LocalKittyPalette.current
-    val posterHeight = 148.dp
-    val overlap = 64.dp
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(bannerHeight + posterHeight - overlap),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(bannerHeight),
-        ) {
-            HeroBanner(
-                anilistId = detail.id,
-                bannerUrl = bannerUrl,
-                coverUrl = detail.coverImageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.Center,
-                title = detail.title,
-                year = detail.seasonYear,
-                movie = detail.format.equals("MOVIE", true),
-                locked = !bannerUrl.isNullOrBlank(),
-                modifier = bannerModifier.fillMaxSize(),
-            )
-            // The one gradient the rules allow: the banner fading into the page.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.28f),
-                            0.22f to Color.Transparent,
-                            0.58f to palette.page.copy(alpha = 0.18f),
-                            0.84f to palette.page.copy(alpha = 0.78f),
-                            1f to palette.page,
-                        ),
-                    ),
-            )
-        }
-        if (!detail.coverImageUrl.isNullOrBlank()) {
-            KittyImage(
-                url = detail.coverImageUrl,
-                contentDescription = detail.title,
-                widthPx = 360,
-                heightPx = 520,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    // The detail screen's own "art-<id>" shared element: the tapped poster lands here.
-                    .then(posterModifier)
-                    .width(104.dp)
-                    .height(posterHeight)
-                    .clip(SpineCardShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.72f), SpineCardShape),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun SpineTitle(title: String, meta: List<String>, score: String?) {
-    val palette = LocalKittyPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = KittySpace.lg)
-            .padding(top = KittySpace.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            title,
-            style = KittyType.heading.copy(fontWeight = KittyType.title.fontWeight),
-            color = palette.text,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val line = (meta + listOfNotNull(score?.let { "★ $it" })).joinToString("  •  ")
-        if (line.isNotBlank()) {
-            Text(
-                line,
-                style = KittyType.cardTitle.copy(fontWeight = KittyType.meta.fontWeight),
-                color = palette.muted,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                modifier = Modifier.padding(top = KittySpace.sm),
-            )
-        }
-    }
-}
-
-/** One primary action: solid white Continue / Watch pill, plus an outlined list button. */
-@Composable
-internal fun SpineActions(
-    label: String,
-    busy: Boolean,
-    busyLabel: String?,
-    fraction: Float,
-    onList: Boolean,
-    onPlay: () -> Unit,
-    onListClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = KittySpace.lg)
-            .padding(top = KittySpace.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(KittySpace.smd),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(232.dp)
-                    .height(48.dp)
-                    .clip(SpinePill)
-                    .background(Color.White)
-                    .spacePress(onClick = { if (!busy) onPlay() }, grabFocus = false)
-                    .semantics { contentDescription = if (busy) busyLabel ?: label else label },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.Black,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(KittySpace.sm))
-                    Text(
-                        if (busy) busyLabel ?: "Opening…" else label,
-                        style = KittyType.body.copy(fontWeight = KittyType.cardTitle.fontWeight),
-                        color = Color.Black,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, Color.White, CircleShape)
-                    .spacePress(onListClick)
-                    .semantics { contentDescription = if (onList) "On your list" else "Add to list" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (onList) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-        if (fraction > 0f && !busy) {
-            Box(
-                modifier = Modifier
-                    .padding(top = KittySpace.sm)
-                    .width(292.dp)
-                    .height(2.dp)
-                    .clip(SpinePill)
-                    .background(KittyMono.Line),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction.coerceIn(0.04f, 1f))
-                        .height(2.dp)
-                        .background(KittyGreen),
-                )
-            }
-        }
-    }
-}
 
 /** Outline pills, centred, scrolling sideways when they overflow. */
 @Composable
@@ -333,42 +136,6 @@ internal fun SpineChipRow(
     }
 }
 
-@Composable
-internal fun SpineSynopsis(text: String) {
-    val palette = LocalKittyPalette.current
-    var open by remember(text) { mutableStateOf(false) }
-    var canExpand by remember(text) { mutableStateOf(false) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = KittySpace.lg)
-            .padding(top = KittySpace.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text,
-            style = KittyType.cardTitle.copy(fontWeight = KittyType.body.fontWeight, lineHeight = KittyType.body.lineHeight),
-            color = palette.muted,
-            textAlign = TextAlign.Center,
-            maxLines = if (open) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { result -> if (result.hasVisualOverflow) canExpand = true },
-        )
-        if (canExpand || open) {
-            Text(
-                if (open) "Less" else "More",
-                style = KittyType.cardTitle,
-                color = palette.text,
-                modifier = Modifier
-                    .padding(top = KittySpace.xs)
-                    .clip(SpinePill)
-                    .spacePress { open = !open }
-                    .padding(horizontal = KittySpace.smd, vertical = KittySpace.sm),
-            )
-        }
-    }
-}
-
 /** Subtle "new episode" line: a green dot plus quiet copy, never a banner. */
 @Composable
 internal fun SpineNewEpisodeLine(text: String) {
@@ -376,8 +143,8 @@ internal fun SpineNewEpisodeLine(text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
             .padding(top = KittySpace.smd),
-        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -637,44 +404,6 @@ internal fun SpineThemes(labels: List<String>) {
     Column {
         SpineSectionHead("Themes")
         SpineChipRow(labels = labels, onClick = null, centered = false)
-    }
-}
-
-/** Opens the deep MAL / TMDB extras (reviews, stats, trailers, staff, links) under the spine. */
-@Composable
-internal fun SpineMoreToggle(open: Boolean, onToggle: () -> Unit) {
-    val palette = LocalKittyPalette.current
-    Row(
-        modifier = Modifier
-            .padding(horizontal = KittySpace.md)
-            .padding(top = KittySpace.lg)
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .spineCard()
-            .spacePress(onToggle)
-            .padding(horizontal = KittySpace.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (open) "Fewer details" else "More details",
-            style = KittyType.cardTitle,
-            color = palette.text,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "Reviews, stats, trailers, staff, links",
-            style = KittyType.meta,
-            color = palette.muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = KittySpace.sm),
-        )
-        Icon(
-            if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-            contentDescription = null,
-            tint = palette.muted,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
