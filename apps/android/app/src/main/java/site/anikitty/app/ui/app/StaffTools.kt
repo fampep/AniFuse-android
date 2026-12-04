@@ -436,7 +436,7 @@ private fun OverviewTab(o: AdminOverviewDto) {
             AdminSection("Backups") {
                 b.keys().asSequence().sorted().forEach { k ->
                     val v = b.opt(k)
-                    if (v !is JSONObject && v !is org.json.JSONArray) KeyRow(k.replace('_', ' '), v.toString().take(40))
+                    if (v !is JSONObject && v !is org.json.JSONArray) KeyRow(k.replace('_', ' '), v?.toString().orEmpty().take(40))
                 }
             }
         }
