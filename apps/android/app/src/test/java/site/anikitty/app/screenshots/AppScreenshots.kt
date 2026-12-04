@@ -494,7 +494,7 @@ class AppScreenshots {
                 site.anikitty.app.ui.components.EpisodeSlide(number = i + 1, title = ep.title ?: "Episode ${i + 1}", imageUrl = ep.thumbnailUrl)
             }
         }
-        site.anikitty.app.ui.player.screen.PlayerScreen(
+        site.anikitty.app.ui.player.PlayerScreen(
             title = detail.title,
             episode = 4,
             sources = listOf(clip),
