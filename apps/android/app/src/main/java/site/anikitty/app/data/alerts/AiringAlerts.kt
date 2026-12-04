@@ -3,7 +3,12 @@
 
 package site.anikitty.app.data.alerts
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -32,6 +37,7 @@ object AiringAlerts {
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
         if (enabled) schedule(context) else cancel(context)
+        PushRegistration.syncAsync(context)
     }
 
     /** Called on app start so an enabled alert survives reboots and updates. */
@@ -53,5 +59,17 @@ object AiringAlerts {
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
+    /** Android 13+ runtime permission plus the app-level notification switch. */
+    fun notificationsAllowed(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 }

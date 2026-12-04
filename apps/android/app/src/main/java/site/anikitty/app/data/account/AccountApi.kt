@@ -647,6 +647,29 @@ class AccountApi(
     }
 
     /**
+     * Registers this device's FCM token and the AniList ids it wants
+     * new-episode alerts for. Returns whether the server delivers FCM at all.
+     */
+    suspend fun putPushToken(token: String, deviceToken: String, followed: List<Long>): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("token", deviceToken)
+                .put("platform", "android")
+                .put("followed", JSONArray().apply { followed.forEach { put(it) } })
+            putJson("/v1/me/push-token", body, token).optBoolean("fcm", false)
+        }
+
+    suspend fun deletePushToken(token: String, deviceToken: String) = withContext(Dispatchers.IO) {
+        postJson("/v1/me/push-token/remove", JSONObject().put("token", deviceToken), token)
+        Unit
+    }
+
+    /** Public nightly-backup summary (no paths or secrets). */
+    suspend fun backupStatus(): BackupStatusDto = withContext(Dispatchers.IO) {
+        parseBackupStatus(getJson("/v1/status/backups", null))
+    }
+
+    /**
      * Changes the password. The server signs every device out and returns a
      * fresh token, which the caller must store (see [AccountStore.saveSession]).
      */

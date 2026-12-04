@@ -116,6 +116,37 @@
             android:name=".ui.player.PipActionReceiver"
             android:exported="false" />
 
+        <!-- New-episode alerts: "Later" snooze and server push (FCM). -->
+        <receiver
+            android:name=".data.alerts.EpisodeLaterReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".data.alerts.AniFuseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Firebase starts by hand only when the build has its config. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="new-episodes" />
+
         <!-- WorkManager promotes a long episode save so the process is not frozen. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

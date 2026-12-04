@@ -159,6 +159,20 @@ jobs:
             done
           }
 
+      - name: Firebase client config (optional)
+        working-directory: apps/android
+        env:
+          # Raw google-services.json contents. Empty secret = FCM off, local alerts only.
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "google-services.json written ($(wc -c < app/google-services.json) bytes)"
+          else
+            rm -f app/google-services.json
+            echo "no GOOGLE_SERVICES_JSON secret; FCM stays off"
+          fi
+
       - name: Build release APK
         working-directory: apps/android
         env:
