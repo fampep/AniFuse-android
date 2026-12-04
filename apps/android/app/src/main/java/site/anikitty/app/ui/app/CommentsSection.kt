@@ -82,6 +82,9 @@ internal fun CommentsSection(
     accountApi: AccountApi?,
     accountSync: AccountSync? = null,
     preferEpisodeScope: Boolean = true,
+    /** Title name for this title's chat room; null hides "Join room". */
+    roomTitle: String? = null,
+    roomCoverUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
@@ -92,6 +95,10 @@ internal fun CommentsSection(
     var spoiler by remember(anilistId, episode) { mutableStateOf(false) }
     var status by remember(anilistId, episode) { mutableStateOf<String?>(null) }
     var busy by remember(anilistId, episode) { mutableStateOf(false) }
+    // Root comment the draft replies to (sent as parent_id).
+    var replyTo by remember(anilistId, episode) { mutableStateOf<CommentDto?>(null) }
+    var roomJoined by remember(anilistId) { mutableStateOf(false) }
+    LaunchedEffect(draft) { if (draft.isBlank()) replyTo = null }
     val sortPrefs = remember {
         context.getSharedPreferences("anikitty_comments", Context.MODE_PRIVATE)
     }
@@ -158,6 +165,32 @@ internal fun CommentsSection(
                 )
             }
             Spacer(Modifier.weight(1f))
+            if (roomTitle != null && accountApi != null && accountStore?.signedIn == true) {
+                Text(
+                    if (roomJoined) "In room" else "Join room",
+                    color = palette.text,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                        .spacePress {
+                            val token = accountStore?.sessionToken ?: return@spacePress
+                            if (roomJoined) return@spacePress
+                            scope.launch {
+                                runCatching {
+                                    accountApi.openAnimeRoom(token, anilistId, roomTitle, roomCoverUrl)
+                                }.onSuccess {
+                                    roomJoined = true
+                                    status = "Joined the ${it.name} room — find it under Rooms"
+                                }.onFailure {
+                                    status = it.message ?: "Could not open the room"
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
             // Sort pill from the preview: sort icon, label, chevron.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -337,8 +370,10 @@ internal fun CommentsSection(
                                         body = text,
                                         episode = filterEpisode,
                                         spoiler = spoiler,
+                                        parentId = replyTo?.id,
                                     )
                                     comments = comments + created
+                                    replyTo = null
                                     draft = ""
                                     spoiler = false
                                     status = null
@@ -404,7 +439,7 @@ internal fun CommentsSection(
         // Client-side threads: a comment that starts with "@name" (what
         // Reply writes) hangs under that person's latest earlier comment.
         // No API field is involved; without a match it stays top level.
-        val threads = remember(shownComments) { threadByMention(shownComments) }
+        val threads = remember(shownComments) { threadComments(shownComments) }
         val card: @Composable (CommentDto, Boolean) -> Unit = { comment, isReply ->
             val showBody = !comment.spoiler || comment.id in revealed ||
                 accountStore?.userId == comment.userId
@@ -418,6 +453,9 @@ internal fun CommentsSection(
                 onReply = {
                     val prefix = if (draft.isBlank()) "" else draft.trimEnd() + " "
                     draft = prefix + "@${comment.username} "
+                    // Replies to replies attach to the thread root (the
+                    // server does the same).
+                    replyTo = comment.parentId?.let { pid -> comments.firstOrNull { it.id == pid } } ?: comment
                     status = null
                 },
                 onLike = {
@@ -698,6 +736,28 @@ private fun CommentBody(body: String) {
         fontSize = 14.sp,
         lineHeight = 19.sp,
     )
+}
+
+/**
+ * Threads from the backend's parent_id (one level: the server attaches
+ * replies-to-replies to the root). Comments without a parent_id (older
+ * posts, older servers) still group by @mention via [threadByMention].
+ * A reply whose root is not in the list (deleted, other page) stays top level.
+ */
+internal fun threadComments(ordered: List<CommentDto>): List<Pair<CommentDto, List<CommentDto>>> {
+    val ids = ordered.mapTo(HashSet()) { it.id }
+    val linked = ordered.filter { it.parentId != null && it.parentId in ids && it.parentId != it.id }
+    if (linked.isEmpty()) return threadByMention(ordered)
+    val linkedIds = linked.mapTo(HashSet()) { it.id }
+    val base = threadByMention(ordered.filter { it.id !in linkedIds })
+    val chrono = compareBy<CommentDto> { it.createdAt }.thenBy { it.id }
+    val byParent = linked.groupBy { it.parentId!! }
+    // A parent_id root may itself sit under an @mention thread; attach its
+    // replies to whichever thread holds it.
+    return base.map { (root, replies) ->
+        val extra = (listOf(root) + replies).flatMap { byParent[it.id].orEmpty() }
+        root to (replies + extra).sortedWith(chrono)
+    }
 }
 
 /**

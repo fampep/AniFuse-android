@@ -61,8 +61,12 @@ internal data class RoomSummary(
     val live: Boolean,
     /** Room artwork from the backend; null falls back to the page artwork. */
     val artworkUrl: String? = null,
-    /** Unread messages; the backend has none yet, so null hides the badge. */
+    /** Unread messages for this account; null (signed out / never joined) hides the badge. */
     val unread: Int? = null,
+    /** Backend room id: "global" or "anime-<AniList id>". */
+    val id: String = "global",
+    /** Joined rooms show under Joined; the rest under Discover. */
+    val joined: Boolean = true,
 )
 
 /** Rooms matching the search text (name or last message), case-insensitive. */
@@ -82,10 +86,10 @@ internal fun roomsSubtitle(joined: Int, online: Int?): String = buildString {
 }
 
 /**
- * Rooms landing page (spec-v2/rooms.jpg). The backend has one global room,
- * so Joined lists it, Discover and Seasonal explain they are not available
- * yet, and counts appear only when the live socket supplied them. There is
- * no unread count on the backend, so rows carry no unread badge.
+ * Rooms landing page (spec-v2/rooms.jpg). Joined lists the community room
+ * plus every title room this account joined (with unread badges from the
+ * backend); Discover lists title rooms the account has not joined yet;
+ * Seasonal has no backend yet and says so. Counts only show when known.
  */
 @Composable
 internal fun RoomsDirectory(
@@ -98,13 +102,17 @@ internal fun RoomsDirectory(
     signedIn: Boolean,
     statusLine: String,
     onBack: () -> Unit,
-    onOpenRoom: () -> Unit,
+    onOpenRoom: (RoomSummary) -> Unit,
     onSignIn: () -> Unit,
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val featured = rooms.firstOrNull { it.live }
-    val shown = filterRooms(rooms, query)
+    val tabRooms = when (tab) {
+        RoomsTab.Discover -> rooms.filter { !it.joined }
+        else -> rooms.filter { it.joined }
+    }
+    val featured = tabRooms.firstOrNull { it.live }
+    val shown = filterRooms(tabRooms, query)
     val onlineTotal = rooms.mapNotNull { it.online }.takeIf { it.isNotEmpty() }?.sum()
     LazyColumn(
         modifier = modifier
@@ -133,7 +141,7 @@ internal fun RoomsDirectory(
                     letterSpacing = (-0.8).sp,
                 )
                 Text(
-                    if (signedIn) roomsSubtitle(rooms.size, onlineTotal) else "Sign in to join rooms",
+                    if (signedIn) roomsSubtitle(rooms.count { it.joined }, onlineTotal) else "Sign in to join rooms",
                     color = KittyMono.Silver,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
@@ -205,17 +213,25 @@ internal fun RoomsDirectory(
                     onAction = onSignIn,
                 )
             }
-            tab != RoomsTab.Joined -> item("soon") {
+            tab == RoomsTab.Seasonal -> item("soon") {
                 KittyEmptyState(
-                    title = if (tab == RoomsTab.Discover) "Discover is coming" else "Seasonal rooms are coming",
-                    body = "Right now there is one community room for everyone. Find it under Joined.",
+                    title = "Seasonal rooms are coming",
+                    body = "Title rooms you join show under Joined; other title rooms under Discover.",
+                    actionLabel = "Show joined",
+                    onAction = { onTab(RoomsTab.Joined) },
+                )
+            }
+            tab == RoomsTab.Discover && tabRooms.isEmpty() -> item("discover-empty") {
+                KittyEmptyState(
+                    title = "No other rooms yet",
+                    body = "Open a title and tap Join room under its comments to start one.",
                     actionLabel = "Show joined",
                     onAction = { onTab(RoomsTab.Joined) },
                 )
             }
             else -> {
                 if (featured != null && query.isBlank()) {
-                    item("live") { LiveNowCard(featured, featured.artworkUrl ?: artworkUrl, onOpenRoom) }
+                    item("live") { LiveNowCard(featured, featured.artworkUrl ?: artworkUrl) { onOpenRoom(featured) } }
                 }
                 if (shown.isEmpty()) {
                     item("empty") {
@@ -228,7 +244,7 @@ internal fun RoomsDirectory(
                     }
                 } else {
                     shown.forEach { room ->
-                        item("room-${room.name}") { RoomRow(room, room.artworkUrl ?: artworkUrl, onOpenRoom) }
+                        item("room-${room.id}") { RoomRow(room, room.artworkUrl ?: artworkUrl) { onOpenRoom(room) } }
                     }
                 }
                 if (onRetry != null) {

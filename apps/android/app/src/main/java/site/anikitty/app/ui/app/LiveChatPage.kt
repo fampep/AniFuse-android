@@ -73,6 +73,9 @@ import site.anikitty.app.data.account.ACCOUNT_API_ORIGIN
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.ChatMessageDto
+import site.anikitty.app.data.account.GLOBAL_ROOM_ID
+import site.anikitty.app.data.account.RoomDto
+import site.anikitty.app.data.account.roomSocketUrl
 import site.anikitty.app.data.account.GifDto
 import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
@@ -114,6 +117,11 @@ internal fun LiveChatPage(
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Int>>>(emptyMap()) }
     var selectedMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
     var typingJob by remember { mutableStateOf<Job?>(null) }
+    // Which backend room the socket and history follow ("global" = the
+    // original community room the legacy endpoints serve).
+    var roomId by rememberSaveable { mutableStateOf(GLOBAL_ROOM_ID) }
+    var inRoom by rememberSaveable { mutableStateOf(false) }
+    var rooms by remember { mutableStateOf<List<RoomDto>>(emptyList()) }
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
@@ -125,12 +133,29 @@ internal fun LiveChatPage(
         }
     }
 
-    LaunchedEffect(accountApi, retryTick) {
+    LaunchedEffect(accountApi, retryTick, roomId) {
         if (accountApi == null) return@LaunchedEffect
-        messages = runCatching { accountApi.chatHistory() }.getOrElse { emptyList() }
+        reactions = emptyMap()
+        typingUsers = emptySet()
+        messages = runCatching { accountApi.chatHistory(roomId) }.getOrElse { emptyList() }
     }
 
-    DisposableEffect(accountStore?.sessionToken, retryTick) {
+    // Room list with per-account unread counts; refreshed whenever the
+    // landing page shows again so badges drop after reading.
+    LaunchedEffect(accountApi, accountStore?.sessionToken, retryTick, inRoom) {
+        if (accountApi == null || inRoom) return@LaunchedEffect
+        rooms = runCatching { accountApi.listRooms(accountStore?.sessionToken) }.getOrElse { rooms }
+    }
+
+    // While a room is open, keep its read marker on the newest message.
+    LaunchedEffect(inRoom, roomId, messages.lastOrNull()?.id) {
+        if (!inRoom) return@LaunchedEffect
+        val last = messages.lastOrNull()?.id ?: return@LaunchedEffect
+        if (last <= 0) return@LaunchedEffect
+        socket?.send(JSONObject().put("type", "read").put("message_id", last).toString())
+    }
+
+    DisposableEffect(accountStore?.sessionToken, retryTick, roomId) {
         val token = accountStore?.sessionToken
         if (token.isNullOrBlank()) {
             state = ChatState.SignedOut
@@ -139,10 +164,8 @@ internal fun LiveChatPage(
         } else {
             state = ChatState.Connecting
             statusLine = "Connecting…"
-            val wsUrl = ACCOUNT_API_ORIGIN
-                .replace("https://", "wss://")
-                .replace("http://", "ws://") +
-                "/v1/chat/ws?token=${java.net.URLEncoder.encode(token, Charsets.UTF_8.name())}"
+            val socketRoom = roomId
+            val wsUrl = roomSocketUrl(ACCOUNT_API_ORIGIN, socketRoom, token)
             val ws = client.newWebSocket(
                 Request.Builder().url(wsUrl).build(),
                 object : WebSocketListener() {
@@ -155,6 +178,9 @@ internal fun LiveChatPage(
 
                     override fun onMessage(webSocket: WebSocket, text: String) {
                         val root = runCatching { JSONObject(text) }.getOrNull() ?: return
+                        // Frames carry room_id; older servers omit it (global only).
+                        val frameRoom = root.optString("room_id")
+                        if (frameRoom.isNotEmpty() && frameRoom != socketRoom) return
                         when (root.optString("type").lowercase()) {
                             "presence" -> {
                                 val users = ArrayList<OnlineUser>()
@@ -303,7 +329,6 @@ internal fun LiveChatPage(
     }
 
     // Rooms landing (spec-v2/rooms.jpg) first; the chat opens on Join.
-    var inRoom by rememberSaveable { mutableStateOf(false) }
     var roomQuery by rememberSaveable { mutableStateOf("") }
     var roomTab by remember { mutableStateOf(RoomsTab.Joined) }
     var roomArt by remember { mutableStateOf<String?>(null) }
@@ -320,15 +345,13 @@ internal fun LiveChatPage(
     BackHandler(enabled = inRoom) { inRoom = false }
     if (!inRoom) {
         val last = messages.lastOrNull()
-        val room = RoomSummary(
-            name = "AniFuse Community",
-            lastAuthor = last?.username?.takeIf { it.isNotBlank() },
-            lastMessage = last?.let { m -> m.body.ifBlank { if (m.gifUrl.isNotBlank()) "GIF" else "" } }
-                ?.takeIf { it.isNotBlank() },
-            lastTime = last?.createdAt?.let { chatClock(it) },
-            // Only what the socket reported; unknown stays hidden.
-            online = online.size.takeIf { state == ChatState.Live && it > 0 },
-            live = state == ChatState.Live,
+        val liveOnline = online.size.takeIf { state == ChatState.Live && it > 0 }
+        val summaries = roomSummaries(
+            rooms = rooms,
+            connectedRoomId = roomId,
+            connectedLast = last,
+            connectedOnline = liveOnline,
+            connectedLive = state == ChatState.Live,
         )
         Column(
             modifier = Modifier
@@ -337,7 +360,7 @@ internal fun LiveChatPage(
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             RoomsDirectory(
-                rooms = listOf(room),
+                rooms = summaries,
                 query = roomQuery,
                 onQuery = { roomQuery = it },
                 tab = roomTab,
@@ -346,7 +369,14 @@ internal fun LiveChatPage(
                 signedIn = state != ChatState.SignedOut,
                 statusLine = statusLine,
                 onBack = onBack,
-                onOpenRoom = { inRoom = true },
+                onOpenRoom = { picked ->
+                    roomId = picked.id
+                    inRoom = true
+                    val token = accountStore?.sessionToken
+                    if (accountApi != null && !token.isNullOrBlank()) {
+                        scope.launch { runCatching { accountApi.markRoomRead(token, picked.id) } }
+                    }
+                },
                 onSignIn = onOpenAccount,
                 onRetry = if (state == ChatState.Offline) {
                     { retryTick++ }
@@ -366,7 +396,7 @@ internal fun LiveChatPage(
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SpacePageHeader(
-            title = "AniFuse Community",
+            title = rooms.firstOrNull { it.id == roomId }?.name?.takeIf { it.isNotBlank() } ?: "AniFuse Community",
             subtitle = when {
                 state == ChatState.Live -> buildString {
                     if (online.isNotEmpty()) append("${online.size} online · ")
@@ -859,4 +889,50 @@ private fun chatClock(raw: String): String {
     val t = raw.substringAfter('T', "")
     if (t.length >= 5) return t.take(5)
     return raw.takeLast(5)
+}
+
+/**
+ * Landing rows from `/v1/rooms`. The connected room uses what the live
+ * socket just saw (newest message, online count); every other room shows
+ * the backend's numbers. Without a room list (offline, old server) the one
+ * global room is built from the socket alone, as before.
+ */
+internal fun roomSummaries(
+    rooms: List<RoomDto>,
+    connectedRoomId: String,
+    connectedLast: ChatMessageDto?,
+    connectedOnline: Int?,
+    connectedLive: Boolean,
+): List<RoomSummary> {
+    fun lastText(m: ChatMessageDto) = m.body.ifBlank { if (m.gifUrl.isNotBlank()) "GIF" else "" }.takeIf { it.isNotBlank() }
+    if (rooms.isEmpty()) {
+        return listOf(
+            RoomSummary(
+                id = GLOBAL_ROOM_ID,
+                name = "AniFuse Community",
+                lastAuthor = connectedLast?.username?.takeIf { it.isNotBlank() },
+                lastMessage = connectedLast?.let(::lastText),
+                lastTime = connectedLast?.createdAt?.let { chatClock(it) },
+                online = connectedOnline,
+                live = connectedLive,
+                joined = true,
+            ),
+        )
+    }
+    return rooms.map { r ->
+        val connected = r.id == connectedRoomId
+        val socketLast = if (connected) connectedLast else null
+        RoomSummary(
+            id = r.id,
+            name = r.name.ifBlank { if (r.id == GLOBAL_ROOM_ID) "AniFuse Community" else "Room" },
+            lastAuthor = socketLast?.username?.takeIf { it.isNotBlank() } ?: r.lastAuthor,
+            lastMessage = socketLast?.let(::lastText) ?: r.lastBody,
+            lastTime = (socketLast?.createdAt ?: r.lastAt)?.let { chatClock(it) },
+            online = if (connected) connectedOnline else r.online.takeIf { it > 0 },
+            live = connected && connectedLive,
+            artworkUrl = r.coverUrl.takeIf { it.isNotBlank() },
+            unread = r.unread?.toInt()?.takeIf { !connected },
+            joined = r.joined || r.id == GLOBAL_ROOM_ID,
+        )
+    }
 }
