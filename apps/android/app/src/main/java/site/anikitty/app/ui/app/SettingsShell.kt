@@ -328,6 +328,9 @@ internal fun AniListProfileCard(
     pendingPushCount: Int = 0,
     onOpenList: (String) -> Unit = {},
     onSignOut: () -> Unit = {},
+    /** Viewer favourites from AniList; null hides the row. */
+    loadFavourites: (suspend () -> List<site.anikitty.app.data.anilist.AnimeSummary>)? = null,
+    onOpenAnime: (site.anikitty.app.data.anilist.AnimeSummary) -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val name = auth.username?.takeIf { it.isNotBlank() } ?: fallbackName
@@ -340,12 +343,21 @@ internal fun AniListProfileCard(
     // Spec profile header: artwork banner, avatar ring overlapping it, big
     // name, "@name · AniList connected" with the green check, then four stat
     // cards. Only AniList's own numbers are shown.
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(modifier = Modifier.fillMaxWidth().height(196.dp)) {
+    // profile.jpg (720px = 360dp): 86dp banner, 72dp avatar with a 2dp white
+    // ring overlapping its bottom edge, 28sp Bold name, 15sp handle line,
+    // 42dp stat cards 6dp apart, then Favourites as 77x94dp art tiles.
+    var favourites by remember { mutableStateOf<List<site.anikitty.app.data.anilist.AnimeSummary>>(emptyList()) }
+    val favouritesLoader by androidx.compose.runtime.rememberUpdatedState(loadFavourites)
+    LaunchedEffect(auth.userId, loadFavourites != null) {
+        val load = favouritesLoader ?: return@LaunchedEffect
+        favourites = runCatching { load() }.getOrDefault(emptyList())
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(122.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .height(86.dp)
                     .background(KittySurfaces.raised),
             ) {
                 if (!auth.bannerUrl.isNullOrBlank()) {
@@ -370,12 +382,12 @@ internal fun AniListProfileCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 20.dp)
-                    .size(96.dp)
+                    .padding(start = 14.dp)
+                    .size(72.dp)
                     .clip(CircleShape)
                     .background(KittySurfaces.page)
                     .border(2.dp, Color.White, CircleShape)
-                    .padding(4.dp)
+                    .padding(3.dp)
                     .clip(CircleShape)
                     .background(KittySurfaces.raised),
                 contentAlignment = Alignment.Center,
@@ -392,19 +404,19 @@ internal fun AniListProfileCard(
                         name.take(1).uppercase(),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp,
+                        fontSize = 26.sp,
                     )
                 }
             }
         }
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp)) {
             Text(
                 text = name,
                 color = palette.text,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 32.sp,
-                lineHeight = 36.sp,
-                letterSpacing = (-0.8).sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.5).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -414,8 +426,8 @@ internal fun AniListProfileCard(
             ) {
                 Text(
                     "@$name · AniList connected",
-                    color = palette.muted,
-                    fontSize = 14.sp,
+                    color = KittyMono.Silver,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -435,18 +447,21 @@ internal fun AniListProfileCard(
                     )
                 }
             }
-            Text(
-                text = glassSyncLabel,
-                color = if (syncing) palette.text else palette.faint,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            // Spec shows no status line; only surface sync while it matters.
+            if (syncing || glassSyncLabel != "Connected") {
+                Text(
+                    text = glassSyncLabel,
+                    color = if (syncing) palette.text else palette.faint,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ProfileStatCard(auth.animeCount.toString(), "Anime")
             ProfileStatCard(auth.episodesWatched.toString(), "Episodes")
@@ -461,29 +476,83 @@ internal fun AniListProfileCard(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 14.dp),
             )
         }
-        SpaceLabel("LISTS")
+        if (favourites.isNotEmpty()) {
+            ProfileSectionHeading("Favourites", onMore = { onOpenList("favourites") })
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(favourites.size, key = { favourites[it].id }) { index ->
+                    val anime = favourites[index]
+                    Box(
+                        modifier = Modifier
+                            .size(width = 77.dp, height = 94.dp)
+                            .spacePress { onOpenAnime(anime) }
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(KittySurfaces.raised)
+                            .border(1.dp, KittySurfaces.hairline, RoundedCornerShape(5.dp)),
+                    ) {
+                        AsyncImage(
+                            model = anime.coverImageUrl,
+                            contentDescription = anime.title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+            }
+        }
+        ProfileSectionHeading("Lists")
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SpaceChip("Watching (${auth.watchingCount})", selected = false) { onOpenList("watching") }
-            SpaceChip("Completed (${auth.completedCount})", selected = false) { onOpenList("done") }
-            SpaceChip("Planning (${auth.planningCount})", selected = false) { onOpenList("plan") }
-            SpaceChip("Paused (${auth.pausedCount})", selected = false) { onOpenList("paused") }
-            SpaceChip("Dropped (${auth.droppedCount})", selected = false) { onOpenList("dropped") }
+            LibraryTabPill("Watching ${auth.watchingCount}", selected = false) { onOpenList("watching") }
+            LibraryTabPill("Completed ${auth.completedCount}", selected = false) { onOpenList("done") }
+            LibraryTabPill("Planning ${auth.planningCount}", selected = false) { onOpenList("plan") }
+            LibraryTabPill("Paused ${auth.pausedCount}", selected = false) { onOpenList("paused") }
+            LibraryTabPill("Dropped ${auth.droppedCount}", selected = false) { onOpenList("dropped") }
         }
         if (!syncLabel.isNullOrBlank() && !syncing) {
             Text(
                 syncLabel,
                 color = palette.muted,
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 14.dp),
+            )
+        }
+    }
+}
+
+/** profile.jpg section heading: 17sp SemiBold with a 20dp chevron when it opens. */
+@Composable
+private fun ProfileSectionHeading(title: String, onMore: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onMore != null) Modifier.spacePress(onMore) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (onMore != null) {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "Open $title",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -492,27 +561,31 @@ internal fun AniListProfileCard(
 /** Profile stat card: #101010 with a hairline, value over a muted label. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ProfileStatCard(value: String, label: String) {
-    val shape = RoundedCornerShape(KittyRadius.sm)
+    // profile.jpg stat card: 42dp, 6dp radius, #292929 hairline, 18sp
+    // SemiBold value over a 13sp #A1A1A1 label.
+    val shape = RoundedCornerShape(6.dp)
     Column(
         modifier = Modifier
             .weight(1f)
             .clip(shape)
             .background(KittySurfaces.card)
-            .border(1.dp, KittySurfaces.hairline, shape)
-            .padding(vertical = 12.dp),
+            .border(1.dp, KittyMono.Line, shape)
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             value,
             color = Color.White,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
+            lineHeight = 22.sp,
             maxLines = 1,
         )
         Text(
             label,
             color = KittyMono.Silver,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             maxLines = 1,
         )
     }
@@ -808,6 +881,9 @@ internal fun SettingsFeed(
                                 syncLabel = syncLabel,
                                 pendingPushCount = pendingPushCount,
                                 onOpenList = { onOpenLibrary(it) },
+                                loadFavourites = aniListAuth.accessToken?.takeIf { it.isNotBlank() }?.let { token ->
+                                    suspend { aniList.favourites(token, aniListAuth.userId) }
+                                },
                             )
                         }
                     }
