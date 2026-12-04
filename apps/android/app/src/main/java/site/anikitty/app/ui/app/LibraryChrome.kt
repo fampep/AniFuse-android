@@ -172,6 +172,7 @@ internal fun LibraryFilterField(
     query: String,
     onQuery: (String) -> Unit,
     modifier: Modifier = Modifier,
+    placeholder: String = "Filter library",
 ) {
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -194,7 +195,7 @@ internal fun LibraryFilterField(
         Spacer(Modifier.width(8.dp))
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text("Filter library", color = Color(0xFF707070), fontSize = 14.sp)
+                Text(placeholder, color = Color(0xFF707070), fontSize = 14.sp)
             }
             BasicTextField(
                 value = query,
@@ -204,7 +205,7 @@ internal fun LibraryFilterField(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "Filter library" },
+                    .semantics { contentDescription = placeholder },
             )
         }
         if (query.isNotEmpty()) {

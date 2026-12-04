@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -888,21 +889,24 @@ internal fun SettingsFeed(
                         }
                     }
                     item {
-                        SpacePageHeader(
-                            title = "Settings",
-                            subtitle = if (demo) {
-                                "Sample library. Nothing is linked."
-                            } else {
-                                "AniFuse — Discover. Stream. Enjoy."
-                            },
-                            onBack = onClose,
-                            eyebrow = "YOU",
-                            trailing = {
-                                SpaceHeaderChrome {
-                                    SpaceChromeAction("v${BuildConfig.VERSION_NAME}")
-                                }
-                            },
+                        // settings.jpg: a bare 32sp Bold title at the 14dp gutter.
+                        Text(
+                            "Settings",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 32.sp,
+                            lineHeight = 38.sp,
+                            letterSpacing = (-0.6).sp,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp),
                         )
+                        if (demo) {
+                            Text(
+                                "Sample library. Nothing is linked.",
+                                color = KittyMono.Silver,
+                                fontSize = 15.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                        }
                     }
                     if (accountStore != null && accountApi != null && accountSync != null) {
                         item {
@@ -1447,55 +1451,14 @@ private data class HubEntry(
     val title: String,
     val detail: String,
     val action: () -> Unit,
+    val value: String? = null,
+    val alert: Boolean = false,
 )
 
 @Composable
 private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
-    val palette = LocalKittyPalette.current
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        placeholder = {
-            Text(
-                text = "Search settings",
-                color = palette.muted,
-                fontSize = 14.sp,
-            )
-        },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable { onQuery("") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Clear,
-                        contentDescription = "Clear search",
-                        tint = palette.muted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        } else {
-            null
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = palette.text,
-            unfocusedTextColor = palette.text,
-            focusedBorderColor = palette.accent,
-            unfocusedBorderColor = palette.hairline,
-            focusedLabelColor = palette.muted,
-            unfocusedLabelColor = palette.muted,
-        ),
-    )
+    // Same 40dp field as Rooms / Library search.
+    LibraryFilterField(query = query, onQuery = onQuery, placeholder = "Search settings")
 }
 
 @Composable
@@ -1661,6 +1624,7 @@ private fun SettingsHubBody(
                 val open = onOpenDiagnostics
                 if (open != null) open() else onOpen("data")
             },
+            alert = crashPending,
         ),
         HubEntry(
             group = "About",
@@ -1687,7 +1651,7 @@ private fun SettingsHubBody(
     }
 
     val renderGroups: @Composable (List<Pair<String, List<HubEntry>>>) -> Unit = { groups ->
-        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             groups.forEach { (name, rows) ->
                 SettingsGroup(title = name) {
                     rows.forEachIndexed { index, entry ->
@@ -1699,6 +1663,8 @@ private fun SettingsHubBody(
                             plain = true,
                             grabFocus = wide && name == "Appearance" && index == 0,
                             onClick = entry.action,
+                            value = entry.value,
+                            alert = entry.alert,
                         )
                     }
                 }
@@ -1751,20 +1717,25 @@ internal fun SettingsGroup(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    // settings.jpg: 13sp #A1A1A1 caps label 3dp in, 6dp above a #101010 card
+    // with a 6dp radius and #292929 edge, 14dp page gutter.
+    Column(modifier = Modifier.padding(horizontal = 14.dp)) {
         Text(
             title.uppercase(),
-            style = site.anikitty.app.ui.theme.KittyType.label,
-            color = site.anikitty.app.ui.theme.KittyMono.Ash,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            color = site.anikitty.app.ui.theme.KittyMono.Silver,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(start = 3.dp, bottom = 6.dp),
         )
-        val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.md)
+        val shape = RoundedCornerShape(6.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(site.anikitty.app.ui.theme.KittySurfaces.card)
-                .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape),
+                .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, shape),
             content = { content() },
         )
     }
@@ -1773,12 +1744,12 @@ internal fun SettingsGroup(
 /** Hairline between rows of a [SettingsGroup], inset past the icon column. */
 @Composable
 internal fun SettingsDivider() {
+    // Spec rows are split edge to edge.
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 52.dp)
             .height(1.dp)
-            .background(site.anikitty.app.ui.theme.KittySurfaces.hairline),
+            .background(site.anikitty.app.ui.theme.KittyMono.Graphite),
     )
 }
 
@@ -1796,6 +1767,10 @@ internal fun SettingsHubRow(
     useAvatar: Boolean = false,
     plain: Boolean = false,
     grabFocus: Boolean = false,
+    /** Short right-aligned value (e.g. "1080p") on plain rows. */
+    value: String? = null,
+    /** Plain rows hide their detail line unless it is a warning. */
+    alert: Boolean = false,
 ) {
     val palette = LocalKittyPalette.current
     val row: @Composable () -> Unit = {
@@ -1806,20 +1781,20 @@ internal fun SettingsHubRow(
                 ProfileMark(imageUrl = avatarUrl, size = 40.dp)
                 Spacer(modifier = Modifier.width(12.dp))
             } else {
-                Box(modifier = Modifier.width(36.dp), contentAlignment = Alignment.CenterStart) {
-                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(22.dp))
+                Box(modifier = Modifier.width(31.dp), contentAlignment = Alignment.CenterStart) {
+                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
                     color = palette.text,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 16.sp,
                     lineHeight = 20.sp,
                     letterSpacing = (-0.1).sp,
                 )
-                if (detail.isNotBlank()) {
+                if (detail.isNotBlank() && (!plain || alert)) {
                     Text(
                         detail,
                         color = palette.faint,
@@ -1830,20 +1805,34 @@ internal fun SettingsHubRow(
                     )
                 }
             }
+            if (plain && value != null) {
+                Text(
+                    value,
+                    color = site.anikitty.app.ui.theme.KittyMono.Silver,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                )
+            }
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = palette.faint,
-                modifier = Modifier.size(20.dp),
+                tint = site.anikitty.app.ui.theme.KittyMono.Silver,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
     if (plain) {
+        // settings.jpg row: 12dp inset, 20dp icon, 16sp title at 43dp, value
+        // and chevron on the right. Detail text is kept for screen readers.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .spacePress(onClick, grabFocus)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .semantics(mergeDescendants = true) {
+                    if (detail.isNotBlank()) stateDescription = detail
+                }
+                .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
             row()
         }
