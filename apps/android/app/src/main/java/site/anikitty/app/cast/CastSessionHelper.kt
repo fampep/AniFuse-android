@@ -454,6 +454,11 @@ class CastSessionHelper private constructor(
         castPlayer.setSessionAvailabilityListener(null)
     }
 
+    /** Friendly name of the connected receiver ("Living Room TV"), or null. Main thread. */
+    fun receiverName(): String? = runCatching {
+        castContext.sessionManager.currentCastSession?.castDevice?.friendlyName
+    }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
     private fun readiness(): CastSessionReadiness = runCatching {
         val session = castContext.sessionManager.currentCastSession
         castSessionReadiness(

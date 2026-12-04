@@ -51,13 +51,14 @@ internal fun castStatusDescription(
     title: String,
     connecting: Boolean = false,
     warmReady: Boolean = false,
+    deviceName: String? = null,
 ): String {
-    val state = when {
-        connecting && warmReady -> "Starting on your TV"
-        connecting -> "Warming stream"
-        buffering -> "Buffering on your TV"
-        else -> "Casting to your TV"
-    }
+    val state = castStatusHeadline(
+        connecting = connecting,
+        warmReady = warmReady,
+        buffering = buffering,
+        deviceName = deviceName,
+    ).removeSuffix("…")
     val what = if (isMovie) title else "Episode $episode, $title"
     return "$state. $what"
 }

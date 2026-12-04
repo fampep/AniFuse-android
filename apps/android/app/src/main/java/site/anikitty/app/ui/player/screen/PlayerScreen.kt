@@ -5205,18 +5205,31 @@ fun PlayerScreen(
                 panel != PlayerMenuPage.None
             )
         if (castBadgeNeeded) {
-            CastStatusBadge(
-                episode = episode,
-                title = title,
-                isMovie = isMovie,
-                connecting = !isCasting,
-                buffering = buffering,
-                warmReady = castWarmReady && !isCasting,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = if (theater) 16.dp else 12.dp, start = 20.dp, end = 20.dp),
-            )
+            // Centred both ways: on the full screen in theater / TV, on the
+            // 16:9 video slot on the phone watch page.
+            Box(
+                modifier = if (castStatusFillsScreen(theater, television)) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .aspectRatio(16f / 9f)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                CastStatusBadge(
+                    episode = episode,
+                    title = title,
+                    isMovie = isMovie,
+                    connecting = !isCasting,
+                    buffering = buffering,
+                    warmReady = castWarmReady && !isCasting,
+                    deviceName = castHelper?.receiverName(),
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
         }
 
         val hud = gestureHud
@@ -5398,7 +5411,8 @@ fun PlayerScreen(
         } else if (
             !inPip && ready && buffering && error == null &&
             seekFlashMs == 0L && !scrubbing && !holdBoost &&
-            !(!theater && castScreenUp)
+            // The centred cast card already says "Buffering on <TV>".
+            !(castScreenUp && (!theater || castBadgeNeeded))
         ) {
             val chromeUp = theater && controlsVisible && !controlsLocked
             Column(

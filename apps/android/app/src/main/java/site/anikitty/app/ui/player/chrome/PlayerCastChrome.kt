@@ -6,7 +6,10 @@
 package site.anikitty.app.ui.player
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,14 +36,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.PlayerChrome
-import site.anikitty.app.ui.theme.kittyFloatingChrome
+
+/** "Casting to Living Room TV" — falls back to "your TV" when the receiver has no name. */
+internal fun castStatusHeadline(
+    connecting: Boolean,
+    warmReady: Boolean,
+    buffering: Boolean,
+    deviceName: String?,
+): String {
+    val tv = deviceName?.trim()?.takeIf { it.isNotEmpty() } ?: "your TV"
+    return when {
+        connecting && warmReady -> "Starting on $tv…"
+        connecting -> "Warming stream…"
+        buffering -> "Buffering on $tv"
+        else -> "Casting to $tv"
+    }
+}
+
+/**
+ * The cast status card sits dead centre of the player: the whole screen in
+ * theater / TV, the 16:9 video slot on the phone watch page (the rest of that
+ * screen is the episode list, which must stay readable and tappable).
+ */
+internal fun castStatusFillsScreen(theater: Boolean, television: Boolean): Boolean =
+    theater || television
 
 /** Compact status line for AniFuse cast chrome / TalkBack. */
 internal fun castTheaterStatusPill(
@@ -87,13 +113,17 @@ internal fun CastStatusBadge(
     buffering: Boolean = false,
     connecting: Boolean = false,
     warmReady: Boolean = false,
+    deviceName: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    // Flat monochrome card: #080808, #292929 hairline, 6dp corners. No glass.
+    val shape = RoundedCornerShape(6.dp)
     val line = if (isMovie) title else "EP $episode · $title"
     Row(
         modifier = modifier
-            .kittyFloatingChrome(shape = shape, elevation = 16.dp)
+            .widthIn(max = 360.dp)
+            .background(KittyMono.Black, shape)
+            .border(1.dp, KittyMono.Line, shape)
             .clearAndSetSemantics {
                 contentDescription = castStatusDescription(
                     buffering,
@@ -102,35 +132,36 @@ internal fun CastStatusBadge(
                     title,
                     connecting = connecting,
                     warmReady = warmReady,
+                    deviceName = deviceName,
                 )
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Rounded.CastConnected,
             contentDescription = null,
-            tint = PlayerChrome.Paper,
-            modifier = Modifier.size(18.dp),
+            tint = KittyMono.White,
+            modifier = Modifier.size(24.dp),
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column {
             Text(
-                when {
-                    connecting && warmReady -> "Starting on your TV…"
-                    connecting -> "Warming stream…"
-                    buffering -> "Buffering on your TV"
-                    else -> "Casting to your TV"
-                },
-                color = PlayerChrome.Paper,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                castStatusHeadline(
+                    connecting = connecting,
+                    warmReady = warmReady,
+                    buffering = buffering,
+                    deviceName = deviceName,
+                ),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 line,
-                color = PlayerChrome.Graphite,
-                fontSize = 12.sp,
+                color = KittyMono.Silver,
+                style = KittyType.meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
