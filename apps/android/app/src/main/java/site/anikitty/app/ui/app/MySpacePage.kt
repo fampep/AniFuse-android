@@ -553,6 +553,9 @@ fun MySpaceFeed(
                         add(KittyMenuEntry((if (librarySort == "newest") "✓ " else "") + "Sort: Newest") { librarySort = "newest" })
                         add(KittyMenuEntry((if (librarySort == "watched") "✓ " else "") + "Sort: Most watched") { librarySort = "watched" })
                         add(KittyMenuEntry((if (librarySort == "alpha") "✓ " else "") + "Sort: A–Z") { librarySort = "alpha" })
+                        add(KittyMenuEntry((if (librarySort == "score") "✓ " else "") + "Sort: Score") { librarySort = "score" })
+                        add(KittyMenuEntry((if (librarySort == "fresh") "✓ " else "") + "Sort: New episodes first") { librarySort = "fresh" })
+                        add(KittyMenuEntry((if (librarySort == "airing") "✓ " else "") + "Sort: Airing first") { librarySort = "airing" })
                         add(KittyMenuEntry(if (filterOpen) "Hide title filter" else "Filter by title") {
                             filterOpen = !filterOpen
                             if (!filterOpen) libraryQuery = ""
@@ -1584,6 +1587,10 @@ private fun postersForTab(
     fun List<SpaceCard>.ordered(): List<SpaceCard> = when (sort) {
         "alpha" -> sortedBy { it.title.lowercase() }
         "watched" -> sortedByDescending { it.progress }
+        // Unscored titles (local history rows) keep their order at the end.
+        "score" -> sortedByDescending { it.anime.averageScore ?: -1 }
+        "fresh" -> sortedByDescending { it.fresh }
+        "airing" -> sortedByDescending { it.anime.status.equals("RELEASING", ignoreCase = true) }
         else -> this
     }
     if (tab == "History") {
