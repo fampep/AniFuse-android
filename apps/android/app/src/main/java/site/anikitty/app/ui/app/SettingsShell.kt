@@ -2204,7 +2204,7 @@ private fun AiringAlertsCard() {
                                 runCatching {
                                     context.startActivity(
                                         android.content.Intent(
-                                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            "android.settings.REQUEST_SCHEDULE_EXACT_ALARM",
                                             android.net.Uri.parse("package:${context.packageName}"),
                                         ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                                     )

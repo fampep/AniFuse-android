@@ -3,6 +3,7 @@
 
 package site.anikitty.app.data.alerts
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -47,6 +48,7 @@ object AiringAlarms {
     }
 
     /** Replaces every planned alarm with the ones for [slots]. */
+    @SuppressLint("ScheduleExactAlarm", "MissingPermission")
     fun reschedule(context: Context, slots: List<AiringSlot>, followed: Map<Int, WatchHistoryEntity>, nowSec: Long) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val plan = planAlarms(slots, followed, nowSec)
@@ -56,16 +58,18 @@ object AiringAlarms {
         for (code in old - keep) {
             pending(context, code.toInt(), null, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
         }
-        val exact = canExact(context)
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
         for (alarm in plan) {
             val pi = pending(context, alarm.requestCode, alarm, PendingIntent.FLAG_UPDATE_CURRENT) ?: continue
             val atMs = alarm.fireAtSec * 1000L
-            runCatching {
+            try {
                 if (exact) {
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
                 } else {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
                 }
+            } catch (_: SecurityException) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
             }
         }
         prefs.edit().putStringSet(KEY_CODES, keep).apply()
@@ -198,7 +202,7 @@ class AiringRescheduleReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
             -> AiringAlarms.refreshSoon(context.applicationContext)
         }
     }
