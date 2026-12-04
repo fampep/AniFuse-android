@@ -61,7 +61,7 @@ jobs:
         working-directory: apps/android
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest -Pshots --build-cache --stacktrace --continue || echo "::warning::some renders failed"
+          timeout 25m ./gradlew :app:testDebugUnitTest -Pshots --build-cache --stacktrace --continue || echo "::warning::some renders failed"
           ls -la ../../docs/screenshots/renders || true
 
       - name: Test report summary

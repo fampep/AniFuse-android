@@ -239,6 +239,11 @@ tasks.withType<Test>().configureEach {
         systemProperty("anifuse.shots.dir", rootProject.file("../../docs/screenshots/renders").absolutePath)
         maxHeapSize = "3g"
         ignoreFailures = true
+        // Stream progress into the job log; a render run is long and talks to AniList.
+        testLogging {
+            events("started", "passed", "failed")
+            showStandardStreams = true
+        }
     } else {
         exclude("**/screenshots/**")
     }
