@@ -390,7 +390,7 @@ fun SpaceChromePill(
 fun SpaceLabel(text: String, padded: Boolean = true) {
     Text(
         text = text,
-        modifier = if (padded) Modifier.padding(horizontal = 20.dp) else Modifier,
+        modifier = (if (padded) Modifier.padding(horizontal = 20.dp) else Modifier).sectionHeading(),
         style = site.anikitty.app.ui.theme.KittyType.label,
         color = LocalKittyPalette.current.muted,
     )

@@ -416,7 +416,7 @@ private fun InboxSectionHeader(label: String, count: Int, unread: Int) {
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
             letterSpacing = 1.4.sp,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).sectionHeading(),
         )
         Text(
             if (unread > 0) "$unread new · $count" else "$count",

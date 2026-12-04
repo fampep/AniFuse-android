@@ -582,7 +582,7 @@ internal fun InfoSectionHead(title: String, action: String? = null, onAction: ((
             .padding(top = KittySpace.lg, bottom = KittySpace.smd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = KittyType.section, color = palette.text, modifier = Modifier.weight(1f))
+        Text(title, style = KittyType.section, color = palette.text, modifier = Modifier.weight(1f).sectionHeading())
         if (action != null && onAction != null) {
             Text(
                 action,

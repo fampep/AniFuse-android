@@ -552,7 +552,7 @@ private fun ProfileSectionHeading(title: String, onMore: (() -> Unit)? = null) {
             color = Color.White,
             fontWeight = FontWeight.SemiBold,
             fontSize = 17.sp,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).sectionHeading(),
         )
         if (onMore != null) {
             Icon(
