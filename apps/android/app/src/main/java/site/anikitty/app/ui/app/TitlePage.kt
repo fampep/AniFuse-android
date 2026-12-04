@@ -1500,6 +1500,8 @@ internal fun TitleStage(
                         accountApi = accountApi,
                         accountSync = accountSync,
                         preferEpisodeScope = true,
+                        roomTitle = detail.title,
+                        roomCoverUrl = detail.coverImageUrl,
                     )
                 }
             }
@@ -1783,6 +1785,8 @@ internal fun TitleStage(
                     accountApi = accountApi,
                     accountSync = accountSync,
                     preferEpisodeScope = true,
+                    roomTitle = detail.title,
+                    roomCoverUrl = detail.coverImageUrl,
                 )
             }
         }
