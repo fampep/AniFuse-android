@@ -168,10 +168,6 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         )
         // Re-arm the six-hour new-episode check when the user has it on.
         site.anikitty.app.data.alerts.AiringAlerts.ensureScheduled(this)
-        // Server push only when the build has Firebase config; otherwise the
-        // local check above is the whole story.
-        site.anikitty.app.data.alerts.PushRegistration.init(this)
-        site.anikitty.app.data.alerts.PushRegistration.syncAsync(this)
         // Home widgets read local history; refresh them once per start.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             site.anikitty.app.ui.widget.HomeWidgets.refresh(this@AnikittyApp)

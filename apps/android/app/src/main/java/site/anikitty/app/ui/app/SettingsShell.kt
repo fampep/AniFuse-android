@@ -2189,13 +2189,7 @@ private fun AiringAlertsCard() {
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Text(
-                    if (site.anikitty.app.data.alerts.PushRegistration.configured &&
-                        site.anikitty.app.data.alerts.PushRegistration.serverDelivers(context)
-                    ) {
-                        "Sent by the AniFuse server as soon as an episode airs, with a six-hour check on the phone as backup."
-                    } else {
-                        "Checks your watch history against the AniList airing schedule every six hours."
-                    },
+                    "Checks your watch history against the AniList airing schedule every six hours.",
                     color = palette.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )

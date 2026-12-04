@@ -37,7 +37,6 @@ object AiringAlerts {
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
         if (enabled) schedule(context) else cancel(context)
-        PushRegistration.syncAsync(context)
     }
 
     /** Called on app start so an enabled alert survives reboots and updates. */

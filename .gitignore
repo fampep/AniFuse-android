@@ -1,8 +1,6 @@
 # Android
 apps/android/local.properties
 apps/android/keystore.properties
-# Firebase client config: CI writes it from the GOOGLE_SERVICES_JSON secret.
-apps/android/app/google-services.json
 apps/android/**/build/
 apps/android/.gradle/
 

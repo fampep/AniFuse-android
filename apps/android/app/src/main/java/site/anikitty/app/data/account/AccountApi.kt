@@ -671,19 +671,6 @@ class AccountApi(
         Unit
     }
 
-    /**
-     * Registers this device's FCM token and the AniList ids it wants
-     * new-episode alerts for. Returns whether the server delivers FCM at all.
-     */
-    suspend fun putPushToken(token: String, deviceToken: String, followed: List<Long>): Boolean =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("token", deviceToken)
-                .put("platform", "android")
-                .put("followed", JSONArray().apply { followed.forEach { put(it) } })
-            putJson("/v1/me/push-token", body, token).optBoolean("fcm", false)
-        }
-
     suspend fun deletePushToken(token: String, deviceToken: String) = withContext(Dispatchers.IO) {
         postJson("/v1/me/push-token/remove", JSONObject().put("token", deviceToken), token)
         Unit

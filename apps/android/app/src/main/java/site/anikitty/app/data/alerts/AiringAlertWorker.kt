@@ -12,7 +12,7 @@ import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.local.WatchHistoryEntity
 
 /**
- * Local "new episode" check, the fallback when server push (FCM) is not set
+ * Local "new episode" check, the fallback when server push is not set
  * up, and a safety net when it is. The AniList airing schedule is public, so
  * this works for a local-only library too; only shows in watch history are
  * considered, and each episode is notified once across both paths.

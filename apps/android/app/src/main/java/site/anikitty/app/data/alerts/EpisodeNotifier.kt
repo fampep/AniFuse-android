@@ -27,7 +27,7 @@ import site.anikitty.app.MainActivity
 import site.anikitty.app.R
 import java.util.concurrent.TimeUnit
 
-/** One "new episode" alert, from FCM or from the local airing check. */
+/** One "new episode" alert, from server push or the local airing check. */
 data class EpisodeAlert(
     val anilistId: Int,
     val episode: Int,
@@ -37,7 +37,7 @@ data class EpisodeAlert(
     val key: String get() = "$anilistId:$episode"
 
     companion object {
-        /** Parses an FCM data payload sent by the accounts server. */
+        /** Parses a push payload sent by the accounts server. */
         fun fromPushData(data: Map<String, String>): EpisodeAlert? {
             if (data["type"] != "episode") return null
             val id = data["anilist_id"]?.toIntOrNull()?.takeIf { it > 0 } ?: return null

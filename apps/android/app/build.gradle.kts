@@ -40,39 +40,6 @@ fun monorepoRelease(): Pair<String, Int> {
     return name to code
 }
 
-/**
- * Client fields from a google-services.json, without the google-services
- * plugin (which fails the build when the file is missing). Empty map = off.
- */
-fun firebaseClientConfig(packageName: String): Map<String, String> {
-    val path = System.getenv("GOOGLE_SERVICES_JSON_PATH")?.trim().orEmpty()
-    val file = if (path.isNotEmpty()) file(path) else file("google-services.json")
-    if (!file.isFile) return emptyMap()
-    return runCatching {
-        @Suppress("UNCHECKED_CAST")
-        val root = groovy.json.JsonSlurper().parse(file) as Map<String, Any?>
-        val info = root["project_info"] as Map<String, Any?>
-        val clients = root["client"] as List<Map<String, Any?>>
-        val client = clients.firstOrNull { c ->
-            val ci = c["client_info"] as Map<String, Any?>
-            val android = ci["android_client_info"] as Map<String, Any?>?
-            android?.get("package_name") == packageName
-        } ?: clients.first()
-        val clientInfo = client["client_info"] as Map<String, Any?>
-        val keys = client["api_key"] as List<Map<String, Any?>>
-        fun clean(v: Any?) = v?.toString()?.trim()?.replace("\"", "")?.replace("\\", "").orEmpty()
-        mapOf(
-            "projectId" to clean(info["project_id"]),
-            "senderId" to clean(info["project_number"]),
-            "appId" to clean(clientInfo["mobilesdk_app_id"]),
-            "apiKey" to clean(keys.firstOrNull()?.get("current_key")),
-        )
-    }.getOrElse {
-        logger.warn("google-services.json unreadable; FCM stays off")
-        emptyMap()
-    }
-}
-
 val (releaseName, releaseCode) = monorepoRelease()
 
 android {
@@ -103,15 +70,6 @@ android {
         // the SENTRY_DSN CI secret. Never committed; blank = Sentry stays off.
         val sentryDsn = configValue("sentryDsn", "SENTRY_DSN")
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
-        // Firebase (FCM new-episode push): read from google-services.json at
-        // app/google-services.json or $GOOGLE_SERVICES_JSON_PATH (CI writes it
-        // from the GOOGLE_SERVICES_JSON secret). Never committed. Without it
-        // every field is blank, Firebase never starts, and alerts stay local.
-        val firebase = firebaseClientConfig("site.anikitty.app")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebase["projectId"].orEmpty()}\"")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"${firebase["appId"].orEmpty()}\"")
-        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebase["apiKey"].orEmpty()}\"")
-        buildConfigField("String", "FIREBASE_SENDER_ID", "\"${firebase["senderId"].orEmpty()}\"")
     }
 
     signingConfigs {
@@ -249,8 +207,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Crash reporting; initialised by hand only when a DSN is configured.
     implementation("io.sentry:sentry-android-core:8.67.0")
-    // FCM for new-episode push; inert unless the build has Firebase config.
-    implementation("com.google.firebase:firebase-messaging:24.1.0")
     // Home-screen widgets.
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("com.google.zxing:core:3.5.3")
