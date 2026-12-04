@@ -279,22 +279,37 @@ class AppScreenshots {
         bio = "Late-night watcher. Mystery, drama, anything with a good soundtrack.",
     )
 
-    private fun openPlayback() {
-        val play = hasText("Continue EP", substring = true) or
-            hasText("Watch EP", substring = true) or
-            hasText("Watch Now", substring = true) or
-            hasText("Resume Watching", substring = true) or
-            (hasContentDescription("Play") and hasClickAction())
-        val found = compose.onAllNodes(play).fetchSemanticsNodes()
-        if (found.isEmpty()) {
-            val texts = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map {
-                (it.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: "") + "|" +
-                    (it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "")
-            }
-            println("openPlayback: no play button; clickables=$texts")
+    private fun dump(tag: String) {
+        val nodes = compose.onAllNodes(hasClickAction(), useUnmergedTree = false).fetchSemanticsNodes().map {
+            (it.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: "") + "|" +
+                (it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "")
         }
-        compose.onAllNodes(play).onFirst().performClick()
+        println("shots[$tag] clickables=$nodes")
+    }
+
+    private fun openPlayback() {
+        dump("before-play")
+        val candidates = listOf(
+            hasText("Continue EP", substring = true),
+            hasText("Watch EP", substring = true),
+            hasText("Watch Now", substring = true),
+            hasText("Resume Watching", substring = true),
+        )
+        val match = candidates.firstOrNull { compose.onAllNodes(it).fetchSemanticsNodes().isNotEmpty() }
+            ?: error("openPlayback: no play button")
+        compose.onAllNodes(match).onFirst().performClick()
         settle(30)
+        dump("after-play")
+    }
+
+    /** Taps the player's own Fullscreen control, if the chrome shows one. */
+    private fun enterFullscreen() {
+        val full = hasContentDescription("Fullscreen") and hasClickAction()
+        if (compose.onAllNodes(full).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onAllNodes(full).onFirst().performClick()
+            settle(30)
+        }
+        dump("after-fullscreen")
     }
 
     // ---- screens ---------------------------------------------------------
@@ -358,7 +373,9 @@ class AppScreenshots {
     @Config(qualifiers = PHONE_LAND)
     fun player() {
         show { DemoApp(signedIn = false, titleId = DemoLibrary.harbor.id) }
+        dump("land-start")
         openPlayback()
+        enterFullscreen()
         capture("player")
     }
 
