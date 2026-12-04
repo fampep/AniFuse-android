@@ -26,6 +26,21 @@ internal fun playerRequestedOrientation(television: Boolean, theater: Boolean): 
     }
 
 /**
+ * The phone's split watch page (16:9 stage, flat dock, episodes, comments).
+ * Cast state is deliberately not an input: starting a Chromecast session must
+ * keep the user in whatever mode they were in. Only the Fullscreen button
+ * opens theater. Gating this on cast used to blank the page into a black
+ * full-screen stage the moment the TV took the stream.
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun phoneWatchPageVisible(
+    television: Boolean,
+    theater: Boolean,
+    inPip: Boolean,
+    casting: Boolean,
+): Boolean = !television && !theater && !inPip
+
+/**
  * Back from TV chrome closes the player. On phone, leaving fullscreen returns
  * to the split watch page instead of exiting playback.
  */

@@ -6280,7 +6280,17 @@ fun PlayerScreen(
                     .playerFocusCue(RoundedCornerShape(if (isCasting) 16.dp else 14.dp)),
             )
         }
-        if (!television && !theater && !inPip && !castScreenUp) {
+        // Casting keeps the watch page: the 16:9 slot shows the cast status
+        // and the flat dock drives the TV. Hiding it here made casting look
+        // like an automatic jump to fullscreen.
+        if (
+            phoneWatchPageVisible(
+                television = television,
+                theater = theater,
+                inPip = inPip,
+                casting = castScreenUp,
+            )
+        ) {
             Column(Modifier.fillMaxSize()) {
                 Spacer(
                     Modifier

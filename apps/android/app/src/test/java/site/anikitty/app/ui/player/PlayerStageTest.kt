@@ -51,4 +51,19 @@ class PlayerStageTest {
         assertTrue(gate.claim())
         assertFalse(gate.claim())
     }
+
+    @Test
+    fun castingKeepsThePhoneWatchPage() {
+        // Starting a Cast session must not drop the phone into fullscreen.
+        assertTrue(phoneWatchPageVisible(television = false, theater = false, inPip = false, casting = true))
+        assertTrue(phoneWatchPageVisible(television = false, theater = false, inPip = false, casting = false))
+        assertFalse(phoneWatchPageVisible(television = false, theater = true, inPip = false, casting = true))
+        assertFalse(phoneWatchPageVisible(television = true, theater = true, inPip = false, casting = true))
+        assertFalse(phoneWatchPageVisible(television = false, theater = false, inPip = true, casting = true))
+        assertFalse(playerOpensInTheater(television = false, savedTheater = false))
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            playerRequestedOrientation(television = false, theater = false),
+        )
+    }
 }
