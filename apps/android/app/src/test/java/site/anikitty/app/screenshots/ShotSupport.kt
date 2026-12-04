@@ -28,7 +28,9 @@ class ShotRunner(klass: Class<*>) : RobolectricTestRunner(klass) {
 /**
  * Renders must not touch the internet: every request except the local
  * fixture server goes to a dead proxy and fails fast. That keeps the install
- * ping, AniList, TMDB and the account API out of the pictures.
+ * ping, AniList, TMDB and the account API out of the pictures. The one
+ * exception is Maven Central, which Robolectric itself (not the app) uses to
+ * fetch its android-all runtime jar on a cold cache.
  */
 object ShotNet {
     @Volatile private var installed = false
@@ -40,7 +42,8 @@ object ShotNet {
         ProxySelector.setDefault(object : ProxySelector() {
             override fun select(uri: URI?): List<Proxy> {
                 val host = uri?.host.orEmpty()
-                return if (host == "127.0.0.1" || host == "localhost") listOf(Proxy.NO_PROXY) else listOf(dead)
+                val allowed = host == "127.0.0.1" || host == "localhost" || host == "repo1.maven.org"
+                return if (allowed) listOf(Proxy.NO_PROXY) else listOf(dead)
             }
 
             override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
