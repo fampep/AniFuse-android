@@ -126,21 +126,21 @@ internal fun HomeBar(
             .padding(horizontal = homeAdaptive.gutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // home.jpg bar: the AniFuse wordmark (30sp Bold) and the 40dp avatar,
+        // home.jpg bar: the AniFuse wordmark (24sp Bold) and the 32dp avatar,
         // nothing else. Notifications live in Profile; refresh is pull-down.
         Text(
             "AniFuse",
             color = ink,
             fontWeight = FontWeight.Bold,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
-            letterSpacing = (-0.6).sp,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            letterSpacing = (-0.4).sp,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         ProfileMark(
             imageUrl = avatarUrl,
-            size = 40.dp,
+            size = 32.dp,
             modifier = Modifier
                 .spacePress(onOpenAccount)
                 .border(1.dp, Color(0xFF707070), CircleShape),
@@ -332,7 +332,7 @@ internal fun HomeFeatured(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 15.dp),
+                    .padding(start = 10.dp, end = 10.dp, top = 13.dp),
             ) {
                 val airingEp = anime.nextAiring?.episode?.takeIf { it > 0 }
                 Text(
@@ -362,8 +362,8 @@ internal fun HomeFeatured(
                         anime.title,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 28.sp else 34.sp,
-                        lineHeight = if (compact) 33.sp else 39.sp,
+                        fontSize = if (compact) 22.sp else 30.sp,
+                        lineHeight = if (compact) 27.sp else 35.sp,
                         letterSpacing = (-0.4).sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -371,8 +371,8 @@ internal fun HomeFeatured(
                     )
                 }
                 Row(
-                    modifier = Modifier.padding(top = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val watchEp = resumeEp ?: airingEp?.minus(1)?.takeIf { it > 0 }
@@ -382,21 +382,21 @@ internal fun HomeFeatured(
                             .spacePress { onWatch(anime) }
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White)
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.Black,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             if (watchEp != null) "Watch EP $watchEp" else "Watch now",
                             color = Color.Black,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
                         )
                     }
                     Row(
@@ -406,21 +406,21 @@ internal fun HomeFeatured(
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color(0xFF080808).copy(alpha = 0.55f))
                             .border(1.dp, Color(0xFF707070), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             if (saved) Icons.Rounded.Check else androidx.compose.material.icons.Icons.Outlined.AddCircleOutline,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             if (saved) "On your list" else "Add to list",
                             color = Color.White,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
                         )
                     }
                 }
@@ -592,11 +592,11 @@ internal fun HomeBlock(
     onMore: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    // home.jpg: "Continue watching" 17sp Bold with a quiet 13sp "View all"
-    // on the same line; no count line. 16dp above, 10dp to the row.
+    // home.jpg: "Continue watching" 16sp SemiBold with a quiet 12sp "View all"
+    // on the same line; no count line. 14dp above, 6dp to the row.
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
-    Column(modifier = Modifier.padding(top = 16.dp)) {
+    Column(modifier = Modifier.padding(top = 14.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -606,9 +606,9 @@ internal fun HomeBlock(
             Text(
                 title,
                 color = palette.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
                 letterSpacing = (-0.2).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -618,7 +618,7 @@ internal fun HomeBlock(
                 Text(
                     "View all",
                     color = Color(0xFFA1A1A1),
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
                         .semantics { contentDescription = "View all $title" }
@@ -690,7 +690,7 @@ internal fun HomePosterRow(
     val shownItems = rememberTenraiCards(items)
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(shownItems, key = { it.id }, contentType = { "poster" }) { anime ->
             val openAnime = remember(anime.id) { { clicked: AnimeSummary -> open(clicked) } }
@@ -1014,7 +1014,7 @@ private fun HomePosterCell(
                     .sharedPoster(anime.id)
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
             )
             val score = anime.averageScore?.takeIf { it > 0 }
@@ -1025,17 +1025,17 @@ private fun HomePosterCell(
                     "%.1f".format(java.util.Locale.US, score / 10.0),
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp)
+                        .padding(4.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             if (score >= 75) site.anikitty.app.ui.theme.KittyGreen.copy(alpha = 0.82f)
                             else Color(0xE6292929),
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
                 )
             }
         }
@@ -1043,8 +1043,8 @@ private fun HomePosterCell(
             anime.title,
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
@@ -1063,7 +1063,7 @@ private fun HomePosterCell(
                     Text(
                         meta,
                         color = palette.muted,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),

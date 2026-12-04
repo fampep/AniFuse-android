@@ -109,7 +109,7 @@ fun ContinueWatchRow(
     val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(entries, key = { it.anilistId }, contentType = { "continue" }) { entry ->
             ContinueWatchCard(
@@ -479,8 +479,8 @@ fun ContinueWatchCard(
     }
     // Spec card: #101010 with a hairline; 16:9 still, "EP n · 12m left",
     // a two-line title and the green progress bar. Springs on press.
-    // Measured from home.jpg: 8dp radius, 16:10 still, 11sp meta, 14sp title.
-    val cardShape = RoundedCornerShape(8.dp)
+    // Measured from home.jpg: 6dp radius, 16:10 still, 11sp meta, 13sp title.
+    val cardShape = RoundedCornerShape(6.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
@@ -562,7 +562,7 @@ fun ContinueWatchCard(
                 KittyMenu(expanded = menu, onDismiss = { menu = false }, entries = entries)
             }
         }
-        Column(modifier = Modifier.padding(start = 9.dp, end = 9.dp, top = 8.dp, bottom = 9.dp)) {
+        Column(modifier = Modifier.padding(start = 7.dp, end = 7.dp, top = 6.dp, bottom = 7.dp)) {
             AnimatedContent(
                 targetState = shown.episode,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
@@ -594,8 +594,8 @@ fun ContinueWatchCard(
             Text(
                 entry.title,
                 color = palette.text,
-                fontSize = 14.sp,
-                lineHeight = 17.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 minLines = 2,
