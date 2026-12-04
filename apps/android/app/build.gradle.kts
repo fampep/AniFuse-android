@@ -204,7 +204,12 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     // Self-hosted server push (UnifiedPush; ntfy as the distributor). 3.0.x
     // matches this project's Kotlin 2.0.21. No Google services.
-    implementation("org.unifiedpush.android:connector:3.0.10")
+    // The connector pulls JVM tink; security-crypto pulls tink-android. Same
+    // classes, so keep one: tink-android (protobuf-lite), new enough for both.
+    implementation("org.unifiedpush.android:connector:3.0.10") {
+        exclude(group = "com.google.crypto.tink", module = "tink")
+    }
+    implementation("com.google.crypto.tink:tink-android:1.17.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
