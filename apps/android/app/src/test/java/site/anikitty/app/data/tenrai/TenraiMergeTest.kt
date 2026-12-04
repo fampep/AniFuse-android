@@ -102,7 +102,8 @@ class TenraiMergeTest {
     fun gapDetection() {
         assertFalse(anime().hasGaps())
         assertTrue(anime(cover = null).hasGaps())
-        assertTrue(anime(score = null).hasGaps())
+        // A missing score alone is not worth a Tenrai request (see hasGaps).
+        assertFalse(anime(score = null).hasGaps())
         assertTrue(anime(genres = emptyList()).hasGaps())
     }
 
