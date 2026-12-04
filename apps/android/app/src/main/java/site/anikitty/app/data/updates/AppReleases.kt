@@ -47,6 +47,8 @@ data class PublishedBuild(
     val notes: String,
     val apkUrl: String,
     val pullRequests: List<PullRequestChange>,
+    /** Size of the APK asset in bytes, when the feed reports one. */
+    val apkSizeBytes: Long? = null,
 ) {
     val channel: BuildChannel
         get() = if (prerelease) BuildChannel.Dev else BuildChannel.Stable
@@ -230,7 +232,8 @@ fun parseReleases(array: JSONArray): List<PublishedBuild> {
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: continue
         if (item.optBoolean("draft")) continue
-        val apk = item.optJSONArray("assets").apkUrl() ?: continue
+        val assets = item.optJSONArray("assets")
+        val apk = assets.apkUrl() ?: continue
         val tag = item.optString("tag_name")
         val name = item.optString("name").ifBlank { tag.removePrefix("v") }
         val notes = item.optString("body")
@@ -242,6 +245,7 @@ fun parseReleases(array: JSONArray): List<PublishedBuild> {
             notes = notes,
             apkUrl = apk,
             pullRequests = parsePullRequests(notes),
+            apkSizeBytes = assets.apkSize(apk),
         )
     }
     return out
@@ -459,6 +463,18 @@ private fun JSONArray?.apkUrl(): String? {
         val name = asset.optString("name")
         val url = asset.optString("browser_download_url")
         if (name.endsWith(".apk") && url.startsWith("https://")) return url
+    }
+    return null
+}
+
+/** Byte size the feed lists for the asset behind [url], or null when it lists none. */
+private fun JSONArray?.apkSize(url: String): Long? {
+    if (this == null) return null
+    for (i in 0 until length()) {
+        val asset = optJSONObject(i) ?: continue
+        if (asset.optString("browser_download_url") == url) {
+            return asset.optLong("size", 0L).takeIf { it > 0L }
+        }
     }
     return null
 }

@@ -251,6 +251,7 @@ private sealed class Screen {
     data object Schedule : Screen()
     data object Chat : Screen()
     data object Builds : Screen()
+    data object Changelog : Screen()
     data object Continue : Screen()
     data object Providers : Screen()
     data object Inbox : Screen()
@@ -1501,6 +1502,14 @@ fun LocalFirstApp(
             }
             shellHandled = true
         }
+        Screen.Changelog -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                Box(Modifier.fillMaxSize().stageHazeSource()) {
+                    UpdateChangelogPage(onBack = { screen = Screen.Tabs })
+                }
+            }
+            shellHandled = true
+        }
         Screen.Providers -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 AnifuseProvidersPage(
@@ -1727,6 +1736,7 @@ fun LocalFirstApp(
                     },
                     onClose = { tab = "home" },
                     onOpenBuilds = { screen = Screen.Builds },
+                    onOpenChangelog = { screen = Screen.Changelog },
                     onOpenDiagnostics = { screen = Screen.Diagnostics },
                     onOpenStats = { screen = Screen.Stats },
                     onOpenSnapshots = { screen = Screen.Snapshots },
