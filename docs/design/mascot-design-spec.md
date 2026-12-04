@@ -116,7 +116,7 @@ fun KittyFace(
 )
 ```
 
-Tilføj et golden-test-lignende **snapshot-tjek**: `KittyGeometry` skal rendere pixel-identisk med `docs/brand/anikitty-icon.svg` når `pose = KittyPose()` og `plate = Solid` (tolerance ≤ 1 % pixels). Kan laves som Robolectric/Paparazzi-test senere; minimum er en `@Preview` side om side.
+Tilføj et golden-test-lignende **snapshot-tjek**: `KittyGeometry` skal rendere pixel-identisk med `docs/brand/anikitty-icon.svg` når `pose = KittyPose()` og `plate = Solid` (tolerance ≤ 1 % pixels). Kan laves som en snapshot-test senere; minimum er en `@Preview` side om side.
 
 ### 2.2 Motion-tokens
 
@@ -790,7 +790,7 @@ I `drawKitty`: `headNod` anvendes som `rotate(pose.headNod, pivot = Offset(54f, 
 | 4 | **Idé 5 – task-kitty** | Flest berøringspunkter (sync, player, list-flows) | 1–1.5 dage |
 | 5 | **Idé 2 – splash** | Rører manifest/tema/MainActivity + ny dependency; mest risiko for kold start-regression → sidst, eget PR | 1 dag |
 
-Anbefaling: **ét PR pr. trin**, hver med dev-APK fra CI. Trin 0 må ikke ændre nogen pixel (verificér med før/efter-screenshots i `docs/screenshots/`).
+Anbefaling: **ét PR pr. trin**, hver med dev-APK fra CI. Trin 0 må ikke ændre nogen pixel (verificér med før/efter-skærmbilleder).
 
 ## 9. Samlet tjekliste før merge (alle idéer)
 

@@ -39,18 +39,6 @@
 >
 > Code, issues, PRs, Actions, and APK releases live on Forgejo. The marketing/download page is `anikitty.moe`. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
 
-<p align="center">
-  <img src="docs/screenshots/framed/home.png" alt="AniFuse Home screen" width="200">
-  &nbsp;
-  <img src="docs/screenshots/framed/title.png" alt="AniFuse title page" width="200">
-  &nbsp;
-  <img src="docs/screenshots/framed/watch.png" alt="AniFuse watch page with the player on top" width="200">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/framed/player.png" alt="AniFuse fullscreen player in landscape" width="616">
-</p>
-
 > [!WARNING]
 > **Unofficial.** AniFuse is not affiliated with AniList, any studio, or any streaming site.
 >
@@ -93,26 +81,6 @@ Inside the app: **Profile → App** → Stable or Dev. A newer build on the chan
 ---
 
 ## Screens
-
-Real renders of the app's own Compose screens, made in Forgejo Actions with Robolectric + Roborazzi on a phone-sized canvas (384 × 832 dp, night theme). They use the built-in demo library, so the artwork is placeholder art and every title, name and number is sample data. Extension names are neutral placeholders. How they are made: [`docs/screenshots/README.md`](docs/screenshots/README.md).
-
-<p align="center">
-  <img src="docs/screenshots/framed/library.png" alt="AniFuse Library with list tabs and saved titles" width="180">
-  &nbsp;
-  <img src="docs/screenshots/framed/comments.png" alt="AniFuse comments under an episode with reply threads" width="180">
-  &nbsp;
-  <img src="docs/screenshots/framed/rooms.png" alt="AniFuse Rooms with a live community room and title rooms" width="180">
-  &nbsp;
-  <img src="docs/screenshots/framed/profile.png" alt="AniFuse Profile with the account card and live pulse" width="180">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/framed/settings.png" alt="AniFuse Settings hub" width="180">
-  &nbsp;
-  <img src="docs/screenshots/framed/extensions.png" alt="AniFuse Extensions order with one row mid-drag" width="180">
-  &nbsp;
-  <img src="docs/screenshots/framed/login.png" alt="AniFuse sign-in screen" width="180">
-</p>
 
 | Screen | What you get |
 | --- | --- |
