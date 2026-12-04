@@ -431,7 +431,7 @@ internal fun AccountSecurityPage(
                             Text("Two-factor authentication", color = KittyMono.White, fontSize = 16.sp)
                             Text(
                                 status?.let { s ->
-                                    if (s.enabled) "On · ${s.backupCodesLeft} backup codes left" else "Use any authenticator app"
+                                    if (s.enabled) "On, authenticator app" else "Use any authenticator app"
                                 } ?: "Use any authenticator app",
                                 color = KittyMono.Silver,
                                 fontSize = 13.sp,
@@ -456,12 +456,13 @@ internal fun AccountSecurityPage(
                         )
                     }
                     if (status?.enabled == true) {
-                        SecurityRow("Backup codes", "Make a new set") { flow = SecurityFlow.NewCodes }
+                        SecurityRow("Backup codes", "${status?.backupCodesLeft ?: 0} of 10 left") { flow = SecurityFlow.NewCodes }
                     }
                     SecurityRow("Password", null) { flow = SecurityFlow.Password }
                     SecurityRow("Devices", null, onOpenDevices)
                 }
                 note?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+                CrashReportsCard()
             }
             SecurityFlow.Setup -> {
                 val s = setup
