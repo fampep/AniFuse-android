@@ -45,6 +45,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.text.font.FontWeight
@@ -204,8 +207,8 @@ class AppScreenshots {
         if (view is android.view.ViewGroup) for (i in 0 until view.childCount) hideTextures(view.getChildAt(i))
     }
 
-    private fun capture(name: String) {
-        settle(8)
+    private fun capture(name: String, rounds: Int = 8) {
+        settle(rounds)
         compose.runOnUiThread { hideTextures(compose.activity.window.decorView) }
         settle(2)
         val dir = File(System.getProperty("anifuse.shots.dir") ?: "build/outputs/roborazzi")
@@ -411,7 +414,17 @@ class AppScreenshots {
         rotateToLandscape()
         settle(30)
         dump("after-rotate")
-        capture("player")
+        // First-run tip, then one tap on the picture to bring up the controls.
+        val gotIt = hasText("Got it") and hasClickAction()
+        if (compose.onAllNodes(gotIt).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onAllNodes(gotIt).onFirst().performClick()
+            settle(10)
+        }
+        compose.onRoot().performTouchInput { click(center) }
+        settle(3)
+        dump("after-tap")
+        // Short settle: the controls auto-hide after a few seconds.
+        capture("player", rounds = 1)
     }
 
     @Test
