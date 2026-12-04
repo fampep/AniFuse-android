@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import site.anikitty.app.data.account.accountPairCodeInput
 import site.anikitty.app.data.account.parseAccountPairCode
 import site.anikitty.app.data.pair.DiscoveredTv
+import site.anikitty.app.data.pair.PhoneRemoteGate
 import site.anikitty.app.data.pair.PairOffer
 import site.anikitty.app.data.pair.PairedDeviceStore
 import site.anikitty.app.data.pair.PairedPeer
@@ -198,6 +199,18 @@ internal fun DevicePairingPage(
                 fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
+            SpaceCard(
+                onClick = { PhoneRemoteGate.open = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("TV remote", color = palette.text, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Control the TV app, or send what you are watching.",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             SpaceCard(
                 onClick = {
                     if (finding) return@SpaceCard

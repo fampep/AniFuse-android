@@ -146,11 +146,45 @@ class LanPairServer(
 
     private fun handle(client: Socket) {
         val request = readHttp(client) ?: return
+        val remoteHost = (client.inetAddress as? java.net.Inet4Address)?.hostAddress
+        if (request.path == "/now" || request.path == "/remote" || request.path == "/play") {
+            if (remoteHost == null || !isPrivateLanHost(remoteHost)) {
+                writeJson(client, 403, "Forbidden", remoteReplyJson(RemoteReply(false, "Not on this network", null)))
+                return
+            }
+        }
         when {
             request.method == "POST" && request.path == "/pair" -> handlePair(client, request.body)
             request.method == "POST" && request.path == "/unpair" -> handleUnpair(client, request.body)
+            request.method == "POST" && request.path == "/now" -> handleNow(client)
+            request.method == "POST" && request.path == "/remote" -> handleRemote(client, request.body)
+            request.method == "POST" && request.path == "/play" -> handlePlay(client, request.body)
             else -> writeJson(client, 404, "Not Found", pairReplyJson(PairReply(false, null, null, "Not found")))
         }
+    }
+
+    private fun handleNow(client: Socket) {
+        writeJson(client, 200, "OK", remoteReplyJson(RemoteReply(true, null, listener?.nowPlaying())))
+    }
+
+    private fun handleRemote(client: Socket, body: String) {
+        val command = parseRemoteCommand(body)
+        if (command == null) {
+            writeJson(client, 400, "Bad Request", remoteReplyJson(RemoteReply(false, "Bad remote command", null)))
+            return
+        }
+        val reply = listener?.onRemote(command) ?: RemoteReply(false, "The TV is not ready", null)
+        writeJson(client, if (reply.ok) 200 else 409, if (reply.ok) "OK" else "Conflict", remoteReplyJson(reply))
+    }
+
+    private fun handlePlay(client: Socket, body: String) {
+        val play = parseRemotePlay(body)
+        if (play == null) {
+            writeJson(client, 400, "Bad Request", remoteReplyJson(RemoteReply(false, "Bad play request", null)))
+            return
+        }
+        val reply = listener?.onPlay(play) ?: RemoteReply(false, "The TV is not ready", null)
+        writeJson(client, if (reply.ok) 200 else 409, if (reply.ok) "OK" else "Conflict", remoteReplyJson(reply))
     }
 
     private fun handlePair(client: Socket, body: String) {
@@ -238,6 +272,9 @@ interface LanPairListener {
     fun onOffer(offer: PairOffer?)
     fun accept(handoff: PairHandoff): PairReply
     fun unpair(secret: String): Boolean
+    fun nowPlaying(): RemoteNow? = null
+    fun onRemote(command: RemoteCommand): RemoteReply = RemoteReply(false, "This phone is not a TV", null)
+    fun onPlay(play: RemotePlay): RemoteReply = RemoteReply(false, "This phone is not a TV", null)
 }
 
 fun postPair(offer: PairOffer, handoff: PairHandoff): PairReply =
@@ -246,10 +283,35 @@ fun postPair(offer: PairOffer, handoff: PairHandoff): PairReply =
 fun postUnpair(host: String, port: Int, secret: String): PairReply =
     postJson(host, port, "/unpair", unpairJson(secret))
 
+fun postRemoteNow(host: String, port: Int): RemoteReply =
+    postRemote(host, port, "/now", "{}")
+
+fun postRemoteCommand(host: String, port: Int, command: RemoteCommand): RemoteReply =
+    postRemote(host, port, "/remote", remoteCommandJson(command))
+
+fun postRemotePlay(host: String, port: Int, play: RemotePlay): RemoteReply =
+    postRemote(host, port, "/play", remotePlayJson(play))
+
+private fun postRemote(host: String, port: Int, path: String, json: String): RemoteReply {
+    if (!isPrivateLanHost(host) || port !in 1..65535) {
+        return RemoteReply(false, "The TV address is not on this network", null)
+    }
+    val raw = postRaw(host, port, path, json)
+        ?: return RemoteReply(false, "Could not reach the TV. Use the same Wi-Fi.", null)
+    return parseRemoteReply(raw) ?: RemoteReply(false, "The TV sent an unexpected reply", null)
+}
+
 private fun postJson(host: String, port: Int, path: String, json: String): PairReply {
     if (!isPrivateLanHost(host) || port !in 1..65535) {
         return PairReply(false, null, null, "The TV address is not on this network")
     }
+    val raw = postRaw(host, port, path, json)
+        ?: return PairReply(false, null, null, "Could not reach the TV. Use the same Wi-Fi.")
+    return parsePairReply(raw) ?: PairReply(false, null, null, "The TV sent an unexpected reply")
+}
+
+private fun postRaw(host: String, port: Int, path: String, json: String): String? {
+    if (!isPrivateLanHost(host) || port !in 1..65535) return null
     val socket = Socket()
     return try {
         socket.soTimeout = 8000
@@ -261,10 +323,9 @@ private fun postJson(host: String, port: Int, path: String, json: String): PairR
         out.write(body)
         out.flush()
         val text = socket.getInputStream().readBytes().toString(StandardCharsets.UTF_8)
-        val raw = text.substringAfter("\r\n\r\n", "")
-        parsePairReply(raw) ?: PairReply(false, null, null, "The TV sent an unexpected reply")
+        text.substringAfter("\r\n\r\n", "")
     } catch (_: Exception) {
-        PairReply(false, null, null, "Could not reach the TV. Use the same Wi-Fi.")
+        null
     } finally {
         runCatching { socket.close() }
     }

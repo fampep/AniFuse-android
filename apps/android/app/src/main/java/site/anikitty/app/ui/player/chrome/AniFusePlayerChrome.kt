@@ -51,6 +51,8 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tv
+import site.anikitty.app.data.pair.PhoneRemoteGate
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -280,6 +282,7 @@ internal fun AniFusePlayerChrome(
                 onUnavailable = onCastUnavailable,
                 modifier = Modifier.size(40.dp),
             )
+            FlatTopIcon(Icons.Outlined.Tv, "TV remote") { PhoneRemoteGate.open = true }
             if (onPip != null) {
                 FlatTopIcon(Icons.Outlined.PictureInPicture, "Picture in picture", onPip)
             }
@@ -628,6 +631,11 @@ internal fun PortraitStageDock(
                     .clip(RoundedCornerShape(999.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
                     .padding(horizontal = 14.dp, vertical = 4.dp),
+            )
+            DockIcon(
+                icon = Icons.Outlined.Tv,
+                description = "TV remote",
+                onClick = { PhoneRemoteGate.open = true },
             )
             DockIcon(
                 icon = Icons.Rounded.Fullscreen,

@@ -433,6 +433,20 @@ fun PlayerScreen(
     var chromeFocused by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    androidx.compose.runtime.SideEffect {
+        if (anilistId > 0) {
+            site.anikitty.app.data.pair.PhoneRemoteGate.local = site.anikitty.app.data.pair.RemotePlay(
+                anilistId = anilistId,
+                episode = episode.coerceAtLeast(1),
+                positionMs = positionMs,
+                title = title,
+                coverUrl = fallbackArt,
+            )
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { site.anikitty.app.data.pair.PhoneRemoteGate.local = null }
+    }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(0f) }
     var playAttempt by remember { mutableIntStateOf(0) }

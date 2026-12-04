@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.anikitty.app.data.pair.PairHandoff
 import site.anikitty.app.data.pair.PairOffer
+import site.anikitty.app.data.pair.PhoneRemoteGate
 import site.anikitty.app.data.pair.PairedDeviceStore
 import site.anikitty.app.data.pair.postPair
 import site.anikitty.app.data.pair.thisDeviceName
@@ -304,6 +305,9 @@ fun AppRoot(
                     onConsumedPair()
                 },
             )
+        }
+        if (!television && PhoneRemoteGate.open) {
+            PhoneTvRemote(onDismiss = { PhoneRemoteGate.open = false })
         }
     }
     }
