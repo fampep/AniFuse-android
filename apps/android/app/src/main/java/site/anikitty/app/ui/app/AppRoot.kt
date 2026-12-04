@@ -118,6 +118,8 @@ fun AppRoot(
     requestBrowse: Boolean = false,
     pendingPair: PairOffer? = null,
     onConsumedPair: () -> Unit = {},
+    pendingAccountPairCode: String? = null,
+    onConsumedAccountPair: () -> Unit = {},
     pendingTitleId: Int? = null,
     pendingEpisode: Int? = null,
     onConsumedPendingTitle: () -> Unit = {},
@@ -159,6 +161,10 @@ fun AppRoot(
     LaunchedEffect(pendingPair) {
         if (pendingPair != null) pairRequest = pendingPair
     }
+    var accountPairCode by remember { mutableStateOf(pendingAccountPairCode) }
+    LaunchedEffect(pendingAccountPairCode) {
+        if (pendingAccountPairCode != null) accountPairCode = pendingAccountPairCode
+    }
     LaunchedEffect(pairRequest) {
         if (pairRequest != null && !aniListAuth.isLinked) browse = false
     }
@@ -189,6 +195,7 @@ fun AppRoot(
         LocalDemoMode provides demo,
         LocalTvPairing provides if (television) pairing else null,
         LocalPairRequest provides { offer -> pairRequest = offer },
+        LocalAccountPairRequest provides { code -> accountPairCode = code },
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
     if (!showApp) {
@@ -252,6 +259,19 @@ fun AppRoot(
             WelcomeOverlay(
                 television = television,
                 onDismiss = { LookState.setWelcomed(context) },
+            )
+        }
+        val tvCode = accountPairCode
+        if (tvCode != null && !television) {
+            AccountPairConfirm(
+                code = tvCode,
+                token = accountStore.sessionToken,
+                accountLabel = accountStore.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "your AniFuse account",
+                accountApi = accountApi,
+                onDone = {
+                    accountPairCode = null
+                    onConsumedAccountPair()
+                },
             )
         }
         val request = pairRequest

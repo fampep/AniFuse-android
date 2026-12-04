@@ -768,6 +768,33 @@ class AccountApi(
             Unit
         }
 
+    /**
+     * Phone side of TV sign-in by QR: approve (or deny) the code the TV shows.
+     * Returns the TV's name. Unknown, used and expired codes all fail the same way.
+     */
+    suspend fun approvePair(token: String, userCode: String, approve: Boolean = true): String =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("user_code", userCode).put("approve", approve)
+            postJson("/v1/pair/approve", body, token).optString("device_name").ifBlank { "TV" }
+        }
+
+    /** TV side: a fresh device code + the short code / QR link to show. */
+    suspend fun pairStart(deviceName: String): PairStartDto = withContext(Dispatchers.IO) {
+        parsePairStart(postJson("/v1/pair/start", JSONObject().put("device_name", deviceName.take(60)), token = null))
+    }
+
+    /** TV side: one poll. 410 means expired/used (start over). */
+    suspend fun pairPoll(deviceCode: String): PairPollResult = withContext(Dispatchers.IO) {
+        val conn = open("/v1/pair/poll", "POST", null)
+        writeBody(conn, JSONObject().put("device_code", deviceCode))
+        val code = conn.responseCode
+        if (code == 410) {
+            conn.errorStream?.close()
+            return@withContext PairPollResult.Expired
+        }
+        parsePairPoll(code, readBody(conn))
+    }
+
     private fun parseComment(obj: JSONObject) = parseCommentJson(obj)
 
     private fun parseAuth(json: JSONObject): Pair<String, AccountUser> {

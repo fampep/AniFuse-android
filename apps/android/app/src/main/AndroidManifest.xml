@@ -71,6 +71,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="anikitty" android:host="pair" />
             </intent-filter>
+            <!-- TV sign-in by QR: the TV shows https://account.anikitty.moe/pair?c=CODE;
+                 the pair page's "Open in AniFuse" link uses anikitty://tvpair?c=CODE. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anikitty" android:host="tvpair" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="account.anikitty.moe" android:path="/pair" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

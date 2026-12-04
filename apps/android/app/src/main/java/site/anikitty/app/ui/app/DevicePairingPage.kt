@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import site.anikitty.app.data.account.accountPairCodeInput
+import site.anikitty.app.data.account.parseAccountPairCode
 import site.anikitty.app.data.pair.DiscoveredTv
 import site.anikitty.app.data.pair.PairOffer
 import site.anikitty.app.data.pair.PairedDeviceStore
@@ -66,6 +68,8 @@ internal fun DevicePairingPage(
     var finding by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<DiscoveredTv>>(emptyList()) }
     var code by remember { mutableStateOf("") }
+    var tvCode by remember { mutableStateOf("") }
+    val requestAccountPair = LocalAccountPairRequest.current
     val scope = rememberCoroutineScope()
     val requestPair = LocalPairRequest.current
     if (television && pairing != null) {
@@ -132,7 +136,60 @@ internal fun DevicePairingPage(
             }
         } else {
             Text(
-                "On the TV, open AniFuse and scan the code with your phone camera. Or find the TV here and type the code.",
+                "Pair TV",
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+            Text(
+                "Signs a TV in to your AniFuse account. Open AniFuse on the TV and scan its QR with the phone camera, or type the code it shows.",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            BasicTextField(
+                value = tvCode,
+                onValueChange = { tvCode = accountPairCodeInput(it) },
+                textStyle = TextStyle(color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                cursorBrush = SolidColor(palette.text),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                decorationBox = { inner ->
+                    Column {
+                        if (tvCode.isEmpty()) {
+                            Text("Code on the TV, like ABC 234", color = palette.muted, fontSize = 16.sp)
+                        }
+                        inner()
+                    }
+                },
+            )
+            SpaceCard(
+                onClick = {
+                    val parsed = parseAccountPairCode(tvCode)
+                    if (parsed == null) {
+                        note = "Type the 6-character code on the TV."
+                    } else {
+                        note = null
+                        tvCode = ""
+                        requestAccountPair(parsed)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Approve TV", color = palette.text, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "AniList on the TV",
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+            )
+            Text(
+                "Optional, same Wi-Fi: hands your AniList link to the TV. Or find the TV here and type its LAN code.",
                 color = palette.muted,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 20.dp),
