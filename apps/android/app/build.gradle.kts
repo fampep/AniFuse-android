@@ -251,6 +251,8 @@ dependencies {
     implementation("io.sentry:sentry-android-core:8.67.0")
     // FCM for new-episode push; inert unless the build has Firebase config.
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    // Home-screen widgets.
+    implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")

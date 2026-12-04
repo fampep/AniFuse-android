@@ -116,6 +116,31 @@
             android:name=".ui.player.PipActionReceiver"
             android:exported="false" />
 
+        <!-- Home-screen widgets (Glance). -->
+        <receiver
+            android:name=".ui.widget.ContinueWatchingWidgetReceiver"
+            android:exported="true"
+            android:label="Continue watching">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_watching" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widget.NextEpisodeWidgetReceiver"
+            android:exported="true"
+            android:label="Next episode">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_episode" />
+        </receiver>
+
         <!-- New-episode alerts: "Later" snooze and server push (FCM). -->
         <receiver
             android:name=".data.alerts.EpisodeLaterReceiver"

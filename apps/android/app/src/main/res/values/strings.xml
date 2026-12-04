@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AniFuse</string>
+    <string name="widget_continue_description">Your two latest shows with progress</string>
+    <string name="widget_next_description">The next episode to watch</string>
     <string name="playback_channel_name">Playback</string>
 </resources>

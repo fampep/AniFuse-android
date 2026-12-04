@@ -10,14 +10,15 @@ import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import kotlinx.coroutines.launch
 import site.anikitty.app.cast.CastStartup
-import site.anikitty.app.data.anifuse.AnifuseApi
-import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountOfflineQueue
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.account.InstallIdentity
+import site.anikitty.app.data.anifuse.AnifuseApi
+import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AniListSync
@@ -25,8 +26,8 @@ import site.anikitty.app.data.auth.SavedPassphraseStore
 import site.anikitty.app.data.auth.SessionStore
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
-import site.anikitty.app.data.net.ConnectivityMonitor
 import site.anikitty.app.data.local.AppDatabase
+import site.anikitty.app.data.net.ConnectivityMonitor
 import site.anikitty.app.data.server.DedicatedApiClient
 import site.anikitty.app.data.server.ServerConfig
 import site.anikitty.app.data.servers.ServerCatalog
@@ -171,5 +172,9 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         // local check above is the whole story.
         site.anikitty.app.data.alerts.PushRegistration.init(this)
         site.anikitty.app.data.alerts.PushRegistration.syncAsync(this)
+        // Home widgets read local history; refresh them once per start.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            site.anikitty.app.ui.widget.HomeWidgets.refresh(this@AnikittyApp)
+        }
     }
 }
