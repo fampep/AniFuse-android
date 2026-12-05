@@ -45,4 +45,23 @@ class MeguanimePlaybackTest {
         """.trimIndent()
         assertTrue(meguanimeBestVariant(playlist).contains("1920x1080"))
     }
+
+    @Test
+    fun aNinetySecondDubIsAStubAndTheProxyFileStaysOnMeguanime() {
+        val stub = (1..15).joinToString("\n") { "#EXTINF:6.000,\ne3_$it.ts" }
+        assertEquals(90.0, meguanimeDurationSeconds(stub), 0.1)
+        assertTrue(meguanimeIsStub("#EXTM3U\n$stub\n#EXT-X-ENDLIST"))
+        assertFalse(meguanimeIsStub("#EXTM3U\n#EXTINF:1435.0,\nfull.ts\n"))
+        val payload = """
+            {"source":"https://cdn.meguanime.com/p?u=https%3A%2F%2Fmegap.example%2Fmaster.m3u8","tracks":[
+              {"file":"https://cdn.meguanime.com/p?u=ja.vtt","label":"Japanese","kind":"captions"},
+              {"file":"https://cdn.meguanime.com/p?u=en.vtt","label":"English","kind":"captions","default":true},
+              {"file":"https://megaplay.buzz/en.vtt","label":"English","kind":"captions"}
+            ]}
+        """.trimIndent()
+        val opened = meguanimeStream(payload)
+        assertEquals("https://cdn.meguanime.com/p?u=https%3A%2F%2Fmegap.example%2Fmaster.m3u8", opened?.url)
+        assertEquals(listOf("en", "ja"), opened?.captions?.map { it.language })
+        assertEquals(null, meguanimeStream("""{"source":"https://megaplay.buzz/master.m3u8"}"""))
+    }
 }

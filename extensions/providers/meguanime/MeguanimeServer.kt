@@ -7,14 +7,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
  * On-device [MeguAnime](https://meguanime.com/) resolve.
  *
- * `/anime/19` is the AniList id. The only file used is their own library at
- * `lib.meguanime.com`. MegaPlay, VidHawk, ani.pm, and the other site scrapers
- * on that page are never opened.
+ * `/anime/19` is the AniList id. A full library file on `lib.meguanime.com`
+ * is used as-is. A stub file, such as the 90-second Chainsaw Man dub, is
+ * replaced by MeguAnime's own `/api/stream` file on `cdn.meguanime.com`.
+ * MegaPlay, VidHawk, and ani.pm are never opened directly.
  */
 class MeguanimeServer(
     private val cache: ResolveCache? = null,
@@ -37,27 +40,70 @@ class MeguanimeServer(
         require(anilistId > 0) { "anilistId required" }
         require(episode > 0) { "episode required" }
         val dub = audio.equals("dub", ignoreCase = true)
-        val playlist = meguanimePlaylistUrl(anilistId, episode, dub)
-        val body = get(playlist) ?: error(if (dub) DUB else MISSING)
-        if (!meguanimeLooksLikeHls(body)) error(if (dub) DUB else MISSING)
-        cache?.putShow(ID, anilistId, anilistId.toString(), "$SITE/anime/$anilistId")
-        val captions = captions(anilistId, episode, dub)
         val mode = if (dub) "dub" else "sub"
-        val fields = BuiltInSourceMeta.meguanime(meguanimeBestVariant(body), mode)
-        namedByServer(
-            listOf(
-                PlayableSource(
-                    url = playlist,
-                    headers = playbackHeaders(),
-                    label = fields.quality ?: if (dub) "DUB" else "SUB",
-                    hls = true,
-                    quality = fields.quality,
-                    audio = fields.audio ?: if (dub) "DUB" else "SUB",
-                    audioLanguage = requestedAudioLanguage(mode),
-                    subtitles = captions,
-                ),
-            ),
-            server.name,
+        val libraryUrl = meguanimePlaylistUrl(anilistId, episode, dub)
+        val library = get(libraryUrl)
+        val libraryFull = library != null &&
+            meguanimeLooksLikeHls(library) &&
+            !meguanimeIsStub(library)
+        val source = if (libraryFull) {
+            libraryPlayable(libraryUrl, library!!, anilistId, episode, dub, mode)
+        } else {
+            streamPlayable(anilistId, episode, dub, mode)
+                ?: if (library != null && meguanimeLooksLikeHls(library)) {
+                    libraryPlayable(libraryUrl, library, anilistId, episode, dub, mode)
+                } else {
+                    null
+                }
+        } ?: error(if (dub) DUB else MISSING)
+        cache?.putShow(ID, anilistId, anilistId.toString(), "$SITE/anime/$anilistId")
+        namedByServer(listOf(source), server.name)
+    }
+
+    private fun libraryPlayable(
+        url: String,
+        playlist: String,
+        anilistId: Int,
+        episode: Int,
+        dub: Boolean,
+        mode: String,
+    ): PlayableSource {
+        val fields = BuiltInSourceMeta.meguanime(meguanimeBestVariant(playlist), mode)
+        return PlayableSource(
+            url = url,
+            headers = playbackHeaders(),
+            label = fields.quality ?: if (dub) "DUB" else "SUB",
+            hls = true,
+            quality = fields.quality,
+            audio = fields.audio ?: if (dub) "DUB" else "SUB",
+            audioLanguage = requestedAudioLanguage(mode),
+            subtitles = captions(anilistId, episode, dub),
+        )
+    }
+
+    /** Their proxy file. Only a `*.meguanime.com` URL is kept. */
+    private fun streamPlayable(
+        anilistId: Int,
+        episode: Int,
+        dub: Boolean,
+        mode: String,
+    ): PlayableSource? {
+        val lane = if (dub) "dub" else "sub"
+        val body = get("$SITE/api/stream?ani=$anilistId&ep=$episode&lang=$lane", json = true)
+            ?: return null
+        val opened = meguanimeStream(body) ?: return null
+        val playlist = get(opened.url) ?: return null
+        if (!meguanimeLooksLikeHls(playlist)) return null
+        val fields = BuiltInSourceMeta.meguanime(meguanimeBestVariant(playlist), mode)
+        return PlayableSource(
+            url = opened.url,
+            headers = playbackHeaders(),
+            label = fields.quality ?: if (dub) "DUB" else "SUB",
+            hls = true,
+            quality = fields.quality,
+            audio = fields.audio ?: if (dub) "DUB" else "SUB",
+            audioLanguage = requestedAudioLanguage(mode),
+            subtitles = opened.captions,
         )
     }
 
@@ -75,10 +121,10 @@ class MeguanimeServer(
         )
     }
 
-    private fun get(url: String): String? {
+    private fun get(url: String, json: Boolean = false): String? {
         val request = Request.Builder()
             .url(url)
-            .header("Accept", "*/*")
+            .header("Accept", if (json) "application/json" else "*/*")
             .header("User-Agent", USER_AGENT)
             .header("Referer", "$SITE/")
             .header("Origin", SITE)
@@ -134,6 +180,77 @@ internal fun meguanimeCaptionUrl(anilistId: Int, episode: Int, dub: Boolean): St
 internal fun meguanimeLooksLikeHls(body: String): Boolean {
     val head = body.trimStart()
     return head.startsWith("#EXTM3U")
+}
+
+/** A finished playlist under 3 minutes is a preview, not the episode. */
+internal fun meguanimeDurationSeconds(playlist: String): Double {
+    var total = 0.0
+    var any = false
+    for (line in playlist.lineSequence()) {
+        if (!line.startsWith("#EXTINF:")) continue
+        val seconds = line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: continue
+        total += seconds
+        any = true
+    }
+    return if (any) total else 0.0
+}
+
+internal fun meguanimeIsStub(playlist: String): Boolean {
+    val seconds = meguanimeDurationSeconds(playlist)
+    return seconds > 0.0 && seconds < 180.0
+}
+
+internal fun meguanimeOwnHost(url: String): Boolean {
+    val host = runCatching { URI(url).host }.getOrNull()?.lowercase() ?: return false
+    return host == "meguanime.com" || host.endsWith(".meguanime.com")
+}
+
+internal data class MeguanimeStream(
+    val url: String,
+    val captions: List<SubtitleTrack>,
+)
+
+/** Keeps only MeguAnime-hosted files. A bare third-party URL is dropped. */
+internal fun meguanimeStream(payload: String): MeguanimeStream? {
+    val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
+    val url = root.optString("source").trim()
+    if (!url.startsWith("https://") || !meguanimeOwnHost(url)) return null
+    val tracks = root.optJSONArray("tracks")
+    val captions = ArrayList<SubtitleTrack>()
+    if (tracks != null) {
+        for (i in 0 until tracks.length()) {
+            val row = tracks.optJSONObject(i) ?: continue
+            if (!row.optString("kind").equals("captions", ignoreCase = true) &&
+                row.optString("kind").isNotBlank()
+            ) {
+                continue
+            }
+            val file = row.optString("file").trim()
+            if (!file.startsWith("https://") || !meguanimeOwnHost(file)) continue
+            val label = row.optString("label").ifBlank { "English" }
+            captions += SubtitleTrack(
+                url = file,
+                label = label,
+                language = meguanimeLanguage(label),
+                mimeType = "text/vtt",
+            )
+        }
+    }
+    return MeguanimeStream(
+        url = url,
+        captions = captions.sortedByDescending { it.language == "en" },
+    )
+}
+
+internal fun meguanimeLanguage(label: String): String = when (label.trim().lowercase()) {
+    "english" -> "en"
+    "japanese" -> "ja"
+    "spanish" -> "es"
+    "arabic" -> "ar"
+    "french" -> "fr"
+    "german" -> "de"
+    "portuguese" -> "pt"
+    else -> "und"
 }
 
 internal fun meguanimeBestVariant(playlist: String): String {

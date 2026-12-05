@@ -2,7 +2,7 @@
 
 On-device resolver compiled into the AniFuse app from this folder.
 
-`https://meguanime.com/anime/19` is the AniList id. The only file used is their own library, `https://lib.meguanime.com/lib/{anilistId}/{sub|dub}/{episode}/index.m3u8`. English VTT from that same folder is kept when it is present. MegaPlay, VidHawk, ani.pm, and the other site scrapers on the page are never opened.
+`https://meguanime.com/anime/19` is the AniList id. A full library file is `https://lib.meguanime.com/lib/{anilistId}/{sub|dub}/{episode}/index.m3u8`. A stub under 3 minutes, such as the 90-second Chainsaw Man dub, is replaced by MeguAnime's own `/api/stream` file on `cdn.meguanime.com`. MegaPlay, VidHawk, and ani.pm are never opened directly.
 
 `quality` comes from a master playlist `RESOLUTION` when the library publishes one. `audio` is sub or dub. A missing fact stays null.
 
