@@ -74,6 +74,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -4803,6 +4805,30 @@ fun PlayerScreen(
         }
     }
 
+    // Phone held sideways (not fullscreen): video + dock on the left, page on the right.
+    val watchConfig = LocalConfiguration.current
+    val watchSplit = !television && !theater && !inPip &&
+        watchPageSplit(watchConfig.screenWidthDp, watchConfig.screenHeightDp)
+    val watchSplitWidth = watchSplitVideoWidthDp(watchConfig.screenWidthDp, watchConfig.screenHeightDp).dp
+    val watchSlotAlign = if (watchSplit) Alignment.TopStart else Alignment.TopCenter
+    // The watch page tab survives rotating between stacked and split.
+    var watchTab by androidx.compose.runtime.saveable.rememberSaveable(anilistId) { mutableStateOf("") }
+    /** The 16:9 video slot of the watch page: full width in portrait, the left column when split. */
+    fun Modifier.watchVideoSlot(): Modifier = if (watchSplit) {
+        this
+            .windowInsetsPadding(
+                WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
+                    .only(WindowInsetsSides.Top + WindowInsetsSides.Start),
+            )
+            .width(watchSplitWidth)
+            .aspectRatio(16f / 9f)
+    } else {
+        this
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .aspectRatio(16f / 9f)
+    }
+
     @Composable
     fun VideoStage(modifier: Modifier) {
         val stageFocus = remember { FocusRequester() }
@@ -5024,10 +5050,8 @@ fun PlayerScreen(
                     Modifier.fillMaxSize()
                 } else {
                     Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .aspectRatio(16f / 9f)
+                        .align(watchSlotAlign)
+                        .watchVideoSlot()
                 },
             )
         }
@@ -5270,10 +5294,8 @@ fun PlayerScreen(
                     Modifier.fillMaxSize()
                 } else {
                     Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .aspectRatio(16f / 9f)
+                        .align(watchSlotAlign)
+                        .watchVideoSlot()
                 },
                 contentAlignment = Alignment.Center,
             ) {
@@ -6386,15 +6408,15 @@ fun PlayerScreen(
                 casting = castScreenUp,
             )
         ) {
-            Column(Modifier.fillMaxSize()) {
-                Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .aspectRatio(16f / 9f),
-                )
-                // Spec: the seek bar, clock and control bar sit flat under the
-                // video and stay put, so the picture is never covered on a phone.
+            // Menus live in fullscreen; the watch page opens it on the right page.
+            fun openWatchMenu(page: PlayerMenuPage) {
+                enterTheater()
+                sourcePanelFocus = false
+                panel = page
+                controlsVisible = true
+            }
+            val watchMalId = remember(titleHint) { malIdFromTitleHint(titleHint) }
+            val watchDock: @Composable (Boolean) -> Unit = { compactDock ->
                 PortraitStageDock(
                     playing = playing,
                     positionMs = if (scrubbing && durationMs > 0L) {
@@ -6459,8 +6481,11 @@ fun PlayerScreen(
                     bufferedFraction = activePlayer?.let { p ->
                         if (durationMs > 0L) (p.bufferedPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
                     } ?: 0f,
+                    compact = compactDock,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            val watchBelow: @Composable (Modifier, Boolean) -> Unit = { belowModifier, splitPage ->
                 PlayerWatchBelow(
                     title = title,
                     episode = episode,
@@ -6482,19 +6507,84 @@ fun PlayerScreen(
                     onPickEpisode = onPickEpisode,
                     onToggleWatched = onToggleWatched,
                     onExpandTheater = { enterTheater() },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = belowModifier,
+                    malId = watchMalId,
+                    split = splitPage,
+                    qualityLabel = shortQuality(qualityLabel),
+                    audioLabel = if (audio == "dub") "Dub" else "Sub",
+                    speedLabel = watchSpeedLabel(playbackSpeed),
+                    onQuality = { openWatchMenu(PlayerMenuPage.Quality) },
+                    onAudio = { openWatchMenu(PlayerMenuPage.Audio) },
+                    onSubtitles = { openWatchMenu(PlayerMenuPage.Subs) },
+                    onSpeed = { openWatchMenu(PlayerMenuPage.Speed) },
+                    selectedTab = watchTab.ifEmpty { null },
+                    onSelectTab = { watchTab = it },
                     downloadLabel = download?.let { if (it.canStart) "Download" else it.label },
                     onDownload = downloadAction,
                 )
             }
+            if (watchSplit) {
+                // Sideways: video, dock and a compact title on the left; the
+                // tabbed page on the right. Same player, same surface.
+                Row(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .windowInsetsPadding(
+                                WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
+                                    .only(WindowInsetsSides.Top + WindowInsetsSides.Start),
+                            )
+                            .width(watchSplitWidth)
+                            .fillMaxHeight(),
+                    ) {
+                        Spacer(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f),
+                        )
+                        watchDock(true)
+                        WatchSplitTitle(
+                            title = title,
+                            episode = episode,
+                            totalEpisodes = totalEpisodes,
+                            isMovie = isMovie,
+                            slides = displaySlides,
+                            malId = watchMalId,
+                        )
+                    }
+                    watchBelow(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .windowInsetsPadding(
+                                WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.Top + WindowInsetsSides.End),
+                            ),
+                        true,
+                    )
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .aspectRatio(16f / 9f),
+                    )
+                    // Spec: the seek bar, clock and control bar sit flat under the
+                    // video and stay put, so the picture is never covered on a phone.
+                    watchDock(false)
+                    watchBelow(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        false,
+                    )
+                }
+            }
             Box(
                 Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .aspectRatio(16f / 9f)
+                    .align(watchSlotAlign)
+                    .watchVideoSlot()
                     .pointerInput(Unit) {
                         // The controls live under the video now, so a tap on the
                         // picture plays or pauses instead of revealing chrome.

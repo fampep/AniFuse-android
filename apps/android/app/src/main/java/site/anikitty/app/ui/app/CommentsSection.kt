@@ -38,6 +38,14 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.outlined.FilterAlt
@@ -90,6 +98,14 @@ internal fun CommentsSection(
     roomTitle: String? = null,
     roomCoverUrl: String? = null,
     modifier: Modifier = Modifier,
+    /** Watch page: visible This episode / All chips instead of the "Comments" title and funnel. */
+    showScopeChips: Boolean = false,
+    /** Watch page: replies carry a quote of the comment they answer. */
+    quoteReplies: Boolean = false,
+    /** Reports how many comments are loaded (for a tab label). */
+    onCount: ((Int) -> Unit)? = null,
+    /** When set, the composer renders pinned in this host instead of inline. */
+    composerHost: CommentComposerHost? = null,
 ) {
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
@@ -144,6 +160,84 @@ internal fun CommentsSection(
         }
         loading = false
     }
+    val latestOnCount by androidx.compose.runtime.rememberUpdatedState(onCount)
+    LaunchedEffect(comments.size, loading) {
+        if (!loading) latestOnCount?.invoke(comments.size)
+    }
+
+    // One post path for the inline and the pinned composer.
+    fun postDraft() {
+        val api = accountApi ?: return
+        val token = accountStore?.sessionToken
+        val text = draft.trim()
+        if (text.isEmpty() || busy) return
+        val postEpisode = filterEpisode
+        busy = true
+        scope.launch {
+            runCatching {
+                if (token.isNullOrBlank()) error("Sign in required")
+                val created = api.postComment(
+                    token = token,
+                    anilistId = anilistId,
+                    body = text,
+                    episode = postEpisode,
+                    spoiler = spoiler,
+                    parentId = replyTo?.id,
+                )
+                comments = comments + created
+                site.anikitty.app.data.account.AccountLevels.commented()
+                replyTo = null
+                draft = ""
+                spoiler = false
+                status = null
+            }.onFailure { e ->
+                if (e is site.anikitty.app.data.account.AccountForbiddenException) {
+                    // Timed out or banned: the server said why; nothing is queued.
+                    status = e.message
+                    busy = false
+                    return@launch
+                }
+                accountSync?.enqueueComment(
+                    anilistId = anilistId,
+                    body = text,
+                    episode = postEpisode,
+                    spoiler = spoiler,
+                )
+                draft = ""
+                status = "Queued offline — will sync"
+            }
+            busy = false
+        }
+    }
+
+    if (composerHost != null) {
+        val pinned: @Composable () -> Unit = {
+            PinnedCommentComposer(
+                draft = draft,
+                onDraft = { if (it.length <= 2000) draft = it },
+                replyTo = replyTo,
+                onCancelReply = {
+                    val target = replyTo
+                    replyTo = null
+                    if (target != null) draft = stripReplyMention(draft, target.username)
+                },
+                spoiler = spoiler,
+                onSpoiler = { spoiler = it },
+                avatarUrl = accountStore?.avatarUrl,
+                signedIn = accountStore?.signedIn == true && accountApi != null,
+                busy = busy,
+                placeholder = composerPlaceholder(accountStore?.signedIn == true, filterEpisode),
+                mentionNames = comments.map { it.username },
+                selfName = accountStore?.username,
+                onPost = { postDraft() },
+            )
+        }
+        val latestPinned by androidx.compose.runtime.rememberUpdatedState(pinned)
+        androidx.compose.runtime.DisposableEffect(composerHost) {
+            composerHost.content = { latestPinned() }
+            onDispose { composerHost.content = null }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -156,6 +250,13 @@ internal fun CommentsSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+          if (showScopeChips && episode != null) {
+            // Watch page: the scope is always visible.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScopeChip(label = "This episode", selected = !scopeAll, onClick = { scopeAll = false })
+                ScopeChip(label = "All", selected = scopeAll, onClick = { scopeAll = true })
+            }
+          } else {
             Text(
                 "Comments",
                 color = palette.text,
@@ -172,6 +273,7 @@ internal fun CommentsSection(
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
+          }
             Spacer(Modifier.weight(1f))
             if (roomTitle != null && accountApi != null && accountStore?.signedIn == true) {
                 Text(
@@ -233,7 +335,7 @@ internal fun CommentsSection(
             }
             // Filter (funnel): the real filter the API has is episode vs
             // whole title. A green dot marks a non-default filter.
-            if (episode != null) {
+            if (episode != null && !showScopeChips) {
                 Box(
                     modifier = Modifier
                         .padding(start = 12.dp)
@@ -263,7 +365,7 @@ internal fun CommentsSection(
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF292929)))
-        if (episode != null && filtersOpen) {
+        if (episode != null && filtersOpen && !showScopeChips) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScopeChip(
                     label = "This episode",
@@ -279,7 +381,7 @@ internal fun CommentsSection(
         }
 
         StandingNotice(accountApi, accountStore?.takeIf { it.signedIn }?.sessionToken)
-        Column(
+        if (composerHost == null) Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -388,48 +490,7 @@ internal fun CommentsSection(
                         .clip(CircleShape)
                         .background(if (canPost) Color.White else Color(0xFF1C1C1C))
                         .semantics { contentDescription = if (busy) "Posting" else "Post comment" }
-                        .spacePress {
-                            val api = accountApi ?: return@spacePress
-                            val token = accountStore?.sessionToken
-                            val text = draft.trim()
-                            if (text.isEmpty() || busy) return@spacePress
-                            busy = true
-                            scope.launch {
-                                runCatching {
-                                    if (token.isNullOrBlank()) error("Sign in required")
-                                    val created = api.postComment(
-                                        token = token,
-                                        anilistId = anilistId,
-                                        body = text,
-                                        episode = filterEpisode,
-                                        spoiler = spoiler,
-                                        parentId = replyTo?.id,
-                                    )
-                                    comments = comments + created
-                                    site.anikitty.app.data.account.AccountLevels.commented()
-                                    replyTo = null
-                                    draft = ""
-                                    spoiler = false
-                                    status = null
-                                }.onFailure { e ->
-                                    if (e is site.anikitty.app.data.account.AccountForbiddenException) {
-                                        // Timed out or banned: the server said why; nothing is queued.
-                                        status = e.message
-                                        busy = false
-                                        return@launch
-                                    }
-                                    accountSync?.enqueueComment(
-                                        anilistId = anilistId,
-                                        body = text,
-                                        episode = filterEpisode,
-                                        spoiler = spoiler,
-                                    )
-                                    draft = ""
-                                    status = "Queued offline — will sync"
-                                }
-                                busy = false
-                            }
-                        },
+                        .spacePress { postDraft() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -481,12 +542,17 @@ internal fun CommentsSection(
         // No API field is involved; without a match it stays top level.
         val threads = remember(shownComments) { threadComments(shownComments) }
         val staffRole = rememberLevel()?.staffRole
-        val card: @Composable (CommentDto, Boolean) -> Unit = { comment, isReply ->
+        val card: @Composable (CommentDto, Boolean, CommentDto?) -> Unit = { comment, isReply, quoted ->
             val showBody = !comment.spoiler || comment.id in revealed ||
                 accountStore?.userId == comment.userId
             CommentCard(
                 comment = comment,
                 isReply = isReply,
+                quote = quoted?.let { q ->
+                    val hidden = q.spoiler && q.id !in revealed && accountStore?.userId != q.userId
+                    q.username to if (hidden) "Spoiler" else quoteSnippet(q.body)
+                },
+                actionIcons = quoteReplies,
                 showBody = showBody,
                 mine = accountStore?.userId == comment.userId,
                 canInteract = accountStore?.signedIn == true && accountApi != null,
@@ -575,9 +641,11 @@ internal fun CommentsSection(
                         },
                     ),
             ) {
-                card(parent, false)
+                card(parent, false, null)
                 replies.forEach { reply ->
-                    Box(Modifier.padding(start = 36.dp)) { card(reply, true) }
+                    Box(Modifier.padding(start = 36.dp)) {
+                        card(reply, true, if (quoteReplies) quotedComment(reply, parent, replies) else null)
+                    }
                 }
             }
         }
@@ -667,6 +735,9 @@ private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun CommentCard(
     comment: CommentDto,
     isReply: Boolean = false,
+    /** Name and snippet of the comment this reply answers. */
+    quote: Pair<String, String>? = null,
+    actionIcons: Boolean = false,
     showBody: Boolean,
     mine: Boolean,
     canInteract: Boolean,
@@ -718,6 +789,7 @@ private fun CommentCard(
                     fontSize = 13.sp,
                 )
             }
+            quote?.let { (name, text) -> ReplyQuote(name, text) }
             if (showBody) {
                 CommentBody(comment.body)
             } else {
@@ -789,18 +861,22 @@ private fun CommentCard(
                     )
                 }
                 if (canInteract && !mine) {
-                    CommentAction("Reply", onReply)
-                    CommentAction("Report", onReport)
+                    CommentAction("Reply", onReply, if (actionIcons) Icons.AutoMirrored.Outlined.Reply else null)
+                    CommentAction("Report", onReport, if (actionIcons) Icons.Outlined.Flag else null)
                 }
                 if (mine && canInteract) {
-                    CommentAction("Delete", onDelete)
+                    CommentAction("Delete", onDelete, if (actionIcons) Icons.Outlined.DeleteOutline else null)
                 }
                 if (showBody && comment.body.isNotBlank()) {
                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                    CommentAction("Copy") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(comment.body)) }
+                    CommentAction(
+                        label = "Copy",
+                        onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(comment.body)) },
+                        icon = if (actionIcons) Icons.Outlined.ContentCopy else null,
+                    )
                 }
                 if (onModerate != null) {
-                    CommentAction("Moderate", onModerate)
+                    CommentAction("Moderate", onModerate, if (actionIcons) Icons.Outlined.Gavel else null)
                 }
             }
         }
@@ -808,16 +884,226 @@ private fun CommentCard(
 }
 
 @Composable
-private fun CommentAction(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        color = LocalKittyPalette.current.muted,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
+private fun CommentAction(
+    label: String,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    val muted = LocalKittyPalette.current.muted
+    Row(
         modifier = Modifier
             .spacePress(onClick)
             .padding(vertical = 6.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = muted, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(label, color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Quote of the answered comment: hairline on the left, name, one line of text. */
+@Composable
+private fun ReplyQuote(name: String, text: String) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .padding(top = 2.dp, end = 12.dp)
+            .fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+    ) {
+        Box(
+            Modifier
+                .width(2.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(1.dp))
+                .background(Color(0xFF3A3A3A)),
+        )
+        Column(Modifier.padding(start = 8.dp, top = 1.dp, bottom = 1.dp)) {
+            Text(name, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                text,
+                color = palette.muted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Holds the pinned composer a [CommentsSection] hands to its host (the watch
+ * page draws it at the bottom, outside the scrolling list).
+ */
+@androidx.compose.runtime.Stable
+internal class CommentComposerHost {
+    var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+}
+
+/** Draws whatever composer is parked in [host]; its own scope, so typing never recomposes the list. */
+@Composable
+internal fun CommentComposerSlot(host: CommentComposerHost, modifier: Modifier = Modifier) {
+    val content = host.content ?: return
+    Box(modifier) { content() }
+}
+
+/** Compact pinned composer: reply quote with ×, avatar, field, spoiler toggle, send. */
+@Composable
+private fun PinnedCommentComposer(
+    draft: String,
+    onDraft: (String) -> Unit,
+    replyTo: CommentDto?,
+    onCancelReply: () -> Unit,
+    spoiler: Boolean,
+    onSpoiler: (Boolean) -> Unit,
+    avatarUrl: String?,
+    signedIn: Boolean,
+    busy: Boolean,
+    placeholder: String,
+    mentionNames: List<String>,
+    selfName: String?,
+    onPost: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF080808))
+            .drawBehind {
+                drawLine(Color(0xFF292929), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val suggestions = mentionCandidates(draft, mentionNames.distinct(), selfName)
+        if (suggestions.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                suggestions.forEach { name ->
+                    Text(
+                        "@$name",
+                        color = palette.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                            .spacePress { onDraft(applyMention(draft, name)) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+        if (replyTo != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    ReplyQuote("Replying to ${replyTo.username}", if (replyTo.spoiler) "Spoiler" else quoteSnippet(replyTo.body))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .spacePress(onCancelReply)
+                        .semantics { contentDescription = "Cancel reply" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Close, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileMark(imageUrl = avatarUrl, size = 32.dp)
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraft,
+                enabled = signedIn && !busy,
+                maxLines = 4,
+                textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
+                cursorBrush = SolidColor(site.anikitty.app.ui.theme.KittyGreen),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                decorationBox = { inner ->
+                    if (draft.isEmpty()) Text(placeholder, color = palette.muted, fontSize = 14.sp, maxLines = 1)
+                    inner()
+                },
+            )
+            Box(
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .spacePress { if (signedIn) onSpoiler(!spoiler) }
+                    .semantics { contentDescription = if (spoiler) "Spoiler on" else "Mark as spoiler" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (spoiler) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription = null,
+                    tint = if (spoiler) Color.White else palette.muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            val canPost = draft.isNotBlank() && signedIn && !busy
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (canPost) Color.White else Color(0xFF1C1C1C))
+                    .semantics { contentDescription = if (busy) "Posting" else "Post comment" }
+                    .spacePress { if (canPost) onPost() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = null,
+                    tint = if (canPost) Color.Black else Color(0xFF707070),
+                    modifier = Modifier.size(17.dp).padding(start = 1.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Placeholder for the pinned composer: scoped to the episode when the list is. */
+internal fun composerPlaceholder(signedIn: Boolean, episode: Int?): String = when {
+    !signedIn -> "Sign in to join the thread"
+    episode != null -> "Comment on EP $episode…"
+    else -> "Add a comment…"
+}
+
+/** One quiet line of a quoted comment: the leading @mention dropped, whitespace folded. */
+internal fun quoteSnippet(body: String, max: Int = 90): String {
+    val folded = body.trim().replace(Regex("""^@[A-Za-z0-9_]{2,32}\s*"""), "").replace(Regex("""\s+"""), " ").trim()
+    return if (folded.length <= max) folded else folded.take(max - 1).trimEnd() + "…"
+}
+
+/**
+ * The comment a reply answers: the latest earlier reply in the thread by the
+ * person it @mentions, else the thread root (parent_id is always the root).
+ */
+internal fun quotedComment(reply: CommentDto, root: CommentDto, replies: List<CommentDto>): CommentDto {
+    val name = Regex("""^@([A-Za-z0-9_]{2,32})\b""").find(reply.body.trimStart())?.groupValues?.get(1)
+        ?: return root
+    if (root.username.equals(name, ignoreCase = true)) return root
+    val chrono = compareBy<CommentDto> { it.createdAt }.thenBy { it.id }
+    return replies
+        .filter { it.id != reply.id && it.username.equals(name, ignoreCase = true) && chrono.compare(it, reply) < 0 }
+        .maxWithOrNull(chrono) ?: root
+}
+
+/** Cancelling a reply drops the "@name " Reply wrote at the start of the draft. */
+internal fun stripReplyMention(draft: String, username: String): String {
+    val prefix = "@$username "
+    return if (draft.startsWith(prefix)) draft.removePrefix(prefix) else draft
 }
 
 /**

@@ -28,9 +28,9 @@ class PlayerStageTest {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             playerRequestedOrientation(television = true, theater = true),
         )
-        // Phone split watch page stays portrait until fullscreen (14062d9).
+        // Phone watch page rotates too; sideways it splits video | page.
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR,
             playerRequestedOrientation(television = false, theater = false),
         )
         assertEquals(
@@ -62,8 +62,24 @@ class PlayerStageTest {
         assertFalse(phoneWatchPageVisible(television = false, theater = false, inPip = true, casting = true))
         assertFalse(playerOpensInTheater(television = false, savedTheater = false))
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR,
             playerRequestedOrientation(television = false, theater = false),
         )
+    }
+
+    @Test
+    fun sidewaysPhoneSplitsTheWatchPage() {
+        assertTrue(watchPageSplit(widthDp = 915, heightDp = 412))
+        assertFalse(watchPageSplit(widthDp = 412, heightDp = 915))
+        // A small window (split screen) stays stacked.
+        assertFalse(watchPageSplit(widthDp = 500, heightDp = 300))
+    }
+
+    @Test
+    fun splitVideoLeavesRoomForTheDock() {
+        val w = watchSplitVideoWidthDp(widthDp = 915, heightDp = 412)
+        assertTrue(w <= (915 * 0.55f).toInt())
+        assertTrue(w * 9 / 16 + WATCH_SPLIT_RESERVED_DP <= 412)
+        assertEquals((1200 * 0.55f).toInt(), watchSplitVideoWidthDp(widthDp = 1200, heightDp = 900))
     }
 }

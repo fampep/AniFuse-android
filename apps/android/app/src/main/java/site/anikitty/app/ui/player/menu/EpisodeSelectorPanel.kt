@@ -95,6 +95,8 @@ internal fun EpisodeSelectorPanel(
     requestJumpFocus: Boolean = false,
     fillerEpisodes: Set<Int> = emptySet(),
     showNowPlaying: Boolean = true,
+    /** Watch page tab: no now-playing rail, but the same Rows / List / Grid switcher and saved choice. */
+    layoutSwitcher: Boolean = false,
 ) {
     val total = totalEpisodes.coerceAtLeast(1)
     val rangeCount = ((total + EpisodePageSize - 1) / EpisodePageSize).coerceAtLeast(1)
@@ -111,7 +113,7 @@ internal fun EpisodeSelectorPanel(
     // Phone sheet: Rows / List / Grid like the title page, remembered across episodes.
     val context = androidx.compose.ui.platform.LocalContext.current
     val television = site.anikitty.app.ui.tv.isTelevision()
-    val threeLayouts = showNowPlaying && !television
+    val threeLayouts = episodeLayoutSwitchShown(showNowPlaying, layoutSwitcher, television)
     val layoutPrefs = remember(context) {
         context.getSharedPreferences(EPISODE_LAYOUT_PREFS, android.content.Context.MODE_PRIVATE)
     }
@@ -283,7 +285,7 @@ internal fun EpisodeSelectorPanel(
         }
         }
 
-        if (!showNowPlaying) {
+        if (!showNowPlaying && !threeLayouts) {
             // Watch-page spec: "Episodes" left, range picker right. Grid /
             // stills / filler filters stay in the fullscreen Episodes panel.
             Row(
@@ -466,7 +468,7 @@ internal fun EpisodeSelectorPanel(
         }
         }
 
-        if (showNowPlaying && rangeCount > 1) {
+        if ((showNowPlaying || threeLayouts) && rangeCount > 1) {
             EpisodeRangeRow(
                 total = total,
                 rangeCount = rangeCount,
@@ -1045,3 +1047,7 @@ private fun PlayerEpisodeRow(
         }
     }
 }
+
+/** Rows / List / Grid show in the fullscreen sheet and on the watch page tab, never on TV. */
+internal fun episodeLayoutSwitchShown(showNowPlaying: Boolean, layoutSwitcher: Boolean, television: Boolean): Boolean =
+    (showNowPlaying || layoutSwitcher) && !television

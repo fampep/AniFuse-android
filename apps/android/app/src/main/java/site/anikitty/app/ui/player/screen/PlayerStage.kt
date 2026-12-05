@@ -14,16 +14,30 @@ internal fun playerOpensInTheater(television: Boolean, savedTheater: Boolean): B
     if (television) true else savedTheater
 
 /**
- * The phone's split watch page stays portrait; the fullscreen theater follows
- * the phone, so an episode change can never strand it in the previous
- * orientation. TV stays landscape.
+ * On the phone both the watch page and the fullscreen theater follow the
+ * phone: held sideways, the watch page splits into video on the left and the
+ * page on the right. MainActivity handles orientation config changes itself,
+ * so rotating never recreates the player. TV stays landscape.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun playerRequestedOrientation(television: Boolean, theater: Boolean): Int =
-    when {
-        television -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        theater -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
-        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-    }
+    if (television) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
+
+/** The phone watch page (not fullscreen) uses the side-by-side split when the window is wider than tall. */
+internal fun watchPageSplit(widthDp: Int, heightDp: Int): Boolean = widthDp > heightDp && widthDp >= 560
+
+/**
+ * Width of the video column in the split: about 55% of the window, capped so
+ * the 16:9 video, the compact dock and a two-line title still fit the height.
+ */
+internal fun watchSplitVideoWidthDp(widthDp: Int, heightDp: Int): Int {
+    val byWidth = (widthDp * 0.55f).toInt()
+    val byHeight = ((heightDp - WATCH_SPLIT_RESERVED_DP).coerceAtLeast(120) * 16f / 9f).toInt()
+    return minOf(byWidth, byHeight).coerceAtLeast(240)
+}
+
+/** Height kept under the split's video for the compact dock and the title lines. */
+internal const val WATCH_SPLIT_RESERVED_DP = 150
 
 /**
  * The phone's split watch page (16:9 stage, flat dock, episodes, comments).

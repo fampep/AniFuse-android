@@ -4,46 +4,95 @@
 package site.anikitty.app.ui.player
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
+import site.anikitty.app.data.ratings.EpisodeRatings
+import site.anikitty.app.data.tenrai.TenraiAnime
+import site.anikitty.app.data.tenrai.TenraiAnimeStore
+import site.anikitty.app.ui.app.CommentComposerHost
+import site.anikitty.app.ui.app.CommentComposerSlot
 import site.anikitty.app.ui.app.CommentsSection
+import site.anikitty.app.ui.app.ReminderToggle
+import site.anikitty.app.ui.app.rememberReminderToggle
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.EpisodeSlide
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.LocalKittyPalette
 
+/** Watch page tabs, in order. */
+internal const val WATCH_TAB_EPISODES = "episodes"
+internal const val WATCH_TAB_COMMENTS = "comments"
+internal const val WATCH_TAB_INFO = "info"
+
 /**
- * Portrait watch shelf under the 16:9 stage — episode picker + episode comments.
+ * The phone watch page under (portrait) or beside (sideways split) the 16:9
+ * stage: MAL title block, action row, then Episodes / Comments / Info tabs.
+ * The comment composer is pinned at the bottom while Comments is open.
  */
 @Composable
 internal fun PlayerWatchBelow(
@@ -66,136 +115,610 @@ internal fun PlayerWatchBelow(
     modifier: Modifier = Modifier,
     downloadLabel: String? = null,
     onDownload: (() -> Unit)? = null,
+    malId: Int = 0,
+    /** Sideways: the title lives in the left column; tabs stay fixed on top. */
+    split: Boolean = false,
+    qualityLabel: String = "Auto",
+    audioLabel: String = "Sub",
+    speedLabel: String = "1×",
+    onQuality: (() -> Unit)? = null,
+    onAudio: (() -> Unit)? = null,
+    onSubtitles: (() -> Unit)? = null,
+    onSpeed: (() -> Unit)? = null,
+    /** Hoisted tab, so rotating between stacked and split keeps it. */
+    selectedTab: String? = null,
+    onSelectTab: ((String) -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = totalEpisodes.coerceAtLeast(1)
-    // Spec: "Season 1 · Episode 5 · 24m". Season is never guessed (AniList
-    // entries are per season); runtime comes from the episode metadata.
-    val runtime = slides.firstOrNull { it.number == episode }?.runtimeMinutes?.takeIf { it > 0 }
-    val facts = listOfNotNull(
-        if (isMovie) "Movie" else "Episode $episode",
-        runtime?.let { "${it}m" } ?: minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
-    ).joinToString(" · ")
-    LazyColumn(
+    val meta = rememberMalMeta(malId)
+    val hasEpisodes = !isMovie && onPickEpisode != null
+    val tabs = watchTabs(hasEpisodes)
+    var pickedTab by rememberSaveable(anilistId) { mutableStateOf(selectedTab ?: tabs.first()) }
+    val wanted = selectedTab ?: pickedTab
+    val tab = if (wanted in tabs) wanted else tabs.first()
+    // One reminder toggle for the action row and the Up next bell.
+    val reminder = if (anilistId > 0) rememberReminderToggle(anilistId) else null
+    var commentCount by remember(anilistId, episode) { mutableIntStateOf(-1) }
+    // Count for the tab label before the Comments tab has been opened.
+    LaunchedEffect(anilistId, episode, accountApi) {
+        val api = accountApi ?: return@LaunchedEffect
+        if (commentCount >= 0) return@LaunchedEffect
+        val loaded = runCatching {
+            api.listComments(
+                anilistId = anilistId.toLong(),
+                episode = episode.takeIf { !isMovie },
+                token = accountStore?.sessionToken,
+            ).size
+        }.getOrNull()
+        if (loaded != null && commentCount < 0) commentCount = loaded
+    }
+    val composerHost = remember { CommentComposerHost() }
+    val scroll = rememberScrollState()
+
+    val actions: @Composable () -> Unit = {
+        WatchActionRow(
+            title = title,
+            episode = episode,
+            anilistId = anilistId,
+            isMovie = isMovie,
+            watched = episode <= watchedThrough,
+            reminder = reminder,
+            downloadLabel = downloadLabel,
+            onDownload = onDownload,
+            onToggleWatched = onToggleWatched,
+            share = {
+                val link = "https://anilist.co/anime/$anilistId"
+                val text = if (isMovie) "$title — $link" else "$title · Episode $episode — $link"
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
+            },
+        )
+    }
+    val tabRow: @Composable () -> Unit = {
+        WatchTabs(tabs = tabs, selected = tab, commentCount = commentCount, onSelect = {
+                pickedTab = it
+                onSelectTab?.invoke(it)
+            })
+    }
+
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(palette.page)
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(bottom = 28.dp),
     ) {
-        item(key = "now", contentType = "now") {
-            // Spec: big title, one quiet facts line, then outlined action pills.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
-            ) {
-                Text(
-                    title,
-                    color = palette.text,
-                    style = site.anikitty.app.ui.theme.KittyType.heading.copy(
-                        fontSize = 20.sp,
-                        lineHeight = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        if (split) tabRow()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scroll)
+                .padding(bottom = 20.dp),
+        ) {
+            if (split) {
+                Box(Modifier.padding(top = 10.dp)) { actions() }
+            } else {
+                WatchTitleBlock(
+                    title = title,
+                    episode = episode,
+                    totalEpisodes = totalEpisodes,
+                    isMovie = isMovie,
+                    slides = slides,
+                    meta = meta,
+                    minutesLeft = minutesLeft,
+                    compact = false,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
                 )
-                Text(
-                    facts,
-                    color = palette.muted,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .padding(top = 14.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (onDownload != null && !isMovie) {
-                        WatchActionPill(
-                            icon = Icons.Outlined.Download,
-                            label = downloadLabel ?: "Download",
-                            onClick = onDownload,
-                        )
-                    }
-                    WatchActionPill(
-                        icon = Icons.Outlined.Share,
-                        label = "Share",
-                        onClick = {
-                            val link = "https://anilist.co/anime/$anilistId"
-                            val text = if (isMovie) "$title — $link" else "$title · Episode $episode — $link"
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, text)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
+                Box(Modifier.padding(top = 12.dp)) { actions() }
+                Spacer(Modifier.height(12.dp))
+                tabRow()
+            }
+            Spacer(Modifier.height(10.dp))
+            when (tab) {
+                WATCH_TAB_EPISODES -> if (onPickEpisode != null) {
+                    EpisodeSelectorPanel(
+                        episode = episode,
+                        totalEpisodes = total,
+                        watchedThrough = watchedThrough,
+                        positionFraction = positionFraction,
+                        slides = slides,
+                        fallbackArt = fallbackArt,
+                        minutesLeft = minutesLeft,
+                        anilistId = anilistId,
+                        onPick = { picked ->
+                            if (picked != episode) onPickEpisode.invoke(picked)
                         },
+                        onToggleWatched = onToggleWatched,
+                        fillerEpisodes = remember(anilistId) {
+                            site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
+                        },
+                        showNowPlaying = false,
+                        layoutSwitcher = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                WATCH_TAB_COMMENTS -> CommentsSection(
+                    anilistId = anilistId.toLong(),
+                    episode = episode.takeIf { !isMovie },
+                    accountStore = accountStore,
+                    accountApi = accountApi,
+                    accountSync = accountSync,
+                    preferEpisodeScope = true,
+                    showScopeChips = true,
+                    quoteReplies = true,
+                    onCount = { commentCount = it },
+                    composerHost = composerHost,
+                )
+                else -> WatchInfoTab(
+                    episode = episode,
+                    totalEpisodes = total,
+                    isMovie = isMovie,
+                    slides = slides,
+                    fallbackArt = fallbackArt,
+                    meta = meta,
+                    malId = malId,
+                    reminder = reminder,
+                    onPickEpisode = onPickEpisode,
+                    qualityLabel = qualityLabel,
+                    audioLabel = audioLabel,
+                    speedLabel = speedLabel,
+                    onQuality = onQuality,
+                    onAudio = onAudio,
+                    onSubtitles = onSubtitles,
+                    onSpeed = onSpeed,
+                )
+            }
+        }
+        if (tab == WATCH_TAB_COMMENTS) {
+            CommentComposerSlot(composerHost, Modifier.fillMaxWidth().imePadding())
+        }
+    }
+}
+
+/** Sideways split: compact title under the dock in the left column. */
+@Composable
+internal fun WatchSplitTitle(
+    title: String,
+    episode: Int,
+    totalEpisodes: Int,
+    isMovie: Boolean,
+    slides: List<EpisodeSlide>,
+    malId: Int,
+) {
+    WatchTitleBlock(
+        title = title,
+        episode = episode,
+        totalEpisodes = totalEpisodes,
+        isMovie = isMovie,
+        slides = slides,
+        meta = rememberMalMeta(malId),
+        minutesLeft = null,
+        compact = true,
+        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp),
+    )
+}
+
+@Composable
+private fun rememberMalMeta(malId: Int): TenraiAnime? {
+    val meta by produceState<TenraiAnime?>(null, malId) {
+        if (malId <= 0) return@produceState
+        value = runCatching { TenraiAnimeStore.cached(malId) ?: TenraiAnimeStore.load(malId) }.getOrNull()
+    }
+    return meta
+}
+
+@Composable
+private fun WatchTitleBlock(
+    title: String,
+    episode: Int,
+    totalEpisodes: Int,
+    isMovie: Boolean,
+    slides: List<EpisodeSlide>,
+    meta: TenraiAnime?,
+    minutesLeft: Int?,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    val slide = slides.firstOrNull { it.number == episode }
+    val episodeTitle = watchEpisodeTitle(slide?.title, episode, isMovie)
+    val runtime = slide?.runtimeMinutes?.takeIf { it > 0 } ?: meta?.durationMinutes?.takeIf { it > 0 }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            episodeTitle ?: title,
+            color = palette.text,
+            fontSize = if (compact) 17.sp else 22.sp,
+            lineHeight = if (compact) 22.sp else 28.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.3).sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (episodeTitle != null) {
+            Text(
+                title,
+                color = palette.text.copy(alpha = 0.82f),
+                fontSize = if (compact) 13.sp else 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text(
+            watchFactsLine(isMovie, episode, totalEpisodes, runtime, minutesLeft),
+            color = palette.muted,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        val malParts = malMetaParts(meta)
+        if (meta?.score != null || malParts.isNotEmpty()) {
+            Text(
+                buildAnnotatedString {
+                    meta?.score?.let { score ->
+                        withStyle(SpanStyle(color = KittyGreen, fontWeight = FontWeight.Bold)) {
+                            append("★ ${formatMalScore(score)}")
+                        }
+                        append("  ")
+                    }
+                    append(malParts.joinToString(" · "))
+                },
+                color = palette.muted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WatchActionRow(
+    title: String,
+    episode: Int,
+    anilistId: Int,
+    isMovie: Boolean,
+    watched: Boolean,
+    reminder: ReminderToggle?,
+    downloadLabel: String?,
+    onDownload: (() -> Unit)?,
+    onToggleWatched: ((Int) -> Unit)?,
+    share: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (onDownload != null && !isMovie) {
+            WatchActionPill(Icons.Outlined.Download, downloadLabel ?: "Download", onDownload)
+        }
+        WatchActionPill(Icons.Outlined.Share, "Share", share)
+        if (reminder != null) {
+            WatchActionPill(
+                icon = if (reminder.on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
+                label = if (reminder.on) "Reminding" else "Remind",
+                onClick = { reminder.toggle() },
+            )
+        }
+        if (onToggleWatched != null && !isMovie) {
+            WatchActionPill(
+                icon = if (watched) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                label = if (watched) "Watched" else "Mark watched",
+                onClick = { onToggleWatched(episode) },
+            )
+        }
+        if (anilistId > 0) {
+            var stars by remember(anilistId, episode) {
+                mutableIntStateOf(EpisodeRatings.get(context, anilistId, episode))
+            }
+            var open by remember { mutableStateOf(false) }
+            Box {
+                WatchActionPill(
+                    icon = if (stars > 0) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    label = if (stars > 0) "$stars / 5" else "Rate",
+                    onClick = { open = true },
+                    description = "Rate ${if (isMovie) title else "episode $episode"}",
+                )
+                DropdownMenu(
+                    expanded = open,
+                    onDismissRequest = { open = false },
+                    containerColor = KittyMono.Coal,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, KittyMono.Line),
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp)) {
+                        (1..5).forEach { n ->
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .spacePress {
+                                        val next = if (stars == n) 0 else n
+                                        EpisodeRatings.set(context, anilistId, episode, next)
+                                        stars = next
+                                        open = false
+                                    }
+                                    .semantics { contentDescription = "$n stars" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (n <= stars) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = null,
+                                    tint = if (n <= stars) KittyGreen else Color.White,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchTabs(
+    tabs: List<String>,
+    selected: String,
+    commentCount: Int,
+    onSelect: (String) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            tabs.forEach { key ->
+                val on = key == selected
+                Column(
+                    modifier = Modifier
+                        .spacePress { onSelect(key) }
+                        .padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        watchTabLabel(key, commentCount),
+                        color = if (on) palette.text else palette.muted,
+                        fontSize = 15.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        modifier = Modifier.padding(vertical = 11.dp),
+                    )
+                    Box(
+                        Modifier
+                            .height(2.dp)
+                            .width(if (on) 28.dp else 0.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(Color.White),
                     )
                 }
             }
         }
-        item(key = "episodes", contentType = "episodes") {
-            if (isMovie || onPickEpisode == null) {
-                Text(
-                    "No episode list for this title.",
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.Line))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatchInfoTab(
+    episode: Int,
+    totalEpisodes: Int,
+    isMovie: Boolean,
+    slides: List<EpisodeSlide>,
+    fallbackArt: String?,
+    meta: TenraiAnime?,
+    malId: Int,
+    reminder: ReminderToggle?,
+    onPickEpisode: ((Int) -> Unit)?,
+    qualityLabel: String,
+    audioLabel: String,
+    speedLabel: String,
+    onQuality: (() -> Unit)?,
+    onAudio: (() -> Unit)?,
+    onSubtitles: (() -> Unit)?,
+    onSpeed: (() -> Unit)?,
+) {
+    val palette = LocalKittyPalette.current
+    val slide = slides.firstOrNull { it.number == episode }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        InfoLabel(if (isMovie) "SYNOPSIS" else "THIS EPISODE")
+        Text(
+            slide?.overview?.trim()?.takeIf { it.isNotEmpty() } ?: "No synopsis for this episode yet.",
+            color = palette.text.copy(alpha = 0.9f),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        slide?.airLabel?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = palette.muted, fontSize = 12.sp)
+        }
+
+        if (!isMovie && episode < totalEpisodes) {
+            val next = slides.firstOrNull { it.number == episode + 1 }
+            InfoLabel("UP NEXT")
+            val shape = RoundedCornerShape(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(KittyMono.Coal)
+                    .border(1.dp, KittyMono.Line, shape)
+                    .then(
+                        if (onPickEpisode != null) Modifier.spacePress { onPickEpisode(episode + 1) } else Modifier,
+                    )
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AsyncImage(
+                    model = next?.imageUrl ?: fallbackArt,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(KittyMono.Graphite),
                 )
-            } else {
-                EpisodeSelectorPanel(
-                    episode = episode,
-                    totalEpisodes = total,
-                    watchedThrough = watchedThrough,
-                    positionFraction = positionFraction,
-                    slides = slides,
-                    fallbackArt = fallbackArt,
-                    minutesLeft = minutesLeft,
-                    anilistId = anilistId,
-                    onPick = { picked ->
-                        if (picked != episode) onPickEpisode.invoke(picked)
-                    },
-                    onToggleWatched = onToggleWatched,
-                    fillerEpisodes = remember(anilistId) {
-                        site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
-                    },
-                    showNowPlaying = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp),
+                ) {
+                    Text(
+                        "EP ${episode + 1} · " + (watchEpisodeTitle(next?.title, episode + 1, false) ?: "Episode ${episode + 1}"),
+                        color = palette.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        next?.airLabel?.takeIf { it.isNotBlank() } ?: "Next episode",
+                        color = KittyGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (reminder != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, KittyMono.Line, CircleShape)
+                            .spacePress { reminder.toggle() }
+                            .semantics {
+                                contentDescription = if (reminder.on) "Reminder on" else "Remind me"
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (reminder.on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
-        item(key = "comments", contentType = "comments") {
-            CommentsSection(
-                anilistId = anilistId.toLong(),
-                episode = episode.takeIf { !isMovie },
-                accountStore = accountStore,
-                accountApi = accountApi,
-                accountSync = accountSync,
-                preferEpisodeScope = true,
-            )
+
+        val details = malDetailRows(meta)
+        if (malId > 0 && (meta == null || details.isNotEmpty())) {
+            InfoLabel("DETAILS")
+            val shape = RoundedCornerShape(6.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(KittyMono.Coal)
+                    .border(1.dp, KittyMono.Line, shape)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                if (meta == null) {
+                    Text("Loading MAL details…", color = palette.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                }
+                details.forEachIndexed { index, (label, value) ->
+                    if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.Line))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        Text(label, color = palette.muted, fontSize = 13.sp, modifier = Modifier.width(96.dp))
+                        Text(
+                            value,
+                            color = if (label == "MAL score") KittyGreen else palette.text,
+                            fontWeight = if (label == "MAL score") FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
+
+        val genres = meta?.let { (it.genres + it.themes).distinct() }.orEmpty()
+        if (genres.isNotEmpty()) {
+            InfoLabel("GENRES")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                genres.forEach { WatchChip(label = it) }
+            }
+        }
+
+        InfoLabel("PLAYBACK")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            WatchChip(qualityLabel.ifBlank { "Auto" }, Icons.Outlined.Tune, onQuality)
+            WatchChip(audioLabel, Icons.Outlined.Audiotrack, onAudio)
+            WatchChip("Subtitles", Icons.Outlined.ClosedCaption, onSubtitles)
+            WatchChip(speedLabel, Icons.Outlined.Speed, onSpeed)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun InfoLabel(text: String) {
+    Text(
+        text,
+        color = LocalKittyPalette.current.muted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+/** Hairline pill; tappable when [onClick] is set. */
+@Composable
+private fun WatchChip(label: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .border(1.dp, KittyMono.Line, shape)
+            .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 /** Outlined action pill under the watch title: #292929 hairline, white label, springs on press. */
 @Composable
 private fun WatchActionPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    description: String? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
             .spacePress(onClick)
             .clip(shape)
-            .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Ash, shape)
+            .border(1.dp, KittyMono.Ash, shape)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -203,4 +726,75 @@ private fun WatchActionPill(
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+/** Tabs the watch page shows; a movie or a title without an episode list has no Episodes tab. */
+internal fun watchTabs(hasEpisodes: Boolean): List<String> =
+    if (hasEpisodes) listOf(WATCH_TAB_EPISODES, WATCH_TAB_COMMENTS, WATCH_TAB_INFO) else listOf(WATCH_TAB_COMMENTS, WATCH_TAB_INFO)
+
+internal fun watchTabLabel(tab: String, commentCount: Int): String = when (tab) {
+    WATCH_TAB_EPISODES -> "Episodes"
+    WATCH_TAB_COMMENTS -> if (commentCount > 0) "Comments $commentCount" else "Comments"
+    else -> "Info"
+}
+
+/** A real episode title, or null when the source only has "Episode 8". */
+internal fun watchEpisodeTitle(raw: String?, episode: Int, isMovie: Boolean): String? {
+    if (isMovie) return null
+    val t = raw?.trim().orEmpty()
+    if (t.isEmpty()) return null
+    if (t.equals("Episode $episode", ignoreCase = true) || t.equals("EP $episode", ignoreCase = true)) return null
+    return t
+}
+
+/** "EP 8 of 24 · 24m". Season is never guessed: AniList entries are per season. */
+internal fun watchFactsLine(isMovie: Boolean, episode: Int, totalEpisodes: Int, runtimeMinutes: Int?, minutesLeft: Int?): String =
+    listOfNotNull(
+        when {
+            isMovie -> "Movie"
+            totalEpisodes > 1 -> "EP $episode of $totalEpisodes"
+            else -> "EP $episode"
+        },
+        runtimeMinutes?.takeIf { it > 0 }?.let { "${it}m" } ?: minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
+    ).joinToString(" · ")
+
+/** "MAL · Studio · Fall 2024" after the green score. */
+internal fun malMetaParts(meta: TenraiAnime?): List<String> {
+    if (meta == null) return emptyList()
+    return listOfNotNull(
+        "MAL",
+        meta.studios.firstOrNull()?.takeIf { it.isNotBlank() },
+        malSeasonLabel(meta.season, meta.year),
+    )
+}
+
+internal fun malSeasonLabel(season: String?, year: Int?): String? {
+    val s = season?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()?.replaceFirstChar { it.uppercase() }
+    return when {
+        s != null && year != null -> "$s $year"
+        year != null -> "$year"
+        else -> s
+    }
+}
+
+internal fun formatMalScore(score: Double): String = String.format(java.util.Locale.US, "%.2f", score).trimEnd('0').trimEnd('.')
+
+/** Rows for the Info tab's DETAILS card, only those MAL has. */
+internal fun malDetailRows(meta: TenraiAnime?): List<Pair<String, String>> {
+    if (meta == null) return emptyList()
+    return listOfNotNull(
+        meta.score?.let { score ->
+            "MAL score" to (formatMalScore(score) + (meta.rank?.let { "  ·  #$it" } ?: ""))
+        },
+        meta.studios.takeIf { it.isNotEmpty() }?.let { "Studio" to it.joinToString(", ") },
+        malSeasonLabel(meta.season, meta.year)?.let { "Season" to it },
+        meta.source?.takeIf { it.isNotBlank() }?.let { "Source" to it },
+        meta.status?.takeIf { it.isNotBlank() }?.let { "Status" to it },
+    )
+}
+
+/** Speed for the playback chip: "1×", "1.25×". */
+internal fun watchSpeedLabel(speed: Float): String {
+    val text = String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')
+    return "$text×"
 }

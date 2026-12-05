@@ -603,6 +603,8 @@ internal fun PortraitStageDock(
     onCastUnavailable: (String) -> Unit,
     modifier: Modifier = Modifier,
     bufferedFraction: Float = 0f,
+    /** Sideways split: the clock moves into the button row when there is room. */
+    compact: Boolean = false,
 ) {
     val fraction = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -610,8 +612,11 @@ internal fun PortraitStageDock(
         0f
     }
     val hairline = site.anikitty.app.ui.theme.KittyMono.Line
+    val clock = "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}"
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val inlineClock = dockClockInline(compact, maxWidth.value)
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { } },
@@ -624,13 +629,15 @@ internal fun PortraitStageDock(
             onScrubFinished = onScrubFinished,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(
-            "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}",
-            color = site.anikitty.app.ui.theme.KittyMono.Silver,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 10.dp),
-        )
+        if (!inlineClock) {
+            Text(
+                clock,
+                color = site.anikitty.app.ui.theme.KittyMono.Silver,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 10.dp),
+            )
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
         Row(
             modifier = Modifier
@@ -656,6 +663,15 @@ internal fun PortraitStageDock(
                 description = "Forward $seekStepSeconds seconds",
                 onClick = onSeekForward,
             )
+            if (inlineClock) {
+                Text(
+                    clock,
+                    color = site.anikitty.app.ui.theme.KittyMono.Silver,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
             // Same marks as fullscreen: cast, outlined quality pill, fullscreen.
             CastRouteButton(
                 unavailable = castUnavailable,
@@ -686,7 +702,11 @@ internal fun PortraitStageDock(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
     }
+    }
 }
+
+/** The compact (sideways) dock puts the clock in the button row only when the row is wide enough. */
+internal fun dockClockInline(compact: Boolean, widthDp: Float): Boolean = compact && widthDp >= 460f
 
 @Composable
 private fun DockIcon(
