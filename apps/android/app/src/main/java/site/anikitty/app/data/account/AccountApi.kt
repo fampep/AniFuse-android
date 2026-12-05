@@ -71,6 +71,25 @@ data class ChatMessageDto(
     val gifUrl: String = "",
     val authorLevel: Int = 0,
     val authorRole: String? = null,
+    /** The quoted message when this is a reply; null on old servers or when the quote was hidden. */
+    val replyTo: ChatReplyDto? = null,
+)
+
+/** Short preview of a quoted chat message. */
+data class ChatReplyDto(
+    val id: Long,
+    val username: String,
+    val body: String,
+    val gif: Boolean = false,
+)
+
+/** A room's pinned message as the server shows it. */
+data class PinnedMessageDto(
+    val id: Long,
+    val username: String,
+    val body: String,
+    val gif: Boolean = false,
+    val pinnedBy: String? = null,
 )
 
 data class CommentDto(
@@ -116,6 +135,11 @@ data class RoomDto(
     val hostId: Long? = null,
     val partyAnilistId: Long? = null,
     val partyEpisode: Int? = null,
+    /** Staff-set slow mode in seconds (0 = off). */
+    val slowModeSeconds: Int = 0,
+    val pinned: PinnedMessageDto? = null,
+    /** True when the server knows pins and slow mode (it sends slow_mode_seconds). */
+    val roomTools: Boolean = false,
 ) {
     val isParty: Boolean get() = kind == "party"
 }
@@ -172,7 +196,27 @@ internal fun parseChatMessage(m: JSONObject) = ChatMessageDto(
     gifUrl = m.optString("gif_url"),
     authorLevel = m.optInt("author_level"),
     authorRole = m.optStringOrNull("author_role"),
+    replyTo = m.optJSONObject("reply_to")?.let(::parseReplyPreview),
 )
+
+internal fun parseReplyPreview(o: JSONObject): ChatReplyDto? {
+    val id = o.optLong("id")
+    if (id <= 0) return null
+    return ChatReplyDto(id = id, username = o.optString("username"), body = o.optString("body"), gif = o.optBoolean("gif"))
+}
+
+internal fun parsePinned(o: JSONObject?): PinnedMessageDto? {
+    if (o == null) return null
+    val id = o.optLong("id")
+    if (id <= 0) return null
+    return PinnedMessageDto(
+        id = id,
+        username = o.optString("username"),
+        body = o.optString("body"),
+        gif = o.optBoolean("gif"),
+        pinnedBy = o.optStringOrNull("pinned_by"),
+    )
+}
 
 internal fun parseCommentJson(obj: JSONObject) = CommentDto(
     id = obj.optLong("id"),
@@ -215,6 +259,9 @@ internal fun parseRoom(obj: JSONObject): RoomDto {
         hostId = obj.optLongOrNull("host_id"),
         partyAnilistId = obj.optLongOrNull("party_anilist_id"),
         partyEpisode = obj.optLongOrNull("party_episode")?.toInt(),
+        slowModeSeconds = obj.optInt("slow_mode_seconds").coerceAtLeast(0),
+        pinned = parsePinned(obj.optJSONObject("pinned")),
+        roomTools = obj.has("slow_mode_seconds"),
     )
 }
 
@@ -648,6 +695,38 @@ class AccountApi(
             postJson("/v1/rooms/${java.net.URLEncoder.encode(roomId, "UTF-8")}/read", body, token)
                 .optLong("unread")
         }
+
+    /** Pins a message in the room (staff only; the server checks the role and logs it). */
+    suspend fun pinMessage(token: String, roomId: String, messageId: Long): PinnedMessageDto? =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("message_id", messageId)
+            parsePinned(postJson("/v1/rooms/${java.net.URLEncoder.encode(roomId, "UTF-8")}/pin", body, token).optJSONObject("pinned"))
+        }
+
+    suspend fun unpinMessage(token: String, roomId: String) = withContext(Dispatchers.IO) {
+        deleteJson("/v1/rooms/${java.net.URLEncoder.encode(roomId, "UTF-8")}/pin", token)
+        Unit
+    }
+
+    /** Sets the room's slow mode (0 = off; staff only). */
+    suspend fun setSlowMode(token: String, roomId: String, seconds: Int) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("seconds", seconds)
+        postJson("/v1/rooms/${java.net.URLEncoder.encode(roomId, "UTF-8")}/slow-mode", body, token)
+        Unit
+    }
+
+    /**
+     * Title rooms for this season. [anilistIds] are the season's titles the app
+     * already knows; empty asks for recently active title rooms. Throws on
+     * servers without the endpoint, which callers treat as "not available".
+     */
+    suspend fun seasonalRooms(token: String?, anilistIds: List<Int>): List<RoomDto> = withContext(Dispatchers.IO) {
+        val ids = anilistIds.filter { it > 0 }.distinct().take(50).joinToString(",")
+        val path = if (ids.isEmpty()) "/v1/rooms/seasonal" else "/v1/rooms/seasonal?ids=$ids"
+        val json = getJson(path, token)
+        if (!json.has("rooms")) throw IllegalStateException("seasonal rooms not available")
+        parseRooms(json)
+    }
 
     suspend fun leaveRoom(token: String, roomId: String) = withContext(Dispatchers.IO) {
         deleteJson("/v1/rooms/${java.net.URLEncoder.encode(roomId, "UTF-8")}/join", token)

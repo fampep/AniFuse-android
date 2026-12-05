@@ -55,11 +55,11 @@ import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
@@ -1100,9 +1100,9 @@ fun LocalFirstApp(
             ),
             KittyNavTab(
                 "chat",
-                "Chat",
-                Icons.Outlined.ChatBubbleOutline,
-                Icons.Filled.ChatBubble,
+                "Rooms",
+                Icons.Outlined.Forum,
+                Icons.Filled.Forum,
             ),
             KittyNavTab("library", "Library", FluentuiSystemIconsBookmarkOutline, FluentuiSystemIconsBookmarkFilled),
             KittyNavTab("profile", "Profile", FluentuiSystemIconsPersonOutline, FluentuiSystemIconsPersonFilled),
@@ -1262,6 +1262,7 @@ fun LocalFirstApp(
                     screen = Screen.Tabs
                     tab = "profile"
                 },
+                nowWatching = watchingNow(history)?.toSharedWatch(),
             )
             shellHandled = true
         }
@@ -1676,6 +1677,8 @@ fun LocalFirstApp(
                     onBack = { tab = "home" },
                     onOpenAccount = { tab = "profile" },
                     bottomInset = 92.dp,
+                    asTab = true,
+                    nowWatching = watchingNow(history)?.toSharedWatch(),
                 )
                 "library" -> MySpaceFeed(
                     history = history,

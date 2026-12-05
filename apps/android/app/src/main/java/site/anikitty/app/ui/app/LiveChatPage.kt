@@ -3,24 +3,9 @@
 
 package site.anikitty.app.ui.app
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Reply
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Gif
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Shield
-import site.anikitty.app.ui.components.IconTextAction
+import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import site.anikitty.app.ui.theme.KittySurfaces
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,52 +13,46 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -84,20 +63,45 @@ import site.anikitty.app.data.account.ACCOUNT_API_ORIGIN
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.ChatMessageDto
+import site.anikitty.app.data.account.ChatReplyDto
 import site.anikitty.app.data.account.GLOBAL_ROOM_ID
-import site.anikitty.app.data.account.RoomDto
-import site.anikitty.app.data.account.roomSocketUrl
 import site.anikitty.app.data.account.GifDto
+import site.anikitty.app.data.account.PartySync
+import site.anikitty.app.data.account.PinnedMessageDto
+import site.anikitty.app.data.account.RoomDto
+import site.anikitty.app.data.account.RoomMember
+import site.anikitty.app.data.account.SharedWatch
+import site.anikitty.app.data.account.asReply
+import site.anikitty.app.data.account.chatSendFrame
+import site.anikitty.app.data.account.groupChat
+import site.anikitty.app.data.account.parseChatMessage
+import site.anikitty.app.data.account.parsePinned
+import site.anikitty.app.data.account.parsePresence
+import site.anikitty.app.data.account.parseSlowModeRefusal
+import site.anikitty.app.data.account.presenceFrame
+import site.anikitty.app.data.account.roomSocketUrl
 import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
-import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.kittyGlassRail
+import site.anikitty.app.ui.theme.KittyMono
 import java.util.concurrent.TimeUnit
 
 private enum class ChatState { SignedOut, Connecting, Live, Offline }
 
-private data class OnlineUser(val username: String, val avatarUrl: String)
+private const val ROOM_PREFS = "anifuse_rooms"
+private const val PREF_SHARE_WATCHING = "share_watching"
 
+private fun Context.roomPrefs() = getSharedPreferences(ROOM_PREFS, Context.MODE_PRIVATE)
+
+/**
+ * Rooms: the lobby (a tab) and, once a room is open, the live chat — grouped
+ * messages with role and level tags, quoted replies, reactions, a pinned bar,
+ * slow mode, typing and an icon composer. Watch parties use the same chat with
+ * the watch-together card on top. Pins, slow mode and the seasonal list only
+ * show when the server supports them.
+ *
+ * [nowWatching] is offered to the room only when the person turns on
+ * "Share what I'm watching" in the people sheet.
+ */
 @Composable
 internal fun LiveChatPage(
     accountStore: AccountStore?,
@@ -105,16 +109,16 @@ internal fun LiveChatPage(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
     bottomInset: Dp = 0.dp,
+    asTab: Boolean = false,
+    nowWatching: SharedWatch? = null,
 ) {
-    val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     var messages by remember { mutableStateOf<List<ChatMessageDto>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var state by remember {
-        mutableStateOf(
-            if (accountStore?.signedIn == true) ChatState.Connecting else ChatState.SignedOut,
-        )
+        mutableStateOf(if (accountStore?.signedIn == true) ChatState.Connecting else ChatState.SignedOut)
     }
     var statusLine by remember {
         mutableStateOf(if (accountStore?.signedIn == true) "Connecting…" else "Sign in to join the room")
@@ -123,26 +127,38 @@ internal fun LiveChatPage(
     var socket by remember { mutableStateOf<WebSocket?>(null) }
     var gifOpen by remember { mutableStateOf(false) }
     var gifs by remember { mutableStateOf<List<GifDto>>(emptyList()) }
-    var online by remember { mutableStateOf<List<OnlineUser>>(emptyList()) }
+    var members by remember { mutableStateOf<List<RoomMember>>(emptyList()) }
     var typingUsers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Int>>>(emptyMap()) }
-    var selectedMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
+    var actionTarget by remember { mutableStateOf<ChatMessageDto?>(null) }
     var modTarget by remember { mutableStateOf<StaffTarget?>(null) }
     var cardUser by remember { mutableStateOf<String?>(null) }
-    var showOnline by remember { mutableStateOf(false) }
+    var showMembers by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showEmoji by remember { mutableStateOf(false) }
+    var replyTo by remember { mutableStateOf<ChatReplyDto?>(null) }
+    var lastSent by remember { mutableStateOf("") }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val staffRole = rememberLevel()?.staffRole
+    val staff = isStaff(staffRole)
     var typingJob by remember { mutableStateOf<Job?>(null) }
     // Which backend room the socket and history follow ("global" = the
     // original community room the legacy endpoints serve).
     var roomId by rememberSaveable { mutableStateOf(GLOBAL_ROOM_ID) }
     var inRoom by rememberSaveable { mutableStateOf(false) }
     var rooms by remember { mutableStateOf<List<RoomDto>>(emptyList()) }
-    // Watch party: the room (fetched by id, since invite-only rooms may not
-    // be in the list yet) and the host's last playback frame.
-    var partyRoom by remember { mutableStateOf<RoomDto?>(null) }
-    var partySync by remember { mutableStateOf<site.anikitty.app.data.account.PartySync?>(null) }
+    // The open room as the server describes it (pin, slow mode, party info).
+    var currentRoom by remember { mutableStateOf<RoomDto?>(null) }
+    var pinned by remember { mutableStateOf<PinnedMessageDto?>(null) }
+    var slowMode by remember { mutableIntStateOf(0) }
+    var roomTools by remember { mutableStateOf(false) }
+    var slowUntil by remember { mutableLongStateOf(0L) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var partySync by remember { mutableStateOf<PartySync?>(null) }
     var partyDialog by remember { mutableStateOf<String?>(null) }
+    var sharing by remember { mutableStateOf(context.roomPrefs().getBoolean(PREF_SHARE_WATCHING, false)) }
+    // Null until loaded, and stays null when the server has no seasonal list.
+    var seasonal by remember { mutableStateOf<List<RoomDto>?>(null) }
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
@@ -157,21 +173,43 @@ internal fun LiveChatPage(
     LaunchedEffect(accountApi, retryTick, roomId) {
         if (accountApi == null) return@LaunchedEffect
         partySync = null
-        partyRoom = if (roomId.startsWith("party-")) {
-            runCatching { accountApi.getRoom(accountStore?.sessionToken, roomId) }.getOrNull()
-        } else {
-            null
-        }
+        replyTo = null
+        slowUntil = 0L
+        val listed = rooms.firstOrNull { it.id == roomId }
+        currentRoom = listed
+        pinned = listed?.pinned
+        slowMode = listed?.slowModeSeconds ?: 0
+        roomTools = listed?.roomTools ?: false
         reactions = emptyMap()
         typingUsers = emptySet()
         messages = runCatching { accountApi.chatHistory(roomId) }.getOrElse { emptyList() }
+        val fetched = runCatching { accountApi.getRoom(accountStore?.sessionToken, roomId) }.getOrNull()
+        if (fetched != null) {
+            currentRoom = fetched
+            pinned = fetched.pinned
+            slowMode = fetched.slowModeSeconds
+            roomTools = fetched.roomTools
+        }
     }
 
     // Room list with per-account unread counts; refreshed whenever the
-    // landing page shows again so badges drop after reading.
+    // lobby shows again so badges drop after reading.
     LaunchedEffect(accountApi, accountStore?.sessionToken, retryTick, inRoom) {
         if (accountApi == null || inRoom) return@LaunchedEffect
         rooms = runCatching { accountApi.listRooms(accountStore?.sessionToken) }.getOrElse { rooms }
+    }
+
+    // This season's title rooms. Any failure (old server) hides the chip.
+    val appContext = context.applicationContext
+    LaunchedEffect(accountApi, retryTick) {
+        if (accountApi == null) return@LaunchedEffect
+        val ids = withContext(Dispatchers.IO) {
+            runCatching {
+                HomeShelfMemory.hydrate(appContext.filesDir)
+                HomeShelfMemory.seasonal.map { it.id }
+            }.getOrDefault(emptyList())
+        }
+        seasonal = runCatching { accountApi.seasonalRooms(accountStore?.sessionToken, ids) }.getOrNull()
     }
 
     // While a room is open, keep its read marker on the newest message.
@@ -210,23 +248,12 @@ internal fun LiveChatPage(
                         if (frameRoom.isNotEmpty() && frameRoom != socketRoom) return
                         when (root.optString("type").lowercase()) {
                             "sync" -> {
-                                val parsed = site.anikitty.app.data.account.PartySync.parse(root, System.currentTimeMillis())
-                                    ?: return
+                                val parsed = PartySync.parse(root, System.currentTimeMillis()) ?: return
                                 scope.launch { partySync = parsed }
                             }
                             "presence" -> {
-                                val users = ArrayList<OnlineUser>()
-                                val arr = root.optJSONArray("users")
-                                if (arr != null) {
-                                    for (i in 0 until arr.length()) {
-                                        val row = arr.optJSONObject(i) ?: continue
-                                        val name = row.optString("username").trim()
-                                        if (name.isNotEmpty()) {
-                                            users += OnlineUser(name, row.optString("avatar_url"))
-                                        }
-                                    }
-                                }
-                                scope.launch { online = users }
+                                val users = parsePresence(root)
+                                scope.launch { members = users }
                             }
                             "typing" -> {
                                 val name = root.optString("username").trim()
@@ -252,22 +279,27 @@ internal fun LiveChatPage(
                                     reactions = next
                                 }
                             }
-                            "" -> {
-                                val msg = runCatching {
-                                    ChatMessageDto(
-                                        id = root.optLong("id"),
-                                        userId = root.optLong("user_id"),
-                                        username = root.optString("username").ifBlank { "guest" },
-                                        body = root.optString("body"),
-                                        createdAt = root.optString("created_at"),
-                                        avatarUrl = root.optString("avatar_url"),
-                                        gifUrl = root.optString("gif_url"),
-                                        authorLevel = root.optInt("author_level"),
-                                        authorRole = root.optString("author_role").takeIf { it.isNotBlank() },
-                                    )
-                                }.getOrNull() ?: return
+                            // A moderator pinned or unpinned a message.
+                            "pin" -> {
+                                val p = parsePinned(root.optJSONObject("pinned"))
                                 scope.launch {
-                                    messages = (messages + msg).distinctBy {
+                                    pinned = p
+                                    roomTools = true
+                                }
+                            }
+                            "slow_mode" -> {
+                                val seconds = root.optInt("seconds").coerceAtLeast(0)
+                                scope.launch {
+                                    slowMode = seconds
+                                    roomTools = true
+                                    if (seconds == 0) slowUntil = 0L
+                                }
+                            }
+                            "" -> {
+                                val msg = runCatching { parseChatMessage(root) }.getOrNull() ?: return
+                                val named = if (msg.username.isBlank()) msg.copy(username = "guest") else msg
+                                scope.launch {
+                                    messages = (messages + named).distinctBy {
                                         if (it.id > 0) {
                                             "id:${it.id}"
                                         } else {
@@ -280,12 +312,24 @@ internal fun LiveChatPage(
                             "deleted" -> {
                                 val id = root.optLong("message_id")
                                 if (id <= 0) return
-                                scope.launch { messages = messages.filterNot { it.id == id } }
+                                scope.launch {
+                                    messages = messages.filterNot { it.id == id }
+                                    if (pinned?.id == id) pinned = null
+                                }
                             }
-                            // The server refused our message (timeout or ban): say why.
+                            // The server refused our message (slow mode, timeout or ban): say why.
                             "error" -> {
+                                val refusal = parseSlowModeRefusal(root)
                                 val why = root.optString("error").take(160)
-                                if (why.isNotBlank()) scope.launch { statusLine = why }
+                                scope.launch {
+                                    if (refusal != null) {
+                                        slowUntil = System.currentTimeMillis() + refusal.retryAfter * 1000L
+                                        if (refusal.seconds > 0) slowMode = refusal.seconds
+                                        roomTools = true
+                                        if (draft.isBlank()) draft = lastSent
+                                    }
+                                    if (why.isNotBlank()) statusLine = why
+                                }
                             }
                             // Frame types this build doesn't know are ignored, never shown as chat.
                             else -> Unit
@@ -320,9 +364,47 @@ internal fun LiveChatPage(
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+    // One clock for the slow mode countdown and the party position.
+    val ticking = slowUntil > now || partySync?.playing == true
+    LaunchedEffect(ticking, slowUntil, partySync) {
+        now = System.currentTimeMillis()
+        while (slowUntil > now || partySync?.playing == true) {
+            delay(1_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val waitLeft = if (staff) 0 else ((slowUntil - now + 999L) / 1000L).toInt().coerceAtLeast(0)
+
+    val isParty = roomId.startsWith("party-")
+    val partyEpisode = partySync?.episode?.takeIf { it > 0 } ?: currentRoom?.partyEpisode ?: 1
+    val partyPosition = partySync?.positionAt(now) ?: 0L
+    val myUserId = accountStore?.userId?.takeIf { it > 0 }
+    val isHost = currentRoom?.hostId != null && currentRoom?.hostId == myUserId
+
+    // Opt-in presence: what this person is watching (the party when in one).
+    val shared: SharedWatch? = when {
+        !sharing -> null
+        isParty && currentRoom != null -> SharedWatch(
+            title = currentRoom?.partyTitle().orEmpty().ifBlank { "Watch party" },
+            anilistId = currentRoom?.partyAnilistId ?: 0L,
+            episode = partyEpisode,
+            positionMs = partyPosition / 30_000L * 30_000L,
+        )
+        else -> nowWatching
+    }
+    LaunchedEffect(state, sharing, shared, roomId) {
+        if (state != ChatState.Live) return@LaunchedEffect
+        val live = socket ?: return@LaunchedEffect
+        if (sharing && shared != null) {
+            live.send(presenceFrame(shared))
+        } else if (!sharing) {
+            live.send(presenceFrame(null))
+        }
+    }
+
+    LaunchedEffect(messages.size, inRoom) {
+        if (inRoom && messages.isNotEmpty()) {
+            listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
         }
     }
 
@@ -333,11 +415,16 @@ internal fun LiveChatPage(
 
     fun send() {
         val body = draft.trim()
-        if (body.isEmpty()) return
-        if (socket?.send(JSONObject().put("body", body).toString()) == true) {
+        if (body.isEmpty() || waitLeft > 0) return
+        val frame = chatSendFrame(body, replyTo, mentionFallback = !roomTools)
+        if (socket?.send(frame) == true) {
+            lastSent = body
             draft = ""
+            replyTo = null
+            showEmoji = false
             typingJob?.cancel()
             socket?.send(JSONObject().put("type", "typing").put("typing", false).toString())
+            if (slowMode > 0 && !staff) slowUntil = System.currentTimeMillis() + slowMode * 1000L
         } else {
             statusLine = "Not connected — retry"
             state = ChatState.Offline
@@ -345,9 +432,10 @@ internal fun LiveChatPage(
     }
 
     fun sendGif(url: String) {
-        if (url.isBlank()) return
+        if (url.isBlank() || waitLeft > 0) return
         if (socket?.send(JSONObject().put("gif_url", url).toString()) == true) {
             gifOpen = false
+            if (slowMode > 0 && !staff) slowUntil = System.currentTimeMillis() + slowMode * 1000L
         } else {
             statusLine = "Not connected — retry"
             state = ChatState.Offline
@@ -375,11 +463,25 @@ internal fun LiveChatPage(
         )
     }
 
-    // Rooms landing (spec-v2/rooms.jpg) first; the chat opens on Join.
+    fun setSharing(on: Boolean) {
+        sharing = on
+        context.roomPrefs().edit().putBoolean(PREF_SHARE_WATCHING, on).apply()
+    }
+
+    fun staffCall(label: String, block: suspend (token: String) -> Unit) {
+        val token = accountStore?.sessionToken
+        if (accountApi == null || token.isNullOrBlank()) return
+        scope.launch {
+            runCatching { block(token) }
+                .onSuccess { statusLine = label }
+                .onFailure { statusLine = it.message?.take(120) ?: "That didn't work" }
+        }
+    }
+
+    // ---- Lobby ----
     var roomQuery by rememberSaveable { mutableStateOf("") }
-    var roomTab by remember { mutableStateOf(RoomsTab.Joined) }
+    var roomTab by remember { mutableStateOf(RoomsTab.Yours) }
     var roomArt by remember { mutableStateOf<String?>(null) }
-    val appContext = LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
         roomArt = withContext(Dispatchers.IO) {
             runCatching {
@@ -392,7 +494,7 @@ internal fun LiveChatPage(
     BackHandler(enabled = inRoom) { inRoom = false }
     if (!inRoom) {
         val last = messages.lastOrNull()
-        val liveOnline = online.size.takeIf { state == ChatState.Live && it > 0 }
+        val liveOnline = members.size.takeIf { state == ChatState.Live && it > 0 }
         val summaries = roomSummaries(
             rooms = rooms,
             connectedRoomId = roomId,
@@ -400,10 +502,13 @@ internal fun LiveChatPage(
             connectedOnline = liveOnline,
             connectedLive = state == ChatState.Live,
         )
+        val seasonSummaries = seasonal?.let { list ->
+            if (list.isEmpty()) emptyList() else roomSummaries(list, roomId, null, null, false)
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(KittySurfaces.page)
+                .background(KittyMono.Black)
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             RoomsDirectory(
@@ -415,7 +520,7 @@ internal fun LiveChatPage(
                 artworkUrl = roomArt,
                 signedIn = state != ChatState.SignedOut,
                 statusLine = statusLine,
-                onBack = onBack,
+                onBack = if (asTab) null else onBack,
                 onOpenRoom = { picked ->
                     roomId = picked.id
                     inRoom = true
@@ -432,6 +537,7 @@ internal fun LiveChatPage(
                 } else {
                     null
                 },
+                seasonal = seasonSummaries,
                 modifier = Modifier.padding(bottom = bottomInset),
             )
         }
@@ -474,497 +580,305 @@ internal fun LiveChatPage(
         return
     }
 
-    if (roomId.startsWith("party-")) {
-        val context = LocalContext.current
-        WatchPartyPage(
-            room = partyRoom,
-            roomId = roomId,
-            messages = messages,
-            online = online.map { it.username to it.avatarUrl },
-            myUserId = accountStore?.userId?.takeIf { it > 0 },
-            live = state == ChatState.Live,
-            statusLine = statusLine,
-            sync = partySync,
-            onSendText = { body ->
-                if (socket?.send(JSONObject().put("body", body).toString()) != true) {
-                    statusLine = "Not connected — retry"
-                    state = ChatState.Offline
-                }
-            },
-            onSync = { frame -> socket?.send(frame) },
-            onWatch = { anilistId, episode -> openPartyEpisode(context, anilistId, episode) },
-            onInvite = { sharePartyInvite(context, partyRoom?.name, roomId) },
-            onBack = { inRoom = false },
-            bottomInset = bottomInset,
-        )
-        return
+    // ---- Room ----
+    val roomName = currentRoom?.name?.takeIf { it.isNotBlank() }
+        ?: rooms.firstOrNull { it.id == roomId }?.name?.takeIf { it.isNotBlank() }
+        ?: if (isParty) "Watch party" else "AniFuse Community"
+    val kindLabel = when {
+        isParty -> "Watch party"
+        roomId == GLOBAL_ROOM_ID -> "Community"
+        else -> "Title room"
     }
+    val link = when (state) {
+        ChatState.Live -> RoomLink.Live
+        ChatState.Connecting -> RoomLink.Connecting
+        ChatState.Offline -> RoomLink.Offline
+        ChatState.SignedOut -> RoomLink.SignedOut
+    }
+    val myName = accountStore?.username
+    val rows = remember(messages) { groupChat(messages) }
+    val today = remember { java.time.LocalDate.now() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(KittySurfaces.page)
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .background(KittyMono.Black)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = bottomInset))),
     ) {
-        SpacePageHeader(
-            title = rooms.firstOrNull { it.id == roomId }?.name?.takeIf { it.isNotBlank() } ?: "AniFuse Community",
-            subtitle = when {
-                state == ChatState.Live -> buildString {
-                    if (online.isNotEmpty()) append("${online.size} online · ")
-                    append("${messages.size} messages")
-                }
-                state == ChatState.SignedOut -> "Sign in to join the room"
-                else -> "Live room"
+        RoomChatHeader(
+            title = roomName,
+            subtitle = when (state) {
+                ChatState.Live -> if (members.isNotEmpty()) "$kindLabel · ${members.size} online" else kindLabel
+                ChatState.SignedOut -> "Sign in to chat"
+                else -> statusLine
             },
+            link = link,
+            members = members,
+            onlineCount = members.size,
             onBack = { inRoom = false },
-            eyebrow = "CHAT",
-            trailing = {
-                SpaceHeaderChrome {
-                    SpaceChromeAction(
-                        when (state) {
-                            ChatState.Live -> "LIVE"
-                            ChatState.Connecting -> "…"
-                            ChatState.Offline -> "RETRY"
-                            ChatState.SignedOut -> "SIGN IN"
+            onLink = {
+                when (state) {
+                    ChatState.Offline -> retryTick++
+                    ChatState.SignedOut -> onOpenAccount()
+                    else -> Unit
+                }
+            },
+            onMembers = { showMembers = true },
+            onMore = { showMenu = true },
+        )
+        Column(
+            Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isParty) {
+                WatchTogetherBanner(
+                    room = currentRoom,
+                    sync = partySync,
+                    positionMs = partyPosition,
+                    durationMs = null,
+                    here = members.size,
+                    isHost = isHost,
+                    live = state == ChatState.Live,
+                    onSync = { frame -> socket?.send(frame) },
+                    onWatch = { anilistId, episode -> openPartyEpisode(context, anilistId, episode) },
+                    onInvite = { sharePartyInvite(context, currentRoom?.name, roomId) },
+                    onMembers = { showMembers = true },
+                )
+            }
+            if (roomTools) {
+                pinned?.let { p ->
+                    PinnedBar(
+                        pinned = p,
+                        onOpen = {
+                            val idx = rows.indexOfFirst { it.message.id == p.id }
+                            if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
                         },
-                        selected = state == ChatState.Live,
-                        onClick = {
-                            when (state) {
-                                ChatState.Offline -> retryTick++
-                                ChatState.SignedOut -> onOpenAccount()
-                                else -> Unit
-                            }
+                        onUnpin = if (staff) {
+                            { staffCall("Unpinned") { t -> accountApi?.unpinMessage(t, roomId); pinned = null } }
+                        } else {
+                            null
                         },
                     )
                 }
-            },
-        )
-
-        if (state == ChatState.Live && online.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "ONLINE · ${online.size}",
-                    color = palette.text,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, palette.hairline, RoundedCornerShape(999.dp))
-                        .spacePress { showOnline = true }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                )
-                online.take(24).forEach { user ->
-                    OnlineChip(user, onClick = if (accountApi != null) ({ cardUser = user.username }) else null)
+                if (slowMode > 0) SlowModeBanner(slowMode, waitLeft)
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            if (rows.isEmpty()) {
+                item("empty") {
+                    Text(
+                        if (state == ChatState.SignedOut) "Sign in to read and join the room." else "No messages yet. Say hi.",
+                        color = KittyMono.Silver,
+                        fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
+            itemsIndexed(rows, key = { i, r -> if (r.message.id > 0) "m${r.message.id}" else "t$i" }) { i, row ->
+                val label = roomDayLabel(row.message.createdAt, rows.getOrNull(i - 1)?.message?.createdAt, today)
+                Column {
+                    if (label != null) RoomDayLabel(label)
+                    RoomMessageRow(
+                        row = if (label != null) row.copy(continued = false) else row,
+                        own = myUserId != null && row.message.userId == myUserId,
+                        reactions = reactions[row.message.id].orEmpty(),
+                        onActions = { actionTarget = row.message },
+                        onAuthor = { if (accountApi != null) cardUser = row.message.username },
+                        onReact = { e -> sendReaction(row.message.id, e) },
+                    )
                 }
             }
         }
-
-        when (state) {
-            ChatState.SignedOut -> Box(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "The live room is for signed-in accounts.",
-                        color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
-                    )
-                    Text(
-                        "Sign in from Profile, then come back.",
-                        color = palette.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    IconTextAction(
-                        Icons.Outlined.Person,
-                        modifier = Modifier
-                            .padding(top = 18.dp)
-                            .spacePress(onOpenAccount)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        tint = palette.accent,
-                    ) {
-                        Text(
-                            "Open profile",
-                            color = palette.accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+        TypingLine(typingUsers)
+        StandingNotice(
+            accountApi,
+            accountStore?.takeIf { it.signedIn }?.sessionToken,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        if (state == ChatState.SignedOut) {
+            MonoWhitePill(
+                "Sign in to chat",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                icon = Icons.AutoMirrored.Outlined.Login,
+                onClick = onOpenAccount,
+            )
+        } else {
+            if (showEmoji) {
+                RoomEmojiRow { e ->
+                    draft = (draft + e).take(500)
+                    notifyTyping()
                 }
             }
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (messages.isEmpty()) {
-                        item(key = "empty") {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(top = 64.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    if (state == ChatState.Connecting) "Joining the room…" else "No messages yet.",
-                                    color = palette.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 16.sp,
-                                )
-                                Text(
-                                    "Say hello. Keep it friendly.",
-                                    color = palette.muted,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                    items(messages, key = { it.id }) { msg ->
-                        ChatMessageRow(
-                            msg = msg,
-                            own = msg.userId == accountStore?.userId,
-                            reactions = reactions[msg.id].orEmpty(),
-                            onSelect = { selectedMessage = msg },
-                        )
-                    }
-                }
-
-                if (state == ChatState.Offline) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            statusLine,
-                            color = palette.muted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconTextAction(
-                            Icons.Outlined.Refresh,
-                            modifier = Modifier
-                                .spacePress { retryTick++ }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            tint = palette.accent,
-                        ) {
-                            Text(
-                                "Reconnect",
-                                color = palette.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-
-                if (typingUsers.isNotEmpty()) {
-                    Text(
-                        typingUsers.take(3).joinToString(", ") { "@$it" } + " typing…",
-                        color = palette.muted,
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
-                    )
-                }
-
-                if (showOnline) {
-                    OnlineMembersSheet(
-                        users = online.map { it.username to it.avatarUrl },
-                        onPick = if (accountApi != null) ({ name: String ->
-                            showOnline = false
-                            cardUser = name
-                        }) else null,
-                        onDismiss = { showOnline = false },
-                    )
-                }
-                cardUser?.let { name ->
-                    if (accountApi != null) {
-                        UserCardSheet(
-                            username = name,
-                            accountApi = accountApi,
-                            token = accountStore?.sessionToken,
-                            onDismiss = { cardUser = null },
-                            onModerate = if (isStaff(staffRole) && name != accountStore?.username) {
-                                { uid ->
-                                    cardUser = null
-                                    modTarget = StaffTarget(uid, name)
-                                }
-                            } else {
-                                null
-                            },
-                            onMention = if (accountStore?.signedIn == true) {
-                                {
-                                    val mention = "@$name "
-                                    if (!draft.startsWith(mention)) draft = mention + draft
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-                modTarget?.let { mt ->
-                    val modToken = accountStore?.sessionToken
-                    if (accountApi != null && !modToken.isNullOrBlank()) {
-                        StaffActionSheet(
-                            target = mt,
-                            accountApi = accountApi,
-                            token = modToken,
-                            onDismiss = { modTarget = null },
-                            onHidden = { messages = messages.filterNot { it.id == mt.chatId } },
-                        )
-                    }
-                }
-                selectedMessage?.let { target ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 2.dp)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "Replying to @${target.username}",
-                                color = palette.muted,
-                                fontSize = 10.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconTextAction(
-                                Icons.Outlined.Close,
-                                modifier = Modifier
-                                    .spacePress { selectedMessage = null }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                                tint = palette.faint,
-                            ) {
-                                Text(
-                                    "Cancel",
-                                    color = palette.faint,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            listOf("😂", "❤️", "🔥", "👏", "✨").forEach { emoji ->
-                                Text(
-                                    emoji,
-                                    fontSize = 16.sp,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .spacePress {
-                                            sendReaction(target.id, emoji)
-                                            selectedMessage = null
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                                )
-                            }
-                            IconTextAction(
-                                Icons.AutoMirrored.Outlined.Reply,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .spacePress {
-                                        val mention = "@${target.username} "
-                                        if (!draft.startsWith(mention)) draft = mention + draft
-                                        selectedMessage = null
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                tint = palette.accent,
-                            ) {
-                                Text(
-                                    "Reply",
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
-                                )
-                            }
-                            if (target.body.isNotBlank()) {
-                                IconTextAction(
-                                    Icons.Outlined.ContentCopy,
-                                    modifier = Modifier
-                                        .spacePress {
-                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(target.body))
-                                            statusLine = "Copied"
-                                            selectedMessage = null
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    tint = palette.text,
-                                ) {
-                                    Text(
-                                        "Copy",
-                                        color = palette.text,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                            if (accountApi != null && target.username.isNotBlank()) {
-                                IconTextAction(
-                                    Icons.Outlined.Person,
-                                    modifier = Modifier
-                                        .spacePress {
-                                            cardUser = target.username
-                                            selectedMessage = null
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    tint = palette.text,
-                                ) {
-                                    Text(
-                                        "Profile",
-                                        color = palette.text,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                            if (isStaff(staffRole) && target.userId != accountStore?.userId && target.id > 0) {
-                                IconTextAction(
-                                    Icons.Outlined.Shield,
-                                    modifier = Modifier
-                                        .spacePress {
-                                            modTarget = StaffTarget(target.userId, target.username, chatId = target.id)
-                                            selectedMessage = null
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    tint = palette.text,
-                                ) {
-                                    Text(
-                                        "Moderate",
-                                        color = palette.text,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    listOf("😂", "❤️", "🔥", "👏", "😭", "✨", "👀").forEach { emoji ->
-                        Text(
-                            emoji,
-                            fontSize = 18.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .spacePress { if (draft.length < 500) draft += emoji }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                        )
-                    }
-                }
-
-                StandingNotice(
-                    accountApi,
-                    accountStore?.takeIf { it.signedIn }?.sessionToken,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp + bottomInset),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = {
-                            if (it.length <= 500) {
-                                draft = it
-                                if (it.isNotEmpty()) notifyTyping()
-                            }
-                        },
-                        textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                        cursorBrush = SolidColor(palette.accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { send() }),
-                        maxLines = 4,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp, max = 112.dp)
-                            .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 4.dp)
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        decorationBox = { inner ->
-                            if (draft.isEmpty()) {
-                                Text("Message the room…", color = palette.muted, fontSize = 14.sp)
-                            }
-                            inner()
-                        },
-                    )
-                    Column(horizontalAlignment = Alignment.End) {
-                        IconTextAction(
-                            Icons.Outlined.Gif,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .spacePress { gifOpen = true }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            tint = palette.muted,
-                        ) {
-                            Text(
-                                "GIF",
-                                color = palette.muted,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        }
-                        IconTextAction(
-                            Icons.AutoMirrored.Outlined.Send,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .spacePress { send() }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            tint = if (draft.isBlank()) palette.muted else palette.accent,
-                        ) {
-                            Text(
-                                "Send",
-                                color = if (draft.isBlank()) palette.muted else palette.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
-                        if (draft.isNotEmpty()) {
-                            Text(
-                                "${draft.length}/500",
-                                color = palette.faint,
-                                fontSize = 9.sp,
-                            )
-                        }
-                    }
-                }
-            }
+            RoomComposer(
+                draft = draft,
+                onDraft = {
+                    draft = it
+                    if (it.isNotBlank()) notifyTyping()
+                },
+                replyTo = replyTo,
+                onCancelReply = { replyTo = null },
+                enabled = state == ChatState.Live,
+                waitLeft = waitLeft,
+                placeholder = if (state == ChatState.Live) "Message the room…" else statusLine,
+                onMood = { showEmoji = !showEmoji },
+                onGif = { gifOpen = true },
+                onSend = ::send,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            )
         }
     }
 
+    // ---- Sheets ----
+    actionTarget?.let { msg ->
+        val own = myUserId != null && msg.userId == myUserId
+        MessageActionsSheet(
+            message = msg,
+            own = own,
+            canReply = state == ChatState.Live,
+            staff = staff,
+            canPin = staff && roomTools,
+            isPinned = pinned?.id == msg.id,
+            onReact = { e ->
+                sendReaction(msg.id, e)
+                actionTarget = null
+            },
+            onReply = {
+                replyTo = msg.asReply()
+                actionTarget = null
+            },
+            onCopy = {
+                clipboard.setText(AnnotatedString(msg.body))
+                actionTarget = null
+            },
+            onMention = if (accountStore?.signedIn == true) {
+                {
+                    val mention = "@${msg.username} "
+                    if (!draft.startsWith(mention)) draft = mention + draft
+                    actionTarget = null
+                }
+            } else {
+                null
+            },
+            onProfile = {
+                actionTarget = null
+                if (accountApi != null) cardUser = msg.username
+            },
+            onStaff = { action ->
+                actionTarget = null
+                when (action) {
+                    StaffMessageAction.Pin -> staffCall("Pinned") { t ->
+                        val p = accountApi?.pinMessage(t, roomId, msg.id)
+                        pinned = p ?: PinnedMessageDto(msg.id, msg.username, msg.body, msg.gifUrl.isNotBlank(), myName)
+                    }
+                    StaffMessageAction.Unpin -> staffCall("Unpinned") { t ->
+                        accountApi?.unpinMessage(t, roomId)
+                        pinned = null
+                    }
+                    StaffMessageAction.Hide,
+                    StaffMessageAction.Timeout,
+                    StaffMessageAction.Warn,
+                    StaffMessageAction.Ban,
+                    -> modTarget = StaffTarget(msg.userId, msg.username, chatId = msg.id)
+                }
+            },
+            onDismiss = { actionTarget = null },
+        )
+    }
+    if (showMembers) {
+        RoomMembersSheet(
+            members = members,
+            myName = myName,
+            sharing = sharing,
+            canShare = state != ChatState.SignedOut,
+            onShare = ::setSharing,
+            onPick = { m ->
+                showMembers = false
+                if (accountApi != null) cardUser = m.username
+            },
+            onDismiss = { showMembers = false },
+        )
+    }
+    if (showMenu) {
+        RoomMenuSheet(
+            roomName = roomName,
+            slowModeSeconds = slowMode,
+            canSlowMode = staff && roomTools,
+            onSlowMode = { s ->
+                showMenu = false
+                staffCall(if (s == 0) "Slow mode off" else "Slow mode on") { t ->
+                    accountApi?.setSlowMode(t, roomId, s)
+                    slowMode = s
+                }
+            },
+            onMembers = {
+                showMenu = false
+                showMembers = true
+            },
+            onInvite = if (isParty) {
+                {
+                    showMenu = false
+                    sharePartyInvite(context, currentRoom?.name, roomId)
+                }
+            } else {
+                null
+            },
+            onDismiss = { showMenu = false },
+        )
+    }
+    cardUser?.let { name ->
+        if (accountApi != null) {
+            UserCardSheet(
+                username = name,
+                accountApi = accountApi,
+                token = accountStore?.sessionToken,
+                onDismiss = { cardUser = null },
+                onModerate = if (staff && name != myName) {
+                    { uid ->
+                        cardUser = null
+                        modTarget = StaffTarget(uid, name)
+                    }
+                } else {
+                    null
+                },
+                onMention = if (accountStore?.signedIn == true) {
+                    {
+                        val mention = "@$name "
+                        if (!draft.startsWith(mention)) draft = mention + draft
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+    modTarget?.let { mt ->
+        val modToken = accountStore?.sessionToken
+        if (accountApi != null && !modToken.isNullOrBlank()) {
+            StaffActionSheet(
+                target = mt,
+                accountApi = accountApi,
+                token = modToken,
+                onDismiss = { modTarget = null },
+                onHidden = {
+                    messages = messages.filterNot { it.id == mt.chatId }
+                    if (pinned?.id == mt.chatId) pinned = null
+                },
+            )
+        }
+    }
     if (gifOpen) {
         KittyBottomSheet(title = "GIFs", onDismiss = { gifOpen = false }) {
             if (gifs.isEmpty()) {
                 Text(
                     "Loading trending GIFs…",
-                    color = palette.muted,
+                    color = KittyMono.Silver,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 24.dp),
                 )
@@ -984,7 +898,7 @@ internal fun LiveChatPage(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(92.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .spacePress { sendGif(gif.url) },
                             )
                         }
@@ -996,167 +910,35 @@ internal fun LiveChatPage(
     }
 }
 
-@Composable
-private fun OnlineChip(user: OnlineUser, onClick: (() -> Unit)? = null) {
-    val palette = LocalKittyPalette.current
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-            .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
-            .padding(horizontal = 7.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChatAvatar(user.username, user.avatarUrl, size = 20.dp)
-        Spacer(Modifier.width(5.dp))
-        Text(
-            "@${user.username}",
-            color = palette.text,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+/** "TODAY", "YESTERDAY" or "3 DEC" when the day changes between two messages. */
+internal fun roomDayLabel(raw: String, previous: String?, today: java.time.LocalDate): String? {
+    fun day(s: String?): java.time.LocalDate? = s?.let {
+        runCatching {
+            java.time.OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate()
+        }.getOrNull()
+    }
+    val d = day(raw) ?: return null
+    if (previous != null && day(previous) == d) return null
+    return when (d) {
+        today -> "TODAY"
+        today.minusDays(1) -> "YESTERDAY"
+        else -> "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase()}"
+    }
+}
+
+private fun chatClock(raw: String): String = roomClock(raw)
+
+/** What a history entry offers the room when the person opts in to sharing. */
+internal fun site.anikitty.app.data.local.WatchHistoryEntity.toSharedWatch(): SharedWatch? =
+    title.trim().takeIf { it.isNotEmpty() }?.let {
+        SharedWatch(
+            title = it,
+            anilistId = anilistId.toLong().coerceAtLeast(0L),
+            episode = episode.coerceAtLeast(0),
+            positionMs = positionMs.coerceAtLeast(0L),
         )
     }
-}
 
-@Composable
-private fun ChatMessageRow(
-    msg: ChatMessageDto,
-    own: Boolean,
-    reactions: Map<String, Int> = emptyMap(),
-    onSelect: () -> Unit = {},
-) {
-    val palette = LocalKittyPalette.current
-    val name = msg.username.ifBlank { "guest" }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Top,
-    ) {
-        if (!own) {
-            ChatAvatar(name, msg.avatarUrl)
-            Spacer(Modifier.width(8.dp))
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(if (own) 0.82f else 0.86f)
-                .kittyGlassRail(shape = RoundedCornerShape(14.dp), elevation = 2.dp)
-                .spacePress(onSelect)
-                .padding(horizontal = 11.dp, vertical = 9.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (own) "You" else "@$name",
-                    color = if (own) palette.accent else palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                RoleTags(msg.authorLevel, msg.authorRole, modifier = Modifier.padding(start = 6.dp))
-                Spacer(Modifier.weight(1f))
-                Text(
-                    chatClock(msg.createdAt),
-                    color = palette.faint,
-                    fontSize = 9.sp,
-                )
-            }
-            if (msg.body.isNotBlank()) {
-                Text(
-                    msg.body,
-                    color = palette.text.copy(alpha = 0.92f),
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            if (msg.gifUrl.isNotBlank()) {
-                KittyImage(
-                    url = msg.gifUrl,
-                    contentDescription = "GIF",
-                    widthPx = 480,
-                    heightPx = 320,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .heightIn(min = 64.dp, max = 180.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp)),
-                )
-            }
-            if (reactions.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.padding(top = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    reactions.entries.take(5).forEach { (emoji, count) ->
-                        Text(
-                            "$emoji $count",
-                            color = palette.muted,
-                            fontSize = 10.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.text.copy(alpha = 0.07f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-        }
-        if (own) {
-            Spacer(Modifier.width(8.dp))
-            ChatAvatar(name, msg.avatarUrl)
-        }
-    }
-}
-
-@Composable
-private fun ChatAvatar(name: String, avatarUrl: String, size: Dp = 30.dp) {
-    val palette = LocalKittyPalette.current
-    val color = remember(name) {
-        val colors = listOf(
-            Color(0xFF1C1C1C), Color(0xFF292929), Color(0xFF151515),
-            Color(0xFF292929), Color(0xFF1C1C1C), Color(0xFF151515),
-        )
-        colors[(name.hashCode() and 0x7fffffff) % colors.size]
-    }
-    if (avatarUrl.isNotBlank()) {
-        KittyImage(
-            url = avatarUrl,
-            contentDescription = null,
-            widthPx = 96,
-            heightPx = 96,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape),
-        )
-    } else {
-        Box(
-            modifier = Modifier.size(size).clip(CircleShape).background(color),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                name.take(1).uppercase(),
-                color = Color.White,
-                fontWeight = FontWeight.Black,
-                fontSize = (size.value * 0.4f).sp,
-            )
-        }
-    }
-}
-
-private fun chatClock(raw: String): String {
-    val t = raw.substringAfter('T', "")
-    if (t.length >= 5) return t.take(5)
-    return raw.takeLast(5)
-}
-
-/**
- * Landing rows from `/v1/rooms`. The connected room uses what the live
- * socket just saw (newest message, online count); every other room shows
- * the backend's numbers. Without a room list (offline, old server) the one
- * global room is built from the socket alone, as before.
- */
 internal fun roomSummaries(
     rooms: List<RoomDto>,
     connectedRoomId: String,
@@ -1193,6 +975,7 @@ internal fun roomSummaries(
             artworkUrl = r.coverUrl.takeIf { it.isNotBlank() },
             unread = r.unread?.toInt()?.takeIf { !connected },
             joined = r.joined || r.id == GLOBAL_ROOM_ID,
+            partyEpisode = r.partyEpisode.takeIf { r.isParty },
         )
     }
 }
