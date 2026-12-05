@@ -90,6 +90,19 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         playsOnDevice = true,
     ),
     StoreListing(
+        id = ANV_ID,
+        name = "anv",
+        description = "On-device anv.to resolve. Their episode file plays on this phone.",
+        github = ANV_SITE,
+        author = "anv.to",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=anv.to&sz=128",
+        siteUrl = ANV_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
+    StoreListing(
         id = MEGUANIME_ID,
         name = "MeguAnime",
         description = "On-device meguanime.com resolve. Their own library plays on this phone.",
@@ -142,6 +155,8 @@ internal const val HINATATV_ID = "hinatatv"
 internal const val HINATATV_SITE = "https://hinatatv.site/"
 internal const val MMANI_ID = "mmani"
 internal const val MMANI_SITE = "https://mmani.com/"
+internal const val ANV_ID = "anv"
+internal const val ANV_SITE = "https://anv.to/"
 internal const val MEGUANIME_ID = "meguanime"
 internal const val MEGUANIME_SITE = "https://meguanime.com/"
 internal const val ANILIGHT_ID = "anilight"

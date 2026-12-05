@@ -60,6 +60,9 @@ object BuiltInSourceMeta {
     /** meguanime.com states resolution on its library master when it publishes one. */
     fun meguanime(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 
+    /** anv.to states resolution on the episode master playlist. */
+    fun anv(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
+
     /** animex.one states resolution on the master playlist, including deeznuts.txt. */
     fun animex(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 

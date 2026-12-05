@@ -158,6 +158,7 @@ android {
             java.srcDir("../../../extensions/providers/mmani")
             java.srcDir("../../../extensions/providers/anilight")
             java.srcDir("../../../extensions/providers/meguanime")
+            java.srcDir("../../../extensions/providers/anv")
             java.srcDir("../../../extensions/providers/animenexus")
             java.srcDir("../../../extensions/providers/miruro")
         }
