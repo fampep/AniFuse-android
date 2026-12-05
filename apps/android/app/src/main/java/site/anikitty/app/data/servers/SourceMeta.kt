@@ -57,6 +57,9 @@ object BuiltInSourceMeta {
     /** kaa.lt states resolution on the vidstream master playlist. */
     fun kaa(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 
+    /** meguanime.com states resolution on its library master when it publishes one. */
+    fun meguanime(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
+
     /** animex.one states resolution on the master playlist, including deeznuts.txt. */
     fun animex(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 
