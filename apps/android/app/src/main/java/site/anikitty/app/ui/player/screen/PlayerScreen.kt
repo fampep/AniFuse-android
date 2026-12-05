@@ -4813,19 +4813,21 @@ fun PlayerScreen(
     val watchSlotAlign = if (watchSplit) Alignment.TopStart else Alignment.TopCenter
     // The watch page tab survives rotating between stacked and split.
     var watchTab by androidx.compose.runtime.saveable.rememberSaveable(anilistId) { mutableStateOf("") }
+    // Insets are read here (composable getters), not inside the modifier helper.
+    val watchSplitInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+        .union(WindowInsets.navigationBars)
+        .only(WindowInsetsSides.Top + WindowInsetsSides.Start)
+    val watchStatusInsets = WindowInsets.statusBars
     /** The 16:9 video slot of the watch page: full width in portrait, the left column when split. */
     fun Modifier.watchVideoSlot(): Modifier = if (watchSplit) {
         this
-            .windowInsetsPadding(
-                WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
-                    .only(WindowInsetsSides.Top + WindowInsetsSides.Start),
-            )
+            .windowInsetsPadding(watchSplitInsets)
             .width(watchSplitWidth)
             .aspectRatio(16f / 9f)
     } else {
         this
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(watchStatusInsets)
             .aspectRatio(16f / 9f)
     }
 
@@ -6529,10 +6531,7 @@ fun PlayerScreen(
                 Row(Modifier.fillMaxSize()) {
                     Column(
                         Modifier
-                            .windowInsetsPadding(
-                                WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
-                                    .only(WindowInsetsSides.Top + WindowInsetsSides.Start),
-                            )
+                            .windowInsetsPadding(watchSplitInsets)
                             .width(watchSplitWidth)
                             .fillMaxHeight(),
                     ) {
