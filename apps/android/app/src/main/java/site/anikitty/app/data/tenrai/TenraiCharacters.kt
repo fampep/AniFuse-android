@@ -104,6 +104,7 @@ internal data class TenraiCharacterVa(
     val personName: String,
     val language: String,
     val animeTitle: String?,
+    val personImageUrl: String? = null,
 )
 
 internal data class TenraiCharacterFull(
@@ -175,72 +176,79 @@ internal object TenraiCharacters {
             val data = runCatching {
                 JSONObject(body).optJSONObject("data")
             }.getOrNull() ?: return@withContext null
-
-            val animeography = ArrayList<TenraiCharacterRole>()
-            data.optJSONArray("anime")?.let { rows ->
-                for (i in 0 until rows.length()) {
-                    val row = rows.optJSONObject(i) ?: continue
-                    val anime = row.optJSONObject("anime") ?: continue
-                    val animeMalId = anime.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
-                    val title = anime.optString("title").trim()
-                    if (title.isEmpty()) continue
-                    animeography += TenraiCharacterRole(
-                        animeMalId = animeMalId,
-                        animeTitle = title,
-                        animeImageUrl = anime.optJSONObject("images")
-                            ?.optJSONObject("jpg")
-                            ?.optString("large_image_url")
-                            ?.trim()
-                            ?.takeIf { it.isNotEmpty() },
-                        role = row.optString("role").trim(),
-                    )
-                }
-            }
-            val voices = ArrayList<TenraiCharacterVa>()
-            data.optJSONArray("voices")?.let { rows ->
-                for (i in 0 until rows.length()) {
-                    val row = rows.optJSONObject(i) ?: continue
-                    val person = row.optJSONObject("person") ?: continue
-                    val personId = person.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
-                    val personName = person.optString("name").trim()
-                    if (personName.isEmpty()) continue
-                    voices += TenraiCharacterVa(
-                        personMalId = personId,
-                        personName = personName,
-                        language = row.optString("language").trim(),
-                        animeTitle = row.optJSONObject("anime")
-                            ?.optString("title")
-                            ?.trim()
-                            ?.takeIf { it.isNotEmpty() },
-                    )
-                }
-            }
-            val nicknames = ArrayList<String>()
-            data.optJSONArray("nicknames")?.let { names ->
-                for (i in 0 until names.length()) {
-                    val nick = names.optString(i).trim()
-                    if (nick.isNotEmpty()) nicknames += nick
-                }
-            }
-            val parsed = TenraiCharacterFull(
-                malId = data.optInt("mal_id", malId),
-                name = data.optString("name").trim().ifEmpty { "Character" },
-                kanji = data.optString("name_kanji").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                imageUrl = data.optJSONObject("images")
-                    ?.optJSONObject("jpg")
-                    ?.optString("image_url")
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() },
-                nicknames = nicknames,
-                favorites = data.optInt("favorites", 0).takeIf { it > 0 },
-                about = data.optString("about").trim()
-                    .takeIf { it.isNotEmpty() && !it.equals("null", true) },
-                animeography = animeography,
-                voices = voices,
-            )
+            val parsed = parseTenraiCharacterFull(data, malId)
             fullCache[malId] = System.currentTimeMillis() to parsed
             parsed
         }
     }
+}
+
+/** Pure parser for a `characters/{id}/full` data object. */
+internal fun parseTenraiCharacterFull(data: JSONObject, fallbackMalId: Int): TenraiCharacterFull {
+    val animeography = ArrayList<TenraiCharacterRole>()
+    data.optJSONArray("anime")?.let { rows ->
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val anime = row.optJSONObject("anime") ?: continue
+            val animeMalId = anime.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
+            val title = anime.optString("title").trim()
+            if (title.isEmpty()) continue
+            animeography += TenraiCharacterRole(
+                animeMalId = animeMalId,
+                animeTitle = title,
+                animeImageUrl = anime.optJSONObject("images")
+                    ?.optJSONObject("jpg")
+                    ?.optString("large_image_url")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
+                role = row.optString("role").trim(),
+            )
+        }
+    }
+    val voices = ArrayList<TenraiCharacterVa>()
+    data.optJSONArray("voices")?.let { rows ->
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val person = row.optJSONObject("person") ?: continue
+            val personId = person.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
+            val personName = person.optString("name").trim()
+            if (personName.isEmpty()) continue
+            voices += TenraiCharacterVa(
+                personMalId = personId,
+                personName = personName,
+                personImageUrl = malHostedImage(
+                    person.optJSONObject("images")?.optJSONObject("jpg")?.optString("image_url"),
+                )?.takeIf { !it.contains("questionmark") },
+                language = row.optString("language").trim(),
+                animeTitle = row.optJSONObject("anime")
+                    ?.optString("title")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
+            )
+        }
+    }
+    val nicknames = ArrayList<String>()
+    data.optJSONArray("nicknames")?.let { names ->
+        for (i in 0 until names.length()) {
+            val nick = names.optString(i).trim()
+            if (nick.isNotEmpty()) nicknames += nick
+        }
+    }
+    return TenraiCharacterFull(
+        malId = data.optInt("mal_id", fallbackMalId),
+        name = data.optString("name").trim().ifEmpty { "Character" },
+        kanji = data.optString("name_kanji").trim()
+            .takeIf { it.isNotEmpty() && !it.equals("null", true) },
+        imageUrl = data.optJSONObject("images")
+            ?.optJSONObject("jpg")
+            ?.optString("image_url")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() },
+        nicknames = nicknames,
+        favorites = data.optInt("favorites", 0).takeIf { it > 0 },
+        about = data.optString("about").trim()
+            .takeIf { it.isNotEmpty() && !it.equals("null", true) },
+        animeography = animeography,
+        voices = voices,
+    )
 }

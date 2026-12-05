@@ -47,3 +47,18 @@ TMDB: title art 7 d (24 h while airing), season episodes as before.
   Rx is never offered. Library rows show MAL rank.
 
 Server-key endpoints (`/bulk`, `/ids`) are not used. Anything that needs them must go through a backend proxy.
+
+## People pages
+
+- **Person (MAL id)**: `people/{id}/full` (7 d) parsed by `parseTenraiPerson`; native name = family + given;
+  `about` is split by `parsePersonAbout` into Details facts and prose; social handles and `website_url` become
+  link-outs (`personLinks`, https only, never streaming). Years, formats and studios come from AniList
+  `mediaByMalIds`; staff works AniList cannot date use up to 4 public `/anime?ids=` batches (25 each), only when
+  the Staff tab opens. Pictures: `people/{id}/pictures` (7 d).
+- **Worked together**: one `/anime/{id}/characters` call for each of the 8 most popular main-role titles (7 d),
+  only while Overview is open. The dub language tag comes from the same calls.
+- **MAL <-> TMDB**: no shared id. `samePerson` merges only when the name key matches AND the birthday or the
+  native name agrees; a name-only match never merges. The answer is kept 7 d (`pmatch{id}`). TMDB person is one
+  call with `combined_credits,external_ids,images`, slimmed and cached on disk 7 d.
+- **Character**: `characters/{id}/full` (7 d) with voice actors per language; the story text is hidden until
+  opened. Library state and "Your history" read the phone's watch history only.

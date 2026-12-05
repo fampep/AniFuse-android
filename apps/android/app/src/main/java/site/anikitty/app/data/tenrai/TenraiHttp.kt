@@ -311,6 +311,7 @@ internal fun tenraiTtlSeconds(path: String, query: String?, finished: Boolean = 
         path.endsWith("/recommendations") -> 3 * TENRAI_TTL_DAY
         path.endsWith("/reviews") -> TENRAI_TTL_DAY
         path.endsWith("/news") || path.endsWith("/stacks") -> 12 * TENRAI_TTL_HOUR
+        (path.contains("/people/") || path.contains("/characters/")) && path.endsWith("/full") -> TENRAI_TTL_WEEK
         finished && path.endsWith("/full") -> TENRAI_TTL_WEEK
         else -> 6 * TENRAI_TTL_HOUR
     }

@@ -357,6 +357,67 @@ class TmdbCatalog(context: Context) {
         return profile
     }
 
+    /**
+     * Full TMDB person: facts, external ids, photos and every credit in one
+     * call. The parsed fields are cached on disk for a week.
+     */
+    fun personFull(id: Int): TmdbPersonFull? {
+        if (id <= 0) return null
+        val index = AnimeListIndex.get(app)
+        val file = java.io.File(app.cacheDir, "tmdb_people/$TMDB_PERSON_CACHE$id.json")
+        if (file.exists() && System.currentTimeMillis() - file.lastModified() <= WEEK_MS) {
+            runCatching { parseTmdbPerson(JSONObject(file.readText())) { tmdb, movie -> index.anilistForTmdb(tmdb, movie) } }
+                .getOrNull()?.let { return it }
+        }
+        val key = apiKey()
+        if (key.isBlank()) return null
+        val body = get(
+            api("person/$id", key, "append_to_response" to "combined_credits,external_ids,images"),
+        ) ?: return null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val parsed = parseTmdbPerson(json) { tmdb, movie -> index.anilistForTmdb(tmdb, movie) } ?: return null
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(slimTmdbPersonBody(json).toString())
+        }
+        return parsed
+    }
+
+    /**
+     * MAL person -> TMDB person, only when certain: the name must match and the
+     * birthday or native name must agree. The answer (or "none") is kept a week.
+     */
+    fun matchMalPerson(
+        malId: Int,
+        malName: String,
+        birthday: String?,
+        nativeName: String?,
+        alternates: List<String>,
+    ): TmdbPersonFull? {
+        if (malId <= 0) return null
+        val memoKey = "pmatch$malId"
+        freshString(memoKey, WEEK_MS)?.toIntOrNull()?.let { known ->
+            return if (known > 0) personFull(known) else null
+        }
+        val key = apiKey()
+        if (key.isBlank()) return null
+        val display = site.anikitty.app.data.tenrai.personDisplayName(malName)
+        val wanted = site.anikitty.app.data.tenrai.personNameKey(malName)
+        val body = get(api("search/person", key, "query" to display)) ?: return null
+        val candidates = parseTmdbPersonSearch(body, cap = 6)
+            .filter { site.anikitty.app.data.tenrai.personNameKey(it.second) == wanted }
+            .take(2)
+        for ((id, _, _) in candidates) {
+            val full = personFull(id) ?: continue
+            if (site.anikitty.app.data.tenrai.samePerson(malName, birthday, nativeName, alternates, full.name, full.birthday, full.alsoKnownAs)) {
+                rememberTimed(memoKey, id.toString())
+                return full
+            }
+        }
+        rememberTimed(memoKey, "0")
+        return null
+    }
+
     private fun mappedDiscover(
         movie: Boolean,
         query: List<Pair<String, String>>,
