@@ -919,7 +919,7 @@ private fun ReplyQuote(name: String, text: String) {
                 .width(2.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(1.dp))
-                .background(Color(0xFF3A3A3A)),
+                .background(Color(0xFF707070)),
         )
         Column(Modifier.padding(start = 8.dp, top = 1.dp, bottom = 1.dp)) {
             Text(name, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

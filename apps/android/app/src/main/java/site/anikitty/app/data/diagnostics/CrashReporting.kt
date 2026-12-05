@@ -85,7 +85,7 @@ internal object CrashReporting {
                 options.dsn = dsn
                 options.release = "anifuse@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
                 options.environment = if (BuildConfig.DEBUG) "debug" else "release"
-                options.isSendDefaultPii = false
+                // Default PII stays off (Sentry default); the deprecated setter is not needed.
                 options.isAttachScreenshot = false
                 options.isAttachViewHierarchy = false
                 options.maxBreadcrumbs = 60

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -544,6 +545,7 @@ internal fun InfoCircleButton(
 ) {
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(44.dp)
             .clip(CircleShape)
             .background(if (active) Color.White else Color.Black.copy(alpha = 0.56f))
@@ -1080,7 +1082,7 @@ internal fun EpisodeThumbRows(
                 if (active && onComments != null) {
                     Box(
                         Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .spacePress { onComments(slide.number) }
                             .semantics { contentDescription = "Episode ${slide.number} comments" },

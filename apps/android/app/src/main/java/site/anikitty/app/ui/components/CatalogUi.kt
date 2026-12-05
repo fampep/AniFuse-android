@@ -337,8 +337,8 @@ fun KittySectionHeading(
                             FittingSubtitle(primary = subtitle.orEmpty(), note = note)
                         }
                     }
-                    if (moreOnSubtitle && openMore != null) {
-                        SeeAllAction(title = title, onMore = openMore)
+                    openMore?.takeIf { moreOnSubtitle }?.let { more ->
+                        SeeAllAction(title = title, onMore = more)
                     }
                 }
             }

@@ -949,7 +949,7 @@ private fun PlayerEpisodeRow(
                     .width(108.dp)
                     .height(61.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF1A1A1A)),
+                    .background(Color(0xFF151515)),
             )
         } else {
             Box(
