@@ -36,6 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +117,9 @@ internal fun YearRecapStory(recap: YearRecap, level: site.anikitty.app.data.acco
     val pages = remember(recap, level) { recapPages(recap, level != null) }
     var index by remember { mutableIntStateOf(0) }
     val reduced = prefersReducedMotion()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier
@@ -148,6 +154,25 @@ internal fun YearRecapStory(recap: YearRecap, level: site.anikitty.app.data.acco
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${recap.year} ON ANIFUSE", style = KittyType.label, color = KittyMono.Ash, modifier = Modifier.weight(1f))
+                    Text(
+                        if (sharing) "Saving…" else "Share",
+                        style = KittyType.chip,
+                        color = KittyMono.Black,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(KittyMono.White)
+                            .spacePress {
+                                if (!sharing) {
+                                    sharing = true
+                                    scope.launch {
+                                        shareRecapCard(context, recap, level)
+                                        sharing = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         "Close",
                         style = KittyType.chip,

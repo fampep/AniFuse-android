@@ -12,7 +12,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import site.anikitty.app.cast.CastHardwareVolume
@@ -27,6 +30,8 @@ import site.anikitty.app.data.pair.parsePairUri
 import site.anikitty.app.R
 import site.anikitty.app.ui.tv.selectsTelevision
 import site.anikitty.app.ui.app.AppRoot
+import site.anikitty.app.ui.app.AppLockScreen
+import site.anikitty.app.data.auth.AppLock
 import site.anikitty.app.ui.player.PipAutoEnter
 import site.anikitty.app.ui.theme.AniKittyTheme
 
@@ -40,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingAccountPair by mutableStateOf<String?>(null)
     private var pendingTitleId by mutableStateOf<Int?>(null)
     private var pendingEpisode by mutableStateOf<Int?>(null)
+    private var appLocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,8 +69,12 @@ class MainActivity : AppCompatActivity() {
         consumeOAuthIntent(intent)
         consumeTitleIntent(intent)
         val app = application as AnikittyApp
+        // Optional app lock (Settings → App lock). A fresh start always asks.
+        appLocked = savedInstanceState == null && AppLock.enabled(this) ||
+            savedInstanceState != null && AppLock.shouldLockOnReturn(this)
         setContent {
             AniKittyTheme {
+                Box(Modifier.fillMaxSize()) {
                 AppRoot(
                     session = app.session,
                     savedPassphrase = app.savedPassphrase,
@@ -97,8 +107,26 @@ class MainActivity : AppCompatActivity() {
                         pendingEpisode = null
                     },
                 )
+                if (appLocked) {
+                    AppLockScreen(onUnlocked = {
+                        AppLock.clearLeft(this@MainActivity)
+                        appLocked = false
+                    })
+                }
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!appLocked && AppLock.shouldLockOnReturn(this)) appLocked = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Rotation is not leaving; PiP keeps playing and locks on the way back.
+        if (!isChangingConfigurations && !appLocked) AppLock.markLeft(this)
     }
 
     override fun onNewIntent(intent: Intent) {

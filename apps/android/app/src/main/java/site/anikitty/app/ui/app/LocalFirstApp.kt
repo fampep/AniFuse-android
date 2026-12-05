@@ -1434,6 +1434,8 @@ fun LocalFirstApp(
                     history = history,
                     onBack = { screen = Screen.Tabs },
                     onOpen = { anime, episode -> openDetail(anime, episode) },
+                    accountApi = accountApi,
+                    accountToken = accountStore?.takeIf { it.signedIn }?.sessionToken,
                 )
                 }
                 DockOverlay(

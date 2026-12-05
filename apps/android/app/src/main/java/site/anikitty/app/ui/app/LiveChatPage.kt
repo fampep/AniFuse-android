@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -118,6 +119,7 @@ internal fun LiveChatPage(
     var selectedMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
     var modTarget by remember { mutableStateOf<StaffTarget?>(null) }
     var cardUser by remember { mutableStateOf<String?>(null) }
+    var showOnline by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val staffRole = rememberLevel()?.staffRole
     var typingJob by remember { mutableStateOf<Job?>(null) }
@@ -538,11 +540,16 @@ internal fun LiveChatPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "ONLINE",
-                    color = palette.muted,
+                    "ONLINE · ${online.size}",
+                    color = palette.text,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, palette.hairline, RoundedCornerShape(999.dp))
+                        .spacePress { showOnline = true }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
                 )
                 online.take(24).forEach { user ->
                     OnlineChip(user, onClick = if (accountApi != null) ({ cardUser = user.username }) else null)
@@ -655,6 +662,16 @@ internal fun LiveChatPage(
                     )
                 }
 
+                if (showOnline) {
+                    OnlineMembersSheet(
+                        users = online.map { it.username to it.avatarUrl },
+                        onPick = if (accountApi != null) ({ name: String ->
+                            showOnline = false
+                            cardUser = name
+                        }) else null,
+                        onDismiss = { showOnline = false },
+                    )
+                }
                 cardUser?.let { name ->
                     if (accountApi != null) {
                         UserCardSheet(

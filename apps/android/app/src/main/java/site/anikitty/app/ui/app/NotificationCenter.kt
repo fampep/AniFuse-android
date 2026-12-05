@@ -210,6 +210,8 @@ internal fun NotificationCenter(
     history: List<WatchHistoryEntity>,
     onBack: () -> Unit,
     onOpen: (AnimeSummary, Int?) -> Unit,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
+    accountToken: String? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
@@ -289,6 +291,18 @@ internal fun NotificationCenter(
                     "Clear",
                     onClick = { persist(read, cleared + visible.map { it.id }) },
                     enabled = canClear,
+                )
+            }
+        }
+        if (accountApi != null) {
+            // Latest team post on top; the full list lives in Settings → Team news.
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                AnnouncementsFeed(
+                    accountApi = accountApi,
+                    token = accountToken,
+                    isAdmin = false,
+                    limit = 1,
+                    header = "TEAM NEWS",
                 )
             }
         }

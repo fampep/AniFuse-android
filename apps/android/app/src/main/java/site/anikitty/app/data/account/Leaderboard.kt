@@ -103,3 +103,15 @@ internal fun levelShareText(l: LevelDto): String = buildString {
     if (l.bestStreak > 1) append(" · best streak ").append(l.bestStreak).append(" days")
     append(" · ").append(l.badges.size).append("/").append(LevelRules.badges.size).append(" badges")
 }
+
+/**
+ * XP you still need to pass the person one place above you, when they are
+ * in the loaded list. Null at #1, off the board, or when they are not loaded.
+ */
+internal fun xpToPass(board: LeaderboardDto): Long? {
+    val rank = board.myRank ?: return null
+    val mine = board.myXp ?: return null
+    if (rank <= 1) return null
+    val above = board.users.firstOrNull { it.rank == rank - 1 } ?: return null
+    return (above.xp - mine + 1).coerceAtLeast(1)
+}

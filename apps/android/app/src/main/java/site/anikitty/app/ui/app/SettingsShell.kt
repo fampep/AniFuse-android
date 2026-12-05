@@ -66,6 +66,9 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
@@ -810,6 +813,19 @@ internal fun SettingsFeed(
     LaunchedEffect(accountStore?.sessionToken) {
         if (accountStore?.signedIn == true) site.anikitty.app.data.account.AccountLevels.syncNow()
     }
+    // Week rank for the level card's leaderboard row, and unread team news.
+    var weekRank by remember { mutableStateOf<String?>(null) }
+    var newsUnread by remember { mutableIntStateOf(0) }
+    LaunchedEffect(accountStore?.sessionToken, page) {
+        val api = accountApi ?: return@LaunchedEffect
+        val token = accountStore?.takeIf { it.signedIn }?.sessionToken
+        if (page != "hub") return@LaunchedEffect
+        if (token != null) {
+            weekRank = runCatching { api.leaderboard("week", token, limit = 1) }.getOrNull()
+                ?.myRank?.takeIf { it > 0 }?.let { "#$it" }
+        }
+        newsUnread = runCatching { api.announcements(token, limit = 1) }.getOrNull()?.unread ?: 0
+    }
     LaunchedEffect(openAccountTick) {
         if (openAccountTick > 0) page = "account"
     }
@@ -982,6 +998,7 @@ internal fun SettingsFeed(
                                 SpaceChip("Account & data", selected = false) { page = "accountdata" }
                                 SpaceChip("Devices", selected = false) { page = "devices" }
                                 SpaceChip("Leaderboard", selected = false) { page = "leaderboard" }
+                                SpaceChip(if (newsUnread > 0) "Team news · $newsUnread" else "Team news", selected = false) { page = "news" }
                                 SpaceChip("Data report", selected = false) { page = "data" }
                                 if (accountStore.signedIn && isStaff(myLevel?.staffRole)) {
                                     SpaceChip("Admin", selected = false) { page = "admin" }
@@ -990,7 +1007,15 @@ internal fun SettingsFeed(
                         }
                         if (accountStore.signedIn) {
                             item(key = "profile-level") {
-                                ProfileLevelCard(myLevel, modifier = Modifier.padding(bottom = 8.dp), onLeaderboard = { page = "leaderboard" })
+                                ProfileLevelCard(
+                                    myLevel,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    onLeaderboard = { page = "leaderboard" },
+                                    rankLabel = weekRank,
+                                    loadXpHistory = accountStore.sessionToken?.takeIf { it.isNotBlank() }?.let { t ->
+                                        suspend { accountApi.xpHistory(t) }
+                                    },
+                                )
                             }
                         }
                         item {
@@ -1091,6 +1116,35 @@ internal fun SettingsFeed(
                                 token = accountStore?.takeIf { it.signedIn }?.sessionToken,
                                 myUsername = accountStore?.takeIf { it.signedIn }?.username,
                                 onBack = { page = "hub" },
+                                myAvatarUrl = accountStore?.takeIf { it.signedIn }?.avatarUrl,
+                                myLevel = myLevel?.level,
+                                myStaffRole = myLevel?.staffRole,
+                            )
+                        }
+                    }
+                }
+                "applock" -> {
+                    item(key = "applock") {
+                        Column {
+                            SpacePageHeader(
+                                title = "App lock",
+                                subtitle = "Ask for your fingerprint, face or screen lock when AniFuse opens.",
+                                onBack = { page = "hub" },
+                                eyebrow = "PRIVACY",
+                            )
+                            AppLockSettings(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                        }
+                    }
+                }
+                "news" -> {
+                    if (accountApi != null) {
+                        item(key = "news") {
+                            AnnouncementsPage(
+                                accountApi = accountApi,
+                                token = accountStore?.takeIf { it.signedIn }?.sessionToken,
+                                isAdmin = accountStore?.signedIn == true && myLevel?.staffRole == "admin",
+                                onBack = { page = "hub" },
+                                onUnreadCleared = { newsUnread = 0 },
                             )
                         }
                     }
@@ -1702,6 +1756,13 @@ private fun SettingsHubBody(
             action = { onOpenSnapshots?.invoke() },
         ),
         HubEntry(
+            group = "Account",
+            icon = Icons.Outlined.Lock,
+            title = "App lock",
+            detail = "Fingerprint, face or screen lock",
+            action = { onOpen("applock") },
+        ),
+        HubEntry(
             group = "Data",
             icon = Icons.Outlined.DeleteOutline,
             title = "Clear cache",
@@ -1714,6 +1775,20 @@ private fun SettingsHubBody(
             title = "Data report",
             detail = "Everything stored · export / restore",
             action = { onOpen("data") },
+        ),
+        HubEntry(
+            group = "Community",
+            icon = Icons.Outlined.EmojiEvents,
+            title = "Leaderboard",
+            detail = "Weekly and all-time XP ranks",
+            action = { onOpen("leaderboard") },
+        ),
+        HubEntry(
+            group = "Community",
+            icon = Icons.Outlined.Campaign,
+            title = "Team news",
+            detail = "Updates and polls from the AniFuse team",
+            action = { onOpen("news") },
         ),
         HubEntry(
             group = "Community",

@@ -830,6 +830,31 @@ class AccountApi(
         parseLeaderboard(getJson("/v1/levels/leaderboard?period=$p&limit=${limit.coerceIn(1, 100)}", token?.takeIf { it.isNotBlank() }))
     }
 
+    /** Team posts, pinned first; with [token] also likes, votes and unread. */
+    suspend fun announcements(token: String?, limit: Int = 30): AnnouncementsDto = withContext(Dispatchers.IO) {
+        parseAnnouncements(getJson("/v1/announcements?limit=${limit.coerceIn(1, 50)}", token?.takeIf { it.isNotBlank() }))
+    }
+
+    suspend fun markAnnouncementsRead(token: String) = withContext(Dispatchers.IO) {
+        postJson("/v1/announcements/read", JSONObject(), token)
+        Unit
+    }
+
+    /** Toggles your like; returns (liked, likes). */
+    suspend fun likeAnnouncement(token: String, id: Long): Pair<Boolean, Int> = withContext(Dispatchers.IO) {
+        val o = postJson("/v1/announcements/$id/like", JSONObject(), token)
+        o.optBoolean("liked") to o.optInt("likes")
+    }
+
+    suspend fun voteAnnouncement(token: String, id: Long, optionId: Long): AnnPollDto? = withContext(Dispatchers.IO) {
+        parseAnnPoll(postJson("/v1/announcements/$id/vote", JSONObject().put("option_id", optionId), token).optJSONObject("poll"))
+    }
+
+    /** Your newest XP awards. */
+    suspend fun xpHistory(token: String, limit: Int = 30): List<XpHistoryDto> = withContext(Dispatchers.IO) {
+        parseXpHistory(getJson("/v1/me/xp/history?limit=${limit.coerceIn(1, 100)}", token))
+    }
+
     /** Someone's public level (level, title, badge count). */
     suspend fun userLevel(username: String): PublicLevelDto = withContext(Dispatchers.IO) {
         parsePublicLevel(getJson("/v1/users/${java.net.URLEncoder.encode(username, "UTF-8")}/level", null))

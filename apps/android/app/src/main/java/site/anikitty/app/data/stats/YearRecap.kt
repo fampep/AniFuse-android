@@ -110,3 +110,13 @@ fun buildYearRecap(
         genres = genreCounts.entries.sortedByDescending { it.value }.take(3).map { it.key to it.value },
     )
 }
+
+/** Big numbers for the shareable recap card: (value, label), only non-zero ones. */
+fun recapCardStats(r: YearRecap): List<Pair<String, String>> = buildList {
+    if (r.hours > 0) add("%,d".format(r.hours) to "hours watched") else if (r.minutes > 0) add("${r.minutes}" to "minutes watched")
+    add("%,d".format(r.episodes) to if (r.episodes == 1) "episode" else "episodes")
+    if (r.titles > 0) add("${r.titles}" to if (r.titles == 1) "title" else "titles")
+    if (r.completed > 0) add("${r.completed}" to "finished")
+    if (r.longestStreak > 1) add("${r.longestStreak}" to "day streak")
+    if (r.activeDays > 0) add("${r.activeDays}" to "active days")
+}.take(6)
