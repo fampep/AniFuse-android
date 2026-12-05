@@ -103,7 +103,9 @@ object TwoDHiveCrypto {
     fun solveCapChallenges(token: String, count: Int, sLen: Int, dLen: Int): List<Int> {
         val n = count.coerceIn(1, 256)
         val solutions = IntArray(n)
-        val pool = Executors.newFixedThreadPool(minOf(4, n))
+        val pool = Executors.newFixedThreadPool(
+            minOf(Runtime.getRuntime().availableProcessors().coerceAtLeast(4), n),
+        )
         try {
             val futures = ArrayList<Future<*>>(n)
             for (idx in 1..n) {

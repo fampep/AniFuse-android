@@ -87,4 +87,28 @@ class TwoDHivePlaybackTest {
         assertEquals("https://cdn.example/a.m3u8", parsed?.url)
         assertFalse(parsed!!.needsVerify)
     }
+
+    @Test
+    fun aDirectFileBeatsTheSessionPlaylist() {
+        val wavy = PlayableSource(url = "https://wavy.babastream.top/stream.m3u8", label = "Wavy")
+        val file = PlayableSource(
+            url = "https://cdn.fbsbx.com/m1/v/ep.mp4.md?oh=1",
+            label = "BabaStream Direct",
+        )
+        assertFalse(twodhiveStableUrl(wavy.url))
+        assertTrue(twodhiveStableUrl(file.url))
+        assertNull(twodhiveTakeSources(emptyList(), elapsedMs = 100, pending = true))
+        assertNull(twodhiveTakeSources(listOf(wavy), elapsedMs = 2_500, pending = true))
+        assertEquals(
+            listOf(wavy.url),
+            twodhiveTakeSources(listOf(wavy), elapsedMs = 6_000, pending = true)?.map { it.url },
+        )
+        assertEquals(
+            listOf(file.url),
+            twodhiveTakeSources(listOf(wavy, file), elapsedMs = 400, pending = true)?.map { it.url },
+        )
+        val guarded = twodhiveParseCfg("""var CFG = {"mal":"1","ep":"1","sub":"sub","guard":true,"cap":"https://cap.example/"};""")
+        assertEquals(true, guarded?.guard)
+        assertNull(twodhivePrimaryHls(guarded!!))
+    }
 }

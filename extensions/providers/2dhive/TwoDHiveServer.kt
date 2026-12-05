@@ -3,10 +3,11 @@
 
 package site.anikitty.app.data.servers
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -69,9 +70,10 @@ class TwoDHiveServer(
         warm(episodeUrl)
         val lastError = AtomicReference(MISSING)
         val gate = Semaphore(4)
-        val opened = coroutineScope {
+        val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val opened = try {
             val jobs = listOf(
-                async {
+                mirrorScope.async {
                     gate.withPermit {
                         runCatching { openBabaStream(malId, episode, type, episodeUrl) }
                             .onFailure { rememberFailure(lastError, it) }
@@ -79,7 +81,7 @@ class TwoDHiveServer(
                             .orEmpty()
                     }
                 },
-                async {
+                mirrorScope.async {
                     gate.withPermit {
                         runCatching { openWavy(malId, episode, type, episodeUrl) }
                             .onFailure { rememberFailure(lastError, it) }
@@ -87,7 +89,7 @@ class TwoDHiveServer(
                             .orEmpty()
                     }
                 },
-                async {
+                mirrorScope.async {
                     gate.withPermit {
                         runCatching { openEpisodeMirrors(malId, episode, type, episodeUrl) }
                             .onFailure { rememberFailure(lastError, it) }
@@ -95,7 +97,7 @@ class TwoDHiveServer(
                             .orEmpty()
                     }
                 },
-                async {
+                mirrorScope.async {
                     if (type != "sub") {
                         emptyList()
                     } else {
@@ -109,7 +111,27 @@ class TwoDHiveServer(
                     }
                 },
             )
-            jobs.awaitAll().flatten()
+            // BabaStream's Cap solve can outlive the race. A finished mirror
+            // has to return before that wait is cancelled.
+            val found = ArrayList<PlayableSource>()
+            val seen = HashSet<Int>()
+            val start = System.currentTimeMillis()
+            var taken: List<PlayableSource>? = null
+            while (taken == null) {
+                for ((index, job) in jobs.withIndex()) {
+                    if (!job.isCompleted || !seen.add(index)) continue
+                    found += runCatching { job.getCompleted() }.getOrDefault(emptyList())
+                }
+                val pending = jobs.any { !it.isCompleted }
+                val elapsed = System.currentTimeMillis() - start
+                taken = twodhiveTakeSources(found, elapsed, pending)
+                if (taken == null) delay(40)
+            }
+            taken
+        } finally {
+            // Detach the Cap solve. Waiting for it here is what made the race
+            // throw away a mirror that had already opened.
+            mirrorScope.cancel()
         }
         val unique = twodhiveDedup(opened)
         if (unique.isEmpty()) error(lastError.get())
@@ -202,9 +224,15 @@ class TwoDHiveServer(
                 }
             }
         }
-        var raw = post("/api/resolve", """{"ts":${System.currentTimeMillis()}}""")
+        // guard means this embed will not hand over a file until Cap verifies.
+        // Skipping the doomed first call keeps the direct file inside the race.
+        var raw = if (cfg.guard) {
+            null
+        } else {
+            post("/api/resolve", """{"ts":${System.currentTimeMillis()}}""")
+        }
         var payload = twodhiveParseResolve(raw)
-        if (payload?.needsVerify == true && !cfg.cap.isNullOrBlank()) {
+        if ((cfg.guard || payload?.needsVerify == true) && !cfg.cap.isNullOrBlank()) {
             val token = capToken(cfg.cap)
             if (!token.isNullOrBlank()) {
                 val verify = post(
@@ -289,6 +317,8 @@ class TwoDHiveServer(
         val page = read(embed, wavyHeaders(episodeUrl)) ?: error(BLOCKED)
         if (providerChallenged(page.code, page.text)) error(BLOCKED)
         if (page.code !in 200..299) error(MISSING)
+        val playlist = read("$WAVY/stream.m3u8", wavyHeaders(embed)) ?: error(MISSING)
+        if (playlist.code !in 200..299 || !playlist.text.contains("#EXTM3U")) error(MISSING)
         return listOf(
             playable(
                 url = "$WAVY/stream.m3u8",
@@ -553,6 +583,7 @@ internal data class TwoDHiveCfg(
     val sid: String?,
     val pk: String?,
     val cap: String?,
+    val guard: Boolean = false,
 )
 
 internal data class TwoDHiveServerRow(
@@ -642,6 +673,7 @@ internal fun twodhiveParseCfg(html: String): TwoDHiveCfg? {
         sid = json.optString("sid").takeIf { it.isNotBlank() },
         pk = json.optString("pk").takeIf { it.isNotBlank() },
         cap = json.optString("cap").takeIf { it.isNotBlank() },
+        guard = json.optBoolean("guard"),
     )
 }
 
@@ -796,6 +828,38 @@ internal fun twodhiveHtmlUnescape(raw: String): String =
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("\\/", "/")
+
+/**
+ * A direct file or a normal playlist can be played later. Wavy's
+ * `/stream.m3u8` only stays on this episode until the next page visit.
+ */
+internal fun twodhiveStableUrl(url: String): Boolean {
+    val path = url.substringBefore('?').substringBefore('#').lowercase()
+    if (path.endsWith("/stream.m3u8")) return false
+    return path.endsWith(".mp4") ||
+        path.contains(".mp4.") ||
+        path.endsWith(".m3u8") ||
+        path.contains(".m3u8")
+}
+
+/**
+ * Null means keep waiting. A direct file returns immediately. A session
+ * playlist is kept only once the stable mirrors have had a head start, or
+ * when nothing else is still running.
+ */
+internal fun twodhiveTakeSources(
+    found: List<PlayableSource>,
+    elapsedMs: Long,
+    pending: Boolean,
+): List<PlayableSource>? {
+    val stable = found.filter { twodhiveStableUrl(it.url) }
+    if (stable.isNotEmpty()) return stable
+    // The session playlist dies when the next episode opens Wavy. Give the
+    // direct file the race budget before falling back to it.
+    if (found.isNotEmpty() && (!pending || elapsedMs >= 6_000L)) return found
+    if (!pending || elapsedMs >= 6_500L) return emptyList()
+    return null
+}
 
 internal fun twodhiveDedup(sources: List<PlayableSource>): List<PlayableSource> {
     val seen = LinkedHashSet<String>()
