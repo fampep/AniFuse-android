@@ -3,6 +3,11 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Share
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -105,7 +110,7 @@ internal fun YearRecapCard(
                 )
                 Text("Your year so far, one page at a time.", style = KittyType.meta, color = KittyMono.Silver)
             }
-            MonoWhitePill("Play") { open = true }
+            MonoWhitePill("Play", icon = Icons.Outlined.PlayArrow) { open = true }
         }
     }
     if (open) YearRecapStory(r, rememberLevel(), onClose = { open = false })
@@ -154,10 +159,8 @@ internal fun YearRecapStory(recap: YearRecap, level: site.anikitty.app.data.acco
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${recap.year} ON ANIFUSE", style = KittyType.label, color = KittyMono.Ash, modifier = Modifier.weight(1f))
-                    Text(
-                        if (sharing) "Saving…" else "Share",
-                        style = KittyType.chip,
-                        color = KittyMono.Black,
+                    IconTextAction(
+                        Icons.Outlined.Share,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(KittyMono.White)
@@ -171,18 +174,30 @@ internal fun YearRecapStory(recap: YearRecap, level: site.anikitty.app.data.acco
                                 }
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        tint = KittyMono.Black,
+                    ) {
+                        Text(
+                            if (sharing) "Saving…" else "Share",
+                            style = KittyType.chip,
+                            color = KittyMono.Black
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Close",
-                        style = KittyType.chip,
-                        color = KittyMono.White,
+                    IconTextAction(
+                        Icons.Outlined.Close,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
                             .spacePress(onClose)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                        tint = KittyMono.White,
+                    ) {
+                        Text(
+                            "Close",
+                            style = KittyType.chip,
+                            color = KittyMono.White
+                        )
+                    }
                 }
                 AnimatedContent(
                     targetState = index,

@@ -3,6 +3,25 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -116,7 +135,7 @@ private fun StaffField(value: String, onValueChange: (String) -> Unit, placehold
 }
 
 @Composable
-private fun SmallPill(label: String, onClick: () -> Unit, filled: Boolean = false, enabled: Boolean = true) {
+private fun SmallPill(label: String, onClick: () -> Unit, filled: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null) {
     Box(
         Modifier
             .heightIn(min = 36.dp)
@@ -127,15 +146,18 @@ private fun SmallPill(label: String, onClick: () -> Unit, filled: Boolean = fals
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = KittyType.chip,
-            color = when {
-                !enabled -> KittyMono.Ash
-                filled -> KittyMono.Black
-                else -> KittyMono.White
-            },
-        )
+        val tint = when {
+            !enabled -> KittyMono.Ash
+            filled -> KittyMono.Black
+            else -> KittyMono.White
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = KittyType.chip, color = tint)
+        }
     }
 }
 
@@ -147,8 +169,8 @@ private fun ConfirmDialog(title: String, body: String, confirm: String, onConfir
         containerColor = KittyMono.Coal,
         title = { Text(title, color = KittyMono.White, fontWeight = FontWeight.Bold) },
         text = { Text(body, color = KittyMono.Silver) },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = KittyMono.White) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = KittyMono.Silver) } },
+        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { ButtonLeadingIcon(Icons.Outlined.Check); Text(confirm, color = KittyMono.White) } },
+        dismissButton = { TextButton(onClick = onDismiss) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Cancel", color = KittyMono.Silver) } },
     )
 }
 
@@ -202,6 +224,7 @@ internal fun StaffActionSheet(
                     if (target.commentId != null) "Hide this comment" else "Hide this message",
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
+                    icon = Icons.Outlined.VisibilityOff,
                 ) {
                     act("Hidden") {
                         accountApi.staffDelete(token, hidePath + "?reason=" + java.net.URLEncoder.encode(reason.trim(), "UTF-8"))
@@ -215,17 +238,17 @@ internal fun StaffActionSheet(
                 TIMEOUT_PRESETS.forEach { (minutes, label) ->
                     SmallPill(label, enabled = !busy, onClick = {
                         act("Timed out for $label") { accountApi.staffPost(token, "$userPath/timeout", why().put("minutes", minutes)) }
-                    })
+                    }, icon = Icons.Outlined.Timer)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallPill("Warn", enabled = !busy && reason.isNotBlank(), onClick = {
                     act("Warning sent") { accountApi.staffPost(token, "$userPath/warn", why()) }
-                })
-                SmallPill("Ban", enabled = !busy && reason.isNotBlank(), onClick = { confirmBan = true })
+                }, icon = Icons.Outlined.WarningAmber)
+                SmallPill("Ban", enabled = !busy && reason.isNotBlank(), onClick = { confirmBan = true }, icon = Icons.Outlined.Block)
                 SmallPill("Lift timeout / ban", enabled = !busy, onClick = {
                     act("Lifted") { accountApi.staffPost(token, "$userPath/lift", why()) }
-                })
+                }, icon = Icons.Outlined.LockOpen)
             }
             if (reason.isBlank()) {
                 Text("Warn and ban need a reason.", style = KittyType.meta, color = KittyMono.Ash)
@@ -520,7 +543,7 @@ private fun UserDetail(
     }
     val why = { JSONObject().put("reason", reason.trim()) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SmallPill("← All users", onClick = onBack)
+        SmallPill("All users", onClick = onBack, icon = Icons.AutoMirrored.Outlined.ArrowBack)
         MonoCard {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -559,21 +582,21 @@ private fun UserDetail(
                 TIMEOUT_PRESETS.forEach { (minutes, label) ->
                     SmallPill("Time out $label", enabled = !busy && !staffTarget, onClick = {
                         act("Timed out for $label") { accountApi.staffPost(token, "$path/timeout", why().put("minutes", minutes)) }
-                    })
+                    }, icon = Icons.Outlined.Timer)
                 }
                 SmallPill("Warn", enabled = !busy && !staffTarget && reason.isNotBlank(), onClick = {
                     act("Warning sent") { accountApi.staffPost(token, "$path/warn", why()) }
-                })
+                }, icon = Icons.Outlined.WarningAmber)
                 SmallPill("Ban", enabled = !busy && !staffTarget && reason.isNotBlank(), onClick = {
                     confirm = PendingConfirm(
                         title = "Ban ${u.username}?",
                         body = "Posting, chat, rooms and profile edits stop until lifted.",
                         action = { accountApi.staffPost(token, "$path/ban", why()) },
                     )
-                })
+                }, icon = Icons.Outlined.Block)
                 SmallPill("Lift timeout / ban", filled = true, enabled = !busy && (detail.standing.limited), onClick = {
                     act("Lifted") { accountApi.staffPost(token, "$path/lift", why()) }
-                })
+                }, icon = Icons.Outlined.LockOpen)
             }
         }
         if (admin) {
@@ -583,14 +606,14 @@ private fun UserDetail(
                     val delta = xpText.toLongOrNull()
                     SmallPill("Apply XP", enabled = !busy && delta != null && delta != 0L && reason.isNotBlank(), onClick = {
                         act("XP changed") { accountApi.staffPost(token, "$path/xp", why().put("delta", delta ?: 0L)) }
-                    })
+                    }, icon = Icons.Outlined.Bolt)
                     SmallPill("Reset XP", enabled = !busy && reason.isNotBlank(), onClick = {
                         confirm = PendingConfirm(
                             title = "Reset ${u.username}'s XP?",
                             body = "XP goes to 0 and level badges are removed. Activity counts stay.",
                             action = { accountApi.staffPost(token, "$path/xp", why().put("reset", true)) },
                         )
-                    })
+                    }, icon = Icons.Outlined.RestartAlt)
                     // Moderator only: the admin role is fixed to one account on the server.
                     if ("admin" !in detail.roles) {
                         val has = "moderator" in detail.roles
@@ -600,7 +623,7 @@ private fun UserDetail(
                                 body = "Moderators can warn, time out, ban and hide posts.",
                                 action = { accountApi.staffPost(token, "$path/roles", why().put("role", "moderator").put("grant", !has)) },
                             )
-                        })
+                        }, icon = if (has) Icons.Outlined.PersonRemove else Icons.Outlined.PersonAdd)
                     }
                 }
                 Text("XP changes need a reason and are written to the XP ledger and the audit log.", style = KittyType.meta, color = KittyMono.Ash)
@@ -637,7 +660,7 @@ private fun UserDetail(
                     }
                     if (!m.hidden) SmallPill("Hide", enabled = !busy, onClick = {
                         act("Message hidden") { accountApi.staffDelete(token, "/v1/admin/chat/${m.id}") }
-                    })
+                    }, icon = Icons.Outlined.VisibilityOff)
                 }
             }
         }
@@ -670,7 +693,7 @@ private fun StaffCommentRow(c: StaffCommentDto, busy: Boolean, onToggle: (hide: 
             )
         }
         Spacer(Modifier.width(8.dp))
-        SmallPill(if (c.hidden) "Restore" else "Hide", enabled = !busy, onClick = { onToggle(!c.hidden) })
+        SmallPill(if (c.hidden) "Restore" else "Hide", enabled = !busy, onClick = { onToggle(!c.hidden) }, icon = if (c.hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff)
     }
 }
 
@@ -805,7 +828,7 @@ internal fun AdminPage(accountApi: AccountApi, token: String, myRole: String?, o
                                 SmallPill("Open @${c.username ?: uid}", onClick = {
                                     tab = "Users"
                                     openUser = uid
-                                })
+                                }, icon = Icons.Outlined.Person)
                             }
                         }
                     }

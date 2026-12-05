@@ -3,6 +3,10 @@
 
 package site.anikitty.app.ui.app
 
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -222,15 +226,20 @@ internal fun AccountDevicesCard(
                             fontSize = 11.sp,
                         )
                     }
-                    Text(
-                        "Sign out",
-                        color = palette.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    IconTextAction(
+                        Icons.AutoMirrored.Outlined.Logout,
                         modifier = Modifier
                             .clickable(enabled = !busy) { revoke(session) }
                             .padding(start = 10.dp, top = 2.dp),
-                    )
+                        tint = palette.accent,
+                    ) {
+                        Text(
+                            "Sign out",
+                            color = palette.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -242,6 +251,7 @@ internal fun AccountDevicesCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
             ) {
+                ButtonLeadingIcon(Icons.AutoMirrored.Outlined.Logout)
                 Text("Sign out all other devices", fontWeight = FontWeight.Bold)
             }
         }
@@ -253,6 +263,7 @@ internal fun AccountDevicesCard(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.muted),
         ) {
+            ButtonLeadingIcon(Icons.AutoMirrored.Outlined.Logout)
             Text("Sign out this device", fontWeight = FontWeight.SemiBold)
         }
 

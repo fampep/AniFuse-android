@@ -3,6 +3,10 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -197,15 +201,15 @@ internal fun UserCardSheet(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (onMention != null) {
-                                MonoWhitePill("Mention") {
+                                MonoWhitePill("Mention", icon = Icons.Outlined.AlternateEmail) {
                                     onMention()
                                     onDismiss()
                                 }
                             }
                             if (onModerate != null && p.id > 0) {
-                                MonoOutlinePill("Moderate") { onModerate(p.id) }
+                                MonoOutlinePill("Moderate", icon = Icons.Outlined.Shield) { onModerate(p.id) }
                             }
-                            MonoOutlinePill("Share") {
+                            MonoOutlinePill("Share", icon = Icons.Outlined.Share) {
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, profileShareText(p.username, level?.level ?: p.level, p.staffRole ?: level?.staffRole))

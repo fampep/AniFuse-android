@@ -3,6 +3,14 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Sync
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -204,6 +212,7 @@ internal fun HistoryFeed(
                             shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.Sync)
                             Text("Sync", fontWeight = FontWeight.Bold)
                         }
                     }
@@ -239,6 +248,7 @@ internal fun HistoryFeed(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
+                        ButtonLeadingIcon(Icons.Outlined.DoneAll)
                         Text(
                             if (allPicked) "Clear" else "All",
                             fontSize = 12.sp,
@@ -258,6 +268,7 @@ internal fun HistoryFeed(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
+                        ButtonLeadingIcon(Icons.Outlined.CheckCircle)
                         Text("Watched", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     TextButton(
@@ -275,6 +286,7 @@ internal fun HistoryFeed(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
+                        ButtonLeadingIcon(Icons.Outlined.Delete)
                         Text(
                             if (confirmRemove) "Confirm" else "Remove",
                             fontSize = 12.sp,
@@ -288,6 +300,7 @@ internal fun HistoryFeed(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
+                        ButtonLeadingIcon(Icons.Outlined.Check)
                         Text("Done", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -468,6 +481,7 @@ internal fun HistoryFeed(
                             border = BorderStroke(1.dp, KittyOutlineSoft),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMuted),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.DeleteSweep)
                             Text(
                                 if (confirmClear) "Confirm clear" else "Clear local",
                                 fontWeight = FontWeight.SemiBold,

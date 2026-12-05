@@ -3,6 +3,10 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import site.anikitty.app.ui.components.IconTextAction
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -49,6 +53,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -2372,7 +2377,7 @@ internal fun TitleStage(
             }
             if (personFailed && profile == null) {
                 Spacer(Modifier.height(KittySpace.md))
-                SpaceChip(label = "Try again", selected = false, onClick = { personAttempt++ })
+                SpaceChip(label = "Try again", selected = false, icon = Icons.Outlined.Refresh, onClick = { personAttempt++ })
             }
             profile?.bio?.let { bio ->
                 Text(
@@ -2721,16 +2726,22 @@ private fun Synopsis(text: String) {
             },
         )
         if (canExpand || open) {
-            Text(
-                if (open) "Show less" else "Read more",
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp,
+            IconTextAction(
+                if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 40.dp)
                     .padding(top = 6.dp)
                     .spacePress { open = !open },
-            )
+                tint = palette.text,
+                trailing = true,
+            ) {
+                Text(
+                    if (open) "Show less" else "Read more",
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp
+                )
+            }
         }
     }
 }
@@ -4858,13 +4869,19 @@ private fun TenraiReviewList(
                             )
                             review.url?.let { url ->
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Read on MAL ›",
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
+                                IconTextAction(
+                                    Icons.AutoMirrored.Outlined.OpenInNew,
                                     modifier = Modifier.spacePress { onOpen(url) },
-                                )
+                                    tint = palette.accent,
+                                    trailing = true,
+                                ) {
+                                    Text(
+                                        "Read on MAL",
+                                        color = palette.accent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
                         }
                     }

@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SwapHoriz
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -210,12 +213,8 @@ internal fun PlayerErrorCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    if (retryInSeconds != null) "Retry now" else "Retry",
-                    color = Color.Black,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
+                IconTextAction(
+                    Icons.Outlined.Refresh,
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(retryFocus)
@@ -224,14 +223,19 @@ internal fun PlayerErrorCard(
                         .background(Color.White)
                         .clickable(onClick = onRetry)
                         .padding(horizontal = 16.dp, vertical = 13.dp),
-                )
-                Text(
-                    "Try another server",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    tint = Color.Black,
+                    center = true,
+                ) {
+                    Text(
+                        if (retryInSeconds != null) "Retry now" else "Retry",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                IconTextAction(
+                    Icons.Outlined.SwapHoriz,
                     modifier = Modifier
                         .weight(1f)
                         .playerFocusCue(shape)
@@ -239,7 +243,18 @@ internal fun PlayerErrorCard(
                         .border(1.dp, Color.White.copy(alpha = 0.6f), shape)
                         .clickable(onClick = onChangeSource)
                         .padding(horizontal = 16.dp, vertical = 13.dp),
-                )
+                    tint = Color.White,
+                    center = true,
+                ) {
+                    Text(
+                        "Try another server",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

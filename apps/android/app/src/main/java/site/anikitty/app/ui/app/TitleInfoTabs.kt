@@ -3,6 +3,8 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.ExpandMore
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -614,16 +616,22 @@ internal fun InfoStoryline(text: String, maxLines: Int, onReadMore: (() -> Unit)
             modifier = Modifier.padding(horizontal = KittySpace.md),
         )
         if (overflows && onReadMore != null) {
-            Text(
-                "Read more",
-                style = KittyType.cardTitle,
-                color = palette.text,
+            IconTextAction(
+                Icons.Outlined.ExpandMore,
                 modifier = Modifier
                     .padding(start = KittySpace.sm, top = KittySpace.xs)
                     .clip(InfoPillShape)
                     .spacePress(onReadMore)
                     .padding(horizontal = KittySpace.sm, vertical = KittySpace.sm),
-            )
+                tint = palette.text,
+                trailing = true,
+            ) {
+                Text(
+                    "Read more",
+                    style = KittyType.cardTitle,
+                    color = palette.text
+                )
+            }
         }
     }
 }

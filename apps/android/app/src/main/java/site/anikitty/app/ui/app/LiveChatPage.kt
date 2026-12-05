@@ -3,6 +3,16 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
@@ -575,15 +585,20 @@ internal fun LiveChatPage(
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                    Text(
-                        "Open profile",
-                        color = palette.accent,
-                        fontWeight = FontWeight.Bold,
+                    IconTextAction(
+                        Icons.Outlined.Person,
                         modifier = Modifier
                             .padding(top = 18.dp)
                             .spacePress(onOpenAccount)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                        tint = palette.accent,
+                    ) {
+                        Text(
+                            "Open profile",
+                            color = palette.accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
             else -> {
@@ -639,15 +654,20 @@ internal fun LiveChatPage(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            "Reconnect",
-                            color = palette.accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                        IconTextAction(
+                            Icons.Outlined.Refresh,
                             modifier = Modifier
                                 .spacePress { retryTick++ }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
+                            tint = palette.accent,
+                        ) {
+                            Text(
+                                "Reconnect",
+                                color = palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
 
@@ -727,14 +747,19 @@ internal fun LiveChatPage(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                "Cancel",
-                                color = palette.faint,
-                                fontSize = 10.sp,
+                            IconTextAction(
+                                Icons.Outlined.Close,
                                 modifier = Modifier
                                     .spacePress { selectedMessage = null }
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
+                                tint = palette.faint,
+                            ) {
+                                Text(
+                                    "Cancel",
+                                    color = palette.faint,
+                                    fontSize = 10.sp
+                                )
+                            }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -753,11 +778,8 @@ internal fun LiveChatPage(
                                         .padding(horizontal = 6.dp, vertical = 3.dp),
                                 )
                             }
-                            Text(
-                                "Reply",
-                                color = palette.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                            IconTextAction(
+                                Icons.AutoMirrored.Outlined.Reply,
                                 modifier = Modifier
                                     .weight(1f)
                                     .spacePress {
@@ -766,13 +788,18 @@ internal fun LiveChatPage(
                                         selectedMessage = null
                                     }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                            if (target.body.isNotBlank()) {
+                                tint = palette.accent,
+                            ) {
                                 Text(
-                                    "Copy",
-                                    color = palette.text,
+                                    "Reply",
+                                    color = palette.accent,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            if (target.body.isNotBlank()) {
+                                IconTextAction(
+                                    Icons.Outlined.ContentCopy,
                                     modifier = Modifier
                                         .spacePress {
                                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(target.body))
@@ -780,35 +807,53 @@ internal fun LiveChatPage(
                                             selectedMessage = null
                                         }
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                    tint = palette.text,
+                                ) {
+                                    Text(
+                                        "Copy",
+                                        color = palette.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                             if (accountApi != null && target.username.isNotBlank()) {
-                                Text(
-                                    "Profile",
-                                    color = palette.text,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                IconTextAction(
+                                    Icons.Outlined.Person,
                                     modifier = Modifier
                                         .spacePress {
                                             cardUser = target.username
                                             selectedMessage = null
                                         }
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                    tint = palette.text,
+                                ) {
+                                    Text(
+                                        "Profile",
+                                        color = palette.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                             if (isStaff(staffRole) && target.userId != accountStore?.userId && target.id > 0) {
-                                Text(
-                                    "Moderate",
-                                    color = palette.text,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                IconTextAction(
+                                    Icons.Outlined.Shield,
                                     modifier = Modifier
                                         .spacePress {
                                             modTarget = StaffTarget(target.userId, target.username, chatId = target.id)
                                             selectedMessage = null
                                         }
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                    tint = palette.text,
+                                ) {
+                                    Text(
+                                        "Moderate",
+                                        color = palette.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -871,26 +916,36 @@ internal fun LiveChatPage(
                         },
                     )
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            "GIF",
-                            color = palette.muted,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                        IconTextAction(
+                            Icons.Outlined.Gif,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .spacePress { gifOpen = true }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                        Text(
-                            "Send",
-                            color = if (draft.isBlank()) palette.muted else palette.accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            tint = palette.muted,
+                        ) {
+                            Text(
+                                "GIF",
+                                color = palette.muted,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        }
+                        IconTextAction(
+                            Icons.AutoMirrored.Outlined.Send,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .spacePress { send() }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                            tint = if (draft.isBlank()) palette.muted else palette.accent,
+                        ) {
+                            Text(
+                                "Send",
+                                color = if (draft.isBlank()) palette.muted else palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
                         if (draft.isNotEmpty()) {
                             Text(
                                 "${draft.length}/500",

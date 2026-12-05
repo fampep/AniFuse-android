@@ -45,6 +45,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
@@ -140,6 +149,23 @@ private data class SearchPick(
 }
 
 private data class ActiveSearchChip(val label: String, val clear: () -> Unit)
+
+private data class QuickBrowse(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val pick: SearchPick,
+)
+
+/** Quick browse chips on the empty search page. */
+private val SearchQuickBrowse = listOf(
+    QuickBrowse("Trending", Icons.AutoMirrored.Outlined.TrendingUp, SearchPick(sort = "TRENDING_DESC")),
+    QuickBrowse("Top rated", Icons.Outlined.StarOutline, SearchPick(sort = "SCORE_DESC")),
+    QuickBrowse("Airing now", Icons.Outlined.LiveTv, SearchPick(status = "RELEASING")),
+    QuickBrowse("Movies", Icons.Outlined.Movie, SearchPick(format = "MOVIE")),
+    QuickBrowse("Action", Icons.Outlined.Bolt, SearchPick(genres = setOf("Action"))),
+    QuickBrowse("Romance", Icons.Outlined.FavoriteBorder, SearchPick(genres = setOf("Romance"))),
+    QuickBrowse("Comedy", Icons.Outlined.SentimentSatisfied, SearchPick(genres = setOf("Comedy"))),
+)
 
 internal const val SEARCH_RECENTS_PREFS = "anikitty_search"
 internal const val SEARCH_RECENTS_KEY = "recent"
@@ -442,13 +468,33 @@ fun SearchFeed(
                         SpaceChip(
                             label = "Voice actors",
                             selected = false,
+                            icon = Icons.Outlined.RecordVoiceOver,
                             onClick = onOpenPeopleSearch,
                         )
                         SpaceChip(
                             label = "Charts",
                             selected = false,
+                            icon = Icons.Outlined.BarChart,
                             onClick = onOpenCharts,
                         )
+                    }
+                    if (query.isBlank() && !pick.on()) {
+                        // One tap into a ready-made browse: sort, format, status or a genre.
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SearchQuickBrowse.forEach { quick ->
+                                SpaceChip(
+                                    label = quick.label,
+                                    selected = false,
+                                    icon = quick.icon,
+                                    onClick = { update(quick.pick) },
+                                )
+                            }
+                        }
                     }
                     if (suggestions.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))

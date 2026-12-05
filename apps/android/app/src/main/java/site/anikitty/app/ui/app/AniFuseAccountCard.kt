@@ -3,6 +3,10 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Close
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -207,9 +211,8 @@ internal fun AniFuseAccountCard(
                             }
                             .padding(vertical = 12.dp),
                     )
-                    Text(
-                        "Sign out",
-                        color = palette.muted,
+                    IconTextAction(
+                        Icons.AutoMirrored.Outlined.Logout,
                         modifier = Modifier
                             .spacePress {
                                 if (busy) return@spacePress
@@ -224,17 +227,28 @@ internal fun AniFuseAccountCard(
                                 }
                             }
                             .padding(vertical = 12.dp),
-                    )
+                        tint = palette.muted,
+                    ) {
+                        Text(
+                            "Sign out",
+                            color = palette.muted
+                        )
+                    }
                 }
-                Text(
-                    if (editing) "Close profile editor" else "Edit avatar, banner & bio",
-                    color = palette.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                IconTextAction(
+                    Icons.Outlined.Close,
                     modifier = Modifier
                         .spacePress { editing = !editing }
                         .padding(vertical = 4.dp),
-                )
+                    tint = palette.accent,
+                ) {
+                    Text(
+                        if (editing) "Close profile editor" else "Edit avatar, banner & bio",
+                        color = palette.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 if (editing) {
                     AccountProfileEditor(
                         accountApi = accountApi,

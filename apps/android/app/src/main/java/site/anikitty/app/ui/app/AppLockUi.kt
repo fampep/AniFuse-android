@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.LockOpen
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -123,7 +124,7 @@ internal fun AppLockScreen(onUnlocked: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
-            MonoWhitePill("Unlock", modifier = Modifier.width(200.dp)) { ask() }
+            MonoWhitePill("Unlock", modifier = Modifier.width(200.dp), icon = Icons.Outlined.LockOpen) { ask() }
         }
     }
 }

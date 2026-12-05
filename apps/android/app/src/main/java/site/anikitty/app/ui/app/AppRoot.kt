@@ -3,6 +3,13 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlayArrow
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -341,9 +348,9 @@ private fun PairNotice(
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = KittyAccent, contentColor = KittyOnAccent),
-            ) { Text(confirm) }
+            ) { ButtonLeadingIcon(Icons.Outlined.Check); Text(confirm) }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onDismiss) { Text("Not now") }
+            OutlinedButton(onClick = onDismiss) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Not now") }
         }
     }
 }
@@ -470,6 +477,7 @@ private fun LoginScreen(
                         contentColor = KittyOnAccent,
                     ),
                 ) {
+                    ButtonLeadingIcon(Icons.AutoMirrored.Outlined.Login)
                     Text("Sign in with AniList", fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -482,6 +490,7 @@ private fun LoginScreen(
                     border = androidx.compose.foundation.BorderStroke(1.dp, KittyOutlineSoft),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyText),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.PlayArrow)
                     Text("Try demo", fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -596,6 +605,7 @@ private fun WelcomeOverlay(television: Boolean, onDismiss: () -> Unit) {
                     contentColor = KittyOnAccent,
                 ),
             ) {
+                ButtonLeadingIcon(Icons.AutoMirrored.Outlined.ArrowForward)
                 Text(if (danish) "Lad os" else "Let's go", fontWeight = FontWeight.Bold)
             }
         }

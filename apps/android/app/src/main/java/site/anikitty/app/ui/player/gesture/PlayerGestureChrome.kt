@@ -71,7 +71,7 @@ internal fun PlayerGestureHint(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "Tap the picture to show controls\nDouble-tap left or right to seek 10s",
+            "Tap the picture to show controls\nDouble-tap left or right to seek 10s\nHold the centre for 2×, swipe the edges for light and volume\nPinch to zoom, drag sideways to seek",
             color = Color.White.copy(alpha = 0.78f),
             fontSize = 13.sp,
             lineHeight = 20.sp,
@@ -144,5 +144,46 @@ internal fun sleepLabel(choice: Int): String = when (choice) {
 internal fun speedLabel(speed: Float): String = when {
     kotlin.math.abs(speed - 1f) < 0.01f -> "1×"
     speed == speed.toInt().toFloat() -> "${speed.toInt()}×"
-    else -> String.format(java.util.Locale.US, "%.2g×", speed)
+    // Two decimals, trailing zeros trimmed: 1.25×, 1.5×, 0.75× (not "1.3×").
+    else -> String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.') + "×"
+}
+
+/** Speed presets in the speed sheet. */
+internal val PLAYER_SPEED_PRESETS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+
+internal const val PLAYER_SPEED_MIN = 0.25f
+internal const val PLAYER_SPEED_MAX = 3f
+
+/** One fine step (±0.05×) from [speed], snapped to the 0.05 grid and clamped. */
+internal fun stepSpeed(speed: Float, up: Boolean): Float {
+    val grid = kotlin.math.round(speed * 20f) / 20f
+    val next = if (up) grid + 0.05f else grid - 0.05f
+    return snapSpeed(next)
+}
+
+/** Clamp to the supported range and snap to 0.05× so labels stay clean. */
+internal fun snapSpeed(speed: Float): Float =
+    (kotlin.math.round(speed.coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX) * 20f) / 20f)
+        .coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX)
+
+/** Plain words for the speed readout. */
+internal fun speedMood(speed: Float): String = when {
+    kotlin.math.abs(speed - 1f) < 0.01f -> "Normal"
+    speed < 1f -> "Slower"
+    speed <= 2f -> "Faster"
+    else -> "Rewatch pace"
+}
+
+/**
+ * Pinch on the fullscreen stage: spread to zoom-fill, squeeze back to fit.
+ * Small finger jitter (under 12%) keeps the current mode.
+ */
+internal fun pinchResizeMode(current: Int, startSpan: Float, endSpan: Float): Int {
+    if (startSpan <= 0f || endSpan <= 0f) return current
+    val ratio = endSpan / startSpan
+    return when {
+        ratio > 1.12f -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        ratio < 0.88f -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+        else -> current
+    }
 }

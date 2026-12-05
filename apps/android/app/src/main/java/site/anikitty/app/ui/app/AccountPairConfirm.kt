@@ -3,6 +3,11 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,20 +124,20 @@ internal fun AccountPairConfirm(
                     onClick = onDone,
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = KittyMono.White, contentColor = KittyMono.Black),
-                ) { Text("Close", fontWeight = FontWeight.SemiBold) }
+                ) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Close", fontWeight = FontWeight.SemiBold) }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { decide(true) },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = KittyMono.White, contentColor = KittyMono.Black),
-                    ) { Text(if (busy) "Approving…" else "Approve", fontWeight = FontWeight.SemiBold) }
+                    ) { ButtonLeadingIcon(Icons.Outlined.Check); Text(if (busy) "Approving…" else "Approve", fontWeight = FontWeight.SemiBold) }
                     OutlinedButton(
                         onClick = { decide(false) },
                         shape = RoundedCornerShape(50),
                         border = androidx.compose.foundation.BorderStroke(1.dp, KittyMono.Line),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.White),
-                    ) { Text("Deny") }
+                    ) { ButtonLeadingIcon(Icons.Outlined.Block); Text("Deny") }
                 }
             }
         }

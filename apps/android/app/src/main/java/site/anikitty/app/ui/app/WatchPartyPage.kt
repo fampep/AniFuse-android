@@ -3,6 +3,14 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -182,7 +190,7 @@ internal fun WatchPartyPage(
                     }
                     val anilistId = room?.partyAnilistId?.toInt()
                     if (anilistId != null && anilistId > 0) {
-                        MonoOutlinePill("Open EP $episode") { onWatch(anilistId, episode) }
+                        MonoOutlinePill("Open EP $episode", icon = Icons.Outlined.PlayArrow) { onWatch(anilistId, episode) }
                     }
                     MonoHairline(Modifier.padding(top = 4.dp))
                 }
@@ -241,7 +249,7 @@ internal fun WatchPartyPage(
                 )
             }
             if (draft.isNotBlank()) {
-                MonoOutlinePill("Send") {
+                MonoOutlinePill("Send", icon = Icons.AutoMirrored.Outlined.Send) {
                     onSendText(draft.trim())
                     draft = ""
                 }
@@ -253,6 +261,7 @@ internal fun WatchPartyPage(
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             onClick = onInvite,
+            icon = Icons.Outlined.PersonAdd,
         )
     }
 }
@@ -294,10 +303,10 @@ private fun HostControls(
     onNext: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MonoOutlinePill("−10s", onClick = onBack10)
-        MonoOutlinePill(if (playing) "Pause" else "Play", onClick = onPlayPause)
-        MonoOutlinePill("+10s", onClick = onFwd10)
-        MonoOutlinePill("Next EP", onClick = onNext)
+        MonoOutlinePill("−10s", onClick = onBack10, icon = Icons.Outlined.Replay10)
+        MonoOutlinePill(if (playing) "Pause" else "Play", onClick = onPlayPause, icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow)
+        MonoOutlinePill("+10s", onClick = onFwd10, icon = Icons.Outlined.Forward10)
+        MonoOutlinePill("Next EP", onClick = onNext, icon = Icons.Outlined.SkipNext)
     }
 }
 

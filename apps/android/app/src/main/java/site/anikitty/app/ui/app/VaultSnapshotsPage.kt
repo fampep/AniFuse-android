@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Restore
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -179,18 +182,23 @@ private fun SnapshotRow(
                 fontSize = 11.sp,
             )
         }
-        Text(
-            if (busy) "Restoring…" else "Restore",
-            color = if (busy) palette.faint else palette.accent,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+        IconTextAction(
+            Icons.Outlined.Restore,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(palette.accent.copy(alpha = 0.10f))
                 .border(0.6.dp, palette.accent.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
                 .clickable(enabled = !busy, onClick = onRestore)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-        )
+            tint = if (busy) palette.faint else palette.accent,
+        ) {
+            Text(
+                if (busy) "Restoring…" else "Restore",
+                color = if (busy) palette.faint else palette.accent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+        }
     }
 }
 

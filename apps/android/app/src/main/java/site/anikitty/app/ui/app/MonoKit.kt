@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -58,6 +61,7 @@ internal fun MonoWhitePill(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     Box(
@@ -68,17 +72,23 @@ internal fun MonoWhitePill(
             .spacePress { if (enabled) onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = KittyType.body,
-            color = if (enabled) KittyMono.Black else KittyMono.Ash,
-            textAlign = TextAlign.Center,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = if (enabled) KittyMono.Black else KittyMono.Ash, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                label,
+                style = KittyType.body,
+                color = if (enabled) KittyMono.Black else KittyMono.Ash,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
 @Composable
-internal fun MonoOutlinePill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun MonoOutlinePill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     Box(
         modifier = modifier
             .height(40.dp)
@@ -88,7 +98,13 @@ internal fun MonoOutlinePill(label: String, modifier: Modifier = Modifier, onCli
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = KittyType.chip, color = KittyMono.White)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = KittyType.chip, color = KittyMono.White)
+        }
     }
 }
 

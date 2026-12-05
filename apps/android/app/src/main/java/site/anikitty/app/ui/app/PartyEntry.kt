@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Close
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -140,7 +143,7 @@ internal fun StartPartyDialog(
                 }
             }
         }
-        MonoOutlinePill("Cancel", onClick = onDismiss)
+        MonoOutlinePill("Cancel", onClick = onDismiss, icon = Icons.Outlined.Close)
     }
 }
 
@@ -178,7 +181,7 @@ internal fun JoinPartyDialog(
         }
         error?.let { Text(it, style = KittyType.meta, color = KittyMono.Silver) }
         val roomId = partyRoomIdFromCode(code)
-        MonoWhitePill("Join", modifier = Modifier.fillMaxWidth(), enabled = roomId != null) {
+        MonoWhitePill("Join", modifier = Modifier.fillMaxWidth(), enabled = roomId != null, icon = Icons.AutoMirrored.Outlined.Login) {
             if (roomId != null) onJoin(roomId) { error = it }
         }
     }

@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Refresh
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -480,16 +483,22 @@ internal fun HomeTrendingReels(
                 modifier = Modifier.weight(1f),
             )
             if (onViewAll != null) {
-                Text(
-                    "View all",
-                    color = palette.text.copy(alpha = 0.72f),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                IconTextAction(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
                         .spacePress(onViewAll)
                         .padding(horizontal = 4.dp, vertical = 8.dp),
-                )
+                    tint = palette.text.copy(alpha = 0.72f),
+                    trailing = true,
+                ) {
+                    Text(
+                        "View all",
+                        color = palette.text.copy(alpha = 0.72f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
             }
         }
         LazyRow(
@@ -615,17 +624,23 @@ internal fun HomeBlock(
                 modifier = Modifier.weight(1f).sectionHeading(),
             )
             if (onMore != null) {
-                Text(
-                    "View all",
-                    color = Color(0xFFA1A1A1),
-                    fontSize = 12.sp,
+                IconTextAction(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
                         .semantics { contentDescription = "View all $title" }
                         .spacePress(onMore)
                         .wrapContentHeight(Alignment.CenterVertically)
                         .padding(start = 12.dp),
-                )
+                    tint = Color(0xFFA1A1A1),
+                    trailing = true,
+                ) {
+                    Text(
+                        "View all",
+                        color = Color(0xFFA1A1A1),
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -1408,15 +1423,20 @@ internal fun HomeLatestEpisodes(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (onRetry != null) {
-                    Text(
-                        "Retry",
-                        color = palette.text,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                    IconTextAction(
+                        Icons.Outlined.Refresh,
                         modifier = Modifier
                             .spacePress(onRetry)
                             .padding(vertical = 6.dp),
-                    )
+                        tint = palette.text,
+                    ) {
+                        Text(
+                            "Retry",
+                            color = palette.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
         } else if (active.isEmpty()) {

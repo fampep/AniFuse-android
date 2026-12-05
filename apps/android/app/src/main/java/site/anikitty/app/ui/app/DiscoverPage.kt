@@ -3,6 +3,11 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.RestartAlt
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -572,15 +577,20 @@ fun DiscoverFeed(
                             )
                             if (applied.active()) {
                                 Spacer(Modifier.weight(1f))
-                                Text(
-                                    "Clear",
-                                    color = palette.muted,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
+                                IconTextAction(
+                                    Icons.Outlined.Close,
                                     modifier = Modifier
                                         .spacePress { apply(DiscoverFilter()) }
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                                )
+                                    tint = palette.muted,
+                                ) {
+                                    Text(
+                                        "Clear",
+                                        color = palette.muted,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                }
                             }
                         }
                         if (applied.active()) {
@@ -835,16 +845,22 @@ private fun TenraiSeasonRail(
                 )
             }
             if (onMore != null) {
-                Text(
-                    "See all",
-                    color = palette.muted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
+                IconTextAction(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .spacePress(onMore)
                         .padding(start = 8.dp),
-                )
+                    tint = palette.muted,
+                    trailing = true,
+                ) {
+                    Text(
+                        "See all",
+                        color = palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1100,9 +1116,11 @@ private fun DiscoverFilterSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TextButton(onClick = onReset, modifier = Modifier.weight(1f)) {
+                ButtonLeadingIcon(Icons.Outlined.RestartAlt)
                 Text("Reset", color = palette.text)
             }
             TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                ButtonLeadingIcon(Icons.Outlined.Close)
                 Text("Dismiss", color = palette.muted)
             }
             androidx.compose.material3.Button(

@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +95,7 @@ internal fun AccountDataPage(
                         style = KittyType.meta,
                         color = KittyMono.Silver,
                     )
-                    MonoOutlinePill("Try again") { reload++ }
+                    MonoOutlinePill("Try again", icon = Icons.Outlined.Refresh) { reload++ }
                 }
             }
             else -> KittyShimmerBox(
@@ -121,7 +124,7 @@ internal fun AccountDataPage(
                     Text("Sign in to keep a vault on the server.", style = KittyType.meta, color = KittyMono.Ash)
                 }
                 Spacer(Modifier.height(8.dp))
-                MonoWhitePill("Export my data", modifier = Modifier.fillMaxWidth(), onClick = onExport)
+                MonoWhitePill("Export my data", modifier = Modifier.fillMaxWidth(), onClick = onExport, icon = Icons.Outlined.FileDownload)
             }
         }
         Spacer(Modifier.height(24.dp))

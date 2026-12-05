@@ -3,6 +3,11 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
@@ -210,6 +215,7 @@ internal fun AccountGateScreen(
                         formOpen = true
                         status = null
                     },
+                    leadingIcon = Icons.Outlined.Email,
                 )
             } else {
                 val cardShape = RoundedCornerShape(KittyRadius.sheet)
@@ -267,6 +273,7 @@ internal fun AccountGateScreen(
                         primary = true,
                         onClick = { submit() },
                         inset = false,
+                        leadingIcon = Icons.AutoMirrored.Outlined.Login,
                     )
                     Text(
                         if (modeCreate) "Already have an account? Sign in" else "Need an account? Create one",
@@ -291,10 +298,8 @@ internal fun AccountGateScreen(
                         )
                     }
                 }
-                Text(
-                    "Back",
-                    color = palette.muted,
-                    fontSize = 14.sp,
+                IconTextAction(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
                     modifier = Modifier
                         .padding(top = 12.dp)
                         .spacePress {
@@ -302,7 +307,14 @@ internal fun AccountGateScreen(
                             status = null
                         }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+                    tint = palette.muted,
+                ) {
+                    Text(
+                        "Back",
+                        color = palette.muted,
+                        fontSize = 14.sp
+                    )
+                }
             }
             Spacer(Modifier.height(32.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

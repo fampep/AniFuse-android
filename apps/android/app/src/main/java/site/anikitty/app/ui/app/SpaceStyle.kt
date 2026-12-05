@@ -437,6 +437,7 @@ fun SpaceCard(
 fun SpaceChip(
     label: String,
     selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
@@ -445,12 +446,7 @@ fun SpaceChip(
         tween(KittyMotion.duration(180)),
         label = "chipText",
     )
-    Text(
-        text = label,
-        color = text,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-        fontSize = 13.sp,
-        letterSpacing = 0.1.sp,
+    Row(
         modifier = Modifier
             .defaultMinSize(minHeight = 42.dp)
             .then(
@@ -464,6 +460,19 @@ fun SpaceChip(
                 },
             )
             .spacePress(onClick)
-            .padding(horizontal = 15.dp, vertical = 9.dp),
-    )
+            .padding(start = if (icon != null) 12.dp else 15.dp, end = 15.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = label,
+            color = text,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 13.sp,
+            letterSpacing = 0.1.sp,
+        )
+    }
 }

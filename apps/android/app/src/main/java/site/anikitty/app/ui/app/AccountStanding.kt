@@ -3,6 +3,8 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +60,7 @@ internal fun StandingNotice(accountApi: AccountApi?, token: String?, modifier: M
             if (body.isNotBlank()) Text(body, color = KittyMono.Silver, fontSize = 13.sp, lineHeight = 18.sp)
         }
         if (s.warnings.any { !it.seen }) {
-            MonoOutlinePill("Got it") {
+            MonoOutlinePill("Got it", icon = Icons.Outlined.Check) {
                 scope.launch {
                     runCatching { accountApi.markWarningsSeen(token) }
                     standing = s.copy(warnings = s.warnings.map { it.copy(seen = true) })

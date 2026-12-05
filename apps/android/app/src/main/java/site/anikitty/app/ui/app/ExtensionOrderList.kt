@@ -3,6 +3,13 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.Delete
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -355,15 +362,20 @@ internal fun ExtensionOrderRow(
                         )
                     }
                     if (onUninstall != null) {
-                        Text(
-                            "Uninstall",
-                            color = KittyMono.Ash,
-                            fontSize = 12.sp,
+                        IconTextAction(
+                            Icons.Outlined.Delete,
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .spacePress(onUninstall)
                                 .padding(vertical = 4.dp),
-                        )
+                            tint = KittyMono.Ash,
+                        ) {
+                            Text(
+                                "Uninstall",
+                                color = KittyMono.Ash,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }
@@ -527,21 +539,33 @@ internal fun AddExtensionPill(onClick: () -> Unit, modifier: Modifier = Modifier
             .background(KittyMono.White),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Add extension", color = KittyMono.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Add, contentDescription = null, tint = KittyMono.Black, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Add extension", color = KittyMono.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        }
     }
 }
 
 /** Quiet text action under the pill. */
 @Composable
-internal fun ExtensionTextAction(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        color = KittyMono.Silver,
-        fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
+internal fun ExtensionTextAction(label: String, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(
         modifier = Modifier
             .spacePress(onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            label,
+            color = KittyMono.Silver,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
+        )
+    }
 }
 

@@ -4,6 +4,40 @@
 package site.anikitty.app.ui.player
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Bedtime
@@ -12,7 +46,7 @@ import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureInPicture
-import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -30,6 +64,8 @@ internal fun PlayerSettingsRoot(
     audioValue: String,
     volumeBoost: Int,
     autoSkip: Boolean,
+    autoSkipCredits: Boolean,
+    autoNext: Boolean,
     subLabel: String,
     showEpisodes: Boolean,
     episode: Int,
@@ -40,6 +76,8 @@ internal fun PlayerSettingsRoot(
     castBlocks: Boolean,
     menuActions: PlayerMenuActions,
     onAutoSkip: (Boolean) -> Unit,
+    onAutoSkipCredits: (Boolean) -> Unit,
+    onAutoNext: (Boolean) -> Unit,
     onOpenSources: () -> Unit,
     onOpenQuality: () -> Unit,
 ) {
@@ -47,7 +85,7 @@ internal fun PlayerSettingsRoot(
     PlayerMenuRow(
         label = "Play Speed",
         value = speedValue,
-        icon = Icons.Outlined.PlayCircle,
+        icon = Icons.Outlined.Speed,
         showChevron = true,
         onClick = { menuActions.openPage(PlayerMenuPage.Speed) },
     )
@@ -80,11 +118,25 @@ internal fun PlayerSettingsRoot(
         onClick = { menuActions.openPage(PlayerMenuPage.Volume) },
     )
     PlayerMenuRow(
-        label = "Auto-skip intros & outros",
-        icon = Icons.Outlined.SkipNext,
+        label = "Auto-skip intros",
+        icon = Icons.Outlined.FastForward,
         selected = autoSkip,
         onClick = { onAutoSkip(!autoSkip) },
     )
+    PlayerMenuRow(
+        label = "Auto-skip credits",
+        icon = Icons.Outlined.SkipNext,
+        selected = autoSkipCredits,
+        onClick = { onAutoSkipCredits(!autoSkipCredits) },
+    )
+    if (showEpisodes) {
+        PlayerMenuRow(
+            label = "Autoplay next episode",
+            icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
+            selected = autoNext,
+            onClick = { onAutoNext(!autoNext) },
+        )
+    }
     PlayerMenuSectionLabel("Captions")
     PlayerMenuRow(
         label = "Subtitles & style",
@@ -150,6 +202,7 @@ internal fun PlayerSettingsRoot(
     PlayerMenuSectionLabel("Help")
     PlayerMenuRow(
         label = "Report a problem",
+        icon = Icons.Outlined.Flag,
         showChevron = true,
         onClick = menuActions.report,
     )
@@ -162,13 +215,13 @@ internal fun PlayerSpeedPage(
     onSpeed: (Float) -> Unit,
     onResize: (Int) -> Unit,
 ) {
-    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate ->
-        PlayerMenuRow(
-            label = if (abs(rate - 1f) < 0.01f) "1.0x" else speedLabel(rate),
-            selected = abs(playbackSpeed - rate) < 0.01f,
-            onClick = { onSpeed(rate) },
-        )
-    }
+    PlayerSpeedReadout(playbackSpeed = playbackSpeed, onSpeed = onSpeed)
+    PlayerMenuSectionLabel("Presets")
+    GlassResolutionChipRow(
+        options = PLAYER_SPEED_PRESETS.map { it.toString() to speedLabel(it) },
+        selectedId = PLAYER_SPEED_PRESETS.firstOrNull { abs(it - playbackSpeed) < 0.01f }?.toString() ?: "",
+        onSelect = { id -> id.toFloatOrNull()?.let(onSpeed) },
+    )
     PlayerMenuSectionLabel("Display")
     listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
@@ -177,8 +230,114 @@ internal fun PlayerSpeedPage(
     ).forEach { (mode, label) ->
         PlayerMenuRow(
             label = label,
+            icon = Icons.Outlined.AspectRatio,
             selected = resizeMode == mode,
             onClick = { onResize(mode) },
+        )
+    }
+}
+
+/** Big speed readout with fine −/+ steps and a slider (0.25× to 3×). */
+@Composable
+private fun PlayerSpeedReadout(
+    playbackSpeed: Float,
+    onSpeed: (Float) -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SpeedStepButton(
+                icon = Icons.Outlined.Remove,
+                description = "Slower",
+                enabled = playbackSpeed > PLAYER_SPEED_MIN + 0.001f,
+                onClick = { onSpeed(stepSpeed(playbackSpeed, up = false)) },
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    speedLabel(playbackSpeed),
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 28.sp,
+                    letterSpacing = (-0.5).sp,
+                )
+                Text(
+                    speedMood(playbackSpeed).uppercase(),
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp,
+                )
+            }
+            SpeedStepButton(
+                icon = Icons.Outlined.Add,
+                description = "Faster",
+                enabled = playbackSpeed < PLAYER_SPEED_MAX - 0.001f,
+                onClick = { onSpeed(stepSpeed(playbackSpeed, up = true)) },
+            )
+        }
+        Slider(
+            value = playbackSpeed.coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX),
+            onValueChange = { onSpeed(snapSpeed(it)) },
+            valueRange = PLAYER_SPEED_MIN..PLAYER_SPEED_MAX,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White,
+                inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (abs(playbackSpeed - 1f) >= 0.01f) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White)
+                    .clickable(role = Role.Button) { onSpeed(1f) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.RestartAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Reset to 1×", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedStepButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.32f else 0.12f), CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (enabled) 1f else 0.32f),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -302,4 +461,12 @@ internal fun PlayerSleepPage(
             onClick = { onSelect(value) },
         )
     }
+}
+
+/** Whether a skip marker of [kind] should jump on its own. Recaps always do. */
+internal fun autoSkipFor(kind: String, intros: Boolean, credits: Boolean): Boolean = when (kind) {
+    "recap" -> true
+    "intro" -> intros
+    "credits", "preview" -> credits
+    else -> false
 }

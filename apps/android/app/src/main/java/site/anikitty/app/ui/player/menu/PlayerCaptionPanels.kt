@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RestartAlt
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -258,17 +261,22 @@ internal fun SubtitleSizePanel(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            "Reset to default",
-            color = Color.White.copy(alpha = 0.75f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+        IconTextAction(
+            Icons.Outlined.RestartAlt,
             modifier = Modifier
                 .playerFocusCue(RoundedCornerShape(999.dp))
                 .clip(RoundedCornerShape(999.dp))
                 .clickable { onChange(SubStyle()) }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+            tint = Color.White.copy(alpha = 0.75f),
+        ) {
+            Text(
+                "Reset to default",
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
         Spacer(Modifier.height(8.dp))
     }
 }

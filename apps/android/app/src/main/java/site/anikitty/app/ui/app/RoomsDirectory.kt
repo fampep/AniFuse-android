@@ -3,6 +3,10 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.Login
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -181,8 +185,8 @@ internal fun RoomsDirectory(
         if (signedIn && (onStartParty != null || onJoinParty != null)) {
             item("party") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    onStartParty?.let { MonoOutlinePill("Start a watch party", onClick = it) }
-                    onJoinParty?.let { MonoOutlinePill("Join a party", onClick = it) }
+                    onStartParty?.let { MonoOutlinePill("Start a watch party", onClick = it, icon = Icons.Outlined.Add) }
+                    onJoinParty?.let { MonoOutlinePill("Join a party", onClick = it, icon = Icons.Outlined.Groups) }
                 }
             }
         }
@@ -328,18 +332,23 @@ private fun LiveNowCard(room: RoomSummary, artworkUrl: String?, onJoin: () -> Un
                     OnlineCount(room.online)
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    "Join",
-                    color = Color.White,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
+                IconTextAction(
+                    Icons.AutoMirrored.Outlined.Login,
                     modifier = Modifier
                         .spacePress(onJoin)
                         .clip(RoundedCornerShape(999.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
                         .background(KittyMono.Black.copy(alpha = 0.5f))
                         .padding(horizontal = 16.dp, vertical = 5.dp),
-                )
+                    tint = Color.White,
+                ) {
+                    Text(
+                        "Join",
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp
+                    )
+                }
             }
         }
     }

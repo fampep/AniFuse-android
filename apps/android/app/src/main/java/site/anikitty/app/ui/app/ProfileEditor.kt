@@ -3,6 +3,14 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material.icons.outlined.Image
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -141,24 +149,34 @@ internal fun AccountProfileEditor(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Avatar", color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "Choose GIF",
-                        color = palette.accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    IconTextAction(
+                        Icons.Outlined.Gif,
                         modifier = Modifier
                             .clickable { picker = "avatar" }
                             .padding(vertical = 8.dp, horizontal = 2.dp),
-                    )
-                    if (avatarDraft.isNotBlank()) {
+                        tint = palette.accent,
+                    ) {
                         Text(
-                            "Clear",
-                            color = palette.muted,
+                            "Choose GIF",
+                            color = palette.accent,
                             fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (avatarDraft.isNotBlank()) {
+                        IconTextAction(
+                            Icons.Outlined.Close,
                             modifier = Modifier
                                 .clickable { avatarDraft = "" }
                                 .padding(vertical = 8.dp, horizontal = 10.dp),
-                        )
+                            tint = palette.muted,
+                        ) {
+                            Text(
+                                "Clear",
+                                color = palette.muted,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 }
             }
@@ -185,24 +203,34 @@ internal fun AccountProfileEditor(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "Choose banner GIF",
-                color = palette.accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+            IconTextAction(
+                Icons.Outlined.Image,
                 modifier = Modifier
                     .clickable { picker = "banner" }
                     .padding(vertical = 8.dp),
-            )
-            if (bannerDraft.isNotBlank()) {
+                tint = palette.accent,
+            ) {
                 Text(
-                    "Clear",
-                    color = palette.muted,
+                    "Choose banner GIF",
+                    color = palette.accent,
                     fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (bannerDraft.isNotBlank()) {
+                IconTextAction(
+                    Icons.Outlined.Close,
                     modifier = Modifier
                         .clickable { bannerDraft = "" }
                         .padding(vertical = 8.dp),
-                )
+                    tint = palette.muted,
+                ) {
+                    Text(
+                        "Clear",
+                        color = palette.muted,
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
 
@@ -233,12 +261,13 @@ internal fun AccountProfileEditor(
                     contentColor = palette.onAccent,
                 ),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.Check)
                 Text(if (busy) "Saving…" else "Save profile", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = onClose,
                 shape = RoundedCornerShape(12.dp),
-            ) { Text("Done") }
+            ) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Done") }
         }
         status?.let { Text(it, color = palette.muted, fontSize = 12.sp) }
     }
@@ -302,12 +331,17 @@ private fun GifPickerDialog(
                     fontSize = 15.sp,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    "Close",
-                    color = palette.muted,
-                    fontSize = 13.sp,
+                IconTextAction(
+                    Icons.Outlined.Close,
                     modifier = Modifier.clickable(onClick = onDismiss).padding(6.dp),
-                )
+                    tint = palette.muted,
+                ) {
+                    Text(
+                        "Close",
+                        color = palette.muted,
+                        fontSize = 13.sp
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +369,7 @@ private fun GifPickerDialog(
                         containerColor = palette.accent,
                         contentColor = palette.onAccent,
                     ),
-                ) { Text("Search", fontWeight = FontWeight.Bold) }
+                ) { ButtonLeadingIcon(Icons.Outlined.Search); Text("Search", fontWeight = FontWeight.Bold) }
             }
 
             when {

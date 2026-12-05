@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1265,16 +1268,22 @@ private fun ContinueBlock(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
             )
-            Text(
-                "See all",
-                color = palette.muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
+            IconTextAction(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .spacePress(onSeeAll)
                     .padding(start = 12.dp),
-            )
+                tint = palette.muted,
+                trailing = true,
+            ) {
+                Text(
+                    "See all",
+                    color = palette.muted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+            }
         }
         if (selection.active) {
             LazyRow(
@@ -1979,18 +1988,23 @@ private fun WatchSelectBar(
                     modifier = Modifier.padding(start = 6.dp, end = 2.dp),
                 )
                 LibraryMoveTargets.forEach { (status, label) ->
-                    Text(
-                        text = label,
-                        color = if (ready) palette.text else palette.faint,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                    IconTextAction(
+                        Icons.AutoMirrored.Outlined.DriveFileMove,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 36.dp)
                             .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
                             .then(if (ready) Modifier.spacePress { onMove(status) } else Modifier)
                             .semantics { contentDescription = "Move selected to $label" }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
+                        tint = if (ready) palette.text else palette.faint,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (ready) palette.text else palette.faint,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }

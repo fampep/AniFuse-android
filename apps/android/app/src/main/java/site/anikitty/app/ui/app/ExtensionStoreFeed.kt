@@ -3,6 +3,15 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Update
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
@@ -693,6 +702,7 @@ fun ExtensionStoreFeed(
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
+                        ButtonLeadingIcon(Icons.Outlined.Update)
                         Text(
                             if (busy) "Updating…" else "Update all",
                             fontWeight = FontWeight.Bold,
@@ -916,6 +926,7 @@ fun ExtensionStoreFeed(
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.Update)
                             Text(
                                 if (busy && busyId == listing.id) "Updating…" else "Update",
                                 fontWeight = FontWeight.Bold,
@@ -940,6 +951,7 @@ fun ExtensionStoreFeed(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.accent),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.CheckCircle)
                             Text("Selected", fontWeight = FontWeight.Bold)
                         }
                         StoreCardRole.Deprecated -> Text(
@@ -966,6 +978,7 @@ fun ExtensionStoreFeed(
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.AutoMirrored.Outlined.OpenInNew)
                             Text("Open site", fontWeight = FontWeight.Bold)
                         }
                         else -> Button(
@@ -1001,6 +1014,7 @@ fun ExtensionStoreFeed(
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.AddCircleOutline)
                             Text(
                                 when {
                                     busy && busyId == listing.id -> "Installing…"
@@ -1023,6 +1037,7 @@ fun ExtensionStoreFeed(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.Code)
                             Text("Source", color = palette.muted, fontSize = 12.sp)
                         }
                     }
@@ -1035,6 +1050,7 @@ fun ExtensionStoreFeed(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.Language)
                             Text("Site", color = palette.muted, fontSize = 12.sp)
                         }
                     }
@@ -1047,6 +1063,7 @@ fun ExtensionStoreFeed(
                             enabled = !busy,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.Delete)
                             Text("Remove", color = palette.faint, fontSize = 12.sp)
                         }
                     }
@@ -1140,6 +1157,7 @@ fun ExtensionStoreFeed(
                                 contentColor = palette.onAccent,
                             ),
                         ) {
+                            ButtonLeadingIcon(Icons.Outlined.FileDownload)
                             Text(
                                 if (busyId == "github") "Installing…" else "Install",
                                 fontWeight = FontWeight.Bold,
@@ -1163,6 +1181,7 @@ fun ExtensionStoreFeed(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                ButtonLeadingIcon(Icons.AutoMirrored.Outlined.OpenInNew)
                 Text(
                     "Submit an extension",
                     color = palette.muted,

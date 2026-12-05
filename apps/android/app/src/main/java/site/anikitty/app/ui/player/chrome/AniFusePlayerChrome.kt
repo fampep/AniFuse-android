@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -446,7 +447,7 @@ internal fun AniFusePlayerChrome(
                 }
                 Spacer(Modifier.weight(1f))
                 if (showEpisodes) {
-                    DockPill("Episodes", onClick = onEpisodes)
+                    DockPill("Episodes", onClick = onEpisodes, icon = Icons.Outlined.VideoLibrary)
                 }
                 if (showNext) {
                     DockPill(
@@ -494,15 +495,18 @@ private fun FlatCenterIcon(
 }
 
 @Composable
-private fun DockPill(label: String, onClick: () -> Unit, trailing: ImageVector? = null) {
+private fun DockPill(label: String, onClick: () -> Unit, trailing: ImageVector? = null, icon: ImageVector? = null) {
     Row(
         modifier = Modifier
             .spacePress(onClick = onClick)
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-            .padding(start = 16.dp, end = if (trailing != null) 10.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = if (icon != null) 12.dp else 16.dp, end = if (trailing != null) 10.dp else 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+        }
         Text(label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
         if (trailing != null) {
             Icon(trailing, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(20.dp))

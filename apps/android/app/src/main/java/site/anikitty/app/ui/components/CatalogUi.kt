@@ -3,6 +3,8 @@
 
 package site.anikitty.app.ui.components
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -350,17 +352,23 @@ fun KittySectionHeading(
 @Composable
 private fun SeeAllAction(title: String, onMore: () -> Unit) {
     // AniList-style "View all" link: quiet, right-aligned, springs on press.
-    Text(
-        "View all",
-        color = LocalKittyPalette.current.muted,
-        style = site.anikitty.app.ui.theme.KittyType.chip,
+    IconTextAction(
+        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clearAndSetSemantics { contentDescription = "View all $title" }
             .spacePress(onMore)
             .wrapContentHeight(Alignment.CenterVertically)
             .padding(start = 12.dp),
-    )
+        tint = LocalKittyPalette.current.muted,
+        trailing = true,
+    ) {
+        Text(
+            "View all",
+            color = LocalKittyPalette.current.muted,
+            style = site.anikitty.app.ui.theme.KittyType.chip
+        )
+    }
 }
 
 /**

@@ -3,6 +3,22 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.Alarm
+import site.anikitty.app.ui.components.IconTextAction
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.RestartAlt
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import site.anikitty.app.ui.components.KittySwitch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -261,6 +277,7 @@ internal fun LookSettings(
                 contentColor = palette.onAccent,
             ),
         ) {
+            ButtonLeadingIcon(Icons.Outlined.FileUpload)
             Text("Export watch progress", fontWeight = FontWeight.Bold)
         }
         OutlinedButton(
@@ -270,6 +287,7 @@ internal fun LookSettings(
             border = BorderStroke(1.dp, palette.hairline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
         ) {
+            ButtonLeadingIcon(Icons.Outlined.FileDownload)
             Text("Import watch progress", fontWeight = FontWeight.Bold)
         }
         Text(
@@ -993,15 +1011,15 @@ internal fun SettingsFeed(
                                     .padding(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SpaceChip("AniList", selected = false) { page = "account" }
-                                SpaceChip("Security", selected = false) { page = "security" }
-                                SpaceChip("Account & data", selected = false) { page = "accountdata" }
-                                SpaceChip("Devices", selected = false) { page = "devices" }
-                                SpaceChip("Leaderboard", selected = false) { page = "leaderboard" }
-                                SpaceChip(if (newsUnread > 0) "Team news · $newsUnread" else "Team news", selected = false) { page = "news" }
-                                SpaceChip("Data report", selected = false) { page = "data" }
+                                SpaceChip("AniList", selected = false, icon = Icons.Outlined.Sync) { page = "account" }
+                                SpaceChip("Security", selected = false, icon = Icons.Outlined.Security) { page = "security" }
+                                SpaceChip("Account & data", selected = false, icon = Icons.Outlined.Storage) { page = "accountdata" }
+                                SpaceChip("Devices", selected = false, icon = Icons.Outlined.Devices) { page = "devices" }
+                                SpaceChip("Leaderboard", selected = false, icon = Icons.Outlined.EmojiEvents) { page = "leaderboard" }
+                                SpaceChip(if (newsUnread > 0) "Team news · $newsUnread" else "Team news", selected = false, icon = Icons.Outlined.Campaign) { page = "news" }
+                                SpaceChip("Data report", selected = false, icon = Icons.Outlined.Assessment) { page = "data" }
                                 if (accountStore.signedIn && isStaff(myLevel?.staffRole)) {
-                                    SpaceChip("Admin", selected = false) { page = "admin" }
+                                    SpaceChip("Admin", selected = false, icon = Icons.Outlined.AdminPanelSettings) { page = "admin" }
                                 }
                             }
                         }
@@ -1061,7 +1079,7 @@ internal fun SettingsFeed(
                             playerSummary = run {
                                 val prefs = context.getSharedPreferences("anikitty_player", 0)
                                 val next = prefs.getBoolean("auto_next", true)
-                                val speed = prefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f)
+                                val speed = prefs.getFloat("playback_speed", 1f).coerceIn(0.25f, 3f)
                                 val cap = prefs.getInt("quality_ceiling", 0)
                                 listOf(
                                     if (next) "Autoplay on" else "Autoplay off",
@@ -1420,12 +1438,12 @@ internal fun SettingsFeed(
                         ) {
                             AddExtensionPill(onClick = onOpenStore)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ExtensionTextAction("Enable all") {
+                                ExtensionTextAction("Enable all", icon = Icons.Outlined.DoneAll) {
                                     catalog.extensions.enableAll()
                                     extensionStatus = "All live sites and extensions enabled"
                                 }
                                 if (customOrder) {
-                                    ExtensionTextAction("Reset order") {
+                                    ExtensionTextAction("Reset order", icon = Icons.Outlined.RestartAlt) {
                                         catalog.extensions.resetOrder()
                                         dragIds = null
                                         extensionStatus = "Lookup order is back to the default"
@@ -2192,7 +2210,7 @@ private fun AnifuseApiSettingsCard(
                         containerColor = palette.accent,
                         contentColor = palette.onAccent,
                     ),
-                ) { Text("Save", fontWeight = FontWeight.Bold) }
+                ) { ButtonLeadingIcon(Icons.Outlined.Check); Text("Save", fontWeight = FontWeight.Bold) }
                 if (store.isCustom) {
                     OutlinedButton(
                         onClick = {
@@ -2202,7 +2220,7 @@ private fun AnifuseApiSettingsCard(
                             note = "Back to the hosted demo API."
                         },
                         shape = RoundedCornerShape(12.dp),
-                    ) { Text("Use demo API") }
+                    ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Use demo API") }
                 }
             }
         }
@@ -2229,7 +2247,7 @@ private fun AnifuseApiSettingsCard(
                         containerColor = palette.surface.copy(),
                         contentColor = palette.text,
                     ),
-                ) { Text(if (testing) "Testing…" else "Test") }
+                ) { ButtonLeadingIcon(Icons.Outlined.NetworkCheck); Text(if (testing) "Testing…" else "Test") }
             }
         }
         SpaceCard(onClick = onOpenProviders) {
@@ -2307,10 +2325,8 @@ private fun AiringAlertsCard() {
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (enabled && !site.anikitty.app.data.alerts.AiringAlarms.canExact(context)) {
-                    Text(
-                        "Allow exact timing",
-                        color = palette.text,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    IconTextAction(
+                        Icons.Outlined.Alarm,
                         modifier = Modifier
                             .padding(top = 6.dp)
                             .spacePress {
@@ -2323,7 +2339,14 @@ private fun AiringAlertsCard() {
                                     )
                                 }
                             },
-                    )
+                        tint = palette.text,
+                    ) {
+                        Text(
+                            "Allow exact timing",
+                            color = palette.text,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
                 }
                 note?.let { message ->
                     Text(
@@ -2431,7 +2454,7 @@ private fun PlayerSettingsCard() {
     val watchPrefs = remember { context.getSharedPreferences("anikitty_watch", 0) }
     var autoNext by remember { mutableStateOf(playerPrefs.getBoolean("auto_next", true)) }
     var autoSkip by remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
-    var speed by remember { mutableStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f)) }
+    var speed by remember { mutableStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(0.25f, 3f)) }
     var boost by remember { mutableStateOf(playerPrefs.getInt("volume_boost", 0).coerceIn(0, 3)) }
     var quality by remember { mutableStateOf(playerPrefs.getInt("quality_ceiling", 0)) }
     var seekStep by remember {
@@ -2669,7 +2692,7 @@ private fun PlayerSettingsCard() {
                     checked = autoSkip,
                     onCheckedChange = {
                         autoSkip = it
-                        playerPrefs.edit().putBoolean("auto_skip", it).apply()
+                        playerPrefs.edit().putBoolean("auto_skip", it).putBoolean("auto_skip_credits", it).apply()
                     },
                 )
             }
@@ -2754,7 +2777,7 @@ private fun PlayerSettingsCard() {
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
-                ) { Text("Reset") }
+                ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Reset") }
             }
         }
     }
@@ -2824,7 +2847,7 @@ private fun ImageCacheCard() {
                 },
                 shape = RoundedCornerShape(12.dp),
                 enabled = !busy,
-            ) { Text(if (busy) "Clearing…" else "Clear cache") }
+            ) { ButtonLeadingIcon(Icons.Outlined.DeleteSweep); Text(if (busy) "Clearing…" else "Clear cache") }
         }
     }
 }

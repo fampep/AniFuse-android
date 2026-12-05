@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -122,10 +125,8 @@ internal fun UndoBarHost(bottomInset: Dp, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(KittySpace.sm))
-            Text(
-                "Undo",
-                style = KittyType.chip.copy(fontWeight = FontWeight.Bold),
-                color = KittyMono.Black,
+            IconTextAction(
+                Icons.AutoMirrored.Outlined.Undo,
                 modifier = Modifier
                     .heightIn(min = 36.dp)
                     .clip(pill)
@@ -133,7 +134,14 @@ internal fun UndoBarHost(bottomInset: Dp, modifier: Modifier = Modifier) {
                     .spacePress { UndoBar.undo(shown.id) }
                     .semantics { role = Role.Button }
                     .padding(horizontal = 16.dp, vertical = 9.dp),
-            )
+                tint = KittyMono.Black,
+            ) {
+                Text(
+                    "Undo",
+                    style = KittyType.chip.copy(fontWeight = FontWeight.Bold),
+                    color = KittyMono.Black
+                )
+            }
         }
     }
 }

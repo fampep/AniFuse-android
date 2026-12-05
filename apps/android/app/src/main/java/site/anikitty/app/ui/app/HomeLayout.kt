@@ -3,6 +3,11 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.RestartAlt
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import site.anikitty.app.ui.components.KittySwitch
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -306,11 +311,11 @@ fun HomeLayoutSettings(store: HomeLayoutStore) {
                     TextButton(
                         onClick = { store.move(section.id, -1) },
                         enabled = index > 0,
-                    ) { Text("Up") }
+                    ) { ButtonLeadingIcon(Icons.Outlined.ArrowUpward); Text("Up") }
                     TextButton(
                         onClick = { store.move(section.id, 1) },
                         enabled = index < sections.lastIndex,
-                    ) { Text("Down") }
+                    ) { ButtonLeadingIcon(Icons.Outlined.ArrowDownward); Text("Down") }
                     Spacer(modifier = Modifier.width(4.dp))
                     KittySwitch(
                         checked = section.enabled,
@@ -322,7 +327,7 @@ fun HomeLayoutSettings(store: HomeLayoutStore) {
                 onClick = { store.reset() },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMuted),
-            ) { Text("Reset home") }
+            ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Reset home") }
         }
     }
 }

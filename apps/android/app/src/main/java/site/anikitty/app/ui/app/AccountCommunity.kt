@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -324,10 +327,8 @@ internal fun LiveChatPanel(
                     inner()
                 },
             )
-            Text(
-                "Send",
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
+            IconTextAction(
+                Icons.AutoMirrored.Outlined.Send,
                 modifier = Modifier
                     .spacePress {
                         val body = draft.trim()
@@ -337,7 +338,14 @@ internal fun LiveChatPanel(
                         else status = "Not connected"
                     }
                     .padding(vertical = 8.dp),
-            )
+                tint = palette.text,
+            ) {
+                Text(
+                    "Send",
+                    color = palette.text,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
         }
     }

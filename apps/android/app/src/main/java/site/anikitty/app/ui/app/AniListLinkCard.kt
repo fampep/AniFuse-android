@@ -3,6 +3,14 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Sync
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import site.anikitty.app.ui.components.KittySwitch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -182,6 +190,7 @@ internal fun AniListLinkCard(
                         contentColor = palette.onAccent,
                     ),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.Sync)
                     Text("Sync now", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
@@ -190,6 +199,7 @@ internal fun AniListLinkCard(
                     border = BorderStroke(1.dp, palette.hairline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.LinkOff)
                     Text("Unlink", fontWeight = FontWeight.SemiBold)
                 }
             } else {
@@ -201,6 +211,7 @@ internal fun AniListLinkCard(
                         contentColor = palette.onAccent,
                     ),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.Link)
                     Text("Link AniList", fontWeight = FontWeight.Bold)
                 }
             }
@@ -210,6 +221,7 @@ internal fun AniListLinkCard(
                 onClick = { tokenMode = !tokenMode },
                 modifier = Modifier.padding(top = 2.dp),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.Key)
                 Text(
                     if (tokenMode) {
                         "Hide token field"
@@ -255,9 +267,11 @@ internal fun AniListLinkCard(
                         contentColor = palette.onAccent,
                     ),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.Link)
                     Text("Link", fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = { AniListOAuth.openAuthorize(context) }) {
+                    ButtonLeadingIcon(Icons.AutoMirrored.Outlined.OpenInNew)
                     Text("Get code", color = palette.accent, fontSize = 12.sp)
                 }
                 TextButton(
@@ -266,6 +280,7 @@ internal fun AniListLinkCard(
                         if (!clip.isNullOrBlank()) tokenDraft = clip.trim()
                     },
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.ContentPaste)
                     Text("Paste", color = palette.muted, fontSize = 12.sp)
                 }
             }

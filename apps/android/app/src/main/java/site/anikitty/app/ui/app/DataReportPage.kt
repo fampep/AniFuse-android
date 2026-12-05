@@ -3,6 +3,16 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tune
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import site.anikitty.app.ui.components.KittySwitch
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -220,6 +230,7 @@ internal fun DataReportSettings(
                     border = BorderStroke(1.dp, palette.hairline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.Tune)
                     Text("Apply ${preset.label}", fontWeight = FontWeight.Bold)
                 }
             }
@@ -300,6 +311,7 @@ internal fun DataReportSettings(
                     contentColor = palette.onAccent,
                 ),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.DoneAll)
                 Text("Enable all sources", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
@@ -309,6 +321,7 @@ internal fun DataReportSettings(
                 border = BorderStroke(1.dp, palette.hairline),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.ContentCopy)
                 Text("Copy report", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
@@ -318,6 +331,7 @@ internal fun DataReportSettings(
                 border = BorderStroke(1.dp, palette.hairline),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.Share)
                 Text("Share report as Markdown", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
@@ -327,6 +341,7 @@ internal fun DataReportSettings(
                 border = BorderStroke(1.dp, palette.hairline),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.FileUpload)
                 Text("Export all settings", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
@@ -338,6 +353,7 @@ internal fun DataReportSettings(
                 border = BorderStroke(1.dp, palette.hairline),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
             ) {
+                ButtonLeadingIcon(Icons.Outlined.FileDownload)
                 Text("Import all settings", fontWeight = FontWeight.Bold)
             }
             if (!accountStore?.sessionToken.isNullOrBlank()) {
@@ -367,6 +383,7 @@ internal fun DataReportSettings(
                     border = BorderStroke(1.dp, palette.hairline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.CloudUpload)
                     Text("Save setup to my account", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
@@ -395,6 +412,7 @@ internal fun DataReportSettings(
                     border = BorderStroke(1.dp, palette.hairline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
                 ) {
+                    ButtonLeadingIcon(Icons.Outlined.CloudDownload)
                     Text("Restore setup from my account", fontWeight = FontWeight.Bold)
                 }
             } else {

@@ -3,6 +3,14 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -144,7 +152,7 @@ internal fun AnnouncementsFeed(
             limit != null && (list == null || list.isEmpty()) -> Unit
             list == null && failed -> {
                 Text("Team news could not be loaded.", style = KittyType.meta, color = KittyMono.Silver)
-                MonoOutlinePill("Try again") { reload++ }
+                MonoOutlinePill("Try again", icon = Icons.Outlined.Refresh) { reload++ }
             }
             list == null -> repeat(if (limit != null) 1 else 3) {
                 Box(Modifier.fillMaxWidth().height(96.dp).clip(NewsShape).background(KittyMono.Coal))
@@ -199,9 +207,9 @@ internal fun AnnouncementsFeed(
                         val ok = runCatching { accountApi.staffDelete(t, "/v1/admin/announcements/${a.id}") }.isSuccess
                         if (ok) items = items?.filterNot { it.id == a.id }
                     }
-                }) { Text("Delete", color = KittyMono.White) }
+                }) { ButtonLeadingIcon(Icons.Outlined.Delete); Text("Delete", color = KittyMono.White) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel", color = KittyMono.Silver) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Cancel", color = KittyMono.Silver) } },
         )
     }
 }
@@ -260,8 +268,8 @@ private fun AnnouncementCard(
             }
             Spacer(Modifier.weight(1f))
             if (isAdmin) {
-                NewsTextPill(if (a.pinned) "Unpin" else "Pin", onPin)
-                NewsTextPill("Delete", onDelete)
+                NewsTextPill(if (a.pinned) "Unpin" else "Pin", onPin, icon = Icons.Outlined.PushPin)
+                NewsTextPill("Delete", onDelete, icon = Icons.Outlined.Delete)
             }
         }
     }
@@ -322,7 +330,7 @@ private fun NewsPoll(poll: AnnPollDto, enabled: Boolean, onVote: (Long) -> Unit)
 }
 
 @Composable
-private fun NewsTextPill(label: String, onClick: () -> Unit) {
+private fun NewsTextPill(label: String, onClick: () -> Unit, icon: ImageVector? = null) {
     Box(
         Modifier
             .heightIn(min = 36.dp)
@@ -332,7 +340,13 @@ private fun NewsTextPill(label: String, onClick: () -> Unit) {
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = KittyType.chip, color = KittyMono.White)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = KittyType.chip, color = KittyMono.White)
+        }
     }
 }
 
@@ -401,11 +415,11 @@ private fun NewsComposer(onPost: (String, String, Boolean, String, List<String>)
                 NewsField(o, { v -> options = options.toMutableList().also { it[i] = v } }, "Option ${i + 1}", max = 80)
             }
             if (options.size < 4) {
-                NewsTextPill("Add option") { options = options + "" }
+                NewsTextPill("Add option", icon = Icons.Outlined.Add) { options = options + "" }
             }
             val ready = title.isNotBlank() && body.isNotBlank() &&
                 (question.isBlank() || options.count { it.isNotBlank() } >= 2)
-            MonoWhitePill("Post", modifier = Modifier.fillMaxWidth(), enabled = ready) {
+            MonoWhitePill("Post", modifier = Modifier.fillMaxWidth(), enabled = ready, icon = Icons.AutoMirrored.Outlined.Send) {
                 if (onPost(title, body, pinned, question, options)) {
                     title = ""
                     body = ""

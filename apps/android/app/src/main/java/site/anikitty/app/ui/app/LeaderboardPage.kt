@@ -3,6 +3,7 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -105,7 +106,7 @@ internal fun LeaderboardPage(
                 users == null && failed -> {
                     Spacer(Modifier.height(8.dp))
                     Text("The leaderboard could not be loaded.", style = KittyType.meta, color = KittyMono.Silver)
-                    MonoOutlinePill("Try again") { reload++ }
+                    MonoOutlinePill("Try again", icon = Icons.Outlined.Refresh) { reload++ }
                 }
                 users == null -> LeaderSkeleton()
                 users.isEmpty() -> {

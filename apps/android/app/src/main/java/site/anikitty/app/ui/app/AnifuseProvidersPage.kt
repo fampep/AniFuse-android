@@ -3,6 +3,8 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.material.icons.outlined.Refresh
+import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -189,6 +191,7 @@ fun AnifuseProvidersPage(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(error ?: "Couldn't reach the API", color = palette.text, fontSize = 14.sp)
                     OutlinedButton(onClick = { reload(force = true) }) {
+                        ButtonLeadingIcon(Icons.Outlined.Refresh)
                         Text("Try again", color = palette.text)
                     }
                 }

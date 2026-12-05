@@ -513,6 +513,10 @@ fun PlayerScreen(
     }
     /** Skip intros, outros, and previews automatically once their marker is active. */
     var autoSkip by remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
+    /** Credits / preview auto-skip; follows the intro switch until set on its own. */
+    var autoSkipCredits by remember {
+        mutableStateOf(playerPrefs.getBoolean("auto_skip_credits", playerPrefs.getBoolean("auto_skip", false)))
+    }
     /** One-time hint explaining the seek/volume/brightness touch gestures. */
     val gestureHintEligible = !isTelevision()
     var showGestureHint by remember {
@@ -521,7 +525,7 @@ fun PlayerScreen(
     var unlockCoachShown by remember { mutableStateOf(false) }
     var wasControlsLocked by remember { mutableStateOf(false) }
     var playbackSpeed by remember {
-        mutableFloatStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
+        mutableFloatStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX))
     }
     var volumeBoost by remember {
         mutableIntStateOf(playerPrefs.getInt("volume_boost", 0).coerceIn(0, 3))
@@ -531,6 +535,8 @@ fun PlayerScreen(
     var holdBoost by remember { mutableStateOf(false) }
     /** A center hold already used this gesture, so the play disc must not toggle on release. */
     var swallowCenterClick by remember { mutableStateOf(false) }
+    /** Short "Zoomed to fill" / "Fit to screen" note after a pinch. */
+    var zoomNote by remember { mutableStateOf<String?>(null) }
     var gestureHud by remember { mutableStateOf<GestureHud?>(null) }
     var gestureDragging by remember { mutableStateOf(false) }
     var controlsLocked by remember { mutableStateOf(false) }
@@ -3332,7 +3338,8 @@ fun PlayerScreen(
         }
         if (isCasting) {
             // Gate even before castTransportLive — never race seek/pause on CastPlayer.
-            castHelper?.setPlaybackParameters(rate)
+            // Cast receivers only take 0.5x to 2x.
+            castHelper?.setPlaybackParameters(PlaybackParameters(speed.coerceIn(0.5f, 2f)))
         } else {
             setPlaybackParametersCastAware(activePlayer, castHelper, rate)
         }
@@ -3961,7 +3968,7 @@ fun PlayerScreen(
                 if (active != null && skipKey != lastAutoSkippedKey) {
                     val (kind, iv) = active
                     val shouldAuto = kind == "recap" ||
-                        (autoSkip && (kind == "intro" || kind == "credits" || kind == "preview"))
+                        autoSkipFor(kind, autoSkip, autoSkipCredits)
                     if (shouldAuto) {
                         lastAutoSkippedKey = skipKey
                         // CastPlayer and ExoPlayer share this seek path.
@@ -4452,6 +4459,8 @@ fun PlayerScreen(
                     ?: if (audio == "dub") "Dub" else "Sub",
                 volumeBoost = volumeBoost,
                 autoSkip = autoSkip,
+                autoSkipCredits = autoSkipCredits,
+                autoNext = autoNext,
                 subLabel = subLabel,
                 showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
                 episode = episode,
@@ -4464,6 +4473,14 @@ fun PlayerScreen(
                 onAutoSkip = { value ->
                     autoSkip = value
                     playerPrefs.edit().putBoolean("auto_skip", value).apply()
+                },
+                onAutoSkipCredits = { value ->
+                    autoSkipCredits = value
+                    playerPrefs.edit().putBoolean("auto_skip_credits", value).apply()
+                },
+                onAutoNext = { value ->
+                    autoNext = value
+                    playerPrefs.edit().putBoolean("auto_next", value).apply()
                 },
                 onOpenSources = {
                     sourcePanelFocus = true
@@ -4870,159 +4887,6 @@ fun PlayerScreen(
                     else -> false
                 }
             }
-            .pointerInput(controlsLocked, controlsVisible) {
-                if (true) return@pointerInput
-                if (controlsVisible) return@pointerInput
-                detectTapGestures(
-                    onTap = {
-                        if (controlsLocked) {
-                            controlsVisible = true
-                            return@detectTapGestures
-                        }
-                        if (panel.isStickyStylePage()) {
-                            // Keep Size / Color / … open so captions can be previewed live.
-                        } else if (panel != PlayerMenuPage.None) {
-                            panel = PlayerMenuPage.None
-                        } else {
-                            controlsVisible = !controlsVisible
-                        }
-                    },
-                    onDoubleTap = { offset ->
-                        if (controlsLocked) return@detectTapGestures
-                        // Double-tap either side skips the configured step — flash only, chrome stays down.
-                        if (offset.x < size.width / 2f) {
-                            seekBy(-seekStepMs.toLong(), revealControls = false)
-                        } else {
-                            seekBy(seekStepMs.toLong(), revealControls = false)
-                        }
-                    },
-                )
-            }
-            .pointerInput(controlsLocked, panel, controlsVisible) {
-                if (true) return@pointerInput
-                // The visible chrome owns its buttons; the stage gestures only
-                // run while the chrome is down. This is what made the transport
-                // and Sources buttons feel dead.
-                if (playerMenuBlocksTheaterGestures(panel)) return@pointerInput
-                if (controlsVisible) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val start = down.position
-                    val edgeZone = playerEdgeZone(start.x, size.width)
-                    var dragged = false
-                    var horizontal = false
-                    val releasedEarly = withTimeoutOrNull(280L) {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull() ?: return@withTimeoutOrNull true
-                            if (!change.pressed) return@withTimeoutOrNull true
-                            val dx = kotlin.math.abs(change.position.x - start.x)
-                            val dy = kotlin.math.abs(change.position.y - start.y)
-                            if (!controlsLocked && dx > 36f && dx > dy) {
-                                dragged = true
-                                horizontal = true
-                                return@withTimeoutOrNull false
-                            }
-                            // Brightness / volume only from screen edges — center is scrub + double-tap.
-                            if (edgeZone != PlayerEdgeZone.Center && dy > 28f && dy > dx) {
-                                dragged = true
-                                return@withTimeoutOrNull false
-                            }
-                        }
-                    }
-                    // Locked: still allow brightness / volume edge swipes; block 2× hold.
-                    if (!dragged && releasedEarly == null) {
-                        if (controlsLocked) return@awaitEachGesture
-                        holdBoost = true
-                        swallowCenterClick = true
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.none { it.pressed }) break
-                        }
-                        holdBoost = false
-                    } else if (dragged && horizontal) {
-                        // Drive the same scrubbing path as GlassScrubber so SeekPreview + clock update.
-                        gestureDragging = true
-                        scrubbing = true
-                        controlsVisible = true
-                        val origin = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: positionMs
-                        val span = (activePlayer?.duration?.takeIf { it > 0L } ?: durationMs).coerceAtLeast(1L)
-                        var fraction = if (span > 0L) (origin.toFloat() / span.toFloat()).coerceIn(0f, 1f) else 0f
-                        scrubValue = fraction
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.pressed }
-                            if (change == null) break
-                            change.consume()
-                            fraction = gestureScrubFraction(
-                                originMs = origin,
-                                deltaX = change.position.x - start.x,
-                                width = size.width,
-                                durationMs = span,
-                            )
-                            scrubValue = fraction
-                        }
-                        val raw = (fraction * span).toLong()
-                        val landed = safeSeekTarget(raw, activePlayer?.duration ?: span, durationMs)
-                        seekPlayerCastAware(activePlayer, castHelper, landed)
-                        val seekStamp = System.currentTimeMillis()
-                        phoneSeekArmedAt = seekStamp
-                        if (isCasting) castSeekArmedAt = seekStamp
-                        positionMs = landed
-                        playhead.ms = landed
-                        resumeAtMs = landed
-                        didSeekStart = false
-                        allowHistoryFallback = false
-                        scrubbing = false
-                        gestureDragging = false
-                    } else if (dragged && edgeZone != PlayerEdgeZone.Center) {
-                        gestureDragging = true
-                        val activity = context as? Activity
-                        val startBrightness = activity?.let { brightnessFraction(it) } ?: 0.5f
-                        val startVolume = volumeFraction(context)
-                        val startCastVolume = castHelper?.readDeviceVolume() ?: startVolume
-                        val brightnessEdge = edgeZone == PlayerEdgeZone.Brightness
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.pressed }
-                            if (change == null) break
-                            val delta = (start.y - change.position.y) / size.height
-                            change.consume()
-                            if (brightnessEdge && activity != null) {
-                                val level = (startBrightness + delta).coerceIn(0.01f, 1f)
-                                applyBrightness(activity, level)
-                                gestureHud = GestureHud(
-                                    kind = GestureHudKind.Brightness,
-                                    level = level,
-                                )
-                            } else if (isCasting) {
-                                // Continuous finger volume coalesces latest
-                                // setVolume through CastPendingResultGate —
-                                // HUD uses the optimistic held level.
-                                val level = castHelper?.gestureDeviceVolume(startCastVolume, delta)
-                                    ?: castVolumeFromGesture(startCastVolume, delta)
-                                if (delta > 0.012f && level > 0.02f && muted) {
-                                    muted = false
-                                    castHelper?.setTvMuted(false)
-                                }
-                                gestureHud = GestureHud(
-                                    kind = GestureHudKind.Volume,
-                                    level = level,
-                                    caption = "TV",
-                                )
-                            } else {
-                                val level = (startVolume + delta).coerceIn(0f, 1f)
-                                applyVolumeFraction(context, level)
-                                gestureHud = GestureHud(
-                                    kind = GestureHudKind.Volume,
-                                    level = level,
-                                )
-                            }
-                        }
-                        gestureDragging = false
-                    }
-                }
-            },
     ) {
         LaunchedEffect(holdBoost) {
             if (holdBoost) return@LaunchedEffect
@@ -5171,14 +5035,14 @@ fun PlayerScreen(
         // Tap-to-reveal sits on the video, below the chrome. The stage no
         // longer owns a full-screen pointer layer, so the chrome buttons can
         // receive their taps; this child only exists while the chrome is down.
-        if (!controlsVisible && panel == PlayerMenuPage.None && (theater || television)) {
+        if ((!controlsVisible || gestureDragging) && panel == PlayerMenuPage.None && (theater || television)) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .pointerInput(controlsLocked) {
                         if (controlsLocked) return@pointerInput
                         detectTapGestures(
-                            onTap = { controlsVisible = true },
+                            onTap = { if (!swallowCenterClick) controlsVisible = true },
                             onDoubleTap = { offset ->
                                 if (offset.x < size.width / 2f) {
                                     seekBy(-seekStepMs.toLong(), revealControls = false)
@@ -5187,8 +5051,188 @@ fun PlayerScreen(
                                 }
                             },
                         )
-                    },
+                    }
+            .pointerInput(controlsLocked, panel) {
+                // Lives on the chrome-down overlay, so the visible chrome keeps
+                // its own taps. Edge swipes for brightness / volume, a centre
+                // hold for 2x, a sideways drag to seek and a pinch for zoom.
+                if (playerMenuBlocksTheaterGestures(panel)) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val start = down.position
+                    val edgeZone = playerEdgeZone(start.x, size.width)
+                    var dragged = false
+                    var pinching = false
+                    var horizontal = false
+                    val releasedEarly = withTimeoutOrNull(280L) {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.count { it.pressed } >= 2) {
+                                pinching = true
+                                return@withTimeoutOrNull false
+                            }
+                            val change = event.changes.firstOrNull() ?: return@withTimeoutOrNull true
+                            if (!change.pressed) return@withTimeoutOrNull true
+                            val dx = kotlin.math.abs(change.position.x - start.x)
+                            val dy = kotlin.math.abs(change.position.y - start.y)
+                            if (!controlsLocked && dx > 36f && dx > dy) {
+                                dragged = true
+                                horizontal = true
+                                return@withTimeoutOrNull false
+                            }
+                            // Brightness / volume only from screen edges — center is scrub + double-tap.
+                            if (edgeZone != PlayerEdgeZone.Center && dy > 28f && dy > dx) {
+                                dragged = true
+                                return@withTimeoutOrNull false
+                            }
+                        }
+                    }
+                    if (pinching) {
+                        if (controlsLocked) return@awaitEachGesture
+                        var startSpan = 0f
+                        var lastSpan = 0f
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size < 2) break
+                            val span = (pressed[0].position - pressed[1].position).getDistance()
+                            if (startSpan <= 0f) startSpan = span
+                            lastSpan = span
+                            pressed.forEach { it.consume() }
+                        }
+                        val next = pinchResizeMode(resizeMode, startSpan, lastSpan)
+                        if (next != resizeMode) {
+                            resizeMode = next
+                            zoomNote = if (next == AspectRatioFrameLayout.RESIZE_MODE_FIT) "Fit to screen" else "Zoomed to fill"
+                        }
+                        return@awaitEachGesture
+                    }
+                    // Locked: still allow brightness / volume edge swipes; block 2× hold.
+                    if (!dragged && releasedEarly == null) {
+                        if (controlsLocked) return@awaitEachGesture
+                        holdBoost = true
+                        swallowCenterClick = true
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.none { it.pressed }) break
+                        }
+                        holdBoost = false
+                    } else if (dragged && horizontal) {
+                        // Drive the same scrubbing path as GlassScrubber so SeekPreview + clock update.
+                        gestureDragging = true
+                        scrubbing = true
+                        controlsVisible = true
+                        val origin = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: positionMs
+                        val span = (activePlayer?.duration?.takeIf { it > 0L } ?: durationMs).coerceAtLeast(1L)
+                        var fraction = if (span > 0L) (origin.toFloat() / span.toFloat()).coerceIn(0f, 1f) else 0f
+                        scrubValue = fraction
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.pressed }
+                            if (change == null) break
+                            change.consume()
+                            fraction = gestureScrubFraction(
+                                originMs = origin,
+                                deltaX = change.position.x - start.x,
+                                width = size.width,
+                                durationMs = span,
+                            )
+                            scrubValue = fraction
+                        }
+                        val raw = (fraction * span).toLong()
+                        val landed = safeSeekTarget(raw, activePlayer?.duration ?: span, durationMs)
+                        seekPlayerCastAware(activePlayer, castHelper, landed)
+                        val seekStamp = System.currentTimeMillis()
+                        phoneSeekArmedAt = seekStamp
+                        if (isCasting) castSeekArmedAt = seekStamp
+                        positionMs = landed
+                        playhead.ms = landed
+                        resumeAtMs = landed
+                        didSeekStart = false
+                        allowHistoryFallback = false
+                        scrubbing = false
+                        gestureDragging = false
+                    } else if (dragged && edgeZone != PlayerEdgeZone.Center) {
+                        gestureDragging = true
+                        val activity = context as? Activity
+                        val startBrightness = activity?.let { brightnessFraction(it) } ?: 0.5f
+                        val startVolume = volumeFraction(context)
+                        val startCastVolume = castHelper?.readDeviceVolume() ?: startVolume
+                        val brightnessEdge = edgeZone == PlayerEdgeZone.Brightness
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.pressed }
+                            if (change == null) break
+                            val delta = (start.y - change.position.y) / size.height
+                            change.consume()
+                            if (brightnessEdge && activity != null) {
+                                val level = (startBrightness + delta).coerceIn(0.01f, 1f)
+                                applyBrightness(activity, level)
+                                gestureHud = GestureHud(
+                                    kind = GestureHudKind.Brightness,
+                                    level = level,
+                                )
+                            } else if (isCasting) {
+                                // Continuous finger volume coalesces latest
+                                // setVolume through CastPendingResultGate —
+                                // HUD uses the optimistic held level.
+                                val level = castHelper?.gestureDeviceVolume(startCastVolume, delta)
+                                    ?: castVolumeFromGesture(startCastVolume, delta)
+                                if (delta > 0.012f && level > 0.02f && muted) {
+                                    muted = false
+                                    castHelper?.setTvMuted(false)
+                                }
+                                gestureHud = GestureHud(
+                                    kind = GestureHudKind.Volume,
+                                    level = level,
+                                    caption = "TV",
+                                )
+                            } else {
+                                val level = (startVolume + delta).coerceIn(0f, 1f)
+                                applyVolumeFraction(context, level)
+                                gestureHud = GestureHud(
+                                    kind = GestureHudKind.Volume,
+                                    level = level,
+                                )
+                            }
+                        }
+                        gestureDragging = false
+                    }
+                }
+            },
             )
+        }
+
+        val zoomShown = zoomNote
+        if (zoomShown != null) {
+            LaunchedEffect(zoomShown) {
+                delay(1_200)
+                if (zoomNote == zoomShown) zoomNote = null
+            }
+            if (!inPip) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(top = 18.dp)
+                        .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 18.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = zoomShown
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.AspectRatio,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(zoomShown, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
         }
 
         val switchingAudio = audioSwitchLabel(audio, source?.audioLanguage)
