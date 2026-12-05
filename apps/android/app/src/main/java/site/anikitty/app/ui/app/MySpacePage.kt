@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -144,6 +145,8 @@ import site.anikitty.app.data.local.continueQueue
 import site.anikitty.app.data.local.markEpisode
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyType
 
 @Composable
 fun MySpaceFeed(
@@ -903,6 +906,24 @@ private fun CloudSyncBlock(
                         // The phone list and poster grid on every width. The grid tool
                         // shows 3 portrait posters across on a phone, 5 on a tablet.
                         val columns = if (maxWidth >= 700.dp) 5 else 3
+                        // Long lists reveal 60 at a time (grid and list) so the column stays light.
+                        var shown by remember(selectedTab, row.size) { mutableStateOf(60) }
+                        val showMore: @Composable ColumnScope.() -> Unit = {
+                            if (row.size > shown) {
+                                Text(
+                                    "Show ${minOf(60, row.size - shown)} more · ${row.size} in $selectedTab",
+                                    color = KittyMono.Black,
+                                    style = KittyType.chip,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterHorizontally)
+                                        .padding(top = 6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(KittyMono.White)
+                                        .spacePress { shown += 60 }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
                         if (grid) {
                             val gap = if (columns > 3) 10.dp else 8.dp
                             val pad = LibraryGutter
@@ -911,7 +932,7 @@ private fun CloudSyncBlock(
                                 modifier = Modifier.padding(horizontal = pad),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                row.chunked(columns).forEach { pair ->
+                                row.take(shown).chunked(columns).forEach { pair ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(gap),
@@ -941,11 +962,10 @@ private fun CloudSyncBlock(
                                         }
                                     }
                                 }
+                                showMore()
                             }
                         } else {
                             // Spec library list: one #101010 hairline row per title.
-                            // Long lists reveal 60 at a time so the column stays light.
-                            var shown by remember(selectedTab, row.size) { mutableStateOf(60) }
                             // MAL (Tenrai) fills a missing score/cover for rows AniList did not
                             // describe; a few gap rows are fetched once, the rest comes from cache.
                             val tenraiRows = rememberTenraiCards(row.take(shown).map { it.anime }, warm = true)
@@ -976,20 +996,7 @@ private fun CloudSyncBlock(
                                         )
                                     }
                                 }
-                                if (row.size > shown) {
-                                    Text(
-                                        "Show ${minOf(60, row.size - shown)} more · ${row.size} in $selectedTab",
-                                        color = palette.text,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier
-                                            .align(Alignment.CenterHorizontally)
-                                            .spacePress { shown += 60 }
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    )
-                                }
+                                showMore()
                             }
                         }
                     }

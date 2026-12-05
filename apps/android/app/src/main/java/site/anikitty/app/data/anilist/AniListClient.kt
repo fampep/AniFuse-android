@@ -276,6 +276,9 @@ class AniListClient(
             ?.optJSONObject("MediaListCollection")
             ?.optJSONArray("lists")
             ?: return emptyList()
+        // A custom list repeats entries that are also in a status list. Each row
+        // carries its own status, so keeping one copy per title is lossless and
+        // stops Library from showing (and keying) the same title twice.
         return buildList {
             for (i in 0 until lists.length()) {
                 val list = lists.optJSONObject(i) ?: continue
@@ -294,7 +297,7 @@ class AniListClient(
                     )
                 }
             }
-        }
+        }.distinctBy { it.media.id }
     }
 
     suspend fun saveProgress(

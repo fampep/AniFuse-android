@@ -185,6 +185,7 @@ fun DiscoverFeed(
             } else {
                 val byMal = aniList.mediaByMalIds(rows.map { it.item.malId }).associateBy { it.malId }
                 rows.mapNotNull { row -> byMal[row.item.malId]?.let { anime -> row to anime } }
+                    .distinctBy { it.first.item.malId }
             }
         }.getOrElse { e ->
             if (e is CancellationException) throw e

@@ -34,3 +34,17 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
         },
     )
 }
+
+/**
+ * [runCatching] that lets cancellation through. A plain `runCatching` around a
+ * suspend call inside a `LaunchedEffect` swallows the cancel, so the effect
+ * keeps going and writes stale or half-loaded state after its key changed.
+ */
+inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }

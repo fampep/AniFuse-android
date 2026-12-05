@@ -26,20 +26,22 @@ import site.anikitty.app.data.tenrai.withTenrai
 @Composable
 internal fun rememberTenraiCards(items: List<AnimeSummary>, warm: Boolean = false): List<AnimeSummary> {
     var meta by remember { mutableStateOf<Map<Int, TenraiAnime>>(emptyMap()) }
-    val malIds = remember(items) { items.mapNotNull { it.malId?.takeIf { id -> id > 0 } }.distinct() }
+    // Rails key by AniList id; a merged or paged list that repeats a title would crash the LazyRow.
+    val unique = remember(items) { items.distinctBy { it.id } }
+    val malIds = remember(unique) { unique.mapNotNull { it.malId?.takeIf { id -> id > 0 } }.distinct() }
     LaunchedEffect(malIds) {
         if (malIds.isEmpty()) return@LaunchedEffect
-        if (warm) TenraiEnricher.warm(items)
+        if (warm) TenraiEnricher.warm(unique)
         val missing = malIds.filter { it !in meta }
         if (missing.isEmpty()) return@LaunchedEffect
         val found = TenraiEnricher.cachedMeta(missing)
         if (found.isNotEmpty()) meta = meta + found
     }
-    return remember(items, meta) {
+    return remember(unique, meta) {
         if (meta.isEmpty()) {
-            items
+            unique
         } else {
-            items.map { anime ->
+            unique.map { anime ->
                 anime.malId?.let { meta[it] }?.let { anime.withTenrai(it, card = true) } ?: anime
             }
         }

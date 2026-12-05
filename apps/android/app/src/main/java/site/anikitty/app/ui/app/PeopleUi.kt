@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,12 +56,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import site.anikitty.app.data.tenrai.PersonFact
+import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.ShimmerBox
 
 /*
  * Building blocks shared by the person, character and TMDB person pages:
@@ -119,6 +122,7 @@ internal fun PeopleIconButton(icon: ImageVector, description: String, onClick: (
     val palette = LocalKittyPalette.current
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(44.dp)
             .clip(CircleShape)
             .border(1.dp, KittyMono.Line, CircleShape)
@@ -535,8 +539,9 @@ internal fun PeopleCountBars(rows: List<Pair<String, Int>>, unit: String) {
 internal fun PeopleYearChart(years: List<Pair<Int, Int>>, selected: Int?, onSelect: (Int?) -> Unit) {
     if (years.size < 2) return
     val palette = LocalKittyPalette.current
-    val max = years.maxOf { it.second }.coerceAtLeast(1)
     val shown = years.takeLast(30)
+    // Scale to the bars on screen, so a busy early decade cut off the left does not flatten the rest.
+    val max = shown.maxOf { it.second }.coerceAtLeast(1)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -592,7 +597,7 @@ internal fun PeopleFaceLane(faces: List<PeopleFace>, onOpen: (Int) -> Unit) {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.smd),
     ) {
-        items(faces, key = { it.id }) { face ->
+        items(faces.distinctBy { it.id }, key = { it.id }) { face ->
             Column(
                 modifier = Modifier.width(76.dp).spacePress { onOpen(face.id) },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -632,7 +637,7 @@ internal fun PeoplePhotoStrip(urls: List<String>, onOpen: (String) -> Unit) {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
-        items(urls, key = { it }) { url ->
+        items(urls.distinct(), key = { it }) { url ->
             KittyImage(
                 url = url,
                 contentDescription = "Photo",
@@ -737,7 +742,7 @@ internal fun PeoplePosterLane(items: List<PeoplePosterItem>) {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.smd),
     ) {
-        items(items, key = { it.key }) { item ->
+        items(items.distinctBy { it.key }, key = { it.key }) { item ->
             Column(
                 Modifier
                     .width(104.dp)
@@ -786,4 +791,56 @@ internal fun peopleDate(iso: String?): String? {
     val date = site.anikitty.app.data.tenrai.isoDate(iso) ?: return null
     val month = date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
     return "${date.dayOfMonth} $month ${date.year}"
+}
+
+/** Skeleton while a person or character page loads; an error card with Retry when it fails. */
+@Composable
+internal fun PeoplePageState(loading: Boolean, what: String, onRetry: () -> Unit) {
+    if (!loading) {
+        KittyEmptyState(
+            title = "Couldn't load this $what",
+            body = "Check your connection, then try again.",
+            actionLabel = "Retry",
+            onAction = onRetry,
+            modifier = Modifier.padding(KittySpace.md),
+        )
+        return
+    }
+    val bar = RoundedCornerShape(KittyRadius.xs)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md, vertical = KittySpace.sm)
+            .semantics { contentDescription = "Loading $what" },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ShimmerBox(Modifier.size(96.dp).clip(CircleShape))
+            Spacer(Modifier.width(KittySpace.md))
+            Column(Modifier.weight(1f)) {
+                ShimmerBox(Modifier.fillMaxWidth(0.7f).height(20.dp).clip(bar))
+                Spacer(Modifier.height(KittySpace.sm))
+                ShimmerBox(Modifier.fillMaxWidth(0.45f).height(12.dp).clip(bar))
+            }
+        }
+        Spacer(Modifier.height(KittySpace.lg))
+        repeat(5) {
+            PeopleRowSkeleton()
+            Spacer(Modifier.height(KittySpace.sm))
+        }
+    }
+}
+
+/** One list row placeholder: square thumb and two text lines, in the hairline card shape. */
+@Composable
+internal fun PeopleRowSkeleton() {
+    val bar = RoundedCornerShape(KittyRadius.xs)
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        ShimmerBox(Modifier.size(44.dp).clip(bar))
+        Spacer(Modifier.width(KittySpace.smd))
+        Column(Modifier.weight(1f)) {
+            ShimmerBox(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(bar))
+            Spacer(Modifier.height(KittySpace.sm))
+            ShimmerBox(Modifier.fillMaxWidth(0.3f).height(10.dp).clip(bar))
+        }
+    }
 }

@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +94,7 @@ import site.anikitty.app.data.tenrai.filterVoiceRoles
 import site.anikitty.app.data.tenrai.groupStaffPositions
 import site.anikitty.app.data.tenrai.libraryStatusLabel
 import site.anikitty.app.data.tenrai.mergeStaffWorks
+import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.tenrai.notableRoles
 import site.anikitty.app.data.tenrai.notableStudios
 import site.anikitty.app.data.tenrai.parsePersonAbout
@@ -107,6 +109,7 @@ import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.tmdb.TmdbPersonFull
 import site.anikitty.app.ui.components.EpisodeSearchField
 import site.anikitty.app.ui.components.KittyBottomSheet
+import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyMenu
 import site.anikitty.app.ui.components.KittyMenuEntry
@@ -158,24 +161,25 @@ internal fun PersonPage(
     var tmdb by remember(malId) { mutableStateOf<TmdbPersonFull?>(null) }
     var pictures by remember(malId) { mutableStateOf<List<String>>(emptyList()) }
     var casts by remember(malId) { mutableStateOf<List<List<TenraiCharacter>>?>(null) }
-    var tab by remember(malId) { mutableStateOf(TAB_OVERVIEW) }
-    var layout by remember(malId) { mutableStateOf(RoleLayout.Rows) }
+    var tab by rememberSaveable(malId) { mutableStateOf(TAB_OVERVIEW) }
+    var layout by rememberSaveable(malId) { mutableStateOf(RoleLayout.Rows) }
     var filter by remember(malId) { mutableStateOf(RoleFilter()) }
     var filterSheet by remember(malId) { mutableStateOf(false) }
     var staffYear by remember(malId) { mutableStateOf<Int?>(null) }
     var photo by remember(malId) { mutableStateOf<String?>(null) }
+    var retry by remember(malId) { mutableStateOf(0) }
 
-    LaunchedEffect(malId) {
+    LaunchedEffect(malId, retry) {
         loading = true
-        val loaded = runCatching { TenraiPeople.full(malId) }.getOrNull()
+        val loaded = runCatchingCancellable { TenraiPeople.full(malId) }.getOrNull()
         person = loaded
         loading = false
         if (loaded == null) return@LaunchedEffect
         if (loaded.roles.isEmpty() && loaded.staffRoles.isNotEmpty()) tab = TAB_STAFF
-        history = runCatching {
+        history = runCatchingCancellable {
             withContext(Dispatchers.IO) { historyDao.getAll() }
         }.getOrDefault(emptyList()).filter { (it.malId ?: 0) > 0 }.associateBy { it.malId ?: 0 }
-        val anime = runCatching {
+        val anime = runCatchingCancellable {
             aniList.mediaByMalIds(loaded.roles.map { it.animeMalId } + loaded.staffRoles.map { it.animeMalId })
         }.getOrDefault(emptyList())
         animeByMal = anime.associateBy { it.malId ?: 0 }
@@ -184,7 +188,7 @@ internal fun PersonPage(
     // Certain MAL <-> TMDB match only (name + birthday or native name); cached a week.
     LaunchedEffect(person?.malId) {
         val p = person ?: return@LaunchedEffect
-        tmdb = runCatching {
+        tmdb = runCatchingCancellable {
             withContext(Dispatchers.IO) {
                 TmdbCatalog.shared(context).matchMalPerson(p.malId, p.name, p.birthday, p.nativeName, p.alternateNames)
             }
@@ -192,7 +196,7 @@ internal fun PersonPage(
     }
     LaunchedEffect(person?.malId) {
         if (person == null) return@LaunchedEffect
-        pictures = runCatching { TenraiPeople.pictures(malId) }.getOrDefault(emptyList())
+        pictures = runCatchingCancellable { TenraiPeople.pictures(malId) }.getOrDefault(emptyList())
     }
     // Worked together: capped scan of the most popular main-role titles, only once the
     // page is open on Overview and popularity is known.
@@ -203,7 +207,7 @@ internal fun PersonPage(
         val ids = collaboratorScanTitles(p.roles, { animeByMal[it]?.popularity })
         val out = ArrayList<List<TenraiCharacter>>()
         for (id in ids) {
-            out += runCatching { TenraiCharacters.load(id) }.getOrDefault(emptyList())
+            out += runCatchingCancellable { TenraiCharacters.load(id) }.getOrDefault(emptyList())
         }
         casts = out
     }
@@ -217,7 +221,7 @@ internal fun PersonPage(
         }
         val found = HashMap<Int, TenraiAnime>()
         for (chunk in missing.chunked(TenraiBatch.MAX_IDS).take(STAFF_BATCH_CAP)) {
-            found += runCatching { TenraiBatch.load(chunk) }.getOrDefault(emptyMap())
+            found += runCatchingCancellable { TenraiBatch.load(chunk) }.getOrDefault(emptyMap())
         }
         batch = found
     }
@@ -267,12 +271,7 @@ internal fun PersonPage(
             }
             if (current == null) {
                 item(key = "state") {
-                    Text(
-                        if (loading) "Loading…" else "Couldn't load this person.",
-                        style = KittyType.body,
-                        color = palette.muted,
-                        modifier = Modifier.padding(KittySpace.md),
-                    )
+                    PeoplePageState(loading = loading, what = "person", onRetry = { retry++ })
                 }
                 return@LazyColumn
             }
@@ -784,7 +783,7 @@ private fun LazyListScope.rolesTab(
     }
     val grouped = filter.sort == RoleSort.Newest || filter.sort == RoleSort.Oldest
     if (layout == RoleLayout.Grid) {
-        items(shown.chunked(3), key = { row -> "g-" + row.joinToString("_") { "${it.animeMalId}-${it.characterMalId}-${it.characterName}" } }) { row ->
+        items(shown.chunked(3).withIndex().toList(), key = { (i, row) -> "g-$i-" + row.joinToString("_") { "${it.animeMalId}-${it.characterMalId}" } }) { (_, row) ->
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = KittySpace.md, vertical = KittySpace.xs),
                 horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
@@ -1177,7 +1176,7 @@ private fun LazyListScope.staffTab(
         }
     }
     if (layout == RoleLayout.Grid) {
-        items(shown.chunked(3), key = { row -> "sg-" + row.joinToString("_") { it.animeMalId.toString() } }) { row ->
+        items(shown.chunked(3).withIndex().toList(), key = { (i, row) -> "sg-$i-" + row.joinToString("_") { it.animeMalId.toString() } }) { (_, row) ->
             val palette = LocalKittyPalette.current
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = KittySpace.md, vertical = KittySpace.xs),
@@ -1307,13 +1306,17 @@ internal fun PeopleSearchPage(
     onOpenPerson: (Int) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TenraiPersonSummary>>(emptyList()) }
     var top by remember { mutableStateOf<List<TenraiPersonSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        top = runCatching { TenraiPeople.top(28) }.getOrDefault(emptyList())
+    var topTick by remember { mutableStateOf(0) }
+    var topLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(topTick) {
+        topLoaded = false
+        top = runCatchingCancellable { TenraiPeople.top(28) }.getOrDefault(emptyList())
+        topLoaded = true
     }
     LaunchedEffect(query) {
         val q = query.trim()
@@ -1325,7 +1328,7 @@ internal fun PeopleSearchPage(
         }
         loading = true
         delay(320)
-        results = runCatching { TenraiPeople.search(q) }.getOrDefault(emptyList())
+        results = runCatchingCancellable { TenraiPeople.search(q) }.getOrDefault(emptyList())
         loading = false
         searched = true
     }
@@ -1352,36 +1355,45 @@ internal fun PeopleSearchPage(
                 )
             }
             if (loading) {
-                item(key = "people-loading") {
-                    Text(
-                        "Searching…",
-                        color = palette.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                items(6, key = { "people-skel-$it" }) {
+                    Box(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.xs)) { PeopleRowSkeleton() }
                 }
             } else if (searched && results.isEmpty()) {
                 item(key = "people-empty") {
-                    Text(
-                        "No voice actors matched.",
-                        color = palette.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(16.dp),
+                    KittyEmptyState(
+                        title = "No voice actors matched",
+                        body = "Try the romaji name, or fewer letters.",
+                        modifier = Modifier.padding(KittySpace.md),
                     )
                 }
             } else if (!searched) {
+                if (top.isEmpty() && !topLoaded) {
+                    items(6, key = { "people-top-skel-$it" }) {
+                        Box(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.xs)) { PeopleRowSkeleton() }
+                    }
+                } else if (top.isEmpty()) {
+                    item(key = "people-top-error") {
+                        KittyEmptyState(
+                            title = "Top voice actors didn't load",
+                            body = "You can still search by name.",
+                            actionLabel = "Retry",
+                            onAction = { topTick++ },
+                            modifier = Modifier.padding(KittySpace.md),
+                        )
+                    }
+                }
                 if (top.isNotEmpty()) {
                     item(key = "people-top-head") {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             KittySectionHeading("Top voice actors", padded = false)
                         }
                     }
-                    items(top, key = { "top-${it.malId}" }) { person ->
+                    items(top.distinctBy { it.malId }, key = { "top-${it.malId}" }) { person ->
                         PersonResultRow(person) { onOpenPerson(person.malId) }
                     }
                 }
             } else {
-                items(results, key = { it.malId }) { person ->
+                items(results.distinctBy { it.malId }, key = { it.malId }) { person ->
                     PersonResultRow(person) { onOpenPerson(person.malId) }
                 }
             }

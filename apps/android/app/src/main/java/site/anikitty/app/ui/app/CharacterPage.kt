@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.anikitty.app.data.anilist.AniListClient
+import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
@@ -83,18 +84,19 @@ internal fun CharacterPage(
     var history by remember(malId) { mutableStateOf<Map<Int, WatchHistoryEntity>>(emptyMap()) }
     var loading by remember(malId) { mutableStateOf(true) }
     var storyOpen by remember(malId) { mutableStateOf(false) }
+    var retry by remember(malId) { mutableStateOf(0) }
 
-    LaunchedEffect(malId) {
+    LaunchedEffect(malId, retry) {
         loading = true
-        val loaded = runCatching { TenraiCharacters.full(malId) }.getOrNull()
+        val loaded = runCatchingCancellable { TenraiCharacters.full(malId) }.getOrNull()
         character = loaded
         loading = false
         if (loaded == null) return@LaunchedEffect
-        history = runCatching { withContext(Dispatchers.IO) { historyDao.getAll() } }
+        history = runCatchingCancellable { withContext(Dispatchers.IO) { historyDao.getAll() } }
             .getOrDefault(emptyList())
             .filter { (it.malId ?: 0) > 0 }
             .associateBy { it.malId ?: 0 }
-        val mapped = runCatching {
+        val mapped = runCatchingCancellable {
             aniList.mediaByMalIds(loaded.animeography.map { it.animeMalId })
         }.getOrDefault(emptyList())
         animeByMal = mapped.associateBy { it.malId ?: 0 }
@@ -111,12 +113,7 @@ internal fun CharacterPage(
             val current = character
             if (current == null) {
                 item(key = "state") {
-                    Text(
-                        if (loading) "Loading…" else "Couldn't load this character.",
-                        style = KittyType.body,
-                        color = palette.muted,
-                        modifier = Modifier.padding(KittySpace.md),
-                    )
+                    PeoplePageState(loading = loading, what = "character", onRetry = { retry++ })
                 }
                 return@LazyColumn
             }

@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.anikitty.app.data.anilist.AniListClient
+import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.tenrai.PersonFact
@@ -104,18 +106,19 @@ internal fun TmdbPersonPage(
     var loading by remember(tmdbId) { mutableStateOf(true) }
     var mal by remember(tmdbId) { mutableStateOf<TenraiPersonFull?>(null) }
     var historyRows by remember(tmdbId) { mutableStateOf<List<PersonHistoryRow>>(emptyList()) }
-    var filmo by remember(tmdbId) { mutableStateOf(FILMO_ALL) }
-    var shown by remember(tmdbId) { mutableStateOf(FILMO_PAGE) }
+    var filmo by rememberSaveable(tmdbId) { mutableStateOf(FILMO_ALL) }
+    var shown by rememberSaveable(tmdbId) { mutableStateOf(FILMO_PAGE) }
     var photo by remember(tmdbId) { mutableStateOf<String?>(null) }
+    var retry by remember(tmdbId) { mutableStateOf(0) }
 
-    LaunchedEffect(tmdbId) {
+    LaunchedEffect(tmdbId, retry) {
         loading = true
-        person = runCatching { withContext(Dispatchers.IO) { TmdbCatalog.shared(context).personFull(tmdbId) } }.getOrNull()
+        person = runCatchingCancellable { withContext(Dispatchers.IO) { TmdbCatalog.shared(context).personFull(tmdbId) } }.getOrNull()
         loading = false
         val p = person ?: return@LaunchedEffect
         val ids = p.credits.mapNotNull { it.anilistId }.toSet()
         if (ids.isNotEmpty()) {
-            historyRows = runCatching {
+            historyRows = runCatchingCancellable {
                 withContext(Dispatchers.IO) { historyDao.getByIds(ids.toList()) }
             }.getOrDefault(emptyList()).map {
                 PersonHistoryRow(
@@ -128,13 +131,13 @@ internal fun TmdbPersonPage(
         }
         // TMDB -> MAL: public people search, then the same certain-match rule.
         val wanted = personNameKey(p.name)
-        val candidates = runCatching { TenraiPeople.search(p.name) }.getOrDefault(emptyList())
+        val candidates = runCatchingCancellable { TenraiPeople.search(p.name) }.getOrDefault(emptyList())
             .filter { personNameKey(it.name) == wanted }
             .take(2)
         for (candidate in candidates) {
             val quick = candidate.birthday != null && p.birthday != null &&
                 samePerson(candidate.name, candidate.birthday, null, emptyList(), p.name, p.birthday, p.alsoKnownAs)
-            val full = runCatching { TenraiPeople.full(candidate.malId) }.getOrNull() ?: continue
+            val full = runCatchingCancellable { TenraiPeople.full(candidate.malId) }.getOrNull() ?: continue
             if (quick || samePerson(full.name, full.birthday, full.nativeName, full.alternateNames, p.name, p.birthday, p.alsoKnownAs)) {
                 mal = full
                 break
@@ -154,12 +157,7 @@ internal fun TmdbPersonPage(
             val p = person
             if (p == null) {
                 item(key = "state") {
-                    Text(
-                        if (loading) "Loading…" else "Couldn't load this person.",
-                        style = KittyType.body,
-                        color = palette.muted,
-                        modifier = Modifier.padding(KittySpace.md),
-                    )
+                    PeoplePageState(loading = loading, what = "person", onRetry = { retry++ })
                 }
                 return@LazyColumn
             }

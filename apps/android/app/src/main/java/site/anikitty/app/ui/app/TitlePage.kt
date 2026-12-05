@@ -2436,7 +2436,7 @@ private fun TrailerRow(clips: List<VideoClip>, onOpenUrl: (String) -> Unit) {
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            items(clips, key = { it.youtubeId }) { clip ->
+            items(clips.distinctBy { it.youtubeId }, key = { it.youtubeId }) { clip ->
                 Column(
                     modifier = Modifier
                         .width(232.dp)
@@ -3007,7 +3007,8 @@ private fun BackdropStrip(tiles: List<GalleryTile>, selected: Int, onSelect: (In
         contentPadding = PaddingValues(horizontal = KittySpace.md, vertical = KittySpace.sm),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(tiles.size, key = { tiles[it].url }, contentType = { _ -> "still" }) { index ->
+        // The same image can come back as both a backdrop and a poster; index keeps keys unique.
+        items(tiles.size, key = { "$it:${tiles[it].url}" }, contentType = { _ -> "still" }) { index ->
             val tile = tiles[index]
             val shape = RoundedCornerShape(10.dp)
             val picked = tile.backdropIndex == selected
@@ -3512,7 +3513,7 @@ private fun PeopleRow(title: String, people: List<AnimePerson>, onOpen: (AnimePe
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            items(people, key = { "${it.id}-${it.role}" }, contentType = { "person" }) { person ->
+            items(people.distinctBy { Triple(it.id, it.name, it.role) }, key = { "${it.id}-${it.name}-${it.role}" }, contentType = { "person" }) { person ->
                 Column(
                     modifier = Modifier
                         .width(76.dp)

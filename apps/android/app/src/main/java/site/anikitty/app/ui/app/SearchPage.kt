@@ -802,7 +802,7 @@ private fun RecentRow(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
         Text(text, style = KittyType.body, color = KittyMono.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(
             Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .spacePress(onRemove)
                 .semantics {
@@ -819,7 +819,8 @@ private fun RecentRow(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
 @Composable
 private fun PosterRail(items: List<Pair<AnimeSummary, String?>>, ranked: Boolean, onOpen: (AnimeSummary) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        rowItemsIndexed(items, key = { _, it -> it.first.id }) { index, (anime, caption) ->
+        // Airing can list one title twice (a double episode); keep the first slot.
+        rowItemsIndexed(items.distinctBy { it.first.id }, key = { _, it -> it.first.id }) { index, (anime, caption) ->
             Column(
                 Modifier
                     .width(104.dp)
@@ -1042,7 +1043,8 @@ private fun LazyGridScope.animeResultItems(
             NoResults(query, filter, candidates, onSuggestion, onClearFilters, onBrowseTrending)
         }
         else -> {
-            titles.forEach { anime ->
+            // Cache, offline index and paging can each repeat a title; a repeated key crashes the grid.
+            titles.distinctBy { it.id }.forEach { anime ->
                 when (layout) {
                     SearchLayout.GRID -> item(key = "r-${anime.id}") {
                         SearchResultPoster(anime, query, marks[anime.id]) { onOpen(anime) }
