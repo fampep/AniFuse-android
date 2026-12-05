@@ -14,6 +14,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import site.anikitty.app.data.friendlyFailure
+import site.anikitty.app.data.net.await
 import site.anikitty.app.data.plainSynopsis
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -669,6 +670,116 @@ class AniListClient(
         page: Int = 1,
         perPage: Int = 24,
     ): List<AnimeSummary> {
+        val parts = browseParts(
+            query, format, status, season, genre, tag, seasonYear, country, genres, tags,
+            yearFrom, yearTo, episodesFrom, episodesTo, durationFrom, durationTo, minScore, sort, page, perPage,
+        )
+        val decls = parts.decls
+        val args = parts.args
+        val variables = parts.variables
+        val key = parts.key
+        return queryMedia(
+            cacheKey = "browse:$key",
+            ttlMs = AniListCache.TTL_SEARCH_MS,
+            graphql = """
+            query (${decls.joinToString(", ")}) {
+              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+                media(${args.joinToString(", ")}, sort: ${'$'}sort) { $mediaFields }
+              }
+            }
+            """.trimIndent(),
+            variables = variables,
+        )
+    }
+
+    /**
+     * How many titles match a browse/search (AniList `pageInfo.total`), for the
+     * filter sheet's "Show N results". One tiny request (perPage 1), cached like search.
+     */
+    suspend fun browseTotal(
+        query: String = "",
+        format: String? = null,
+        status: String? = null,
+        season: String? = null,
+        genre: String? = null,
+        tag: String? = null,
+        seasonYear: Int? = null,
+        country: String? = null,
+        genres: List<String> = emptyList(),
+        tags: List<String> = emptyList(),
+        yearFrom: Int? = null,
+        yearTo: Int? = null,
+        episodesFrom: Int? = null,
+        episodesTo: Int? = null,
+        durationFrom: Int? = null,
+        durationTo: Int? = null,
+        minScore: Int? = null,
+        sort: String = "POPULARITY_DESC",
+    ): Int? = withContext(Dispatchers.IO) {
+        val parts = browseParts(
+            query, format, status, season, genre, tag, seasonYear, country, genres, tags,
+            yearFrom, yearTo, episodesFrom, episodesTo, durationFrom, durationTo, minScore, sort, 1, 1,
+        )
+        val cacheKey = "browseTotal:${parts.key}"
+        cache?.get(cacheKey, AniListCache.TTL_SEARCH_MS)?.let { body ->
+            return@withContext parseBrowseTotal(body)
+        }
+        val payload = JSONObject()
+            .put(
+                "query",
+                """
+                query (${parts.decls.joinToString(", ")}) {
+                  Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+                    pageInfo { total }
+                    media(${parts.args.joinToString(", ")}, sort: ${'$'}sort) { id }
+                  }
+                }
+                """.trimIndent(),
+            )
+            .put("variables", JSONObject(parts.variables))
+            .toString()
+        val body = runCatching { execute(payload, accessToken = null) }.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return@withContext null
+        }
+        cache?.put(cacheKey, body)
+        parseBrowseTotal(body)
+    }
+
+    private fun parseBrowseTotal(body: String): Int? = runCatching {
+        JSONObject(body).getJSONObject("data").getJSONObject("Page").getJSONObject("pageInfo")
+            .optInt("total", -1).takeIf { it >= 0 }
+    }.getOrNull()
+
+    private class BrowseParts(
+        val decls: List<String>,
+        val args: List<String>,
+        val variables: Map<String, Any>,
+        val key: String,
+    )
+
+    private fun browseParts(
+        query: String,
+        format: String?,
+        status: String?,
+        season: String?,
+        genre: String?,
+        tag: String?,
+        seasonYear: Int?,
+        country: String?,
+        genres: List<String>,
+        tags: List<String>,
+        yearFrom: Int?,
+        yearTo: Int?,
+        episodesFrom: Int?,
+        episodesTo: Int?,
+        durationFrom: Int?,
+        durationTo: Int?,
+        minScore: Int?,
+        sort: String,
+        page: Int,
+        perPage: Int,
+    ): BrowseParts {
         val args = mutableListOf("type: ANIME", "isAdult: false")
         val decls = mutableListOf("\$page: Int", "\$perPage: Int", "\$sort: [MediaSort]")
         val variables = mutableMapOf<String, Any>(
@@ -747,18 +858,7 @@ class AniListClient(
             page,
             perPage,
         ).joinToString("|")
-        return queryMedia(
-            cacheKey = "browse:$key",
-            ttlMs = AniListCache.TTL_SEARCH_MS,
-            graphql = """
-            query (${decls.joinToString(", ")}) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(${args.joinToString(", ")}, sort: ${'$'}sort) { $mediaFields }
-              }
-            }
-            """.trimIndent(),
-            variables = variables,
-        )
+        return BrowseParts(decls, args, variables, key)
     }
 
     /**
@@ -1115,7 +1215,7 @@ class AniListClient(
                 }
                 val request = requestBuilder.build()
                 try {
-                    http.newCall(request).execute().use { response ->
+                    http.newCall(request).await().use { response ->
                         val body = response.body?.string().orEmpty()
                         when {
                             response.code == 429 -> Attempt(

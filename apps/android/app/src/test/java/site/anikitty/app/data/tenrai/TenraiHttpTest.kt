@@ -117,7 +117,9 @@ class TenraiHttpTest {
         val sleeps = mutableListOf<Long>()
         val r = get(client(script, sleeps))
         assertEquals(200, r.code)
-        assertEquals(listOf(3_000L), sleeps)
+        // Waited the full Retry-After, in short slices so a cancelled call can leave early.
+        assertEquals(3_000L, sleeps.sum())
+        assertTrue(sleeps.all { it <= 100L })
         assertEquals(2, script.seen.size)
         assertEquals(script.seen[0], script.seen[1])
     }

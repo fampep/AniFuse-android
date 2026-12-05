@@ -12,6 +12,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import site.anikitty.app.data.net.await
 import site.anikitty.app.data.servers.ProviderHttp
 import java.io.File
 import java.io.IOException
@@ -82,6 +83,29 @@ internal object TenraiHttp {
         }
     }.getOrNull()
 
+    /**
+     * Cancellable GET: cancelling the coroutine cancels the OkHttp call, so a
+     * stale search never keeps a thread or takes a rate-limit slot. Null on any
+     * failure; [kotlinx.coroutines.CancellationException] still propagates.
+     */
+    suspend fun getStringAwait(url: String): String? {
+        val call = client.newCall(Request.Builder().url(url).build())
+        val response = try {
+            call.await()
+        } catch (e: IOException) {
+            return null
+        }
+        return response.use { r ->
+            if (!r.isSuccessful) {
+                null
+            } else {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { r.body?.string() }.getOrNull()
+                }
+            }
+        }
+    }
+
     /** Blocking GET for new call sites already on an IO dispatcher. Null on any failure. */
     fun getString(url: String): String? = runCatching {
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -100,9 +124,14 @@ internal class TenraiRateLimiter(
     private val starts = ArrayDeque<Long>()
     private var blockedUntil = 0L
 
-    /** Blocks until a request may start, then records the start. */
-    fun acquire() {
+    /**
+     * Blocks until a request may start, then records the start. [isCancelled]
+     * is checked before a slot is taken and while waiting (in short slices), so
+     * a cancelled call leaves without spending the budget.
+     */
+    fun acquire(isCancelled: () -> Boolean = { false }) {
         while (true) {
+            if (isCancelled()) throw IOException("Canceled")
             val wait = synchronized(this) {
                 val now = clock()
                 while (starts.isNotEmpty() && now - starts.first() >= 60_000L) starts.removeFirst()
@@ -114,8 +143,13 @@ internal class TenraiRateLimiter(
                 w
             }
             if (wait == 0L) return
-            sleep(wait)
+            sleep(minOf(wait, CANCEL_SLICE_MS))
         }
+    }
+
+    private companion object {
+        /** Longest single sleep, so cancellation is seen within this time. */
+        const val CANCEL_SLICE_MS = 100L
     }
 
     /** Server said slow down (Retry-After): nothing starts before now + [ms]. */
@@ -171,7 +205,7 @@ internal class TenraiNetworkInterceptor(
         } else {
             original
         }
-        limiterFor(request.url.host).acquire()
+        limiterFor(request.url.host).acquire { chain.call().isCanceled() }
         val response = chain.proceed(request)
         if (!response.isSuccessful) return response
         val path = request.url.encodedPath
@@ -211,7 +245,7 @@ internal class TenraiRetryInterceptor(
             if (response == null) {
                 if (chain.call().isCanceled()) throw IOException("Canceled")
                 if (retriesOther++ < 1) {
-                    pause(300)
+                    pause(300) { chain.call().isCanceled() }
                     continue
                 }
                 break
@@ -222,7 +256,7 @@ internal class TenraiRetryInterceptor(
                     response.close()
                     limiterFor(request.url.host).penalize(wait.coerceAtMost(60_000L))
                     if (retries429++ < 2 && wait <= MAX_INLINE_WAIT_MS) {
-                        pause(wait)
+                        pause(wait) { chain.call().isCanceled() }
                         continue
                     }
                     return fallbackOrStale(chain, request)
@@ -230,7 +264,7 @@ internal class TenraiRetryInterceptor(
                 response.code >= 500 -> {
                     response.close()
                     if (retriesOther++ < 1) {
-                        pause(400)
+                        pause(400) { chain.call().isCanceled() }
                         continue
                     }
                     break
@@ -245,9 +279,16 @@ internal class TenraiRetryInterceptor(
         return fallbackOrStale(chain, request)
     }
 
-    private fun pause(ms: Long) {
+    /** Sleeps [ms] in short slices; a cancelled call stops waiting at once. */
+    private fun pause(ms: Long, isCancelled: () -> Boolean = { false }) {
         try {
-            sleep(ms)
+            var left = ms
+            while (left > 0) {
+                if (isCancelled()) throw IOException("Canceled")
+                val slice = minOf(left, 100L)
+                sleep(slice)
+                left -= slice
+            }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             throw IOException("Interrupted")
@@ -255,6 +296,7 @@ internal class TenraiRetryInterceptor(
     }
 
     private fun fallbackOrStale(chain: Interceptor.Chain, request: Request): Response {
+        if (chain.call().isCanceled()) throw IOException("Canceled")
         tenraiFallbackUrl(request.url)?.let { mirror ->
             val response = runCatching {
                 chain.proceed(request.newBuilder().url(mirror).build())

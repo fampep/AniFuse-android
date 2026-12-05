@@ -15,8 +15,15 @@ import java.util.Locale
  * the caller maps them to AniList titles as the other Tenrai shelves do.
  */
 internal data class TenraiCatalogQuery(
+    /** Typed title text (2+ characters); MAL matches English, romaji and synonyms. */
+    val q: String? = null,
     val genre: String? = null,
+    /** More genres, all required (MAL `genres=` takes a comma list). */
+    val extraGenres: List<String> = emptyList(),
     val year: Int? = null,
+    /** Year range (start date between Jan 1 [yearFrom] and Dec 31 [yearTo]). */
+    val yearFrom: Int? = null,
+    val yearTo: Int? = null,
     val season: String? = null,
     val format: String? = null,
     val status: String? = null,
@@ -74,10 +81,18 @@ internal val TENRAI_DUBS: List<Pair<String, String>> = listOf(
 )
 
 /** Builds the `/anime` query string. Unknown values are dropped, never guessed. Pure, unit-tested. */
-internal fun tenraiCatalogQueryString(query: TenraiCatalogQuery, genreId: Int?, page: Int = 1, limit: Int = 24): String {
+internal fun tenraiCatalogQueryString(
+    query: TenraiCatalogQuery,
+    genreId: Int?,
+    page: Int = 1,
+    limit: Int = 24,
+    extraGenreIds: List<Int> = emptyList(),
+): String {
     fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
     val parts = ArrayList<String>()
-    genreId?.takeIf { it > 0 }?.let { parts += "genres=$it" }
+    query.q?.trim()?.takeIf { it.length >= 2 }?.let { parts += "q=${enc(it)}" }
+    (listOfNotNull(genreId) + extraGenreIds).filter { it > 0 }.distinct().takeIf { it.isNotEmpty() }
+        ?.let { ids -> parts += "genres=" + ids.joinToString(",") }
     query.studioId?.takeIf { it > 0 }?.let { parts += "producers=$it" }
     query.rating?.takeIf { value -> TENRAI_RATINGS.any { it.second == value } }?.let { parts += "rating=$it" }
     query.source?.takeIf { value -> TENRAI_SOURCES.any { it.second == value } }?.let { parts += "source=$it" }
@@ -100,6 +115,10 @@ internal fun tenraiCatalogQueryString(query: TenraiCatalogQuery, genreId: Int?, 
     query.season?.lowercase(Locale.US)?.takeIf { it in setOf("winter", "spring", "summer", "fall") }
         ?.let { parts += "season=$it" }
     query.year?.takeIf { it in 1900..2100 }?.let { parts += if (query.season != null) "season_year=$it" else "year=$it" }
+    if (query.year == null) {
+        query.yearFrom?.takeIf { it in 1900..2100 }?.let { parts += "start_date=$it-01-01" }
+        query.yearTo?.takeIf { it in 1900..2100 }?.let { parts += "end_date=$it-12-31" }
+    }
     val (orderBy, direction) = when (query.sort) {
         "SCORE_DESC" -> "score" to "desc"
         "START_DATE_DESC" -> "start_date" to "desc"
@@ -133,13 +152,32 @@ internal object TenraiCatalog {
     private const val BASE = TENRAI_BASE
     @Volatile private var genres: Map<String, Int> = emptyMap()
 
-    /** MAL ids for [query] (first page). Empty on any failure. */
-    suspend fun search(query: TenraiCatalogQuery, page: Int = 1): List<Int> = withContext(Dispatchers.IO) {
-        val genreId = query.genre?.let { name -> genreId(name) ?: return@withContext emptyList() }
-        val body = TenraiHttp.getString("$BASE/anime?" + tenraiCatalogQueryString(query, genreId, page))
-            ?: return@withContext emptyList()
-        val rows = runCatching { JSONObject(body).optJSONArray("data") }.getOrNull() ?: return@withContext emptyList()
-        (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optInt("mal_id", 0)?.takeIf { id -> id > 0 } }
+    /** MAL ids for [query] (first page). Empty on any failure. Cancelling the caller cancels the request. */
+    suspend fun search(query: TenraiCatalogQuery, page: Int = 1, limit: Int = 24): List<Int> =
+        page(query, page, limit)?.ids.orEmpty()
+
+    /** How many titles match (MAL `pagination.items.total`), or null when Tenrai cannot say. One small request. */
+    suspend fun count(query: TenraiCatalogQuery): Int? = page(query, 1, 1)?.total
+
+    private class CatalogPage(val ids: List<Int>, val total: Int?)
+
+    private suspend fun page(query: TenraiCatalogQuery, page: Int, limit: Int): CatalogPage? {
+        val names = listOfNotNull(query.genre) + query.extraGenres
+        val resolved = withContext(Dispatchers.IO) { names.map { genreId(it) } }
+        // An unknown genre is never guessed: no request, no matches.
+        if (resolved.any { it == null }) return null
+        val genreIds = resolved.filterNotNull()
+        val genreId = genreIds.firstOrNull()
+        val extra = genreIds.drop(1)
+        val body = TenraiHttp.getStringAwait("$BASE/anime?" + tenraiCatalogQueryString(query, genreId, page, limit, extra))
+            ?: return null
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val rows = root.optJSONArray("data") ?: return null
+        val ids = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optInt("mal_id", 0)?.takeIf { id -> id > 0 } }
+        val total = root.optJSONObject("pagination")?.optJSONObject("items")?.let { items ->
+            if (items.has("total")) items.optInt("total", -1).takeIf { it >= 0 } else null
+        }
+        return CatalogPage(ids, total)
     }
 
     private fun genreId(name: String): Int? {
