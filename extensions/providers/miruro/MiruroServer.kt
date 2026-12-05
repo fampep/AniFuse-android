@@ -3,7 +3,6 @@
 
 package site.anikitty.app.data.servers
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -21,10 +20,11 @@ import kotlin.coroutines.resume
 /**
  * On-device [Miruro](https://miruro.cx/) resolve.
  *
- * The phone searches Miruro directly (`/api/search/browse`), which is the only
- * call Cloudflare refuses to a datacenter IP, then opens the server-rendered
- * watch page and lifts the HLS masters and subtitle tracks out of the HTML.
- * Nothing here needs a proxy: the request leaves from a residential phone.
+ * Search hits `/api/search/browse` when Cloudflare allows it. Otherwise the
+ * search page already lists the match: `items:[{id, external_ids.anilist}]`
+ * plus an `/info/{id}/{slug}` card. The watch page embeds every mirror with
+ * the Referer that mirror requires. Sending miruro.cx instead makes the CDN
+ * answer 403, so each file keeps the header the page stated.
  */
 class MiruroServer(
     private val cfClearance: AnipmCfClearance = AnipmCfClearance.Noop,
@@ -63,50 +63,24 @@ class MiruroServer(
         val show = search(hint, anilistId) ?: error(MISSING)
         coroutineContext.ensureActive()
 
-        // Many shows ship sub only (or dub only); try the other audio before
-        // declaring the episode missing.
-        val modes = if (mode == "dub") listOf("dub", "sub") else listOf("sub", "dub")
-        var page = ""
-        var masters = emptyList<String>()
-        var usedMode = mode
-        for (candidate in modes) {
-            page = watchPage(show, episode, candidate)
-            coroutineContext.ensureActive()
-            masters = masterUrls(page)
-            if (masters.isNotEmpty()) {
-                usedMode = candidate
-                break
-            }
+        val page = watchPage(show, episode, mode)
+        coroutineContext.ensureActive()
+        var playback = miruroPlayableSources(page, mode)
+        if (playback.isEmpty()) {
+            // One page usually carries sub and dub. A page that only rendered
+            // the other audio still gets a second look before the episode is missing.
+            val other = if (mode == "dub") "sub" else "dub"
+            playback = miruroPlayableSources(watchPage(show, episode, other), other)
         }
-        if (masters.isEmpty()) error(MISSING)
-        val picked = pickMaster(masters)
-        val subtitles = subtitleTracks(page)
-        val fields = BuiltInSourceMeta.miruro(pickStreamInf(page, picked), usedMode)
-
-        namedByServer(
-            listOf(
-                PlayableSource(
-                    url = picked,
-                    headers = mapOf(
-                        "User-Agent" to UA,
-                        "Referer" to "$SITE/",
-                        "Origin" to SITE,
-                    ),
-                    label = fields.quality ?: "Miruro",
-                    stripBytes = 0,
-                    subtitles = subtitles,
-                    quality = fields.quality,
-                    audio = fields.audio ?: if (usedMode == "dub") "DUB" else "SUB",
-                ),
-            ),
-            server.name,
-        )
+        if (playback.isEmpty()) error(MISSING)
+        namedByServer(playback, server.name)
     }
 
     private suspend fun search(title: String, anilistId: Int): Show? {
         val cacheKey = "$anilistId|$title"
         showCache[cacheKey]?.let { return it }
-        val query = URLEncoder.encode(title, "UTF-8")
+        val queryTitle = miruroSearchQueries(title).firstOrNull() ?: title
+        val query = URLEncoder.encode(queryTitle, "UTF-8")
         val url = "$SITE/api/search/browse?q=$query&limit=8&type=ANIME"
         var reply = get(url, referer = "$SITE/search?q=$query", accept = "application/json")
         if (reply.challenged) {
@@ -116,61 +90,80 @@ class MiruroServer(
             }
         }
         if (reply.challenged || reply.code !in 200..299) {
-            // The search API is behind Bot Management even with a clearance
-            // cookie; the search *page* itself is not. Render it and read links.
-            return searchByRender(title)?.also { showCache[cacheKey] = it }
+            return searchFromPage(title, anilistId)?.also { showCache[cacheKey] = it }
         }
         val root = runCatching { JSONObject(reply.body) }.getOrNull()
-            ?: return searchByRender(title)?.also { showCache[cacheKey] = it }
-        val rows = root.optJSONArray("data") ?: return null
+            ?: return searchFromPage(title, anilistId)?.also { showCache[cacheKey] = it }
+        val rows = root.optJSONArray("data") ?: return searchFromPage(title, anilistId)
         var fallback: Show? = null
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
-            val id = row.optString("id").ifBlank { row.optString("anime_id") }.trim()
-            if (id.isBlank()) continue
-            val titleRow = row.optJSONObject("title")
-            val english = titleRow?.optString("english").orEmpty()
-            val romaji = titleRow?.optString("romaji").orEmpty()
-            val native = titleRow?.optString("native").orEmpty()
-            val name = listOf(english, romaji, native, row.optString("title"))
-                .firstOrNull { it.isNotBlank() }
-                .orEmpty()
-                .ifBlank { title }
-            val slug = row.optString("slug").ifBlank { slugify(english.ifBlank { romaji.ifBlank { name } }) }
-            val show = Show(
-                id = id,
-                slug = slug,
-                title = name,
-                anilistId = row.optInt("anilist_id", 0),
-            )
-            if (show.anilistId == anilistId) {
+            val show = showFromRow(row, title) ?: continue
+            if (show.anilistId == anilistId && anilistId > 0) {
                 showCache[cacheKey] = show
                 return show
             }
             if (fallback == null) fallback = show
         }
-        fallback?.let { showCache[cacheKey] = it }
-        return fallback
+        val chosen = fallback?.takeIf { rows.length() == 1 && (anilistId <= 0 || it.anilistId == anilistId) }
+        chosen?.let { showCache[cacheKey] = it }
+        return chosen ?: searchFromPage(title, anilistId)?.also { showCache[cacheKey] = it }
+    }
+
+    private fun showFromRow(row: JSONObject, title: String): Show? {
+        val id = row.optString("id").ifBlank { row.optString("anime_id") }.trim()
+        if (id.length < 16) return null
+        val titleRow = row.optJSONObject("title")
+        val english = titleRow?.optString("english").orEmpty()
+        val romaji = titleRow?.optString("romaji").orEmpty()
+        val native = titleRow?.optString("native").orEmpty()
+        val name = listOf(english, romaji, native, row.optString("title"))
+            .firstOrNull { it.isNotBlank() && it != "null" }
+            .orEmpty()
+            .ifBlank { title }
+        val slug = row.optString("slug").ifBlank {
+            slugify(romaji.ifBlank { english.ifBlank { name } })
+        }
+        return Show(
+            id = id,
+            slug = slug,
+            title = name,
+            anilistId = miruroJsonAnilist(row),
+        )
     }
 
     /**
-     * Cloudflare answers 403 on `/api/search/browse` even with a clearance
-     * cookie, but `/search?q=` renders. Read the show links out of the DOM and
-     * pick the one whose slug best matches the title.
+     * The search page lists `/info/{id}/{slug}` and embeds
+     * `external_ids.anilist`. A rendered page is only the fallback.
      */
-    private suspend fun searchByRender(title: String): Show? {
-        val html = pages.render("$SITE/search?q=${URLEncoder.encode(title, "UTF-8")}") ?: return null
-        val links = SHOW_LINK_RE.findAll(html).map { it.groupValues[1] to it.groupValues[2] }.toList()
-        if (links.isEmpty()) return null
-        val wanted = slugify(title).split('-').filter { it.length > 2 }.toSet()
-        val scored = links.map { (id, slug) ->
-            Triple(id, slug, slug.split('-').count { it in wanted })
+    private suspend fun searchFromPage(title: String, anilistId: Int): Show? {
+        var fallback: Show? = null
+        for (query in miruroSearchQueries(title)) {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val page = get("$SITE/search?q=$encoded", referer = "$SITE/", accept = "text/html")
+            var html = if (page.code in 200..299) page.body else ""
+            var cards = miruroSearchCards(html)
+            if (cards.isEmpty()) {
+                html = pages.render("$SITE/search?q=$encoded") ?: continue
+                cards = miruroSearchCards(html)
+            }
+            if (cards.isEmpty()) continue
+            if (anilistId > 0) {
+                cards.firstOrNull { it.anilistId == anilistId }?.let { return it.asShow(query) }
+            }
+            if (fallback == null) {
+                fallback = miruroPickCard(cards, 0, query)?.asShow(query)
+            }
         }
-        // Prefer a real word match; otherwise the first result is what the site
-        // ranked as the best answer to this query.
-        val best = scored.filter { it.third > 0 }.maxByOrNull { it.third } ?: scored.first()
-        return Show(id = best.first, slug = best.second, title = title, anilistId = 0)
+        return fallback
     }
+
+    private fun MiruroCard.asShow(query: String) = Show(
+        id = id,
+        slug = slug.ifBlank { slugify(title.ifBlank { query }) },
+        title = title.ifBlank { query },
+        anilistId = anilistId,
+    )
 
     private suspend fun watchPage(show: Show, episode: Int, mode: String): String {
         val base = "$SITE/watch/${show.id}/${show.slug}"
@@ -194,46 +187,6 @@ class MiruroServer(
         if (bare.timedOut) error(TIMEOUT)
         if (bare.code !in 200..299) error(MISSING)
         return bare.body
-    }
-
-    private fun masterUrls(page: String): List<String> = MASTER_RE.findAll(page)
-        .map { it.value }
-        .map { it.replace("\\u0026", "&").replace("&amp;", "&") }
-        .distinct()
-        .toList()
-
-    /** Prefer the mirrors that answered fastest in testing, keep the rest as backup. */
-    private fun pickMaster(urls: List<String>): String {
-        val ranked = urls.sortedBy { url ->
-            HOST_RANK.indexOfFirst { url.contains(it, ignoreCase = true) }
-                .let { if (it < 0) HOST_RANK.size else it }
-        }
-        return ranked.first()
-    }
-
-    private fun pickStreamInf(page: String, masterUrl: String): String {
-        val index = page.indexOf(masterUrl)
-        if (index < 0) return ""
-        val window = page.substring((index - 400).coerceAtLeast(0), (index + 400).coerceAtMost(page.length))
-        return window.lineSequence().firstOrNull { it.contains("RESOLUTION=") || it.contains("BANDWIDTH=") }.orEmpty()
-    }
-
-    private fun subtitleTracks(page: String): List<SubtitleTrack> {
-        val out = LinkedHashMap<String, SubtitleTrack>()
-        for (match in SUB_RE.findAll(page)) {
-            val url = match.value.replace("\\u0026", "&").replace("&amp;", "&")
-            if (!url.startsWith("http")) continue
-            val tag = match.groupValues.getOrNull(1).orEmpty()
-            val language = languageCode(tag)
-            out[url] = SubtitleTrack(
-                url = url,
-                label = subtitleLabel(tag),
-                language = language,
-                mimeType = "text/vtt",
-            )
-            if (out.size >= 20) break
-        }
-        return out.values.sortedBy { if (it.language == "en") 0 else 1 }
     }
 
     private suspend fun get(
@@ -297,9 +250,6 @@ class MiruroServer(
             text.contains("challenge-platform")
     }
 
-    private fun blockedMessage(code: Int): String =
-        if (code == 403) BLOCKED else "Miruro answered $code."
-
     private data class Show(
         val id: String,
         val slug: String,
@@ -314,14 +264,6 @@ class MiruroServer(
         val timedOut: Boolean,
     )
 
-    private fun subtitleLabel(tag: String): String = when {
-        tag.isBlank() -> "Subtitles"
-        tag.equals("eng", ignoreCase = true) -> "English"
-        tag.equals("jp", ignoreCase = true) -> "Japanese"
-        tag.equals("sdh", ignoreCase = true) -> "English SDH"
-        else -> tag.replaceFirstChar { it.uppercase() }
-    }
-
     companion object {
         const val ID = "miruro"
         const val SITE = "https://miruro.cx"
@@ -331,25 +273,261 @@ class MiruroServer(
         const val UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Mobile Safari/537.36"
-
-        private val HOST_RANK = listOf(
-            "megap.shiora.top",
-            "fetch.nexabloom.top",
-            "ncdn.imgnex.top",
-            "garden.crystalmaplewinter.top",
-            "mistcherry.starviolet.top",
-            "vault-6.keeply.top",
-        )
-
-        private val MASTER_RE =
-            Regex("""https?://[^"'\s\\]+?master\.m3u8[^"'\s\\]*""")
-
-        private val SUB_RE =
-            Regex("""https?://[^"'\s\\]+/subtitles/track_\d+_([A-Za-z-]+)[^"'\s\\]*""")
-
-        private val SHOW_LINK_RE =
-            Regex("""/watch/([A-Za-z0-9_-]{16,})/([a-z0-9-]+)""")
     }
+}
+
+internal data class MiruroCard(
+    val id: String,
+    val slug: String,
+    val anilistId: Int,
+    val title: String = "",
+)
+
+internal fun miruroSearchQueries(titleHint: String?): List<String> {
+    if (titleHint.isNullOrBlank()) return emptyList()
+    val out = LinkedHashSet<String>()
+    for (part in titleHint.split("||")) {
+        val cleaned = part.replace(Regex("""\bmal:\d+\b""", RegexOption.IGNORE_CASE), "").trim()
+        if (cleaned.length < 2) continue
+        out += cleaned
+        if (out.size == 3) break
+    }
+    return out.toList()
+}
+
+internal fun miruroSearchCards(html: String): List<MiruroCard> {
+    if (html.isBlank()) return emptyList()
+    val slugs = LinkedHashMap<String, String>()
+    for (match in MIRURO_HREF_RE.findAll(html)) {
+        slugs.putIfAbsent(match.groupValues[1], match.groupValues[2])
+    }
+    val out = LinkedHashMap<String, MiruroCard>()
+    for (match in MIRURO_ITEM_RE.findAll(html)) {
+        val id = match.groupValues[1]
+        val ids = match.groupValues[2]
+        val titleBlob = match.groupValues[3]
+        val anilistId = MIRURO_ANILIST_RE.find(ids)?.let { hit ->
+            hit.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.toIntOrNull()
+        } ?: 0
+        val romaji = miruroJsString(titleBlob, "romaji")
+        val english = miruroJsString(titleBlob, "english")
+        val native = miruroJsString(titleBlob, "native")
+        val title = listOf(english, romaji, native).firstOrNull { it.isNotBlank() }.orEmpty()
+        val slug = slugs[id] ?: slugify(romaji.ifBlank { english.ifBlank { title } })
+        out.putIfAbsent(id, MiruroCard(id, slug, anilistId, title))
+    }
+    if (out.isNotEmpty()) return out.values.toList()
+    for (match in MIRURO_HREF_RE.findAll(html)) {
+        val id = match.groupValues[1]
+        val slug = match.groupValues[2]
+        val window = html.substring(
+            match.range.last,
+            (match.range.last + 700).coerceAtMost(html.length),
+        )
+        val anilistId = Regex("""bx(\d+)[-.]""").find(window)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        out.putIfAbsent(id, MiruroCard(id, slug, anilistId))
+    }
+    return out.values.toList()
+}
+
+internal fun miruroPickCard(cards: List<MiruroCard>, anilistId: Int, title: String): MiruroCard? {
+    if (cards.isEmpty()) return null
+    if (anilistId > 0) cards.firstOrNull { it.anilistId == anilistId }?.let { return it }
+    val wanted = slugify(title).split('-').filter { it.length > 2 }.toSet()
+    val scored = cards.map { card ->
+        val slugScore = card.slug.split('-').count { it in wanted }
+        val titleScore = slugify(card.title).split('-').count { it in wanted }
+        card to maxOf(slugScore, titleScore)
+    }
+    return scored.filter { it.second > 0 }.maxByOrNull { it.second }?.first ?: cards.first()
+}
+
+internal data class MiruroMirror(
+    val url: String,
+    val server: String,
+    val referer: String,
+    val origin: String?,
+)
+
+/** Soft-sub first for Sub. Dub stays on the dub file so the other language is not the lead. */
+internal fun miruroPlayableSources(page: String, audio: String): List<PlayableSource> {
+    if (page.isBlank()) return emptyList()
+    val blocks = miruroTrackBlocks(page)
+    val dub = audio.equals("dub", ignoreCase = true)
+    val order = if (dub) listOf("dub", "ssub", "sub") else listOf("ssub", "sub", "dub")
+    for (name in order) {
+        val block = blocks[name] ?: continue
+        val ranked = miruroRankedMirrors(miruroMirrors(block))
+        if (ranked.isEmpty()) continue
+        val mode = if (name == "dub") "dub" else "sub"
+        val fields = BuiltInSourceMeta.miruro("", mode)
+        val captions = miruroCaptions(block)
+        return ranked.map { mirror ->
+            PlayableSource(
+                url = mirror.url,
+                headers = miruroPlaybackHeaders(mirror.referer, mirror.origin),
+                label = fields.quality ?: "Miruro",
+                stripBytes = 0,
+                subtitles = captions,
+                quality = fields.quality,
+                audio = fields.audio ?: if (mode == "dub") "DUB" else "SUB",
+                audioLanguage = requestedAudioLanguage(mode),
+                // Ultracloud names the master /m/<token>, not master.m3u8.
+                hls = true,
+            )
+        }
+    }
+    return emptyList()
+}
+
+internal fun miruroPlaybackHeaders(referer: String, origin: String?): Map<String, String> {
+    val ref = referer.trim().ifBlank { "${MiruroServer.SITE}/" }
+    val out = linkedMapOf(
+        "User-Agent" to MiruroServer.UA,
+        "Referer" to ref,
+    )
+    val stated = origin?.trim()?.takeIf { it.isNotBlank() }
+    if (stated != null) out["Origin"] = stated
+    return out
+}
+
+internal fun miruroTrackBlocks(page: String): Map<String, String> {
+    val marks = MIRURO_TRACK_RE.findAll(page).toList()
+    if (marks.isEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, String>()
+    for (i in marks.indices) {
+        val name = marks[i].groupValues[1]
+        val start = marks[i].range.first
+        val end = marks.getOrNull(i + 1)?.range?.first ?: page.length
+        out.putIfAbsent(name, page.substring(start, end.coerceAtMost(page.length)))
+    }
+    return out
+}
+
+internal fun miruroMirrors(block: String): List<MiruroMirror> {
+    if (block.isBlank()) return emptyList()
+    val out = ArrayList<MiruroMirror>()
+    val seen = HashSet<String>()
+    fun add(server: String, headers: String, rawUrl: String) {
+        val url = miruroUnescape(rawUrl)
+        if (!url.startsWith("http") || !seen.add(url)) return
+        out += MiruroMirror(
+            url = url,
+            server = server.ifBlank { "Miruro" },
+            referer = miruroHeader(headers, "Referer"),
+            origin = miruroHeader(headers, "Origin").ifBlank { null },
+        )
+    }
+    for (match in MIRURO_SERVER_RE.findAll(block)) {
+        add(match.groupValues[1], match.groupValues[2], match.groupValues[3])
+    }
+    if (out.isNotEmpty()) return out
+    for (match in MIRURO_LOOSE_RE.findAll(block)) {
+        add("", match.groupValues[1], match.groupValues[2])
+    }
+    return out
+}
+
+internal fun miruroRankedMirrors(mirrors: List<MiruroMirror>): List<MiruroMirror> {
+    val seen = HashSet<String>()
+    return mirrors
+        .sortedBy { miruroHostRank(it.url) }
+        .filter { seen.add(miruroHost(it.url)) }
+        .take(4)
+}
+
+internal fun miruroCaptions(block: String): List<SubtitleTrack> {
+    if (block.isBlank()) return emptyList()
+    val out = LinkedHashMap<String, SubtitleTrack>()
+    for (match in MIRURO_CAPTION_RE.findAll(block)) {
+        val url = miruroUnescape(match.groupValues[3])
+        if (!url.startsWith("http") || out.containsKey(url)) continue
+        val language = captionLanguage(match.groupValues[1])
+        val label = match.groupValues[2].ifBlank { "Subtitles" }
+        val format = match.groupValues.getOrNull(4).orEmpty()
+        out[url] = SubtitleTrack(
+            url = url,
+            label = label,
+            language = language,
+            mimeType = captionMime(format, label, url),
+        )
+        if (out.size >= 8) break
+    }
+    return out.values.sortedBy { track ->
+        when (track.language) {
+            "en" -> 0
+            "ja" -> 1
+            else -> 2
+        }
+    }
+}
+
+internal fun miruroJsonAnilist(row: JSONObject): Int {
+    val direct = row.optInt("anilist_id", 0)
+    if (direct > 0) return direct
+    val listed = row.optJSONObject("external_ids")?.optJSONArray("anilist") ?: return 0
+    return listed.optString(0).toIntOrNull() ?: listed.optInt(0, 0)
+}
+
+private val MIRURO_HREF_RE =
+    Regex("""href="/(?:info|watch)/([A-Za-z0-9_-]{16,})/([a-z0-9-]+)"""")
+
+private val MIRURO_ITEM_RE =
+    Regex(
+        """\{id:"([A-Za-z0-9_-]{16,})",external_ids:\{(.*?)\},title:\{(.*?)\}""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
+
+private val MIRURO_ANILIST_RE =
+    Regex("""anilist:\[(?:"(\d+)"|(\d+))\]""")
+
+private val MIRURO_TRACK_RE =
+    Regex("""track:"(ssub|dub|sub)"""")
+
+private val MIRURO_SERVER_RE =
+    Regex("""server:"([^"]*)",headers:\{([^}]*)\}(?:,embed:(?:null|"[^"]*"))?,streams:\[\{url:"([^"]+)"""")
+
+private val MIRURO_LOOSE_RE =
+    Regex("""headers:\{([^}]*)\}[\s\S]{0,220}?url:"(https?://[^"]+)"""")
+
+private val MIRURO_CAPTION_RE =
+    Regex("""\{language:"([^"]*)",label:"([^"]*)",file:"(https?://[^"]+)"(?:,format:"([^"]*)")?""")
+
+private val MIRURO_HOST_RANK = listOf(
+    "cove.reefwintercloud.top",
+    "marble-6.top",
+    "keeply.top",
+    "megap.shiora.top",
+    "fetch.nexabloom.top",
+    "krussdomi.com",
+    "crystalmaplewinter.top",
+    "starviolet.top",
+)
+
+private fun miruroHeader(blob: String, name: String): String =
+    Regex("""$name:"([^"]*)"""").find(blob)?.groupValues?.get(1).orEmpty()
+
+private fun miruroJsString(blob: String, key: String): String {
+    val raw = Regex("""$key:"((?:\\.|[^"\\])*)"""").find(blob)?.groupValues?.get(1) ?: return ""
+    return raw.replace("\\\"", "\"").replace("\\/", "/")
+}
+
+private fun miruroUnescape(raw: String): String = raw
+    .replace("\\u0026", "&")
+    .replace("\\u002F", "/")
+    .replace("\\/", "/")
+    .replace("&amp;", "&")
+
+private fun miruroHost(url: String): String = url
+    .substringAfter("://", "")
+    .substringBefore("/")
+    .substringBefore(":")
+    .lowercase()
+
+private fun miruroHostRank(url: String): Int {
+    val host = miruroHost(url)
+    val index = MIRURO_HOST_RANK.indexOfFirst { host.contains(it) }
+    return if (index < 0) MIRURO_HOST_RANK.size else index
 }
 
 private fun slugify(raw: String): String = raw
@@ -358,12 +536,12 @@ private fun slugify(raw: String): String = raw
     .trim('-')
     .ifBlank { "anime" }
 
-/** Miruro tags tracks with `eng`, `jp`, `SDH`, `Forced`, `spa`… Map the common ones. */
-private fun languageCode(tag: String): String {
+private fun captionLanguage(tag: String): String {
     val raw = tag.trim().lowercase()
     return when {
-        raw.startsWith("eng") || raw == "sdh" -> "en"
-        raw.startsWith("jp") || raw.startsWith("jpn") -> "ja"
+        raw.startsWith("eng") || raw == "en" || raw == "sdh" -> "en"
+        raw.startsWith("jp") || raw.startsWith("jpn") || raw == "ja" -> "ja"
+        raw == "ch" || raw.startsWith("chi") || raw.startsWith("zho") -> "zh"
         raw.startsWith("spa") -> "es"
         raw.startsWith("fre") || raw.startsWith("fra") -> "fr"
         raw.startsWith("ger") || raw.startsWith("deu") -> "de"
@@ -372,7 +550,16 @@ private fun languageCode(tag: String): String {
         raw.startsWith("rus") -> "ru"
         raw.startsWith("ara") -> "ar"
         raw.startsWith("kor") -> "ko"
-        raw.startsWith("chi") || raw.startsWith("zho") -> "zh"
         else -> raw.take(2)
+    }
+}
+
+private fun captionMime(format: String, label: String, url: String): String {
+    val probe = "$format $label $url".lowercase()
+    return when {
+        "vtt" in probe -> "text/vtt"
+        "srt" in probe -> "application/x-subrip"
+        "ass" in probe || "ssa" in probe -> "text/x-ssa"
+        else -> "text/vtt"
     }
 }
