@@ -5,21 +5,18 @@ package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,8 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,24 +38,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.local.WatchHistoryDao
+import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.tenrai.TenraiCharacterFull
+import site.anikitty.app.data.tenrai.TenraiCharacterRole
+import site.anikitty.app.data.tenrai.TenraiCharacterVa
 import site.anikitty.app.data.tenrai.TenraiCharacters
+import site.anikitty.app.data.tenrai.libraryStatusLabel
+import site.anikitty.app.data.tenrai.parsePersonAbout
+import site.anikitty.app.data.tenrai.personDetailFacts
+import site.anikitty.app.data.tenrai.personDisplayName
 import site.anikitty.app.ui.components.KittyImage
-import site.anikitty.app.ui.components.KittySectionHeading
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 
-/** Full MAL character profile: bio, animeography and every credited voice actor. */
+/**
+ * Full MAL character profile: every credited voice by language, where the
+ * character appears (with library state), parsed facts, and the story text
+ * hidden until asked for, since it often spoils.
+ */
 @Composable
 internal fun CharacterPage(
     malId: Int,
     aniList: AniListClient,
+    historyDao: WatchHistoryDao,
     onBack: () -> Unit,
     onOpenAnime: (AnimeSummary) -> Unit,
     onOpenMalTitle: (Int) -> Unit,
@@ -65,280 +80,263 @@ internal fun CharacterPage(
     val palette = LocalKittyPalette.current
     var character by remember(malId) { mutableStateOf<TenraiCharacterFull?>(null) }
     var animeByMal by remember(malId) { mutableStateOf<Map<Int, AnimeSummary>>(emptyMap()) }
+    var history by remember(malId) { mutableStateOf<Map<Int, WatchHistoryEntity>>(emptyMap()) }
     var loading by remember(malId) { mutableStateOf(true) }
+    var storyOpen by remember(malId) { mutableStateOf(false) }
 
     LaunchedEffect(malId) {
         loading = true
         val loaded = runCatching { TenraiCharacters.full(malId) }.getOrNull()
         character = loaded
-        if (loaded != null) {
-            val mapped = runCatching {
-                aniList.mediaByMalIds(loaded.animeography.map { it.animeMalId })
-            }.getOrDefault(emptyList())
-            animeByMal = mapped.associateBy { it.malId ?: 0 }
-        }
         loading = false
+        if (loaded == null) return@LaunchedEffect
+        history = runCatching { withContext(Dispatchers.IO) { historyDao.getAll() } }
+            .getOrDefault(emptyList())
+            .filter { (it.malId ?: 0) > 0 }
+            .associateBy { it.malId ?: 0 }
+        val mapped = runCatching {
+            aniList.mediaByMalIds(loaded.animeography.map { it.animeMalId })
+        }.getOrDefault(emptyList())
+        animeByMal = mapped.associateBy { it.malId ?: 0 }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.page),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 32.dp),
-        ) {
-            item(key = "character-bar") {
-                CharacterTopBar(title = character?.name ?: "Character", onBack = onBack)
-            }
+    fun openTitle(id: Int) {
+        val anime = animeByMal[id]
+        if (anime != null) onOpenAnime(anime) else onOpenMalTitle(id)
+    }
+
+    Box(Modifier.fillMaxSize().background(palette.page)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = KittySpace.xl)) {
+            item(key = "bar") { PeopleTopBar(title = "", onBack = onBack) }
             val current = character
-            if (loading && current == null) {
-                item(key = "character-loading") {
+            if (current == null) {
+                item(key = "state") {
                     Text(
-                        "Loading character…",
+                        if (loading) "Loading…" else "Couldn't load this character.",
+                        style = KittyType.body,
                         color = palette.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(KittySpace.md),
                     )
                 }
-            } else if (current == null) {
-                item(key = "character-empty") {
-                    Text(
-                        "Couldn't load this character.",
-                        color = palette.muted,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                return@LazyColumn
+            }
+            val about = parsePersonAbout(current.about)
+            val titles = current.animeography.distinctBy { it.animeMalId }
+            val inLibrary = titles.count { history[it.animeMalId] != null }
+            val languages = voicesByLanguage(current.voices)
+            item(key = "hero") {
+                val tags = buildList {
+                    if (current.animeography.any { it.role.equals("Main", true) }) add(PeopleTag("Main character"))
+                    else if (current.animeography.isNotEmpty()) add(PeopleTag("Supporting"))
+                    current.favorites?.let { add(PeopleTag(peopleCount(it), Icons.Outlined.FavoriteBorder)) }
                 }
-            } else {
-                item(key = "character-hero") {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                PeopleHero(
+                    photoUrl = current.imageUrl,
+                    name = personDisplayName(current.name),
+                    nativeName = current.kanji,
+                    secondaryName = current.nicknames.take(3).joinToString(" · ").ifBlank { null },
+                    tags = tags,
+                )
+            }
+            item(key = "stats") {
+                PeopleStatStrip(
+                    buildList {
+                        current.favorites?.let { add(SpineFact("Favourites", peopleCount(it))) }
+                        if (titles.isNotEmpty()) add(SpineFact("Titles", titles.size.toString()))
+                        if (inLibrary > 0) add(SpineFact("In library", inLibrary.toString()))
+                        if (languages.isNotEmpty()) add(SpineFact("Voices", current.voices.distinctBy { it.personMalId }.size.toString()))
+                    },
+                )
+            }
+            if (languages.isNotEmpty()) {
+                item(key = "voices-head") { InfoSectionHead("Voiced by") }
+                item(key = "voices") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = KittySpace.md)
+                            .peopleCard(),
                     ) {
-                        KittyImage(
-                            url = current.imageUrl,
-                            contentDescription = current.name,
-                            widthPx = 240,
-                            heightPx = 360,
-                            modifier = Modifier
-                                .width(92.dp)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, palette.text.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                current.name,
-                                color = palette.text,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            current.kanji?.let { kanji ->
-                                Text(
-                                    kanji,
-                                    color = palette.muted,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                            if (current.nicknames.isNotEmpty()) {
-                                Text(
-                                    current.nicknames.take(3).joinToString(" · "),
-                                    color = palette.muted,
-                                    fontSize = 11.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                            current.favorites?.let { favorites ->
-                                Text(
-                                    "★ ${compactCharacterCount(favorites)} favorites",
-                                    color = palette.muted,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                current.about?.let { about ->
-                    item(key = "character-about") {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            KittySectionHeading("About", padded = false)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                about,
-                                color = palette.text.copy(alpha = 0.78f),
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                            )
-                        }
-                    }
-                }
-                if (current.animeography.isNotEmpty()) {
-                    item(key = "character-anime-head") {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            KittySectionHeading(
-                                "Animeography · ${current.animeography.size}",
-                                padded = false,
-                            )
-                        }
-                    }
-                    items(current.animeography, key = { "anime-${it.animeMalId}-${it.role}" }) { role ->
-                        val mapped = animeByMal[role.animeMalId]
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 3.dp)
-                                .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
-                                .clickable {
-                                    if (mapped != null) onOpenAnime(mapped)
-                                    else onOpenMalTitle(role.animeMalId)
-                                }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            KittyImage(
-                                url = mapped?.coverImageUrl ?: role.animeImageUrl,
-                                contentDescription = null,
-                                widthPx = 180,
-                                heightPx = 260,
-                                modifier = Modifier
-                                    .width(54.dp)
-                                    .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(8.dp)),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    mapped?.title ?: role.animeTitle,
-                                    color = palette.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (role.role.isNotBlank()) {
-                                    Text(
-                                        role.role,
-                                        color = palette.accent,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (current.voices.isNotEmpty()) {
-                    item(key = "character-voices-head") {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            KittySectionHeading(
-                                "Voice actors · ${current.voices.size}",
-                                padded = false,
-                            )
-                        }
-                    }
-                    items(current.voices, key = { "va-${it.personMalId}-${it.animeTitle}" }) { va ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 3.dp)
-                                .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 0.dp)
-                                .clickable { onOpenPerson(va.personMalId) }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.text.copy(alpha = 0.07f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    va.personName.take(1).uppercase(),
-                                    color = palette.text,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                )
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    va.personName,
-                                    color = palette.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    listOfNotNull(
-                                        va.language.takeIf { it.isNotBlank() },
-                                        va.animeTitle,
-                                    ).joinToString("  ·  "),
-                                    color = palette.muted,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        languages.forEachIndexed { index, (language, actors) ->
+                            if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.Line))
+                            actors.forEachIndexed { i, va ->
+                                VoiceRow(language = if (i == 0) language else null, va = va) { onOpenPerson(va.personMalId) }
                             }
                         }
                     }
                 }
             }
+            if (titles.isNotEmpty()) {
+                item(key = "appears-head") { InfoSectionHead("Appears in", if (inLibrary > 0) "$inLibrary in your library" else null, null) }
+                items(titles, key = { "a-${it.animeMalId}" }) { role ->
+                    val anime = animeByMal[role.animeMalId]
+                    val row = history[role.animeMalId]
+                    AppearsRow(
+                        role = role,
+                        anime = anime,
+                        library = row?.let { h ->
+                            libraryStatusLabel(h.listStatus, h.episode)?.let { label ->
+                                val total = h.totalEpisodes ?: anime?.episodes
+                                label to (if (h.episode > 0) "EP ${h.episode}${total?.let { "/$it" } ?: ""}" else null)
+                            }
+                        },
+                    ) { openTitle(role.animeMalId) }
+                }
+            }
+            val facts = personDetailFacts(about.facts, cap = 8)
+            if (facts.isNotEmpty()) {
+                item(key = "facts") {
+                    Column {
+                        InfoSectionHead("Details")
+                        PeopleFactGrid(facts)
+                    }
+                }
+            }
+            if (current.nicknames.size > 3) {
+                item(key = "nicknames") {
+                    Column {
+                        InfoSectionHead("Nicknames")
+                        PeoplePillFlow(current.nicknames.take(12))
+                    }
+                }
+            }
+            val story = about.prose.joinToString("\n\n")
+            if (story.isNotBlank()) {
+                item(key = "story") {
+                    Column {
+                        InfoSectionHead("Story")
+                        if (storyOpen) {
+                            PeopleProse(story, maxLines = 12)
+                            Spacer(Modifier.height(KittySpace.sm))
+                        } else {
+                            Text(
+                                "May contain spoilers.",
+                                style = KittyType.meta,
+                                color = palette.muted,
+                                modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.xs),
+                            )
+                        }
+                        Box(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.xs)) {
+                            PeoplePill(
+                                if (storyOpen) "Hide story text" else "Show story text",
+                                if (storyOpen) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                onClick = { storyOpen = !storyOpen },
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "nav-space") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
         }
     }
 }
 
+/** Languages in display order (Japanese first, then by count) with their actors. */
+private fun voicesByLanguage(voices: List<TenraiCharacterVa>): List<Pair<String, List<TenraiCharacterVa>>> =
+    voices
+        .filter { it.language.isNotBlank() }
+        .distinctBy { it.personMalId to it.language }
+        .groupBy { it.language }
+        .entries
+        .sortedWith(compareByDescending<Map.Entry<String, List<TenraiCharacterVa>>> { it.key.equals("Japanese", true) }.thenByDescending { it.value.size })
+        .map { it.key to it.value.take(3) }
+
+private fun languageCode(language: String): String = when (language.lowercase()) {
+    "japanese" -> "JA"
+    "english" -> "EN"
+    "french" -> "FR"
+    "german" -> "DE"
+    "spanish" -> "ES"
+    "italian" -> "IT"
+    "portuguese (br)" -> "PT"
+    "korean" -> "KO"
+    "mandarin" -> "ZH"
+    "hungarian" -> "HU"
+    "hebrew" -> "HE"
+    else -> language.take(2).uppercase()
+}
+
 @Composable
-private fun CharacterTopBar(title: String, onBack: () -> Unit) {
+private fun VoiceRow(language: String?, va: TenraiCharacterVa, onOpen: () -> Unit) {
     val palette = LocalKittyPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .spacePress(onOpen)
+            .padding(horizontal = KittySpace.smd, vertical = KittySpace.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(palette.text.copy(alpha = 0.07f))
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = "Back",
-                tint = palette.text,
-                modifier = Modifier.size(20.dp),
-            )
+        Box(Modifier.width(36.dp)) {
+            if (language != null) {
+                val shape = RoundedCornerShape(4.dp)
+                Text(
+                    languageCode(language),
+                    style = KittyType.label,
+                    color = palette.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clip(shape)
+                        .border(1.dp, KittyMono.Line, shape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            title,
-            color = palette.text,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+        KittyImage(
+            url = va.personImageUrl,
+            contentDescription = null,
+            widthPx = 120,
+            heightPx = 120,
+            modifier = Modifier.size(36.dp).clip(CircleShape).border(1.dp, KittyMono.Line, CircleShape),
         )
+        Spacer(Modifier.width(KittySpace.smd))
+        Column(Modifier.weight(1f)) {
+            Text(personDisplayName(va.personName), style = KittyType.cardTitle, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (language != null) Text(language, style = KittyType.meta, color = palette.muted, maxLines = 1)
+        }
+        androidx.compose.material3.Icon(Icons.Outlined.Mic, contentDescription = "Open ${va.personName}", tint = palette.text, modifier = Modifier.size(18.dp))
     }
 }
 
-private fun compactCharacterCount(value: Int): String = when {
-    value >= 1_000_000 -> "${value / 1_000_000}M"
-    value >= 1_000 -> "${value / 1_000}K"
-    else -> value.toString()
+@Composable
+private fun AppearsRow(
+    role: TenraiCharacterRole,
+    anime: AnimeSummary?,
+    library: Pair<String, String?>?,
+    onOpen: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(KittyRadius.xs)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md, vertical = KittySpace.xs)
+            .peopleCard()
+            .spacePress(onOpen)
+            .padding(KittySpace.smd),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KittyImage(
+            url = anime?.coverImageUrl ?: role.animeImageUrl,
+            contentDescription = role.animeTitle,
+            widthPx = 180,
+            heightPx = 270,
+            modifier = Modifier.width(52.dp).height(76.dp).clip(shape).border(1.dp, KittyMono.Line, shape),
+        )
+        Spacer(Modifier.width(KittySpace.md))
+        Column(Modifier.weight(1f)) {
+            Text(anime?.title ?: role.animeTitle, style = KittyType.cardTitle, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = KittySpace.xs), verticalAlignment = Alignment.CenterVertically) {
+                RoleFlag(role.role)
+                val meta = listOfNotNull((anime?.seasonYear ?: anime?.startYear)?.toString(), anime?.format?.replace('_', ' ')).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Spacer(Modifier.width(KittySpace.sm))
+                    Text(meta, style = KittyType.meta, color = palette.muted)
+                }
+            }
+            if (library != null) {
+                Spacer(Modifier.height(KittySpace.sm))
+                LibraryStatePill(library.first, library.second)
+            }
+        }
+    }
 }

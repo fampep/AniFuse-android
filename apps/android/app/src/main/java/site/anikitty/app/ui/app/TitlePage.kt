@@ -228,6 +228,7 @@ internal fun TitleStage(
     onOpenPerson: ((Int) -> Unit)? = null,
     onOpenMalTitle: (Int) -> Unit = {},
     onOpenCharacter: ((Int) -> Unit)? = null,
+    onOpenTmdbPerson: ((Int) -> Unit)? = null,
     onOpenRelated: (AnimeSummary) -> Unit,
     onOpenRelation: (AnimeRelation) -> Unit,
     onOpenGenre: (String) -> Unit,
@@ -294,6 +295,13 @@ internal fun TitleStage(
     }
     LaunchedEffect(tmdbPersonId, personAttempt) {
         val id = tmdbPersonId ?: return@LaunchedEffect
+        // A full person page replaces the small sheet when the host can show one.
+        val openFull = onOpenTmdbPerson
+        if (openFull != null) {
+            tmdbPersonId = null
+            openFull(id)
+            return@LaunchedEffect
+        }
         personFailed = false
         val loaded = withContext(Dispatchers.IO) { tmdb.person(id) }
         if (tmdbPersonId != id) return@LaunchedEffect
@@ -2479,7 +2487,7 @@ internal fun TitleStage(
         }
     }
 
-    tmdbPersonId?.let { id ->
+    tmdbPersonId?.takeIf { onOpenTmdbPerson == null }?.let { id ->
         val profile = personProfile?.takeIf { it.id == id }
         KittyBottomSheet(title = profile?.name ?: "Person", onDismiss = {
             tmdbPersonId = null

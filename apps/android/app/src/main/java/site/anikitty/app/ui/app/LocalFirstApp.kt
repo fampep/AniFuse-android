@@ -76,6 +76,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -264,6 +265,7 @@ private sealed class Screen {
     data object PeopleSearch : Screen()
     data class Person(val malId: Int) : Screen()
     data class Character(val malId: Int) : Screen()
+    data class TmdbPerson(val tmdbId: Int) : Screen()
     data class Browse(val chart: String) : Screen()
 }
 
@@ -309,6 +311,9 @@ fun LocalFirstApp(
     var screen by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var personBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var characterBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
+    var tmdbPersonBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
+    // People pages opened from other people pages stack here, so back walks the trail.
+    val peopleTrail = remember { mutableStateListOf<Screen>() }
     var browseBack by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var searchGenre by remember { mutableStateOf<String?>(null) }
     var libraryFilter by rememberSaveable { mutableStateOf("all") }
@@ -1167,8 +1172,12 @@ fun LocalFirstApp(
         screen == Screen.PeopleSearch ||
         screen is Screen.Person ||
         screen is Screen.Character ||
+        screen is Screen.TmdbPerson ||
         screen is Screen.Browse ||
         (screen == Screen.Tabs && tab != "home")
+    LaunchedEffect(screen) {
+        if (screen !is Screen.Person && screen !is Screen.Character && screen !is Screen.TmdbPerson) peopleTrail.clear()
+    }
     val shellBack = remember { StageBackBridge() }
     var stagePose by remember { mutableStateOf(StageBackPose.Rest) }
     val shellView = LocalView.current
@@ -1179,8 +1188,8 @@ fun LocalFirstApp(
     shellBack.onCommit = {
         when {
             screen is Screen.Detail -> popDetailOrTabs()
-            screen is Screen.Person -> screen = personBack
-            screen is Screen.Character -> screen = characterBack
+            screen is Screen.Person || screen is Screen.Character || screen is Screen.TmdbPerson ->
+                screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack)
             screen is Screen.Browse -> screen = browseBack
             screen == Screen.PeopleSearch -> screen = Screen.Tabs
             screen == Screen.Continue || screen == Screen.Schedule ||
@@ -2542,9 +2551,35 @@ fun LocalFirstApp(
             PersonPage(
                 malId = current.malId,
                 aniList = aniList,
-                onBack = { screen = personBack },
+                historyDao = historyDao,
+                onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
                 onOpenAnime = { anime -> openDetail(anime) },
                 onOpenMalTitle = { openMalTitle(it) },
+                onOpenPerson = { id ->
+                    peopleTrail.add(screen)
+                    screen = Screen.Person(id)
+                },
+                onOpenCharacter = { id ->
+                    peopleTrail.add(screen)
+                    screen = Screen.Character(id)
+                },
+                onOpenTmdbPerson = { id ->
+                    peopleTrail.add(screen)
+                    screen = Screen.TmdbPerson(id)
+                },
+            )
+        }
+        is Screen.TmdbPerson -> {
+            TmdbPersonPage(
+                tmdbId = current.tmdbId,
+                aniList = aniList,
+                historyDao = historyDao,
+                onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
+                onOpenAnime = { anime -> openDetail(anime) },
+                onOpenPerson = { id ->
+                    peopleTrail.add(screen)
+                    screen = Screen.Person(id)
+                },
             )
         }
         Screen.PeopleSearch -> {
@@ -2568,11 +2603,12 @@ fun LocalFirstApp(
             CharacterPage(
                 malId = current.malId,
                 aniList = aniList,
-                onBack = { screen = characterBack },
+                historyDao = historyDao,
+                onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
                 onOpenAnime = { anime -> openDetail(anime) },
                 onOpenMalTitle = { openMalTitle(it) },
                 onOpenPerson = { personId ->
-                    personBack = screen
+                    peopleTrail.add(screen)
                     screen = Screen.Person(personId)
                 },
             )
@@ -2604,6 +2640,10 @@ fun LocalFirstApp(
                 onOpenCharacter = { malId ->
                     characterBack = screen
                     screen = Screen.Character(malId)
+                },
+                onOpenTmdbPerson = { tmdbId ->
+                    tmdbPersonBack = screen
+                    screen = Screen.TmdbPerson(tmdbId)
                 },
                 onOpenGenre = { genre ->
                     searchGenre = genre
@@ -3988,6 +4028,7 @@ private fun TitleDetailScreen(
     onOpenPerson: (Int) -> Unit,
     onOpenMalTitle: (Int) -> Unit,
     onOpenCharacter: (Int) -> Unit,
+    onOpenTmdbPerson: (Int) -> Unit = {},
     onOpenGenre: (String) -> Unit,
     aniListAuth: AniListAuthStore,
     aniListSync: AniListSync,
@@ -4595,6 +4636,7 @@ private fun TitleDetailScreen(
         onOpenPerson = onOpenPerson,
         onOpenMalTitle = onOpenMalTitle,
         onOpenCharacter = onOpenCharacter,
+        onOpenTmdbPerson = onOpenTmdbPerson,
         onOpenRelated = onOpenRelated,
         onOpenRelation = { season ->
             onOpenRelated(
@@ -5000,4 +5042,20 @@ private fun formatAiring(epochSec: Long): String {
 @Composable
 internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     SpaceChip(label = label, selected = selected, onClick = onClick)
+}
+
+/** Back from a people page: the trail first, then where the first people page was opened from. */
+private fun peopleBack(
+    trail: MutableList<Screen>,
+    current: Screen,
+    personBack: Screen,
+    characterBack: Screen,
+    tmdbPersonBack: Screen,
+): Screen {
+    if (trail.isNotEmpty()) return trail.removeAt(trail.lastIndex)
+    return when (current) {
+        is Screen.Character -> characterBack
+        is Screen.TmdbPerson -> tmdbPersonBack
+        else -> personBack
+    }
 }
