@@ -31,6 +31,10 @@ class MmaniPlaybackTest {
             </script>
         """.trimIndent()
         assertEquals("20821feefa3cd385c5850cc8", mmaniKfToken(html))
+        assertEquals(
+            "20821feefa3cd385c5850cc8",
+            mmaniKfToken("""})(window.fetch, '20821feefa3cd385c5850cc8')"""),
+        )
         assertNull(mmaniKfToken("<html></html>"))
     }
 
@@ -57,6 +61,15 @@ class MmaniPlaybackTest {
         assertEquals("19ebdmonster2", mmaniPickEpisode(lane.episodes, 2)?.link)
         assertNull(mmaniPickEpisode(lane.episodes, 99))
         assertNull(mmaniPickServer(servers, preferDub = true))
+        val both = mmaniEpisodeServers(
+            """
+            [
+              {"server_name":"S-sub","id":1,"server_data":[{"name":"01","slug":"01","link":"a"}]},
+              {"server_name":"HD-sub","id":2,"server_data":[{"name":"01","slug":"01","link":"b"}]}
+            ]
+            """.trimIndent(),
+        )
+        assertEquals(listOf("a", "b"), mmaniSubLanes(both).map { it.episodes.single().link })
     }
 
     @Test
