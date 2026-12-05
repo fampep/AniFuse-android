@@ -85,11 +85,12 @@ internal class SearchEngine(private val aniList: AniListClient) {
                 format = filter.format,
                 status = filter.status,
                 season = filter.season,
+                seasonYear = filter.seasonYear(),
                 country = filter.country,
                 genres = filter.genres.toList(),
                 tags = filter.tags.toList(),
-                yearFrom = filter.yearFrom,
-                yearTo = filter.yearTo,
+                yearFrom = filter.yearFrom.takeIf { filter.seasonYear() == null },
+                yearTo = filter.yearTo.takeIf { filter.seasonYear() == null },
                 episodesFrom = filter.episodesFrom,
                 episodesTo = filter.episodesTo,
                 durationFrom = filter.durationFrom,
@@ -159,11 +160,12 @@ internal class SearchEngine(private val aniList: AniListClient) {
             format = filter.format,
             status = filter.status,
             season = filter.season,
+            seasonYear = filter.seasonYear(),
             country = filter.country,
             genres = filter.genres.toList(),
             tags = filter.tags.toList(),
-            yearFrom = filter.yearFrom,
-            yearTo = filter.yearTo,
+            yearFrom = filter.yearFrom.takeIf { filter.seasonYear() == null },
+            yearTo = filter.yearTo.takeIf { filter.seasonYear() == null },
             episodesFrom = filter.episodesFrom,
             episodesTo = filter.episodesTo,
             durationFrom = filter.durationFrom,
@@ -185,6 +187,13 @@ internal class SearchEngine(private val aniList: AniListClient) {
         val budget = SearchBudget(perMinute = 30)
     }
 }
+
+/**
+ * Season plus a single year is an AniList season (Winter 2027 starts in
+ * December 2026), not a start-date range.
+ */
+internal fun CatalogFilter.seasonYear(): Int? =
+    yearFrom?.takeIf { season != null && it == yearTo }
 
 /** History and list rows as local index entries. */
 internal fun localEntries(history: List<WatchHistoryEntity>): List<LocalSearchEntry> = history.map { row ->

@@ -85,6 +85,7 @@ import site.anikitty.app.data.tenrai.TENRAI_SOURCES
 import site.anikitty.app.data.tenrai.TENRAI_STUDIOS
 import site.anikitty.app.data.tenrai.TenraiCatalog
 import site.anikitty.app.data.tenrai.TenraiCatalogQuery
+import site.anikitty.app.data.search.CatalogFilter
 import site.anikitty.app.data.tenrai.TenraiScheduleStore
 import site.anikitty.app.data.tenrai.LocalScheduleRow
 import site.anikitty.app.data.anilist.AnimeSummary
@@ -128,58 +129,6 @@ private val DISCOVER_CATEGORIES = listOf(
     "Genres",
 )
 
-private data class DiscoverFilter(
-    val genre: String? = null,
-    val year: Int? = null,
-    val season: String? = null,
-    val format: String? = null,
-    val status: String? = null,
-    val minScore: Int? = null,
-    val sort: String = "POPULARITY_DESC",
-    /** MAL-only filters (public Tenrai `/anime` search). */
-    val studioId: Int? = null,
-    val rating: String? = null,
-    val source: String? = null,
-    val dub: String? = null,
-) {
-    fun active(): Boolean =
-        genre != null || year != null || season != null || format != null ||
-            status != null || minScore != null || sort != "POPULARITY_DESC" || malOnly()
-
-    /** Any filter AniList cannot answer, so the search runs on MAL data instead. */
-    fun malOnly(): Boolean = studioId != null || rating != null || source != null || dub != null
-}
-
-private fun discoverFilterLabels(filter: DiscoverFilter): List<String> = buildList {
-    filter.genre?.let { add(it) }
-    filter.year?.let { add(it.toString()) }
-    filter.season?.let { add(it.lowercase().replaceFirstChar { c -> c.uppercase() }) }
-    filter.format?.let { add(it.lowercase().replaceFirstChar { c -> c.uppercase() }) }
-    filter.status?.let {
-        add(
-            when (it) {
-                "RELEASING" -> "Airing"
-                "FINISHED" -> "Finished"
-                "NOT_YET_RELEASED" -> "Upcoming"
-                else -> it
-            },
-        )
-    }
-    filter.minScore?.let { add("$it+ score") }
-    filter.studioId?.let { id -> TENRAI_STUDIOS.firstOrNull { it.second == id }?.let { add(it.first) } }
-    filter.rating?.let { value -> TENRAI_RATINGS.firstOrNull { it.second == value }?.let { add(it.first) } }
-    filter.source?.let { value -> TENRAI_SOURCES.firstOrNull { it.second == value }?.let { add(it.first) } }
-    filter.dub?.let { value -> TENRAI_DUBS.firstOrNull { it.second == value }?.let { add("${it.first} dub") } }
-    if (filter.sort != "POPULARITY_DESC") add(discoverSortLabel(filter.sort))
-}
-
-private fun discoverSortLabel(sort: String): String = when (sort) {
-    "TRENDING_DESC" -> "Trending"
-    "SCORE_DESC" -> "Top score"
-    "START_DATE_DESC" -> "Newest"
-    "ID_DESC" -> "Recently added"
-    else -> "Popular"
-}
 
 /**
  * Catalog destination. Category chips switch a real AniList grid.
@@ -210,7 +159,8 @@ fun DiscoverFeed(
     var recent by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var category by rememberSaveable { mutableStateOf("Trending") }
     var sheet by remember { mutableStateOf(false) }
-    var applied by remember { mutableStateOf(DiscoverFilter()) }
+    var applied by remember { mutableStateOf(CatalogFilter()) }
+    val searchEngine = remember(aniList) { SearchEngine(aniList) }
     var filtered by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var filtering by remember { mutableStateOf(false) }
     var topHundred by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
@@ -324,7 +274,7 @@ fun DiscoverFeed(
         }
     }
 
-    fun apply(next: DiscoverFilter) {
+    fun apply(next: CatalogFilter) {
         applied = next
         sheet = false
         filterJob.job?.cancel()
@@ -336,60 +286,21 @@ fun DiscoverFeed(
         if (demo) {
             val base = site.anikitty.app.data.demo.DemoLibrary.catalog
             filtered = base.filter { anime ->
-                (next.genre == null || next.genre in anime.genres) &&
+                next.genres.all { it in anime.genres } &&
                     (next.minScore == null || (anime.averageScore ?: 0) >= next.minScore)
             }
             return
         }
         filtering = true
         filterJob.job = scope.launch {
-            if (next.malOnly()) {
-                // Studio / rating / source / dub: MAL search on public Tenrai, mapped to AniList.
-                // Fails quietly as "no matches".
-                val found = runCatching {
-                    val ids = TenraiCatalog.search(
-                        TenraiCatalogQuery(
-                            genre = next.genre,
-                            year = next.year,
-                            season = next.season,
-                            format = next.format,
-                            status = next.status,
-                            minScore = next.minScore,
-                            studioId = next.studioId,
-                            rating = next.rating,
-                            source = next.source,
-                            dub = next.dub,
-                            sort = next.sort,
-                        ),
-                    )
-                    if (ids.isEmpty()) {
-                        emptyList()
-                    } else {
-                        val byMal = aniList.mediaByMalIds(ids).associateBy { it.malId }
-                        ids.mapNotNull { byMal[it] }
-                    }
-                }.getOrElse { e ->
-                    if (e is CancellationException) throw e
-                    emptyList()
-                }
-                filtered = found.distinctBy { it.id }
-                filtering = false
-                return@launch
-            }
-            val found = runCatching {
-                aniList.browse(
-                    genre = next.genre,
-                    season = next.season,
-                    seasonYear = next.year,
-                    format = next.format,
-                    status = next.status,
-                    minScore = next.minScore,
-                    sort = next.sort,
-                    perPage = 24,
-                )
-            }.getOrElse { e ->
-                if (e is CancellationException) throw e
-                error = friendlyFailure(e.message)
+            // The same engine as Search: AniList for its fields, MAL (public Tenrai)
+            // when studio, age rating, source or dub is on. Cancelled with the job.
+            val found = try {
+                searchEngine.titles("", next, 1).items
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!next.malOnly()) error = friendlyFailure(e.message)
                 emptyList()
             }
             filtered = found.distinctBy { it.id }
@@ -574,7 +485,7 @@ fun DiscoverFeed(
                         filtersActive = applied.active(),
                         onSelect = { name ->
                             category = name
-                            if (applied.active()) apply(DiscoverFilter())
+                            if (applied.active()) apply(CatalogFilter())
                         },
                     )
                 }
@@ -666,7 +577,7 @@ fun DiscoverFeed(
                                 IconTextAction(
                                     Icons.Outlined.Close,
                                     modifier = Modifier
-                                        .spacePress { apply(DiscoverFilter()) }
+                                        .spacePress { apply(CatalogFilter()) }
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     tint = palette.muted,
                                 ) {
@@ -680,7 +591,7 @@ fun DiscoverFeed(
                             }
                         }
                         if (applied.active()) {
-                            val labels = discoverFilterLabels(applied)
+                            val labels = applied.pills().map { it.label }
                             if (labels.isNotEmpty()) {
                                 Text(
                                     labels.joinToString(" · "),
@@ -705,7 +616,7 @@ fun DiscoverFeed(
                                 "Nothing in $category right now."
                             },
                             actionLabel = if (applied.active()) "Clear filters" else null,
-                            onAction = if (applied.active()) ({ apply(DiscoverFilter()) }) else null,
+                            onAction = if (applied.active()) ({ apply(CatalogFilter()) }) else null,
                             modifier = Modifier.padding(16.dp),
                         )
                     }
@@ -722,11 +633,11 @@ fun DiscoverFeed(
     }
 
     if (sheet) {
-        DiscoverFilterSheet(
+        CatalogFilterSheet(
             initial = applied,
             onDismiss = { sheet = false },
             onApply = { apply(it) },
-            onReset = { apply(DiscoverFilter()) },
+            count = { draft -> if (demo) null else searchEngine.count("", draft) },
         )
     }
 }
@@ -1151,129 +1062,6 @@ private fun DiscoverGenreGrid(onOpenGenre: (String) -> Unit) {
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
         )
-    }
-}
-
-@Composable
-private fun DiscoverFilterSheet(
-    initial: DiscoverFilter,
-    onDismiss: () -> Unit,
-    onApply: (DiscoverFilter) -> Unit,
-    onReset: () -> Unit,
-) {
-    var draft by remember(initial) { mutableStateOf(initial) }
-    val yearNow = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-    val palette = LocalKittyPalette.current
-    KittyBottomSheet(title = "Filters", onDismiss = onDismiss) {
-        Text("Genre", color = palette.muted, fontSize = 12.sp)
-        FilterChipRow(DISCOVER_GENRES, draft.genre) { draft = draft.copy(genre = it) }
-        Text("Release year", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        FilterChipRow((yearNow downTo yearNow - 8).map { it.toString() }, draft.year?.toString()) {
-            draft = draft.copy(year = it?.toIntOrNull())
-        }
-        Text("Season", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        FilterChipRow(listOf("WINTER", "SPRING", "SUMMER", "FALL"), draft.season) {
-            draft = draft.copy(season = it)
-        }
-        Text("Format", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        FilterChipRow(listOf("TV", "MOVIE", "OVA", "ONA"), draft.format) { draft = draft.copy(format = it) }
-        Text("Status", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        FilterChipRow(listOf("RELEASING", "FINISHED", "NOT_YET_RELEASED"), draft.status) {
-            draft = draft.copy(status = it)
-        }
-        Text("Minimum rating", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        FilterChipRow(listOf("70", "75", "80", "85"), draft.minScore?.toString()) {
-            draft = draft.copy(minScore = it?.toIntOrNull())
-        }
-        Text("Studio", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        LabeledChipRow(TENRAI_STUDIOS.map { it.first to it.second.toString() }, draft.studioId?.toString()) {
-            draft = draft.copy(studioId = it?.toIntOrNull())
-        }
-        Text("Age rating", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        LabeledChipRow(TENRAI_RATINGS, draft.rating) { draft = draft.copy(rating = it) }
-        Text("Source", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        LabeledChipRow(TENRAI_SOURCES, draft.source) { draft = draft.copy(source = it) }
-        Text("Dub language", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        LabeledChipRow(TENRAI_DUBS, draft.dub) { draft = draft.copy(dub = it) }
-        Text(
-            "Studio, age rating, source and dub search MyAnimeList data. Sub and dub are still picked per episode in the player.",
-            color = palette.faint,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        Text("Sorting", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        FilterChipRow(
-            listOf("POPULARITY_DESC", "TRENDING_DESC", "SCORE_DESC", "START_DATE_DESC", "ID_DESC"),
-            draft.sort,
-            allowClear = false,
-        ) { draft = draft.copy(sort = it ?: "POPULARITY_DESC") }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-                ButtonLeadingIcon(Icons.Outlined.RestartAlt)
-                Text("Reset", color = palette.text)
-            }
-            TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                ButtonLeadingIcon(Icons.Outlined.Close)
-                Text("Dismiss", color = palette.muted)
-            }
-            androidx.compose.material3.Button(
-                onClick = { onApply(draft) },
-                modifier = Modifier.weight(1.2f),
-                shape = RoundedCornerShape(KittyRadius.button),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = palette.text,
-                    contentColor = palette.page,
-                ),
-            ) {
-                Text("Apply", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-/** Chips whose label differs from the value sent (label to value). */
-@Composable
-private fun LabeledChipRow(
-    options: List<Pair<String, String>>,
-    selected: String?,
-    onPick: (String?) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SpaceChip(label = "Any", selected = selected == null, onClick = { onPick(null) })
-        options.forEach { (label, value) ->
-            SpaceChip(label = label, selected = selected == value, onClick = { onPick(value) })
-        }
-    }
-}
-
-@Composable
-private fun FilterChipRow(
-    values: List<String>,
-    selected: String?,
-    allowClear: Boolean = true,
-    onPick: (String?) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (allowClear) {
-            SpaceChip(label = "Any", selected = selected == null, onClick = { onPick(null) })
-        }
-        values.forEach { value ->
-            val label = value.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() }
-            SpaceChip(label = label, selected = selected == value, onClick = { onPick(value) })
-        }
     }
 }
 

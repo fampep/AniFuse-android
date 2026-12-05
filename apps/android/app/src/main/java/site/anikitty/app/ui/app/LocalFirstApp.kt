@@ -1675,6 +1675,15 @@ fun LocalFirstApp(
                         browseBack = screen
                         screen = Screen.Browse("airing")
                     },
+                    history = history,
+                    onOpenPerson = { id ->
+                        personBack = screen
+                        screen = Screen.Person(id)
+                    },
+                    onOpenCharacter = { id ->
+                        characterBack = screen
+                        screen = Screen.Character(id)
+                    },
                 )
                 "store" -> ExtensionStoreFeed(
                     catalog = streamServers,

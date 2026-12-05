@@ -4,12 +4,8 @@
 package site.anikitty.app.ui.app
 
 import android.content.Context
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,58 +14,55 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.SentimentSatisfied
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.FilterAltOff
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,20 +72,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.ui.components.KittyImage
-import site.anikitty.app.ui.components.sharedPoster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -100,75 +101,31 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
-import site.anikitty.app.data.episodeCountLabel
 import site.anikitty.app.data.friendlyFailure
-import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.local.WatchHistoryDao
+import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.touchFromCatalog
-import site.anikitty.app.data.tenrai.TenraiSearchStore
+import site.anikitty.app.data.mediaFormatLabel
+import site.anikitty.app.data.net.ConnectivityMonitor
+import site.anikitty.app.data.search.CatalogFilter
+import site.anikitty.app.data.search.LocalOrigin
+import site.anikitty.app.data.search.LocalSearchMemory
+import site.anikitty.app.data.search.didYouMean
+import site.anikitty.app.data.tenrai.TenraiScheduleStore
 import site.anikitty.app.ui.components.KittyEmptyState
+import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.components.sharedPoster
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
-import site.anikitty.app.ui.theme.kittyGlassRail
-import kotlin.math.roundToInt
-
-private val SearchGenres = listOf(
-    "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror",
-    "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance",
-    "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
-)
-
-private val SearchTags = listOf(
-    "Isekai", "School", "Reincarnation", "Magic", "Military", "Historical",
-    "Martial Arts", "Super Power", "Time Travel", "Survival", "Cyberpunk",
-    "Coming of Age", "Ensemble Cast", "Tragedy", "Vampire", "Demons",
-    "Space", "Video Game", "Post-Apocalyptic",
-)
-
-private data class SearchPick(
-    val format: String? = null,
-    val status: String? = null,
-    val country: String? = null,
-    val season: String? = null,
-    val yearFrom: Int? = null,
-    val yearTo: Int? = null,
-    val episodesFrom: Int? = null,
-    val episodesTo: Int? = null,
-    val durationFrom: Int? = null,
-    val durationTo: Int? = null,
-    val genres: Set<String> = emptySet(),
-    val tags: Set<String> = emptySet(),
-    val sort: String = "POPULARITY_DESC",
-) {
-    fun on(): Boolean =
-        format != null || status != null || country != null || season != null ||
-            yearFrom != null || yearTo != null || episodesFrom != null || episodesTo != null ||
-            durationFrom != null || durationTo != null || genres.isNotEmpty() || tags.isNotEmpty() ||
-            sort != "POPULARITY_DESC"
-}
-
-private data class ActiveSearchChip(val label: String, val clear: () -> Unit)
-
-private data class QuickBrowse(
-    val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val pick: SearchPick,
-)
-
-/** Quick browse chips on the empty search page. */
-private val SearchQuickBrowse = listOf(
-    QuickBrowse("Trending", Icons.AutoMirrored.Outlined.TrendingUp, SearchPick(sort = "TRENDING_DESC")),
-    QuickBrowse("Top rated", Icons.Outlined.StarOutline, SearchPick(sort = "SCORE_DESC")),
-    QuickBrowse("Airing now", Icons.Outlined.LiveTv, SearchPick(status = "RELEASING")),
-    QuickBrowse("Movies", Icons.Outlined.Movie, SearchPick(format = "MOVIE")),
-    QuickBrowse("Action", Icons.Outlined.Bolt, SearchPick(genres = setOf("Action"))),
-    QuickBrowse("Romance", Icons.Outlined.FavoriteBorder, SearchPick(genres = setOf("Romance"))),
-    QuickBrowse("Comedy", Icons.Outlined.SentimentSatisfied, SearchPick(genres = setOf("Comedy"))),
-)
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 internal const val SEARCH_RECENTS_PREFS = "anikitty_search"
 internal const val SEARCH_RECENTS_KEY = "recent"
+private const val SEARCH_LAYOUT_KEY = "layout"
 private const val SEARCH_RECENT_SEPARATOR = "\u001f"
 
 internal fun decodeSearchRecents(raw: String): List<String> =
@@ -184,7 +141,33 @@ internal fun rememberSearchQuery(existing: List<String>, query: String): List<St
     return (listOf(trimmed) + existing.filterNot { it.equals(trimmed, ignoreCase = true) }).take(8)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+
+/** Search scopes. Voice actors live in People. */
+internal enum class SearchScope(val label: String, val needsNetwork: Boolean) {
+    ALL("All", false),
+    ANIME("Anime", false),
+    CHARACTERS("Characters", true),
+    PEOPLE("People", true),
+    STUDIOS("Studios", true),
+}
+
+private const val OFFLINE_MESSAGE = "You're offline"
+
+private fun searchFailure(e: Throwable): String =
+    if (e is IllegalStateException && !e.message.isNullOrBlank()) e.message!! else friendlyFailure(e.message)
+
+private fun currentSeason(today: LocalDate = LocalDate.now()): Pair<String, Int> = when (today.monthValue) {
+    12 -> "WINTER" to today.year + 1
+    1, 2 -> "WINTER" to today.year
+    3, 4, 5 -> "SPRING" to today.year
+    6, 7, 8 -> "SUMMER" to today.year
+    else -> "FALL" to today.year
+}
+
+private data class QuickChip(val label: String, val icon: ImageVector, val filter: CatalogFilter?)
+
+private val AiringClock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
 @Composable
 fun SearchFeed(
     aniList: AniListClient,
@@ -196,831 +179,1190 @@ fun SearchFeed(
     listMarks: Map<Int, String> = emptyMap(),
     onOpenPeopleSearch: () -> Unit = {},
     onOpenCharts: () -> Unit = {},
+    history: List<WatchHistoryEntity> = emptyList(),
+    onOpenPerson: (Int) -> Unit = {},
+    onOpenCharacter: (Int) -> Unit = {},
 ) {
-    var query by rememberSaveable { mutableStateOf(SearchSession.query) }
-    var pick by remember { mutableStateOf(SearchPick()) }
-    var asGrid by rememberSaveable { mutableStateOf(true) }
-    var filtersOpen by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var items by remember { mutableStateOf(SearchSession.restore(query)) }
-    var discover by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
-    var discoverError by remember { mutableStateOf<String?>(null) }
-    var discoverTick by remember { mutableIntStateOf(0) }
-    var page by remember { mutableIntStateOf(1) }
-    var end by remember { mutableStateOf(false) }
+    val engine = remember(aniList) { SearchEngine(aniList) }
     val context = LocalContext.current
-    val searchPrefs = remember {
-        context.getSharedPreferences(SEARCH_RECENTS_PREFS, Context.MODE_PRIVATE)
-    }
-    var recentRaw by remember {
-        mutableStateOf(searchPrefs.getString(SEARCH_RECENTS_KEY, "").orEmpty())
-    }
-    val recent = remember(recentRaw) { decodeSearchRecents(recentRaw) }
+    val prefs = remember { context.getSharedPreferences(SEARCH_RECENTS_PREFS, Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
-    var searchJob by remember { mutableStateOf<Job?>(null) }
+    val focusManager = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
+    val online by ConnectivityMonitor.online.collectAsState()
+
+    var query by rememberSaveable { mutableStateOf(SearchSession.query) }
+    var filter by remember { mutableStateOf(CatalogFilter()) }
+    var scopeName by rememberSaveable { mutableStateOf(SearchScope.ALL.name) }
+    val searchScope = SearchScope.valueOf(scopeName)
+    var layout by remember {
+        mutableStateOf(
+            runCatching { SearchLayout.valueOf(prefs.getString(SEARCH_LAYOUT_KEY, null) ?: "ROWS") }
+                .getOrDefault(SearchLayout.ROWS),
+        )
+    }
+    var focused by remember { mutableStateOf(false) }
+    var sheetOpen by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableIntStateOf(0) }
+
+    var titles by remember { mutableStateOf(SearchSession.restore(query)) }
+    var titlesLoading by remember { mutableStateOf(false) }
+    var titlesError by remember { mutableStateOf<String?>(null) }
+    var savedOnly by remember { mutableStateOf(false) }
+    var duplicates by remember { mutableIntStateOf(0) }
+    var page by remember { mutableIntStateOf(1) }
+    var end by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var moreJob by remember { mutableStateOf<Job?>(null) }
+
+    var entities by remember { mutableStateOf(EntityResults()) }
+    var entitiesLoading by remember { mutableStateOf(false) }
+    var entitiesError by remember { mutableStateOf<String?>(null) }
+
+    var trending by remember { mutableStateOf(HomeShelfMemory.trending.take(12)) }
+    var trendingError by remember { mutableStateOf<String?>(null) }
+    var trendingTick by remember { mutableIntStateOf(0) }
+    var airing by remember { mutableStateOf<List<Pair<AnimeSummary, ZonedDateTime>>>(emptyList()) }
+    var airingLoading by remember { mutableStateOf(true) }
+    var airingError by remember { mutableStateOf(false) }
+    var airingTick by remember { mutableIntStateOf(0) }
+
+    var recentRaw by remember { mutableStateOf(prefs.getString(SEARCH_RECENTS_KEY, "").orEmpty()) }
+    val recent = remember(recentRaw) { decodeSearchRecents(recentRaw) }
+
+    val localIndex = remember(history, trending) { buildLocalIndex(history, trending) }
+    val q = query.trim()
+    val localHits = remember(localIndex, q) { if (q.isEmpty()) emptyList() else localIndex.search(q, 4) }
 
     fun persistRecent(next: List<String>) {
         val encoded = encodeSearchRecents(next)
+        if (encoded == recentRaw) return
         recentRaw = encoded
-        searchPrefs.edit().putString(SEARCH_RECENTS_KEY, encoded).apply()
+        prefs.edit().putString(SEARCH_RECENTS_KEY, encoded).apply()
     }
 
-    fun rememberQuery(q: String) {
-        val next = rememberSearchQuery(recent, q)
-        if (encodeSearchRecents(next) == recentRaw) return
-        persistRecent(next)
+    fun rememberQuery(text: String) = persistRecent(rememberSearchQuery(recent, text))
+
+    fun pickLayout(next: SearchLayout) {
+        layout = next
+        prefs.edit().putString(SEARCH_LAYOUT_KEY, next.name).apply()
     }
 
-    fun runSearch(raw: String, more: Boolean = false, filters: SearchPick = pick) {
-        val q = raw.trim()
-        if (!more && q.length < 2 && !filters.on()) {
-            searchJob?.cancel()
-            items = emptyList()
-            error = null
-            loading = false
-            page = 1
-            end = false
-            return
-        }
-        if (more && (loading || end || items.isEmpty())) return
-        val nextPage = if (more) page + 1 else 1
-        searchJob?.cancel()
-        searchJob = scope.launch {
+    fun open(anime: AnimeSummary) {
+        if (q.length >= 2) rememberQuery(q)
+        scope.launch { historyDao.touchFromCatalog(anime) }
+        onOpen(anime)
+    }
+
+    fun submit() {
+        if (q.length >= 2) rememberQuery(q)
+        focusManager.clearFocus()
+    }
+
+    fun applyFilter(next: CatalogFilter) {
+        filter = next
+        if (searchScope != SearchScope.ALL && searchScope != SearchScope.ANIME) scopeName = SearchScope.ALL.name
+    }
+
+    fun loadMore() {
+        if (demo || loadingMore || end || titles.isEmpty() || titlesLoading || !online) return
+        val q0 = q
+        val f0 = filter
+        val next = page + 1
+        moreJob?.cancel()
+        moreJob = scope.launch {
+            loadingMore = true
             try {
-                if (demo) {
-                    val base = if (q.length >= 2) {
-                        site.anikitty.app.data.demo.DemoLibrary.search(q)
-                    } else {
-                        site.anikitty.app.data.demo.DemoLibrary.catalog
-                    }
-                    val genres = filters.genres
-                    items = if (genres.isEmpty()) base else base.filter { anime -> genres.all { it in anime.genres } }
-                    page = 1
-                    end = true
-                    error = null
-                    return@launch
+                val more = engine.titles(q0, f0, next)
+                if (q0 == query.trim() && f0 == filter) {
+                    titles = (titles + more.items).distinctBy { it.id }
+                    page = next
+                    end = more.end || more.items.isEmpty()
                 }
-                if (!more) delay(280)
-                loading = true
-                if (!more) error = null
-                runCatching {
-                    aniList.browse(
-                        query = q,
-                        format = filters.format,
-                        status = filters.status,
-                        season = filters.season,
-                        genres = filters.genres.toList(),
-                        tags = filters.tags.toList(),
-                        country = filters.country,
-                        yearFrom = filters.yearFrom,
-                        yearTo = filters.yearTo,
-                        episodesFrom = filters.episodesFrom,
-                        episodesTo = filters.episodesTo,
-                        durationFrom = filters.durationFrom,
-                        durationTo = filters.durationTo,
-                        sort = if (q.length >= 2 && filters.sort == "POPULARITY_DESC") "SEARCH_MATCH" else filters.sort,
-                        page = nextPage,
-                    )
-                }.onSuccess { aniListFound ->
-                    error = null
-                    // AniList found nothing: try the MAL title (alternate/regional names) once,
-                    // then resolve those MAL ids back to AniList media. Silent when Tenrai is down.
-                    val found = if (!more && aniListFound.isEmpty() && q.length >= 3 && !filters.on()) {
-                        runCatching {
-                            val ids = TenraiSearchStore.malIds(q)
-                            if (ids.isEmpty()) {
-                                emptyList<AnimeSummary>()
-                            } else {
-                                val byMal = aniList.mediaByMalIds(ids).associateBy { it.malId }
-                                ids.mapNotNull { byMal[it] }
-                            }
-                        }.getOrDefault(emptyList<AnimeSummary>())
-                    } else {
-                        aniListFound
-                    }
-                    items = if (more) (items + found).distinctBy { it.id } else found
-                    if (!more) SearchSession.save(q, items)
-                    page = nextPage
-                    end = found.size < 24
-                    if (q.length >= 2 && found.isNotEmpty()) rememberQuery(q)
-                }.onFailure {
-                    if (it is CancellationException) throw it
-                    error = friendlyFailure(it.message)
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                end = true
             } finally {
-                if (isActive) loading = false
+                loadingMore = false
             }
         }
     }
 
-    fun update(next: SearchPick) {
-        pick = next
-        runSearch(query, filters = next)
-    }
-
-    LaunchedEffect(Unit) {
-        if (query.trim().length >= 2 && items.isEmpty() && !pick.on()) runSearch(query)
-    }
-    LaunchedEffect(discoverTick) {
-        if (demo) {
-            discover = site.anikitty.app.data.demo.DemoLibrary.catalog
-            discoverError = null
+    // Titles: cache first (0 ms), then a narrowed preview, then the network after 180 ms.
+    // A newer keystroke cancels this effect, which cancels the HTTP call itself.
+    LaunchedEffect(q, filter, retryTick, online) {
+        moreJob?.cancel()
+        loadingMore = false
+        if (q.length < 2 && !filter.active()) {
+            titles = emptyList()
+            titlesError = null
+            titlesLoading = false
+            savedOnly = false
+            duplicates = 0
+            end = true
             return@LaunchedEffect
         }
-        discoverError = null
-        runCatching { aniList.trending(perPage = 12) }
-            .onSuccess { discover = it }
-            .onFailure {
-                if (it is CancellationException) throw it
-                discoverError = friendlyFailure(it.message)
+        if (demo) {
+            val base = if (q.length >= 2) site.anikitty.app.data.demo.DemoLibrary.search(q) else site.anikitty.app.data.demo.DemoLibrary.catalog
+            titles = if (filter.genres.isEmpty()) base else base.filter { anime -> filter.genres.all { it in anime.genres } }
+            titlesError = null
+            end = true
+            return@LaunchedEffect
+        }
+        val cached = engine.cachedTitles(q, filter)
+        if (cached != null) {
+            titles = cached.items
+            page = 1
+            end = engine.lastTitlePage(q, filter)?.end ?: true
+            savedOnly = false
+            if (!cached.stale) {
+                titlesError = null
+                titlesLoading = false
+                return@LaunchedEffect
             }
+        } else {
+            engine.narrowed(q, filter)?.let { titles = it }
+        }
+        if (!online) {
+            if (cached == null) {
+                titles = localIndex.search(q, 24).map { it.anime }
+                end = true
+            }
+            savedOnly = true
+            titlesError = OFFLINE_MESSAGE
+            titlesLoading = false
+            return@LaunchedEffect
+        }
+        titlesLoading = true
+        if (cached == null) delay(180)
+        try {
+            val first = engine.titles(q, filter, 1)
+            titles = first.items
+            duplicates = first.duplicates
+            end = first.end
+            page = 1
+            titlesError = null
+            savedOnly = false
+            SearchSession.save(q, first.items)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            titlesError = searchFailure(e)
+        } finally {
+            if (isActive) titlesLoading = false
+        }
     }
+
+    // Characters, people and studios: slower debounce, 3+ letters on All.
+    val entityKinds = when (searchScope) {
+        SearchScope.ALL -> setOf(EntityKind.CHARACTERS, EntityKind.PEOPLE, EntityKind.STUDIOS)
+        SearchScope.CHARACTERS -> setOf(EntityKind.CHARACTERS)
+        SearchScope.PEOPLE -> setOf(EntityKind.PEOPLE)
+        SearchScope.STUDIOS -> setOf(EntityKind.STUDIOS)
+        SearchScope.ANIME -> emptySet()
+    }
+    val entityLimit = if (searchScope == SearchScope.ALL) 4 else 25
+    LaunchedEffect(q, searchScope, retryTick, online) {
+        val minLength = if (searchScope == SearchScope.ALL) 3 else 2
+        if (demo || entityKinds.isEmpty() || q.length < minLength) {
+            entities = EntityResults()
+            entitiesError = null
+            entitiesLoading = false
+            return@LaunchedEffect
+        }
+        val cached = engine.cachedEntities(q, entityKinds, entityLimit)
+        if (cached != null) {
+            entities = cached
+            entitiesError = null
+            entitiesLoading = false
+            return@LaunchedEffect
+        }
+        if (!online) {
+            entities = EntityResults()
+            entitiesError = OFFLINE_MESSAGE
+            entitiesLoading = false
+            return@LaunchedEffect
+        }
+        entitiesLoading = true
+        delay(450)
+        try {
+            entities = engine.entities(q, entityKinds, entityLimit)
+            entitiesError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            entitiesError = searchFailure(e)
+        } finally {
+            if (isActive) entitiesLoading = false
+        }
+    }
+
+    LaunchedEffect(trendingTick, online) {
+        if (demo) {
+            trending = site.anikitty.app.data.demo.DemoLibrary.catalog.take(12)
+            return@LaunchedEffect
+        }
+        if (!online && trending.isNotEmpty()) return@LaunchedEffect
+        try {
+            trending = aniList.trending(perPage = 12)
+            trendingError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (trending.isEmpty()) trendingError = friendlyFailure(e.message)
+        }
+    }
+
+    LaunchedEffect(airingTick, online) {
+        if (demo || !online) {
+            airingLoading = false
+            return@LaunchedEffect
+        }
+        airingLoading = airing.isEmpty()
+        try {
+            val rows = TenraiScheduleStore.localDay(LocalDate.now().dayOfWeek)
+            val top = rows.sortedByDescending { it.item.members ?: 0 }.take(12).sortedBy { it.localAt }
+            val media = if (top.isEmpty()) emptyMap() else aniList.mediaByMalIds(top.map { it.item.malId }).associateBy { it.malId }
+            airing = top.mapNotNull { row -> media[row.item.malId]?.let { it to row.localAt } }.distinctBy { it.first.id }
+            airingError = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            airingError = airing.isEmpty()
+        } finally {
+            if (isActive) airingLoading = false
+        }
+    }
+
     LaunchedEffect(requestedGenre) {
-        val next = requestedGenre ?: return@LaunchedEffect
-        val withGenre = pick.copy(genres = pick.genres + next)
-        pick = withGenre
-        runSearch(query, filters = withGenre)
+        val genre = requestedGenre ?: return@LaunchedEffect
+        applyFilter(filter.copy(genres = filter.genres + genre))
         onRequestedGenreConsumed()
     }
-    val loadMore = remember { derivedStateOf {
-        val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
-        last.index >= gridState.layoutInfo.totalItemsCount - 6
-    } }
-    LaunchedEffect(loadMore.value, items.size) {
-        if (loadMore.value) runSearch(query, more = true)
+
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
+            last.index >= gridState.layoutInfo.totalItemsCount - 6
+        }
     }
+    val shownTitles = rememberTenraiCards(titles, warm = true)
+    val searching = q.length >= 2 || filter.active()
+    val suggesting = focused && q.isNotEmpty()
+    val animeListShown = searching && !suggesting && (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
+    LaunchedEffect(nearEnd, titles.size, animeListShown) {
+        if (nearEnd && animeListShown) loadMore()
+    }
+    val grid = layout == SearchLayout.GRID && !suggesting && searching &&
+        (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
 
-    val chips = activeChips(pick) { update(it) }
-    val showingResults = items.isNotEmpty() || (query.trim().length >= 2 || pick.on())
-    val suggestions = if (query.trim().length >= 2) items.take(6) else emptyList()
-    val gridItems = if (items.isNotEmpty()) items else if (!showingResults) discover else emptyList()
-    // MAL (Tenrai) fills a missing cover/score/genres from the disk cache; never a request per card.
-    val shownGrid = rememberTenraiCards(gridItems, warm = true)
-
-    val palette = LocalKittyPalette.current
-    Box(modifier = Modifier.fillMaxSize().background(palette.page)) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = if (asGrid) GridCells.Adaptive(110.dp) else GridCells.Fixed(1),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 124.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (asGrid) 10.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (asGrid) 14.dp else 10.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 1200.dp)
-                .align(Alignment.TopCenter),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(modifier = Modifier.statusBarsPadding().padding(top = 8.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                "Search",
-                                color = palette.text,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 30.sp,
-                                letterSpacing = (-0.8).sp,
-                            )
-                            Text(
-                                "Search by title, or narrow it down with filters.",
-                                color = palette.muted,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                        SpaceHeaderChrome {
-                            SpaceChromeAction(
-                                if (asGrid) "List" else "Grid",
-                                onClick = { asGrid = !asGrid },
-                            )
-                            SpaceChromeAction(
-                                if (chips.isNotEmpty()) "Filters · ${chips.size}" else "Filters",
-                                onClick = { filtersOpen = true },
-                                selected = filtersOpen || pick.on(),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = {
-                            query = it
-                            runSearch(it)
-                        },
-                        textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                        cursorBrush = SolidColor(palette.text),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .semantics { contentDescription = "Search titles" },
-                        decorationBox = { inner ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 10.dp)
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = palette.muted,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Box(Modifier.weight(1f)) {
-                                    if (query.isEmpty()) {
-                                        Text(
-                                            "Titles, genres, specials…",
-                                            color = palette.text.copy(alpha = 0.38f),
-                                            fontSize = 14.sp,
-                                        )
-                                    }
-                                    inner()
-                                }
-                                if (query.isNotEmpty()) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = "Clear search",
-                                        tint = palette.text.copy(alpha = 0.7f),
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clickable {
-                                                query = ""
-                                                runSearch("")
-                                            }
-                                            .padding(10.dp),
-                                    )
-                                }
-                            }
-                        },
+    Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
+        Column(Modifier.fillMaxSize().widthIn(max = 1200.dp).align(Alignment.TopCenter)) {
+            Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Search", style = KittyType.display, color = KittyMono.White, modifier = Modifier.weight(1f))
+                    HeaderLink("Charts", Icons.Outlined.BarChart, onOpenCharts)
+                }
+                Spacer(Modifier.height(10.dp))
+                SearchField(
+                    value = query,
+                    onChange = { query = it },
+                    onClear = {
+                        query = ""
+                        focusRequester.requestFocus()
+                    },
+                    onSubmit = { submit() },
+                    onTune = { sheetOpen = true },
+                    filterCount = filter.activeCount(),
+                    focused = focused,
+                    modifier = Modifier
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { focused = it.isFocused },
+                )
+                if (!online) {
+                    Spacer(Modifier.height(8.dp))
+                    OfflineBanner(saved = titles.isNotEmpty() && searching)
+                }
+                if (searching && !suggesting) {
+                    Spacer(Modifier.height(8.dp))
+                    ScopeTabs(searchScope, online) { scopeName = it.name }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp)) {
+                if ((titlesLoading && titles.isNotEmpty()) || (entitiesLoading && !entities.isEmpty())) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(1.dp),
+                        color = KittyMono.White,
+                        trackColor = KittyMono.Line,
                     )
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SpaceChip(
-                            label = "Voice actors",
-                            selected = false,
-                            icon = Icons.Outlined.RecordVoiceOver,
-                            onClick = onOpenPeopleSearch,
+                } else if (searching && !suggesting) {
+                    Box(Modifier.fillMaxSize().background(KittyMono.Line))
+                }
+            }
+            LazyVerticalGrid(
+                state = gridState,
+                columns = if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 124.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (grid) 14.dp else 4.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                when {
+                    suggesting -> suggestionItems(
+                        query = q,
+                        localHits = localHits.map { it.anime to it.origin },
+                        titles = shownTitles,
+                        titlesLoading = titlesLoading,
+                        entities = entities,
+                        marks = listMarks,
+                        onOpen = ::open,
+                        onPerson = { rememberQuery(q); onOpenPerson(it) },
+                        onCharacter = { rememberQuery(q); onOpenCharacter(it) },
+                        onSeeAll = { submit() },
+                    )
+                    !searching -> emptyStateItems(
+                        recent = recent,
+                        trending = trending,
+                        trendingError = trendingError,
+                        airing = airing,
+                        airingLoading = airingLoading,
+                        airingError = airingError,
+                        onRecent = {
+                            query = it
+                            rememberQuery(it)
+                        },
+                        onRemoveRecent = { gone -> persistRecent(recent.filterNot { it == gone }) },
+                        onClearRecents = { persistRecent(emptyList()) },
+                        onQuick = { chip -> chip.filter?.let { applyFilter(it) } ?: onOpenPeopleSearch() },
+                        onGenre = { applyFilter(CatalogFilter(genres = setOf(it))) },
+                        onOpen = ::open,
+                        onCharts = onOpenCharts,
+                        onRetryTrending = { trendingTick++ },
+                        onRetryAiring = { airingTick++ },
+                    )
+                    searchScope == SearchScope.CHARACTERS || searchScope == SearchScope.PEOPLE || searchScope == SearchScope.STUDIOS ->
+                        entityTabItems(
+                            scope = searchScope,
+                            query = q,
+                            entities = entities,
+                            loading = entitiesLoading,
+                            error = entitiesError,
+                            online = online,
+                            onRetry = { retryTick++ },
+                            onPerson = { rememberQuery(q); onOpenPerson(it) },
+                            onCharacter = { rememberQuery(q); onOpenCharacter(it) },
+                            onStudio = { hit ->
+                                query = ""
+                                scopeName = SearchScope.ALL.name
+                                filter = filter.copy(studioId = hit.malId, studioName = hit.name)
+                            },
                         )
-                        SpaceChip(
-                            label = "Charts",
-                            selected = false,
-                            icon = Icons.Outlined.BarChart,
-                            onClick = onOpenCharts,
-                        )
-                    }
-                    if (query.isBlank() && !pick.on()) {
-                        // One tap into a ready-made browse: sort, format, status or a genre.
-                        Row(
-                            modifier = Modifier
-                                .padding(top = 8.dp)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SearchQuickBrowse.forEach { quick ->
-                                SpaceChip(
-                                    label = quick.label,
-                                    selected = false,
-                                    icon = quick.icon,
-                                    onClick = { update(quick.pick) },
-                                )
-                            }
+                    else -> {
+                        if (searchScope == SearchScope.ALL && !entities.isEmpty()) {
+                            entitySections(
+                                query = q,
+                                entities = entities,
+                                onPerson = { rememberQuery(q); onOpenPerson(it) },
+                                onCharacter = { rememberQuery(q); onOpenCharacter(it) },
+                                onStudio = { hit ->
+                                    query = ""
+                                    filter = filter.copy(studioId = hit.malId, studioName = hit.name)
+                                },
+                                onSeeAll = { scopeName = it.name },
+                            )
                         }
-                    }
-                    if (suggestions.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        // Rows with the typed words picked out, MAL score first when cached.
-                        val enriched = shownGrid.take(3).ifEmpty { suggestions.take(3) }
-                        SearchTopMatches(
-                            matches = enriched,
-                            query = query,
-                            onOpen = { anime ->
-                                scope.launch { historyDao.touchFromCatalog(anime) }
-                                onOpen(anime)
+                        animeResultItems(
+                            query = q,
+                            filter = filter,
+                            titles = shownTitles,
+                            loading = titlesLoading,
+                            error = titlesError,
+                            savedOnly = savedOnly,
+                            end = end,
+                            loadingMore = loadingMore,
+                            duplicates = duplicates,
+                            layout = layout,
+                            marks = listMarks,
+                            candidates = {
+                                (history.map { it.title } + trending.map { it.title } + recent +
+                                    LocalSearchMemory.snapshot().map { it.title }).distinct()
+                            },
+                            onOpen = ::open,
+                            onLayout = ::pickLayout,
+                            onSort = { applyFilter(filter.copy(sort = it)) },
+                            onRemovePill = { applyFilter(filter.without(it)) },
+                            onClearFilters = { applyFilter(CatalogFilter()) },
+                            onRetry = { retryTick++ },
+                            onSuggestion = { query = it },
+                            onBrowseTrending = {
+                                query = ""
+                                filter = CatalogFilter(sort = "TRENDING_DESC", status = "RELEASING")
                             },
                         )
                     }
-                    if (chips.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            chips.forEach { chip ->
-                                Row(
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 34.dp)
-                                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                                        .spacePress(chip.clear)
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                        .semantics { contentDescription = "Remove ${chip.label}" },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        chip.label,
-                                        color = palette.text,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = null,
-                                        tint = palette.text.copy(alpha = 0.75f),
-                                        modifier = Modifier.size(11.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    SearchFilterGrid(pick) { filtersOpen = true }
-                    Spacer(Modifier.height(14.dp))
-                }
-            }
-
-            if (loading && items.isEmpty() && showingResults) {
-                items(6) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (asGrid) 170.dp else 84.dp)
-                            .clip(RoundedCornerShape(14.dp)),
-                    )
-                }
-            } else if (error != null && items.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    KittyEmptyState(
-                        title = error ?: "Search failed",
-                        body = "Check your connection and try again.",
-                        actionLabel = "Retry",
-                        onAction = { runSearch(query) },
-                        modifier = Modifier.padding(top = 24.dp),
-                    )
-                }
-            } else if (showingResults && items.isEmpty() && !loading) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    val canClear = pick.on()
-                    KittyEmptyState(
-                        title = "Nothing matches that yet",
-                        body = "Try a shorter title, or clear the filters and browse what's trending.",
-                        actionLabel = if (canClear) "Clear filters" else null,
-                        onAction = if (canClear) ({ update(SearchPick()) }) else null,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-            } else {
-                if (showingResults && items.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "Page $page",
-                                    color = palette.muted,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 1.1.sp,
-                                )
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    "${items.size}${if (!end) "+" else ""} results",
-                                    color = palette.muted,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                listOf(
-                                    "POPULARITY_DESC" to "Popular",
-                                    "SCORE_DESC" to "Top score",
-                                    "TRENDING_DESC" to "Trending",
-                                    "START_DATE_DESC" to "Newest",
-                                ).forEach { (id, label) ->
-                                    SpaceChip(
-                                        label = label,
-                                        selected = pick.sort == id,
-                                        onClick = { update(pick.copy(sort = id)) },
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
-                    }
-                }
-                if (!showingResults && recent.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "Recent",
-                                    color = palette.muted,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 1.2.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                SpaceChromeAction(
-                                    label = "Clear",
-                                    onClick = { persistRecent(emptyList()) },
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                recent.forEach { saved ->
-                                    SpaceChip(saved, selected = false) {
-                                        query = saved
-                                        runSearch(saved)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (!showingResults && discover.isEmpty() && discoverError != null && !loading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        KittyEmptyState(
-                            title = discoverError ?: "Couldn't load suggestions",
-                            body = "Trending titles will show here when the catalog is reachable.",
-                            actionLabel = "Retry",
-                            onAction = { discoverTick++ },
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                }
-                if (!showingResults && discover.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "Trending",
-                            color = palette.text,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 15.sp,
-                            letterSpacing = (-0.2).sp,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-                        )
-                    }
-                }
-                gridItems(shownGrid, key = { it.id }, contentType = { if (asGrid) "poster" else "row" }) { anime ->
-                    val open = {
-                        scope.launch { historyDao.touchFromCatalog(anime) }
-                        onOpen(anime)
-                    }
-                    AnimatedContent(
-                        targetState = asGrid,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "searchCell",
-                    ) { grid ->
-                        if (grid) SearchPoster(anime, listMarks[anime.id], open)
-                        else SearchListRow(anime, listMarks[anime.id], open)
-                    }
-                }
-                if (error != null && items.isNotEmpty() && !loading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        KittyEmptyState(
-                            title = error ?: "Couldn't load more",
-                            body = "Your current results are still here — retry to fetch the next page.",
-                            actionLabel = "Retry",
-                            onAction = { runSearch(query, more = true) },
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
-                    }
-                }
-                if (loading && items.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .padding(vertical = 12.dp)
-                                .fillMaxWidth()
-                                .height(72.dp)
-                                .clip(RoundedCornerShape(14.dp)),
-                        )
-                    }
                 }
             }
         }
     }
 
-    if (filtersOpen) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { filtersOpen = false },
-            sheetState = sheetState,
-            containerColor = palette.page,
-            dragHandle = null,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SpaceHeaderChrome {
-                    SpaceChromeAction("Filters")
-                    if (pick.on()) {
-                        SpaceChromeAction("Clear", onClick = { update(SearchPick()) })
-                    }
-                }
-                FilterChoice("FORMAT", listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"), pick.format, ::formatLabel) {
-                    update(pick.copy(format = it))
-                }
-                FilterChoice(
-                    "STATUS",
-                    listOf("RELEASING", "NOT_YET_RELEASED", "FINISHED", "CANCELLED"),
-                    pick.status,
-                    ::statusLabel,
-                ) { update(pick.copy(status = it)) }
-                FilterChoice(
-                    "COUNTRY",
-                    listOf("JP", "KR", "CN", "TW"),
-                    pick.country,
-                    { mapOf("JP" to "Japan", "KR" to "S. Korea", "CN" to "China", "TW" to "Taiwan")[it] ?: it },
-                ) { update(pick.copy(country = it)) }
-                FilterChoice("SEASON", listOf("WINTER", "SPRING", "SUMMER", "FALL"), pick.season, {
-                    it.lowercase().replaceFirstChar { c -> c.uppercase() }
-                }) { update(pick.copy(season = it)) }
-                RangeBlock(
-                    title = "YEARS",
-                    start = (pick.yearFrom ?: 1970).toFloat(),
-                    end = (pick.yearTo ?: 2026).toFloat(),
-                    range = 1970f..2026f,
-                    label = { a, b -> "$a - $b" },
-                ) { a, b ->
-                    update(pick.copy(yearFrom = a.takeIf { it > 1970 }, yearTo = b.takeIf { it < 2026 }))
-                }
-                RangeBlock(
-                    title = "EPISODES",
-                    start = (pick.episodesFrom ?: 1).toFloat(),
-                    end = (pick.episodesTo ?: 100).toFloat(),
-                    range = 1f..100f,
-                    label = { a, b -> "$a - ${if (b >= 100) "100+" else b}" },
-                ) { a, b ->
-                    update(pick.copy(episodesFrom = a.takeIf { it > 1 }, episodesTo = b.takeIf { it < 100 }))
-                }
-                RangeBlock(
-                    title = "DURATION (MINS)",
-                    start = (pick.durationFrom ?: 1).toFloat(),
-                    end = (pick.durationTo ?: 180).toFloat(),
-                    range = 1f..180f,
-                    label = { a, b -> "$a - ${if (b >= 180) "180+" else b}" },
-                ) { a, b ->
-                    update(pick.copy(durationFrom = a.takeIf { it > 1 }, durationTo = b.takeIf { it < 180 }))
-                }
-                SpaceLabel("GENRES", padded = false)
-                FlowChips(SearchGenres, pick.genres) { name ->
-                    val next = if (name in pick.genres) pick.genres - name else pick.genres + name
-                    update(pick.copy(genres = next))
-                }
-                SpaceLabel("TAGS", padded = false)
-                FlowChips(SearchTags, pick.tags) { name ->
-                    val next = if (name in pick.tags) pick.tags - name else pick.tags + name
-                    update(pick.copy(tags = next))
-                }
-                SpaceLabel("SORT BY", padded = false)
-                FlowChips(
-                    listOf("POPULARITY_DESC", "SCORE_DESC", "TRENDING_DESC", "START_DATE_DESC", "EPISODES_DESC"),
-                    setOf(pick.sort),
-                    label = ::sortLabel,
-                ) { id -> update(pick.copy(sort = id)) }
-            }
-        }
-    }
-}
-
-private fun activeChips(pick: SearchPick, update: (SearchPick) -> Unit): List<ActiveSearchChip> {
-    val list = mutableListOf<ActiveSearchChip>()
-    pick.format?.let { list += ActiveSearchChip("Format: ${formatLabel(it)}") { update(pick.copy(format = null)) } }
-    pick.status?.let { list += ActiveSearchChip("Status: ${statusLabel(it)}") { update(pick.copy(status = null)) } }
-    pick.country?.let { list += ActiveSearchChip("Country: $it") { update(pick.copy(country = null)) } }
-    pick.season?.let {
-        list += ActiveSearchChip("Season: ${it.lowercase().replaceFirstChar { c -> c.uppercase() }}") {
-            update(pick.copy(season = null))
-        }
-    }
-    if (pick.yearFrom != null || pick.yearTo != null) {
-        list += ActiveSearchChip("Years: ${pick.yearFrom ?: 1970} - ${pick.yearTo ?: 2026}") {
-            update(pick.copy(yearFrom = null, yearTo = null))
-        }
-    }
-    if (pick.episodesFrom != null || pick.episodesTo != null) {
-        list += ActiveSearchChip("Episodes: ${pick.episodesFrom ?: 1} - ${pick.episodesTo ?: "100+"}") {
-            update(pick.copy(episodesFrom = null, episodesTo = null))
-        }
-    }
-    if (pick.durationFrom != null || pick.durationTo != null) {
-        list += ActiveSearchChip("Duration: ${pick.durationFrom ?: 1} - ${pick.durationTo ?: "180+"}") {
-            update(pick.copy(durationFrom = null, durationTo = null))
-        }
-    }
-    pick.genres.forEach { name -> list += ActiveSearchChip(name) { update(pick.copy(genres = pick.genres - name)) } }
-    pick.tags.forEach { name -> list += ActiveSearchChip(name) { update(pick.copy(tags = pick.tags - name)) } }
-    if (pick.sort != "POPULARITY_DESC") {
-        list += ActiveSearchChip("Sort: ${sortLabel(pick.sort)}") { update(pick.copy(sort = "POPULARITY_DESC")) }
-    }
-    return list
-}
-
-@Composable
-private fun SearchFilterGrid(
-    pick: SearchPick,
-    onOpen: () -> Unit,
-) {
-    val genres = when {
-        pick.genres.isEmpty() -> "Any"
-        pick.genres.size == 1 -> pick.genres.first()
-        else -> "${pick.genres.size} selected"
-    }
-    val tags = when {
-        pick.tags.isEmpty() -> "Any"
-        pick.tags.size == 1 -> pick.tags.first()
-        else -> "${pick.tags.size} selected"
-    }
-    val year = if (pick.yearFrom == null && pick.yearTo == null) {
-        "Any"
-    } else {
-        "${pick.yearFrom ?: 1970} - ${pick.yearTo ?: 2026}"
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterDoorRow(
-            listOf("Genres" to genres, "Tags" to tags),
-            onOpen = onOpen,
+    if (sheetOpen) {
+        CatalogFilterSheet(
+            initial = filter,
+            onDismiss = { sheetOpen = false },
+            onApply = {
+                applyFilter(it)
+                sheetOpen = false
+            },
+            count = { draft -> if (demo) null else engine.count(q, draft) },
         )
-        FilterDoorRow(
+    }
+}
+
+private fun LazyGridScope.full(key: Any, content: @Composable () -> Unit) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+private fun LazyGridScope.sectionLabel(key: String, text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+    full(key) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text.uppercase(), style = KittyType.label, color = KittyMono.Silver, modifier = Modifier.weight(1f))
+            if (action != null && onAction != null) {
+                Row(
+                    modifier = Modifier.spacePress(onAction).semantics { role = Role.Button }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(action, style = KittyType.chip, color = KittyMono.White)
+                    Spacer(Modifier.width(3.dp))
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+    }
+}
+
+// ----- Render 02: suggestions while typing -----
+
+private fun LazyGridScope.suggestionItems(
+    query: String,
+    localHits: List<Pair<AnimeSummary, LocalOrigin>>,
+    titles: List<AnimeSummary>,
+    titlesLoading: Boolean,
+    entities: EntityResults,
+    marks: Map<Int, String>,
+    onOpen: (AnimeSummary) -> Unit,
+    onPerson: (Int) -> Unit,
+    onCharacter: (Int) -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    val localIds = localHits.map { it.first.id }.toSet()
+    if (localHits.isNotEmpty()) {
+        sectionLabel("s-local-h", "In your library")
+        localHits.forEach { (anime, origin) ->
+            full("s-local-${anime.id}") {
+                SearchResultLine(anime, query, marks[anime.id] ?: originLabel(origin)) { onOpen(anime) }
+            }
+        }
+    }
+    val remote = titles.filter { it.id !in localIds }.take(5)
+    if (remote.isNotEmpty() || titlesLoading) {
+        sectionLabel("s-titles-h", "Anime")
+        if (remote.isEmpty()) {
+            repeat(3) { i -> full("s-skel-$i") { SearchSkeleton(SearchLayout.LIST) } }
+        }
+        remote.forEach { anime ->
+            full("s-t-${anime.id}") { SearchResultLine(anime, query, marks[anime.id]) { onOpen(anime) } }
+        }
+    }
+    if (entities.characters.isNotEmpty()) {
+        sectionLabel("s-c-h", "Characters")
+        entities.characters.take(2).forEachIndexed { i, hit ->
+            full("s-c-$i-${hit.malId}") { CharacterResultRow(hit, query) { onCharacter(hit.malId) } }
+        }
+    }
+    if (entities.people.isNotEmpty()) {
+        sectionLabel("s-p-h", "People")
+        entities.people.take(2).forEachIndexed { i, hit ->
+            full("s-p-$i-${hit.malId}") { PersonSearchRow(hit, query) { onPerson(hit.malId) } }
+        }
+    }
+    if (query.length >= 2) {
+        full("s-all") {
+            Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
+                SolidPill("See all results for \u201C$query\u201D", Icons.Outlined.Search, onSeeAll, height = 38.dp)
+            }
+        }
+    }
+}
+
+private fun originLabel(origin: LocalOrigin): String? = when (origin) {
+    LocalOrigin.LIBRARY -> "In your list"
+    LocalOrigin.HISTORY -> "Watched"
+    LocalOrigin.SEEN -> null
+}
+
+// ----- Render 01: empty state -----
+
+private fun LazyGridScope.emptyStateItems(
+    recent: List<String>,
+    trending: List<AnimeSummary>,
+    trendingError: String?,
+    airing: List<Pair<AnimeSummary, ZonedDateTime>>,
+    airingLoading: Boolean,
+    airingError: Boolean,
+    onRecent: (String) -> Unit,
+    onRemoveRecent: (String) -> Unit,
+    onClearRecents: () -> Unit,
+    onQuick: (QuickChip) -> Unit,
+    onGenre: (String) -> Unit,
+    onOpen: (AnimeSummary) -> Unit,
+    onCharts: () -> Unit,
+    onRetryTrending: () -> Unit,
+    onRetryAiring: () -> Unit,
+) {
+    full("e-quick") {
+        val (season, year) = remember { currentSeason() }
+        val chips = remember(season, year) {
             listOf(
-                "Formats" to (pick.format?.let(::formatLabel) ?: "Any"),
-                "Status" to (pick.status?.let(::statusLabel) ?: "Any"),
-            ),
-            onOpen = onOpen,
-        )
-        FilterDoorRow(
-            listOf("Year" to year, "Sort" to sortLabel(pick.sort)),
-            onOpen = onOpen,
-        )
-    }
-}
-
-@Composable
-private fun FilterDoorRow(
-    doors: List<Pair<String, String>>,
-    onOpen: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        doors.forEach { (label, value) ->
-            FilterDoor(
-                label = label,
-                value = value,
-                modifier = Modifier.weight(1f),
-                onClick = onOpen,
+                QuickChip("Airing now", Icons.Outlined.LiveTv, CatalogFilter(status = "RELEASING", sort = "TRENDING_DESC")),
+                QuickChip("This season", Icons.Outlined.WbSunny, CatalogFilter(season = season, yearFrom = year, yearTo = year)),
+                QuickChip("Top rated", Icons.Outlined.StarOutline, CatalogFilter(sort = "SCORE_DESC")),
+                QuickChip("Movies", Icons.Outlined.Movie, CatalogFilter(format = "MOVIE")),
+                QuickChip("People", Icons.Outlined.People, null),
             )
         }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            chips.forEach { chip -> SpaceChip(label = chip.label, selected = false, icon = chip.icon, onClick = { onQuick(chip) }) }
+        }
+    }
+    full("e-genres") {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            CATALOG_GENRES.forEach { genre -> SpaceChip(label = genre, selected = false, onClick = { onGenre(genre) }) }
+        }
+    }
+    if (recent.isNotEmpty()) {
+        sectionLabel("e-recent-h", "Recent", "Clear", onClearRecents)
+        recent.take(6).forEach { text ->
+            full("e-recent-$text") { RecentRow(text, { onRecent(text) }, { onRemoveRecent(text) }) }
+        }
+    }
+    sectionLabel("e-trend-h", "Trending now", "Charts", onCharts)
+    full("e-trend") {
+        when {
+            trending.isNotEmpty() -> PosterRail(trending.map { it to null }, ranked = true, onOpen = onOpen)
+            trendingError != null -> KittyEmptyState(
+                title = "Trending didn't load",
+                body = trendingError,
+                actionLabel = "Retry",
+                onAction = onRetryTrending,
+            )
+            else -> RailSkeleton()
+        }
+    }
+    if (airingLoading || airing.isNotEmpty() || airingError) {
+        sectionLabel("e-air-h", "Airing today")
+        full("e-air") {
+            when {
+                airing.isNotEmpty() -> PosterRail(
+                    airing.map { (anime, at) -> anime to at.format(AiringClock) },
+                    ranked = false,
+                    onOpen = onOpen,
+                )
+                airingError -> KittyEmptyState(
+                    title = "Schedule didn't load",
+                    body = "Today's airing list is unavailable right now.",
+                    actionLabel = "Retry",
+                    onAction = onRetryAiring,
+                )
+                else -> RailSkeleton()
+            }
+        }
     }
 }
 
 @Composable
-private fun FilterDoor(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val palette = LocalKittyPalette.current
+private fun RecentRow(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
     Row(
-        modifier = modifier
-            .height(46.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .kittyGlassRail(shape = RoundedCornerShape(12.dp), elevation = 0.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
             .spacePress(onClick)
+            .semantics { contentDescription = "Search $text again" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.History, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = KittyType.body, color = KittyMono.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .spacePress(onRemove)
+                .semantics {
+                    contentDescription = "Remove $text from recents"
+                    role = Role.Button
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Close, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+private fun PosterRail(items: List<Pair<AnimeSummary, String?>>, ranked: Boolean, onOpen: (AnimeSummary) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        rowItemsIndexed(items, key = { _, it -> it.first.id }) { index, (anime, caption) ->
+            Column(
+                Modifier
+                    .width(104.dp)
+                    .spacePress { onOpen(anime) }
+                    .semantics { contentDescription = listOfNotNull(if (ranked) "Number ${index + 1}" else null, anime.title, caption).joinToString(". ") },
+            ) {
+                Box {
+                    KittyImage(
+                        url = anime.coverImageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        widthPx = 312,
+                        heightPx = 468,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(2f / 3f)
+                            .clip(SearchCardShape)
+                            .searchHairline(),
+                    )
+                    if (ranked) {
+                        Text(
+                            "${index + 1}",
+                            style = KittyType.title,
+                            color = KittyMono.White,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(KittyMono.Black)
+                                .padding(horizontal = 6.dp),
+                        )
+                    }
+                    caption?.let {
+                        Row(
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(KittyMono.Black)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(11.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(it, style = KittyType.label, color = KittyMono.White)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(anime.title, style = KittyType.meta, color = KittyMono.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailSkeleton() {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(4) {
+            Box(Modifier.width(104.dp)) { SearchSkeleton(SearchLayout.GRID) }
+        }
+    }
+}
+
+// ----- Render 06: characters, people and studios -----
+
+private fun LazyGridScope.entitySections(
+    query: String,
+    entities: EntityResults,
+    onPerson: (Int) -> Unit,
+    onCharacter: (Int) -> Unit,
+    onStudio: (site.anikitty.app.data.tenrai.TenraiStudioHit) -> Unit,
+    onSeeAll: (SearchScope) -> Unit,
+) {
+    if (entities.characters.isNotEmpty()) {
+        sectionLabel("a-c-h", "Characters", "See all") { onSeeAll(SearchScope.CHARACTERS) }
+        entities.characters.take(3).forEachIndexed { i, hit ->
+            full("a-c-$i-${hit.malId}") { CharacterResultRow(hit, query) { onCharacter(hit.malId) } }
+        }
+    }
+    if (entities.people.isNotEmpty()) {
+        sectionLabel("a-p-h", "People", "See all") { onSeeAll(SearchScope.PEOPLE) }
+        entities.people.take(3).forEachIndexed { i, hit ->
+            full("a-p-$i-${hit.malId}") { PersonSearchRow(hit, query) { onPerson(hit.malId) } }
+        }
+    }
+    if (entities.studios.isNotEmpty()) {
+        sectionLabel("a-s-h", "Studios", "See all") { onSeeAll(SearchScope.STUDIOS) }
+        entities.studios.take(2).forEachIndexed { i, hit ->
+            full("a-s-$i-${hit.malId}") { StudioResultRow(hit, query) { onStudio(hit) } }
+        }
+    }
+}
+
+private fun LazyGridScope.entityTabItems(
+    scope: SearchScope,
+    query: String,
+    entities: EntityResults,
+    loading: Boolean,
+    error: String?,
+    online: Boolean,
+    onRetry: () -> Unit,
+    onPerson: (Int) -> Unit,
+    onCharacter: (Int) -> Unit,
+    onStudio: (site.anikitty.app.data.tenrai.TenraiStudioHit) -> Unit,
+) {
+    val count = when (scope) {
+        SearchScope.CHARACTERS -> entities.characters.size
+        SearchScope.PEOPLE -> entities.people.size
+        else -> entities.studios.size
+    }
+    when {
+        !online && count == 0 -> full("x-offline") {
+            KittyEmptyState(
+                title = "${scope.label} need a connection",
+                body = "Anime results still work offline from what you've opened before.",
+                actionLabel = "Retry",
+                onAction = onRetry,
+            )
+        }
+        query.length < 2 -> full("x-short") {
+            KittyEmptyState(title = "Type a name", body = "Search ${scope.label.lowercase()} by name, in English or Japanese.")
+        }
+        count == 0 && loading -> repeat(6) { i -> full("x-skel-$i") { EntitySkeleton(circle = scope != SearchScope.STUDIOS) } }
+        count == 0 && error != null -> full("x-error") {
+            KittyEmptyState(title = "Search didn't load", body = error, actionLabel = "Retry", onAction = onRetry)
+        }
+        count == 0 -> full("x-empty") {
+            KittyEmptyState(title = "No ${scope.label.lowercase()} found", body = "Try another spelling, or the family name only.")
+        }
+        else -> {
+            if (scope == SearchScope.PEOPLE) {
+                full("x-hint") {
+                    Text(
+                        "Voice actors, directors and staff",
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+            }
+            when (scope) {
+                SearchScope.CHARACTERS -> entities.characters.forEachIndexed { i, hit ->
+                    full("x-c-$i-${hit.malId}") { CharacterResultRow(hit, query) { onCharacter(hit.malId) } }
+                }
+                SearchScope.PEOPLE -> entities.people.forEachIndexed { i, hit ->
+                    full("x-p-$i-${hit.malId}") { PersonSearchRow(hit, query) { onPerson(hit.malId) } }
+                }
+                else -> entities.studios.forEachIndexed { i, hit ->
+                    full("x-s-$i-${hit.malId}") { StudioResultRow(hit, query) { onStudio(hit) } }
+                }
+            }
+        }
+    }
+}
+
+// ----- Renders 03, 04, 07: anime results, layouts, no results -----
+
+private val SortOptions = listOf("POPULARITY_DESC", "SCORE_DESC", "TRENDING_DESC", "START_DATE_DESC", "ID_DESC")
+
+private fun LazyGridScope.animeResultItems(
+    query: String,
+    filter: CatalogFilter,
+    titles: List<AnimeSummary>,
+    loading: Boolean,
+    error: String?,
+    savedOnly: Boolean,
+    end: Boolean,
+    loadingMore: Boolean,
+    duplicates: Int,
+    layout: SearchLayout,
+    marks: Map<Int, String>,
+    candidates: () -> List<String>,
+    onOpen: (AnimeSummary) -> Unit,
+    onLayout: (SearchLayout) -> Unit,
+    onSort: (String) -> Unit,
+    onRemovePill: (String) -> Unit,
+    onClearFilters: () -> Unit,
+    onRetry: () -> Unit,
+    onSuggestion: (String) -> Unit,
+    onBrowseTrending: () -> Unit,
+) {
+    if (filter.active()) {
+        full("r-pills") {
+            Box(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+                FilterPillsRow(filter, onRemovePill, onClearFilters)
+            }
+        }
+    }
+    full("r-count") {
+        CountRow(
+            count = titles.size,
+            more = !end,
+            duplicates = duplicates,
+            savedOnly = savedOnly,
+            malOnly = filter.malOnly(),
+            sort = filter.sort,
+            layout = layout,
+            onSort = onSort,
+            onLayout = onLayout,
+        )
+    }
+    when {
+        titles.isEmpty() && loading -> repeat(if (layout == SearchLayout.GRID) 9 else 6) { i ->
+            if (layout == SearchLayout.GRID) item(key = "r-skel-$i") { SearchSkeleton(layout) }
+            else full("r-skel-$i") { SearchSkeleton(layout) }
+        }
+        titles.isEmpty() && error == OFFLINE_MESSAGE -> full("r-offline") {
+            KittyEmptyState(
+                title = "Nothing saved for this search",
+                body = "You're offline. Titles you've opened or searched before show up here.",
+                actionLabel = "Retry",
+                onAction = onRetry,
+            )
+        }
+        titles.isEmpty() && error != null -> full("r-error") {
+            KittyEmptyState(title = "Search didn't load", body = error, actionLabel = "Retry", onAction = onRetry)
+        }
+        titles.isEmpty() -> full("r-none") {
+            NoResults(query, filter, candidates, onSuggestion, onClearFilters, onBrowseTrending)
+        }
+        else -> {
+            titles.forEach { anime ->
+                when (layout) {
+                    SearchLayout.GRID -> item(key = "r-${anime.id}") {
+                        SearchResultPoster(anime, query, marks[anime.id]) { onOpen(anime) }
+                    }
+                    SearchLayout.LIST -> full("r-${anime.id}") {
+                        SearchResultLine(anime, query, marks[anime.id]) { onOpen(anime) }
+                    }
+                    SearchLayout.ROWS -> full("r-${anime.id}") {
+                        SearchResultRow(anime, query, marks[anime.id]) { onOpen(anime) }
+                    }
+                }
+            }
+            if (loadingMore) {
+                full("r-more") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.width(96.dp).height(2.dp),
+                            color = KittyMono.White,
+                            trackColor = KittyMono.Line,
+                        )
+                    }
+                }
+            } else if (end && titles.size > 6) {
+                full("r-end") {
+                    Text(
+                        "That's everything",
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountRow(
+    count: Int,
+    more: Boolean,
+    duplicates: Int,
+    savedOnly: Boolean,
+    malOnly: Boolean,
+    sort: String,
+    layout: SearchLayout,
+    onSort: (String) -> Unit,
+    onLayout: (SearchLayout) -> Unit,
+) {
+    var sortOpen by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            val label = when {
+                count == 0 -> "Anime"
+                savedOnly -> "$count saved"
+                else -> "$count${if (more) "+" else ""} anime"
+            }
+            Text(label, style = KittyType.cardTitle, color = KittyMono.White)
+            val note = listOfNotNull(
+                if (malOnly) "MAL data" else null,
+                if (duplicates > 0) "$duplicates merged" else null,
+            ).joinToString(" · ")
+            if (note.isNotEmpty()) Text(note, style = KittyType.label, color = KittyMono.Ash)
+        }
+        Box {
+            LinePill(CatalogFilter.sortName(sort), Icons.AutoMirrored.Outlined.Sort, { sortOpen = true }, height = 32.dp)
+            DropdownMenu(
+                expanded = sortOpen,
+                onDismissRequest = { sortOpen = false },
+                modifier = Modifier.background(KittyMono.Coal).border(1.dp, KittyMono.Line),
+            ) {
+                SortOptions.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                CatalogFilter.sortName(option),
+                                style = KittyType.body,
+                                color = if (option == sort) KittyMono.White else KittyMono.Silver,
+                                fontWeight = if (option == sort) FontWeight.Bold else null,
+                            )
+                        },
+                        onClick = {
+                            sortOpen = false
+                            onSort(option)
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        SearchLayoutSwitch(layout, onLayout)
+    }
+}
+
+@Composable
+private fun NoResults(
+    query: String,
+    filter: CatalogFilter,
+    candidates: () -> List<String>,
+    onSuggestion: (String) -> Unit,
+    onClearFilters: () -> Unit,
+    onBrowseTrending: () -> Unit,
+) {
+    val suggestion = remember(query) { if (query.length >= 3) didYouMean(query, candidates()) else null }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp)
+            .clip(SearchCardShape)
+            .searchHairline()
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Outlined.Search, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (query.isNotEmpty()) "No anime for \u201C$query\u201D" else "No anime match these filters",
+            style = KittyType.heading,
+            color = KittyMono.White,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (filter.active()) "Try fewer filters, or another spelling." else "Check the spelling, or try the Japanese title.",
+            style = KittyType.meta,
+            color = KittyMono.Silver,
+        )
+        if (suggestion != null && !suggestion.equals(query, ignoreCase = true)) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.spacePress { onSuggestion(suggestion) }.semantics { role = Role.Button },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Did you mean ", style = KittyType.body, color = KittyMono.Silver)
+                Text(suggestion, style = KittyType.body, color = KittyMono.White, fontWeight = FontWeight.Bold)
+                Text("?", style = KittyType.body, color = KittyMono.Silver)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (filter.active()) LinePill("Clear filters", Icons.Outlined.FilterAltOff, onClearFilters)
+            SolidPill("Browse trending", Icons.AutoMirrored.Outlined.TrendingUp, onBrowseTrending, height = 34.dp)
+        }
+    }
+}
+
+// ----- Field, tabs, banner -----
+
+@Composable
+private fun HeaderLink(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+            .spacePress(onClick)
+            .semantics { role = Role.Button }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                label,
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                maxLines = 1,
-            )
-            Text(
-                value,
-                color = palette.muted,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            Icons.Rounded.KeyboardArrowDown,
-            contentDescription = null,
-            tint = palette.muted,
-            modifier = Modifier.size(16.dp),
-        )
+        Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label, style = KittyType.chip, color = KittyMono.White)
     }
 }
 
 @Composable
-private fun FilterChoice(
-    title: String,
-    values: List<String>,
-    selected: String?,
-    label: (String) -> String,
-    onPick: (String?) -> Unit,
+private fun SearchField(
+    value: String,
+    onChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSubmit: () -> Unit,
+    onTune: () -> Unit,
+    filterCount: Int,
+    focused: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Column {
-        SpaceLabel(title, padded = false)
-        Spacer(Modifier.height(6.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            item {
-                SpaceChip("Any", selected = selected == null) { onPick(null) }
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, if (focused) KittyMono.White else KittyMono.Line, shape)
+            .padding(start = 16.dp, end = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Search, contentDescription = null, tint = if (focused) KittyMono.White else KittyMono.Ash, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    "Anime, characters, people, studios",
+                    style = KittyType.body,
+                    color = KittyMono.Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
             }
-            lazyItems(values) { value ->
-                SpaceChip(label(value), selected = selected == value) {
-                    onPick(if (selected == value) null else value)
-                }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                textStyle = KittyType.body.copy(color = KittyMono.White),
+                cursorBrush = SolidColor(KittyMono.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                singleLine = true,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Search anime, characters, people and studios" },
+            )
+        }
+        if (value.isNotEmpty()) {
+            FieldButton(Icons.Filled.Close, "Clear search", onClear)
+        }
+        Box {
+            FieldButton(Icons.Outlined.Tune, if (filterCount > 0) "Filters, $filterCount on" else "Filters", onTune, solid = filterCount > 0)
+            if (filterCount > 0) {
+                Text(
+                    "$filterCount",
+                    style = KittyType.label,
+                    color = KittyMono.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp)
+                        .clip(CircleShape)
+                        .background(KittyMono.Black)
+                        .border(1.dp, KittyMono.White, CircleShape)
+                        .padding(horizontal = 5.dp)
+                        .clearAndSetSemantics { },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FlowChips(
-    values: List<String>,
-    selected: Set<String>,
-    label: (String) -> String = { it },
-    onToggle: (String) -> Unit,
-) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        lazyItems(values) { value ->
-            SpaceChip(label(value), selected = value in selected) { onToggle(value) }
-        }
+private fun FieldButton(icon: ImageVector, description: String, onClick: () -> Unit, solid: Boolean = false) {
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .then(if (solid) Modifier.background(KittyMono.White) else Modifier)
+            .spacePress(onClick)
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (solid) KittyMono.Black else KittyMono.White, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
-private fun RangeBlock(
-    title: String,
-    start: Float,
-    end: Float,
-    range: ClosedFloatingPointRange<Float>,
-    label: (Int, Int) -> String,
-    onFinish: (Int, Int) -> Unit,
-) {
-    val palette = LocalKittyPalette.current
-    var local by remember(start, end) { mutableStateOf(start..end) }
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SpaceLabel(title, padded = false)
-            Text(
-                label(local.start.roundToInt(), local.endInclusive.roundToInt()),
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+private fun ScopeTabs(selected: SearchScope, online: Boolean, onPick: (SearchScope) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        SearchScope.entries.forEach { tab ->
+            val on = tab == selected
+            val locked = !online && tab.needsNetwork
+            Column(
                 modifier = Modifier
-                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            )
+                    .spacePress { onPick(tab) }
+                    .semantics {
+                        this.selected = on
+                        role = Role.Tab
+                        contentDescription = if (locked) "${tab.label}, needs a connection" else tab.label
+                    }
+                    .then(if (locked) Modifier.alpha(0.45f) else Modifier)
+                    .padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (locked) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(3.dp))
+                    }
+                    Text(tab.label, style = KittyType.chip, color = if (on) KittyMono.White else KittyMono.Ash)
+                }
+                Spacer(Modifier.height(7.dp))
+                Box(
+                    Modifier
+                        .height(2.dp)
+                        .width(if (on) 24.dp else 0.dp)
+                        .background(KittyMono.White),
+                )
+            }
         }
-        RangeSlider(
-            value = local,
-            onValueChange = { local = it },
-            valueRange = range,
-            onValueChangeFinished = { onFinish(local.start.roundToInt(), local.endInclusive.roundToInt()) },
-            colors = SliderDefaults.colors(
-                thumbColor = palette.text,
-                activeTrackColor = palette.text,
-                inactiveTrackColor = palette.hairline,
-            ),
-        )
     }
 }
+
+@Composable
+private fun OfflineBanner(saved: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(SearchCardShape)
+            .background(KittyMono.Carbon)
+            .border(1.dp, KittyMono.Line, SearchCardShape)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text("You're offline", style = KittyType.cardTitle, color = KittyMono.White)
+            Text(
+                if (saved) "Showing saved results. Search refreshes when you're back." else "Saved results still work. Search refreshes when you're back.",
+                style = KittyType.label,
+                color = KittyMono.Silver,
+            )
+        }
+        Icon(Icons.Outlined.Refresh, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(16.dp))
+    }
+}
+
+// ----- Kept: shared poster (Browse) and accessibility copy -----
 
 @Composable
 internal fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Unit) {
@@ -1105,114 +1447,6 @@ internal fun SearchPoster(anime: AnimeSummary, badge: String?, onClick: () -> Un
     }
 }
 
-@Composable
-private fun SearchListRow(anime: AnimeSummary, badge: String?, onClick: () -> Unit) {
-    val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .kittyFloatingChrome(shape = shape, elevation = 10.dp)
-            .spacePress(onClick)
-            .semantics {
-                contentDescription = searchResultDescription(
-                    anime.title,
-                    anime.airedLabel(),
-                    anime.format,
-                    anime.status.equals("RELEASING", true),
-                    badge,
-                )
-            }
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .width(72.dp)
-                .aspectRatio(0.7f)
-                .kittyFloatingChrome(shape = RoundedCornerShape(10.dp), elevation = 6.dp)
-                .clearAndSetSemantics { },
-        ) {
-            KittyImage(
-                url = anime.coverImageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                widthPx = 360,
-                heightPx = 540,
-                modifier = Modifier.fillMaxSize(),
-            )
-            anime.scoreLabel()?.let { score ->
-                ScoreBadge("★ $score", Modifier.align(Alignment.BottomStart).padding(4.dp))
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                anime.title,
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clearAndSetSemantics { },
-            )
-            val meta = listOfNotNull(
-                formatLabel(anime.format ?: ""),
-                anime.seasonYear?.toString(),
-                anime.episodes?.let(::episodeCountLabel),
-            )
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (meta.isNotEmpty()) {
-                Text(
-                    meta,
-                    color = palette.text.copy(alpha = 0.6f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
-            if (anime.genres.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    anime.genres.take(3).joinToString("  ·  "),
-                    color = palette.text.copy(alpha = 0.45f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
-            badge?.let {
-                Text(
-                    it,
-                    color = palette.text,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                        .clearAndSetSemantics { },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScoreBadge(text: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(FluentuiSystemIconsStarFilled, contentDescription = "Score", tint = Color.White, modifier = Modifier.size(11.dp))
-        Spacer(Modifier.width(2.dp))
-        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
 private fun formatLabel(fmt: String) = mediaFormatLabel(fmt) ?: fmt
 
 internal fun searchResultDescription(
@@ -1227,20 +1461,4 @@ internal fun searchResultDescription(
     mediaFormatLabel(format)?.let { append(". $it") }
     if (releasing) append(". Releasing")
     badge?.takeIf { it.isNotBlank() }?.let { append(". $it") }
-}
-
-private fun statusLabel(stat: String) = when (stat) {
-    "NOT_YET_RELEASED" -> "Not released"
-    "RELEASING" -> "Releasing"
-    "FINISHED" -> "Finished"
-    "CANCELLED" -> "Canceled"
-    else -> stat
-}
-
-private fun sortLabel(id: String) = when (id) {
-    "SCORE_DESC" -> "Score"
-    "TRENDING_DESC" -> "Trending"
-    "START_DATE_DESC" -> "Date"
-    "EPISODES_DESC" -> "Episodes"
-    else -> "Popular"
 }
