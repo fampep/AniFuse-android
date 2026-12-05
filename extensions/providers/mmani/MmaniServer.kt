@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -48,35 +49,32 @@ class MmaniServer(
         require(episode > 0) { "episode required" }
         if (audio.equals("dub", ignoreCase = true)) error(DUB)
 
-        var boot = bootSession()
-        var episodesBody = ajaxGet(boot, "episodes&epid=$anilistId")
-        if (episodesBody == null) {
-            // Cached token / dead origin — clear and try mirrors once.
-            clearBoot(boot.token)
-            boot = bootSession()
-            episodesBody = ajaxGet(boot, "episodes&epid=$anilistId")
-                ?: error(if (boot.reachable) MISSING else BLOCKED)
-        }
-        val servers = mmaniEpisodeServers(episodesBody)
+        val opened = openCatalog(anilistId)
+        val boot = opened.boot
+        val servers = mmaniEpisodeServers(opened.body)
         if (servers.isEmpty()) error(MISSING)
 
-        val lane = mmaniPickServer(servers, preferDub = false) ?: error(MISSING)
-        val ep = mmaniPickEpisode(lane.episodes, episode) ?: error(MISSING)
-        cache?.putShow(ID, anilistId, ep.link, "${boot.origin}/up/")
-
-        var eplinkBody = ajaxGet(boot, "eplink&data=${ep.link}")
-        if (eplinkBody == null) {
-            clearBoot(boot.token)
-            boot = bootSession()
-            eplinkBody = ajaxGet(boot, "eplink&data=${ep.link}") ?: error(MISSING)
+        val lanes = mmaniSubLanes(servers)
+        if (lanes.isEmpty()) error(MISSING)
+        var embeds = emptyList<MmaniEmbed>()
+        var epLink = ""
+        for (lane in lanes) {
+            val ep = mmaniPickEpisode(lane.episodes, episode) ?: continue
+            epLink = ep.link
+            val eplinkBody = ajaxGet(boot, "eplink&data=${enc(ep.link)}") ?: continue
+            val found = mmaniEplinkSources(eplinkBody)
+            if (found.isNotEmpty()) {
+                embeds = found
+                break
+            }
         }
-        val embeds = mmaniEplinkSources(eplinkBody)
         if (embeds.isEmpty()) error(MISSING)
+        if (epLink.isNotEmpty()) cache?.putShow(ID, anilistId, epLink, "${boot.origin}/")
 
         val out = ArrayList<PlayableSource>(embeds.size)
         for (embed in embeds) {
-            val opened = openEmbed(embed, boot.origin) ?: continue
-            out += opened
+            val playable = openEmbed(embed, boot.origin) ?: continue
+            out += playable
         }
         if (out.isEmpty()) error(MISSING)
         namedByServer(out, server.name)
@@ -119,20 +117,34 @@ class MmaniServer(
 
     private data class Boot(val origin: String, val token: String, val reachable: Boolean)
 
-    private fun bootSession(): Boot {
-        kfToken.get()?.let { token ->
-            return Boot(activeOrigin.get(), token, reachable = true)
-        }
+    private data class Catalog(val boot: Boot, val body: String)
+
+    /**
+     * mmani.com leads. A mirror that still prints a boot token but refuses
+     * ajax must not hide the site the viewer asked for.
+     */
+    private fun openCatalog(anilistId: Int): Catalog {
+        val query = "episodes&epid=$anilistId"
         var reachable = false
-        for (origin in origins) {
-            val html = get(origin.trimEnd('/') + "/", htmlHeaders(origin))
+        val cachedOrigin = activeOrigin.get().trimEnd('/')
+        val cachedToken = kfToken.get()
+        for (origin in origins.map { it.trimEnd('/') }.distinct()) {
+            val tries = LinkedHashSet<String>()
+            if (origin == cachedOrigin && !cachedToken.isNullOrBlank()) tries += cachedToken
+            val html = get("$origin/", htmlHeaders(origin))
             if (html != null) reachable = true
-            val token = html?.let(::mmaniKfToken) ?: continue
-            kfToken.set(token)
-            activeOrigin.set(origin.trimEnd('/'))
-            return Boot(origin.trimEnd('/'), token, reachable = true)
+            html?.let(::mmaniKfToken)?.let { tries += it }
+            for (token in tries) {
+                val body = ajaxGet(Boot(origin, token, reachable = true), query)
+                if (body != null) {
+                    kfToken.set(token)
+                    activeOrigin.set(origin)
+                    return Catalog(Boot(origin, token, reachable = true), body)
+                }
+                if (token == cachedToken) clearBoot(token)
+            }
         }
-        return Boot(origins.first().trimEnd('/'), "", reachable = reachable)
+        error(if (reachable) MISSING else BLOCKED)
     }
 
     private fun clearBoot(token: String?) {
@@ -142,6 +154,9 @@ class MmaniServer(
         }
         kfToken.compareAndSet(token, null)
     }
+
+    private fun enc(value: String): String =
+        URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
     private fun ajaxGet(boot: Boot, query: String): String? {
         if (boot.token.isBlank()) return null
@@ -218,10 +233,10 @@ class MmaniServer(
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-        /** Mirror first — mmani.com shares the same KF stack when reachable. */
+        /** The site the viewer named, then the same KF stack on the mirror. */
         val ORIGINS = listOf(
-            "https://mmani.bluesagenaturals.com",
             "https://mmani.com",
+            "https://mmani.bluesagenaturals.com",
         )
 
         private fun defaultClient(): OkHttpClient = ProviderHttp.base.newBuilder()
@@ -251,7 +266,7 @@ internal fun mmaniKfToken(html: String): String? {
 }
 
 private val KF_TOKEN_RE =
-    Regex("""\)\(window\.fetch,\s*"([a-f0-9]{16,})"\)""", RegexOption.IGNORE_CASE)
+    Regex("""\)\(window\.fetch,\s*["']([a-f0-9]{16,})["']\)""", RegexOption.IGNORE_CASE)
 
 internal fun mmaniEpisodeServers(payload: String): List<MmaniServerLane> {
     val trimmed = payload.trim()
@@ -278,6 +293,13 @@ internal fun mmaniEpisodeServers(payload: String): List<MmaniServerLane> {
         out += MmaniServerLane(id = id, name = name, episodes = eps)
     }
     return out
+}
+
+/** Sub lanes in catalog order. A dead first server must not hide the next one. */
+internal fun mmaniSubLanes(servers: List<MmaniServerLane>): List<MmaniServerLane> {
+    if (servers.isEmpty()) return emptyList()
+    val named = servers.filter { it.name.contains("sub", ignoreCase = true) }
+    return named.ifEmpty { servers }
 }
 
 /** Prefer an explicit sub lane; fall back to the first server with episodes. */
