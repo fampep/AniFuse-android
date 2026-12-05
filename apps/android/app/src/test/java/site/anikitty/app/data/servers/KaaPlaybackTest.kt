@@ -26,6 +26,22 @@ class KaaPlaybackTest {
     }
 
     @Test
+    fun romajiHintMatchesTheJapaneseTitleAndNotTheSequel() {
+        val payload = """
+            {"result":[
+              {"slug":"frieren-s2","title":"Sousou no Frieren 2nd Season","title_en":"Frieren: Beyond Journey's End Season 2","type":"tv","locales":["ja-JP"]},
+              {"slug":"sousou-no-frieren-2d15","title":"Sousou no Frieren","title_en":"Frieren: Beyond Journey's End","type":"tv","locales":["ja-JP","en-US"]},
+              {"slug":"mini","title":"Sousou no Frieren Mini","title_en":"Frieren Mini","type":"ona","locales":["ja-JP"]}
+            ]}
+        """.trimIndent()
+        val hint = "Sousou no Frieren || Frieren: Beyond Journey's End || mal:154587"
+        val hit = kaaPickShow(payload, hint)
+        assertEquals("sousou-no-frieren-2d15", hit?.slug)
+        assertEquals(listOf("Sousou no Frieren", "Frieren: Beyond Journey's End"), kaaSearchQueries(hint))
+        assertEquals(listOf("sousou no frieren", "frieren beyond journeys end"), kaaHintTitles(hint))
+    }
+
+    @Test
     fun episodePathUsesTheShortSlug() {
         val payload = """
             {"result":[
@@ -101,6 +117,7 @@ class KaaPlaybackTest {
         assertEquals("https://krussdomi.com", source?.headers?.get("Origin"))
         assertEquals("https://cdn.example/en.vtt", source?.subtitles?.single()?.url)
         assertEquals("text/vtt", source?.subtitles?.single()?.mimeType)
+        assertEquals("ja", source?.audioLanguage)
     }
 
     @Test
@@ -123,6 +140,12 @@ class KaaPlaybackTest {
         assertTrue(kaaBlocked(403, "<html>Just a moment...</html>"))
         assertTrue(kaaBlocked(200, "<html>challenge-platform</html>"))
         assertFalse(kaaBlocked(200, """{"result":[]}"""))
+        assertFalse(
+            kaaBlocked(
+                200,
+                "<html>challenge-platform</html> https://krussdomi.com/cat-player/player?id=abc",
+            ),
+        )
         assertFalse(KaaServer.MISSING.contains("404"))
         assertFalse(KaaServer.BLOCKED.contains("403"))
     }

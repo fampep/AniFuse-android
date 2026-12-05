@@ -17,9 +17,11 @@ import java.util.concurrent.TimeUnit
 /**
  * On-device kaa.lt resolve.
  *
- * The public catalog is `POST /api/fsearch`, then
- * `GET /api/show/{slug}/episodes?ep=&lang=` and
- * `GET /api/show/{slug}/episode/{ep-slug}` for the server list.
+ * The public catalog is `POST /api/fsearch`. A show matches when either
+ * its Japanese title or its English title is one of the hint names.
+ * Episodes are `GET /api/show/{slug}/episodes?ep=&lang=`. The player is
+ * `GET /api/show/{slug}/episode/ep-{n}-{slug}`. The episode page is only
+ * the fallback when that document has no VidStreaming url.
  * VidStreaming's player id is the HLS master on hls.krussdomi.com.
  * Playback stays on this phone and sends the player Origin and Referer.
  * Soft captions are read from the player page when it lists them.
@@ -64,15 +66,19 @@ class KaaServer(
         cache?.getShow(ID, anilistId)?.siteId?.takeIf { it.isNotBlank() }?.let { slug ->
             return KaaShow(slug, titleHint.orEmpty(), null, emptySet())
         }
-        val title = FlixCrypto.cleanTitle(titleHint)
-        if (title.isBlank()) error("kaa needs a title to find this show.")
-        val body = post("$API/fsearch", JSONObject().put("query", title).toString())
-        if (kaaBlocked(body.code, body.text)) error(BLOCKED)
-        if (body.code == 404) error(MISSING)
-        if (body.code !in 200..299) error(BLOCKED)
-        val show = kaaPickShow(body.text, title) ?: error(MISSING)
-        cache?.putShow(ID, anilistId, show.slug, "$ORIGIN/${show.slug}")
-        return show
+        val queries = kaaSearchQueries(titleHint)
+        if (queries.isEmpty()) error("kaa needs a title to find this show.")
+        val hint = titleHint.orEmpty()
+        for (query in queries) {
+            val body = post("$API/fsearch", JSONObject().put("query", query).toString())
+            if (kaaBlocked(body.code, body.text)) error(BLOCKED)
+            if (body.code == 404) continue
+            if (body.code !in 200..299) error(BLOCKED)
+            val show = kaaPickShow(body.text, hint) ?: continue
+            cache?.putShow(ID, anilistId, show.slug, "$ORIGIN/${show.slug}")
+            return show
+        }
+        error(MISSING)
     }
 
     private fun openEpisode(slug: String, episode: Int, locale: String): Opened {
@@ -85,17 +91,8 @@ class KaaServer(
         if (list.code == 404) error(MISSING)
         if (list.code !in 200..299) error(BLOCKED)
         val path = kaaEpisodePath(list.text, episode) ?: error(MISSING)
-        // The old /episode/{slug} API returns a 404 discover stub now. The
-        // episode *page* is server-rendered and carries the player in its data.
-        val page = get(
-            "$ORIGIN/${enc(slug)}/$path",
-            referer = "$ORIGIN/",
-            origin = ORIGIN,
-        )
-        if (kaaBlocked(page.code, page.text)) error(BLOCKED)
-        if (page.code == 404) error(MISSING)
-        if (page.code !in 200..299) error(BLOCKED)
-        val player = kaaPlayerFromPage(page.text) ?: error(MISSING)
+        val detail = episodeDetail(slug, path)
+        val player = kaaVidStreamingUrl(detail) ?: kaaPlayerFromPage(detail) ?: error(MISSING)
         val playerId = kaaPlayerId(player) ?: error(MISSING)
         val master = kaaMasterUrl(playerId)
         val playlist = get(master, referer = "$PLAYER_ORIGIN/", origin = PLAYER_ORIGIN)
@@ -103,10 +100,35 @@ class KaaServer(
             get(player, referer = "$ORIGIN/", origin = ORIGIN)
         }.getOrNull()
         return Opened(
-            detail = page.text,
+            detail = detail,
             playlist = playlist.text.takeIf { playlist.code in 200..299 }.orEmpty(),
             captions = captionsPage?.takeIf { it.code in 200..299 }?.text.orEmpty(),
         )
+    }
+
+    /**
+     * The episode document lists VidStreaming. A short slug still 404s, so the
+     * path has to be `ep-{n}-{slug}`. The HTML page is the fallback, and a
+     * Cloudflare script on that page is not a block when the player is in it.
+     */
+    private fun episodeDetail(slug: String, path: String): String {
+        val api = get(
+            "$API/show/${enc(slug)}/episode/${enc(path)}",
+            referer = "$ORIGIN/",
+            origin = ORIGIN,
+        )
+        if (api.code in 200..299 && !kaaBlocked(api.code, api.text) && kaaVidStreamingUrl(api.text) != null) {
+            return api.text
+        }
+        val page = get(
+            "$ORIGIN/${enc(slug)}/$path",
+            referer = "$ORIGIN/",
+            origin = ORIGIN,
+        )
+        if (page.code == 404) error(MISSING)
+        if (kaaBlocked(page.code, page.text) && kaaPlayerFromPage(page.text) == null) error(BLOCKED)
+        if (page.code !in 200..299 && kaaPlayerFromPage(page.text) == null) error(BLOCKED)
+        return page.text
     }
 
     private fun get(url: String, referer: String, origin: String): HttpText {
@@ -168,12 +190,41 @@ internal data class KaaShow(
     val title: String,
     val type: String?,
     val locales: Set<String>,
+    val names: Set<String> = emptySet(),
 )
 
 internal fun kaaBlocked(code: Int, body: String): Boolean {
     if (code == 403 || code == 503) return true
+    // A live page includes Cloudflare's jsd script. That is not a challenge
+    // when the catalog or the player is already in the body.
+    if (body.contains("cat-player/player") || body.contains("\"servers\"") || body.contains("\"result\"")) {
+        return false
+    }
     val probe = body.take(800).lowercase()
     return "just a moment" in probe || "cf-mitigated" in probe || "challenge-platform" in probe
+}
+
+/** Display titles from a joined hint. `mal:123` and blanks are dropped. */
+internal fun kaaSearchQueries(titleHint: String?): List<String> {
+    if (titleHint.isNullOrBlank()) return emptyList()
+    val out = LinkedHashSet<String>()
+    for (part in titleHint.split("||")) {
+        val cleaned = FlixCrypto.cleanTitle(part).trim()
+        if (cleaned.length < 2) continue
+        out += cleaned
+        if (out.size == 3) break
+    }
+    return out.toList()
+}
+
+internal fun kaaHintTitles(titleHint: String?): List<String> {
+    if (titleHint.isNullOrBlank()) return emptyList()
+    val out = LinkedHashSet<String>()
+    for (part in titleHint.split("||")) {
+        val name = kaaNormalizeTitle(part)
+        if (name.isNotEmpty()) out += name
+    }
+    return out.toList()
 }
 
 internal fun kaaNormalizeTitle(raw: String?): String {
@@ -183,8 +234,8 @@ internal fun kaaNormalizeTitle(raw: String?): String {
 }
 
 internal fun kaaPickShow(payload: String, titleHint: String): KaaShow? {
-    val want = kaaNormalizeTitle(titleHint)
-    if (want.isBlank()) return null
+    val wants = kaaHintTitles(titleHint)
+    if (wants.isEmpty()) return null
     val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
     val rows = kaaArray(root, "result") ?: return null
     val shows = ArrayList<KaaShow>(rows.length())
@@ -193,6 +244,10 @@ internal fun kaaPickShow(payload: String, titleHint: String): KaaShow? {
         val slug = row.optString("slug").trim()
         if (slug.isBlank()) continue
         val title = row.optString("title_en").ifBlank { row.optString("title") }.ifBlank { slug }
+        val names = LinkedHashSet<String>()
+        kaaNormalizeTitle(row.optString("title")).takeIf { it.isNotEmpty() }?.let { names += it }
+        kaaNormalizeTitle(row.optString("title_en")).takeIf { it.isNotEmpty() }?.let { names += it }
+        if (names.isEmpty()) kaaNormalizeTitle(slug).takeIf { it.isNotEmpty() }?.let { names += it }
         val locales = row.optJSONArray("locales")
         val codes = LinkedHashSet<String>()
         if (locales != null) {
@@ -206,17 +261,23 @@ internal fun kaaPickShow(payload: String, titleHint: String): KaaShow? {
             title = title,
             type = row.optString("type").takeIf { it.isNotBlank() },
             locales = codes,
+            names = names,
         )
     }
-    val exact = shows.filter { kaaNormalizeTitle(it.title) == want }
-    val pool = exact.ifEmpty {
-        shows.filter { show ->
-            val title = kaaNormalizeTitle(show.title)
-            title.isNotEmpty() && (title.contains(want) || want.contains(title))
-        }
-    }
+    val exact = shows.filter { kaaTitleHit(it.names, wants, loose = false) }
+    val pool = exact.ifEmpty { shows.filter { kaaTitleHit(it.names, wants, loose = true) } }
     if (pool.isEmpty()) return null
     return pool.firstOrNull { it.type.equals("tv", ignoreCase = true) } ?: pool.first()
+}
+
+private fun kaaTitleHit(names: Set<String>, wants: List<String>, loose: Boolean): Boolean {
+    for (name in names) {
+        for (want in wants) {
+            if (name == want) return true
+            if (loose && (name.contains(want) || want.contains(name))) return true
+        }
+    }
+    return false
 }
 
 internal fun kaaEpisodePath(payload: String, number: Int): String? {
@@ -371,6 +432,7 @@ internal fun kaaPlayable(
         subtitles = kaaSubtitles(captions),
         quality = fields.quality,
         audio = fields.audio,
+        audioLanguage = requestedAudioLanguage(if (dub) "dub" else "sub"),
         skip = runCatching {
             site.anikitty.app.data.skip.skipTimesFromJson(JSONObject(detail))
         }.getOrDefault(site.anikitty.app.data.skip.SkipTimes()),
