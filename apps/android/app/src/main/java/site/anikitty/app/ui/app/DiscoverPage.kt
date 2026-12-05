@@ -97,6 +97,7 @@ import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
@@ -1322,8 +1323,8 @@ private fun AiringWeekSection(
     val time = remember { java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.getDefault()) }
     Column(Modifier.padding(top = 12.dp)) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text("Airing this week", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("Your time · MyAnimeList schedule", color = palette.muted, fontSize = 11.sp)
+            Text("Airing this week", style = KittyType.section, color = palette.text)
+            Text("Your time · MyAnimeList schedule", style = KittyType.meta, color = palette.muted)
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -1343,8 +1344,8 @@ private fun AiringWeekSection(
         if (rows.isEmpty()) {
             Text(
                 "Nothing listed for this day.",
+                style = KittyType.meta,
                 color = palette.muted,
-                fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         } else {
@@ -1371,15 +1372,14 @@ private fun AiringWeekSection(
                         )
                         Text(
                             time.format(row.localAt),
+                            style = KittyType.cardTitle,
                             color = palette.text,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                         Text(
                             anime.title,
+                            style = KittyType.meta,
                             color = palette.muted,
-                            fontSize = 11.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
