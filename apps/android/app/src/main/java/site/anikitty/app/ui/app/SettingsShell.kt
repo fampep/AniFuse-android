@@ -699,6 +699,9 @@ internal fun SettingsFeed(
     onAccountSignOut: () -> Unit = {},
     aniListAutoSync: Boolean = true,
     onAniListAutoSync: (Boolean) -> Unit = {},
+    history: List<site.anikitty.app.data.local.WatchHistoryEntity> = emptyList(),
+    onResume: (site.anikitty.app.data.local.WatchHistoryEntity) -> Unit = {},
+    onOpenReminders: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val selectedId by catalog.selectedId.collectAsState()
@@ -958,6 +961,34 @@ internal fun SettingsFeed(
         ) {
             when (current) {
                 "hub" -> {
+                    val showOverview = !television && onOpenReminders != null
+                    if (showOverview) {
+                        item(key = "profile-overview") {
+                            ProfileOverview(
+                                level = if (accountStore?.signedIn == true) myLevel else null,
+                                user = accountProfile ?: accountStore?.takeIf { it.signedIn }?.snapshot(),
+                                fallbackName = accountLabel,
+                                history = history,
+                                loadXpHistory = run {
+                                    val token = accountStore?.takeIf { it.signedIn }?.sessionToken?.takeIf { it.isNotBlank() }
+                                    val api = accountApi
+                                    val load: (suspend () -> List<site.anikitty.app.data.account.XpHistoryDto>)? =
+                                        if (token != null && api != null) {
+                                            suspend { api.xpHistory(token, limit = 6) }
+                                        } else {
+                                            null
+                                        }
+                                    load
+                                },
+                                onSettings = {
+                                    val target = 1 + if (isLinked && !demo) 1 else 0
+                                    scope.launch { listState.animateScrollToItem(target) }
+                                },
+                                onResume = onResume,
+                                onOpenReminders = { onOpenReminders?.invoke() },
+                            )
+                        }
+                    }
                     if (isLinked && !demo) {
                         item(key = "profile-header") {
                             AniListProfileCard(

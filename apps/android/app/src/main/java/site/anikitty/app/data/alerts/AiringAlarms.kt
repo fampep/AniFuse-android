@@ -51,7 +51,7 @@ object AiringAlarms {
     @SuppressLint("ScheduleExactAlarm", "MissingPermission")
     fun reschedule(context: Context, slots: List<AiringSlot>, followed: Map<Int, WatchHistoryEntity>, nowSec: Long) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val plan = planAlarms(slots, followed, nowSec)
+        val plan = planAlarms(slots, followed, nowSec, ReminderPrefs.muted(context))
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = prefs.getStringSet(KEY_CODES, emptySet()).orEmpty()
         val keep = plan.map { it.requestCode.toString() }.toSet()
@@ -132,9 +132,15 @@ internal data class PlannedAlarm(
  * horizon: an "out" alarm at airing time and a "soon" alarm two hours before
  * (only when that is still ahead). Pure, so it is unit-tested.
  */
-internal fun planAlarms(slots: List<AiringSlot>, followed: Map<Int, WatchHistoryEntity>, nowSec: Long): List<PlannedAlarm> {
+internal fun planAlarms(
+    slots: List<AiringSlot>,
+    followed: Map<Int, WatchHistoryEntity>,
+    nowSec: Long,
+    muted: Set<Int> = emptySet(),
+): List<PlannedAlarm> {
     val out = ArrayList<PlannedAlarm>()
     for (slot in slots.distinctBy { it.anime.id to it.episode }) {
+        if (slot.anime.id in muted) continue
         val entry = followed[slot.anime.id] ?: continue
         val at = slot.airingAtEpochSec
         if (at <= nowSec || at > nowSec + AiringAlarms.HORIZON_SEC) continue
@@ -164,6 +170,7 @@ class AiringAlarmReceiver : BroadcastReceiver() {
         if (id <= 0 || episode <= 0 || title.isBlank()) return
         val app = context.applicationContext
         if (!AiringAlerts.isEnabled(app) || !AiringAlerts.notificationsAllowed(app)) return
+        if (ReminderPrefs.isMuted(app, id)) return
         val alert = EpisodeAlert(id, episode, title, intent.getStringExtra("cover_url"))
         val kind = intent.getStringExtra("kind")
         val airingAt = intent.getLongExtra("airing_at", 0L)

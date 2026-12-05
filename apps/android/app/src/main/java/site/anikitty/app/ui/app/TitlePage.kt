@@ -3190,6 +3190,18 @@ private fun EpisodeBlock(
                     onPlay = onPlayEpisode,
                     onDetails = { number -> slides.firstOrNull { it.number == number }?.let(onInspect) },
                     onComments = onEpisodeComments,
+                    upcoming = if (episodeQuery.isBlank() && !newestFirst && audioFilter == "all") {
+                        upcomingEpisodeRows(
+                            nextEpisode = detail.nextAiring?.episode,
+                            nextAiringAtSec = detail.nextAiring?.airingAtEpochSec,
+                            total = detail.episodes,
+                            releasedThrough = maxOf(maxEp, slides.maxOfOrNull { it.number } ?: 0),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                    showId = detail.id,
+                    totalEpisodes = detail.episodes ?: 0,
                 )
             } else if (episodeView == "list") {
                 EpisodeListColumn(

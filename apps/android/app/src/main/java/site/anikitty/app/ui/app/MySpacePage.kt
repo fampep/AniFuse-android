@@ -168,6 +168,7 @@ fun MySpaceFeed(
     onOpenStats: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenChat: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
     onSignOut: () -> Unit,
     onSeeAllContinue: () -> Unit = {},
     onBrowse: () -> Unit = {},
@@ -187,6 +188,7 @@ fun MySpaceFeed(
     var cloudLists by remember { mutableStateOf<List<AniListMediaListEntry>>(emptyList()) }
     var loadingCloud by remember { mutableStateOf(false) }
     var downloads by remember { mutableStateOf<List<EpisodeDownloadEntity>>(emptyList()) }
+    val historyNow by androidx.compose.runtime.rememberUpdatedState(history)
     // Rows waiting out their Undo window: hidden now, deleted when the window closes.
     var pendingRemoval by remember { mutableStateOf(setOf<Pair<Int, Int>>()) }
     LaunchedEffect(Unit) {
@@ -197,6 +199,17 @@ fun MySpaceFeed(
                 }.getOrDefault(emptyList())
             }
             downloads = rows.filterNot { (it.anilistId to it.episode) in pendingRemoval }
+            if (DownloadPrefs.autoDelete(context)) {
+                val finished = historyNow.associate { it.anilistId to it.episodesFinished() }
+                val done = watchedDownloads(downloads, finished)
+                if (done.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        done.forEach { row -> runCatching { EpisodeDownloads.remove(context, row) } }
+                    }
+                    val gone = done.map { it.anilistId to it.episode }.toSet()
+                    downloads = downloads.filterNot { (it.anilistId to it.episode) in gone }
+                }
+            }
             delay(2_400L)
         }
     }
@@ -656,6 +669,7 @@ fun MySpaceFeed(
                         })
                         add(KittyMenuEntry("Watch history", onOpenHistory))
                         add(KittyMenuEntry("Watch stats", onOpenStats))
+                        add(KittyMenuEntry("Airing reminders", onOpenReminders))
                         if (aniListLinked && !accessToken.isNullOrBlank()) {
                             add(KittyMenuEntry(if (syncing) "Syncing AniList…" else "Sync AniList") { if (!syncing) onSync() })
                             add(KittyMenuEntry("Sign out of AniList", onSignOut))
@@ -1012,129 +1026,36 @@ private fun OfflineDownloadsShelf(
         )
         return
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SpaceLabel("OFFLINE", padded = false)
-        Spacer(modifier = Modifier.weight(1f))
-        val failed = downloads.count { it.phase == "FAILED" }
-        val finished = history.associate { it.anilistId to it.episodesFinished() }
-        val watched = downloads.filter { row ->
-            row.episode <= (finished[row.anilistId] ?: 0)
-        }
-        SpaceHeaderChrome {
-            if (watched.isNotEmpty()) {
-                SpaceChromeAction(
-                    "Clear ${watched.size} watched",
-                    onClick = { onRemoveDownloadsLater(watched) },
-                )
-            }
-            if (failed > 0) {
-                SpaceChromeAction(
-                    "Retry $failed",
-                    onClick = {
-                        downloads.filter { it.phase == "FAILED" }.forEach(onRetryDownload)
-                    },
-                )
-            }
-            SpaceChromeAction(downloadShelfStorageLabel(used, free))
-            SpaceChromeAction("${downloads.size}")
-        }
-    }
-    Spacer(modifier = Modifier.height(8.dp))
-    var filter by remember { mutableStateOf(DownloadFilter.All) }
-    val filterChips = downloadFilterChips(downloads)
-    // A bucket that emptied out (all retried, all finished) falls back to All.
-    val activeFilter = if (filterChips.any { it.first == filter }) filter else DownloadFilter.All
-    if (filterChips.isNotEmpty()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            filterChips.forEach { (option, label) ->
-                SpaceChip(label = label, selected = option == activeFilter) { filter = option }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-    }
-    val groups = downloads
-        .filter { activeFilter.matches(it.phase) }
-        .groupBy { it.anilistId }
-        .values
-        .sortedByDescending { rows -> rows.maxOf { it.updatedAtEpochMs } }
-    groups.forEach { rows ->
-        val show = rows.first()
-        val showTitle = show.title.substringBefore(" · ").ifBlank { "Saved" }
-        Text(
-            "$showTitle · ${rows.size}",
-            color = LocalKittyPalette.current.muted,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(rows.sortedBy { it.episode }, key = { "dl-${it.anilistId}-${it.episode}" }, contentType = { "offline" }) { row ->
-            val ahead = downloadAhead(row.updatedAtEpochMs, row.anilistId, row.episode, lane)
-            val chip = downloadShelfPhaseChip(
+    val finished = history.associate { it.anilistId to it.episodesFinished() }
+    DownloadsManager(
+        downloads = downloads,
+        covers = downloads.associate { it.anilistId to downloadShelfCover(it.anilistId, covers) },
+        finished = finished,
+        usedBytes = used,
+        freeBytes = free,
+        subtitleFor = { row ->
+            downloadShelfSubtitle(
+                episode = row.episode,
                 phase = row.phase,
                 percent = row.progressPercent,
+                error = row.error,
                 url = row.url,
                 playingHost = playing,
-                ahead = ahead,
+                ahead = downloadAhead(row.updatedAtEpochMs, row.anilistId, row.episode, lane),
             )
-            val action = downloadShelfAction(row.phase)
-            OfflineDownloadCard(
-                title = row.title.ifBlank { "Episode ${row.episode}" },
-                episode = row.episode,
-                imageUrl = downloadShelfCover(row.anilistId, covers),
-                phaseChip = chip,
-                progress = (row.progressPercent / 100f).coerceIn(0f, 1f),
-                selected = row.anilistId in selection.ids,
-                selecting = selection.active,
-                onClick = {
-                    if (selection.active) {
-                        selection.onToggle(row.anilistId)
-                        return@OfflineDownloadCard
-                    }
-                    when (action) {
-                        DownloadShelfAction.Play ->
-                            onOpenDownload(row.anilistId, row.episode, row.title)
-                        DownloadShelfAction.Retry -> onRetryDownload(row)
-                        DownloadShelfAction.Cancel -> onRemoveDownload(row)
-                        DownloadShelfAction.Open -> onOpenAnime(
-                            AnimeSummary(
-                                id = row.anilistId,
-                                title = row.title,
-                                coverImageUrl = downloadShelfCover(row.anilistId, covers),
-                                episodes = null,
-                                format = null,
-                                averageScore = null,
-                            ),
-                        )
-                    }
-                },
-                onLongClick = {
-                    if (selection.active) {
-                        selection.onToggle(row.anilistId)
-                    } else {
-                        selection.onStart(row.anilistId)
-                    }
-                },
-            )
-        }
-        }
-    }
+        },
+        selectedIds = selection.ids,
+        selecting = selection.active,
+        onRowLongPress = { row ->
+            if (selection.active) selection.onToggle(row.anilistId) else selection.onStart(row.anilistId)
+        },
+        onRowTapWhileSelecting = { row -> selection.onToggle(row.anilistId) },
+        onPlay = { row -> onOpenDownload(row.anilistId, row.episode, row.title) },
+        onRetry = onRetryDownload,
+        onCancel = onRemoveDownload,
+        onDelete = { row -> onRemoveDownloadsLater(listOf(row)) },
+        onClearWatched = onRemoveDownloadsLater,
+    )
 }
 
 @Composable

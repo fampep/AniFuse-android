@@ -102,8 +102,10 @@ object EpisodeNotifier {
 
     /** Posts "Episode N is out". [force] re-posts a snoozed one. */
     suspend fun postEpisodeOut(context: Context, alert: EpisodeAlert, force: Boolean = false): Boolean {
+        if (!force && ReminderPrefs.isMuted(context, alert.anilistId)) return false
         if (!force && !claim(context, AiringAlerts.KEY_NOTIFIED, alert.key)) return false
         ensureChannels(context)
+        val quiet = ReminderPrefs.quietNow(context)
         val id = notificationId(alert.anilistId, alert.episode)
         val watch = PendingIntent.getActivity(
             context,
@@ -138,6 +140,7 @@ object EpisodeNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setSilent(quiet)
             .setContentIntent(watch)
             .addAction(0, "Watch now", watch)
             .addAction(0, "Later", later)
@@ -150,6 +153,7 @@ object EpisodeNotifier {
 
     /** Posts "Episode N airs in 2h" once per episode. */
     suspend fun postAiringSoon(context: Context, alert: EpisodeAlert, airingAtSec: Long): Boolean {
+        if (ReminderPrefs.isMuted(context, alert.anilistId) || ReminderPrefs.quietNow(context)) return false
         if (!claim(context, KEY_SOON, alert.key)) return false
         ensureChannels(context)
         val minutes = ((airingAtSec - System.currentTimeMillis() / 1000L) / 60L).coerceAtLeast(1L)

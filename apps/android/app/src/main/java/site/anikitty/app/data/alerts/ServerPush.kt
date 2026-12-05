@@ -127,7 +127,8 @@ object ServerPush {
             return
         }
         val history = runCatching { app.database.watchHistoryDao().getAll() }.getOrDefault(emptyList())
-        val followed = followedForAlerts(history).map { it.anilistId.toLong() }.distinct().take(MAX_FOLLOWED)
+        val followed = alertTargets(history, ReminderPrefs.muted(context), ReminderPrefs.pinned(context))
+            .keys.map { it.toLong() }.distinct().take(MAX_FOLLOWED)
         val signature = endpoint.hashCode().toString() + ":" + followed.sorted().hashCode()
         if (p.getString(KEY_SENT, null) == signature) return
         AccountApi().putPushToken(session, endpoint, p.getString(KEY_P256DH, null), p.getString(KEY_AUTH, null), followed)

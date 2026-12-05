@@ -29,7 +29,7 @@ class AiringAlertWorker(
 
         val history = runCatching { app.database.watchHistoryDao().getAll() }
             .getOrDefault(emptyList())
-        val followed = followedForAlerts(history).associateBy { it.anilistId }
+        val followed = alertTargets(history, ReminderPrefs.muted(context), ReminderPrefs.pinned(context))
         if (followed.isEmpty()) return Result.success()
 
         val nowSec = System.currentTimeMillis() / 1000L
@@ -96,6 +96,32 @@ internal fun followedForAlerts(history: List<WatchHistoryEntity>): List<WatchHis
             else -> entry.positionMs > 0L || entry.episodesFinished() > 0
         }
     }.sortedByDescending { it.updatedAtEpochMs }
+
+/**
+ * Everything the alerts watch: the followed shows minus muted ones, plus
+ * shows pinned with the bell (a blank placeholder row when there is no
+ * history for them, so every episode counts as unwatched).
+ */
+internal fun alertTargets(
+    history: List<WatchHistoryEntity>,
+    muted: Set<Int>,
+    pinned: Set<Int>,
+): Map<Int, WatchHistoryEntity> {
+    val base = followedForAlerts(history).filterNot { it.anilistId in muted }.associateBy { it.anilistId }
+    val byId = history.associateBy { it.anilistId }
+    val extra = pinned.filter { it > 0 && it !in base && it !in muted }.associateWith { id ->
+        byId[id] ?: WatchHistoryEntity(
+            anilistId = id,
+            title = "",
+            coverImageUrl = null,
+            episode = 0,
+            positionMs = 0L,
+            durationMs = 0L,
+            updatedAtEpochMs = 0L,
+        )
+    }
+    return base + extra
+}
 
 /** Episodes that aired in the window and are past what the user has watched. */
 internal fun freshEpisodes(

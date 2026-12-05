@@ -259,6 +259,7 @@ private sealed class Screen {
     data object Forum : Screen()
     data object Diagnostics : Screen()
     data object Stats : Screen()
+    data object Reminders : Screen()
     data object Snapshots : Screen()
     data object PeopleSearch : Screen()
     data class Person(val malId: Int) : Screen()
@@ -1160,6 +1161,7 @@ fun LocalFirstApp(
         screen == Screen.Forum ||
         screen == Screen.Diagnostics ||
         screen == Screen.Stats ||
+        screen == Screen.Reminders ||
         screen == Screen.Snapshots ||
         screen == Screen.Chat ||
         screen == Screen.PeopleSearch ||
@@ -1185,6 +1187,7 @@ fun LocalFirstApp(
                 screen == Screen.Providers || screen == Screen.Inbox ||
                 screen == Screen.Upcoming || screen == Screen.Forum ||
                 screen == Screen.Diagnostics || screen == Screen.Stats ||
+                screen == Screen.Reminders ||
                 screen == Screen.Snapshots || screen == Screen.Chat -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
@@ -1388,6 +1391,28 @@ fun LocalFirstApp(
                     history = history,
                     onBack = { screen = Screen.Tabs },
                     loadEvents = { from, to -> historyDao.eventsBetween(from, to) },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.Reminders -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                RemindersPage(
+                    aniList = aniList,
+                    history = history,
+                    onBack = { screen = Screen.Tabs },
+                    onOpen = { openDetail(it) },
                 )
                 DockOverlay(
                     tabs = tabs,
@@ -1657,6 +1682,7 @@ fun LocalFirstApp(
                     onOpenStats = { screen = Screen.Stats },
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
                     onOpenChat = { tab = "chat" },
+                    onOpenReminders = { screen = Screen.Reminders },
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
@@ -1772,6 +1798,9 @@ fun LocalFirstApp(
                         aniListAutoSync = on
                         aniListPrefs.edit().putBoolean("auto_sync", on).apply()
                     },
+                    history = history,
+                    onResume = { entry -> scope.launch { openHistory(entry, null, autoPlay = true) } },
+                    onOpenReminders = { screen = Screen.Reminders },
                     onExportProgress = { shareWatchProgress(context, history) },
                     onImportProgress = import@{ raw ->
                         if (demo) return@import "Import doesn't change the demo library"

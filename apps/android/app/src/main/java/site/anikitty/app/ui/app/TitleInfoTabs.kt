@@ -8,6 +8,12 @@ import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -885,10 +891,14 @@ internal fun infoCount(value: Int): String = when {
 }
 
 /**
- * Episode rows with a still: number badge on the thumbnail, title, then
- * watched / in-progress / runtime, and a play disc. Shows rows in pages of
- * [pageSize] so a long cour never composes a hundred stills at once.
+ * The vertical episode list: still, title, then "EP n · 24m · Watched".
+ * Watched rows carry a check, the episode in progress sits in a white-framed
+ * card with the time left and a green bar, and episodes that have not aired
+ * yet follow with "Airing in 2d 4h" (bell to get a reminder) or "Airs 12 Dec".
+ * Rows come in pages of [pageSize] so a long cour never composes a hundred
+ * stills at once. Long-press a row for its details.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun EpisodeThumbRows(
     slides: List<EpisodeSlide>,
@@ -900,16 +910,23 @@ internal fun EpisodeThumbRows(
     onDetails: (Int) -> Unit,
     onComments: ((Int) -> Unit)? = null,
     pageSize: Int = 24,
+    upcoming: List<UpcomingEpisode> = emptyList(),
+    showId: Int = 0,
+    totalEpisodes: Int = 0,
 ) {
     val palette = LocalKittyPalette.current
     var shown by remember(slides.firstOrNull()?.number, slides.size) {
         val focus = slides.indexOfFirst { it.number == current }
         mutableIntStateOf(maxOf(pageSize, focus + 4))
     }
-    Column(
-        modifier = Modifier.padding(horizontal = KittySpace.md),
-        verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
-    ) {
+    val total = maxOf(totalEpisodes, slides.maxOfOrNull { it.number } ?: 0, upcoming.maxOfOrNull { it.episode } ?: 0)
+    Column(Modifier.padding(horizontal = KittySpace.md)) {
+        Text(
+            episodeListLabel(total, watchedThrough),
+            style = KittyType.label,
+            color = palette.muted,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         slides.take(shown).forEach { slide ->
             val isCurrent = slide.number == current
             val watched = watchedThrough > 0 && slide.number <= watchedThrough
@@ -918,42 +935,32 @@ internal fun EpisodeThumbRows(
                 watched -> 1f
                 else -> 0f
             }
+            val done = progress >= 0.9f || (watched && !isCurrent)
+            val active = isCurrent && !done
+            val name = slide.title.takeIf { it.isNotBlank() && it != "Episode ${slide.number}" }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(88.dp)
-                    .infoCard(selected = isCurrent)
-                    .spacePress { onPlay(slide.number) }
-                    .semantics { contentDescription = "Episode ${slide.number}" }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .then(
+                        if (active) {
+                            Modifier
+                                .padding(vertical = 4.dp)
+                                .clip(InfoCard)
+                                .background(KittyMono.Coal)
+                                .border(1.5.dp, KittyMono.White, InfoCard)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .combinedClickable(
+                        onClick = { onPlay(slide.number) },
+                        onLongClick = { onDetails(slide.number) },
+                    )
+                    .semantics { contentDescription = "Episode ${slide.number}" + (name?.let { ", $it" } ?: "") }
+                    .padding(horizontal = if (active) 10.dp else 0.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .width(112.dp)
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .border(1.dp, KittyMono.Line, RoundedCornerShape(4.dp)),
-                ) {
-                    KittyImage(
-                        url = slide.imageUrl ?: fallbackArt,
-                        contentDescription = null,
-                        widthPx = 320,
-                        heightPx = 180,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Text(
-                        slide.number.toString().padStart(2, '0'),
-                        style = KittyType.mono,
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(4.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.78f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
+                EpisodeRowThumb(slide.imageUrl ?: fallbackArt)
                 Column(
                     Modifier
                         .weight(1f)
@@ -961,103 +968,98 @@ internal fun EpisodeThumbRows(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        "Episode ${slide.number}",
+                        name ?: "Episode ${slide.number}",
                         style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
                         color = palette.text,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    val name = slide.title.takeIf { it.isNotBlank() && it != "Episode ${slide.number}" }
-                    if (name != null) {
-                        Text(name, style = KittyType.meta, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    when {
-                        progress >= 0.9f || (watched && !isCurrent) -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = KittyGreen, modifier = Modifier.size(13.dp))
-                            Text(
-                                "Watched",
-                                style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
-                                color = KittyGreen,
-                                modifier = Modifier.padding(start = 3.dp),
-                            )
-                        }
-                        progress > 0f -> Column {
-                            Text(
-                                "In progress · ${(progress * 100).toInt()}%",
-                                style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.text,
-                            )
+                    if (active && progress > 0f) {
+                        Text(
+                            episodeRowMeta(slide.number, null, minutesLeftLabel(slide.runtimeMinutes, progress)),
+                            style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
+                            color = KittyGreen,
+                            maxLines = 1,
+                        )
+                        Box(
+                            Modifier
+                                .padding(top = 4.dp)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(InfoPillShape)
+                                .background(KittyMono.Line),
+                        ) {
                             Box(
                                 Modifier
-                                    .padding(top = 3.dp)
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .clip(InfoPillShape)
-                                    .background(KittyMono.Line),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(progress.coerceIn(0.04f, 1f))
-                                        .height(2.dp)
-                                        .background(KittyGreen),
-                                )
-                            }
+                                    .fillMaxWidth(progress.coerceIn(0.04f, 1f))
+                                    .height(3.dp)
+                                    .background(KittyGreen),
+                            )
                         }
-                        else -> {
-                            val facts = listOfNotNull(
-                                slide.marker?.takeIf { it.isNotBlank() },
-                                slide.runtimeMinutes?.takeIf { it > 0 }?.let { "${it}m" },
-                                slide.airLabel?.takeIf { it.isNotBlank() },
-                            ).joinToString(" · ")
-                            if (facts.isNotEmpty()) {
-                                Text(facts, style = KittyType.meta, color = KittyMono.Ash, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+                    } else {
+                        Text(
+                            episodeRowMeta(
+                                slide.number,
+                                slide.runtimeMinutes,
+                                when {
+                                    done -> "Watched"
+                                    slide.marker == "FILLER" -> "Filler"
+                                    else -> slide.airLabel?.takeIf { it.isNotBlank() }
+                                },
+                            ),
+                            style = KittyType.meta,
+                            color = palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                Column(
-                    Modifier.padding(start = KittySpace.sm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+                if (active && onComments != null) {
                     Box(
                         Modifier
-                            .size(34.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (isCurrent) Color.White else Color.Transparent)
-                            .border(1.dp, if (isCurrent) Color.White else KittyMono.Line, CircleShape),
+                            .spacePress { onComments(slide.number) }
+                            .semantics { contentDescription = "Episode ${slide.number} comments" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = palette.muted, modifier = Modifier.size(18.dp))
+                    }
+                }
+                when {
+                    done -> Icon(
+                        Icons.Outlined.CheckCircle,
+                        contentDescription = "Watched",
+                        tint = KittyMono.Silver,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .size(20.dp),
+                    )
+                    else -> Box(
+                        Modifier
+                            .padding(start = 4.dp)
+                            .size(if (active) 40.dp else 34.dp)
+                            .clip(CircleShape)
+                            .background(if (active) Color.White else Color.Transparent)
+                            .border(1.dp, if (active) Color.White else KittyMono.Line, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            tint = if (isCurrent) Color.Black else Color.White,
-                            modifier = Modifier.size(18.dp),
+                            tint = if (active) Color.Black else Color.White,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    Row(Modifier.padding(top = 2.dp)) {
-                        if (onComments != null) {
-                            Box(
-                                Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .spacePress { onComments(slide.number) }
-                                    .semantics { contentDescription = "Episode ${slide.number} comments" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = palette.muted, modifier = Modifier.size(15.dp))
-                            }
-                        }
-                        Box(
-                            Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .spacePress { onDetails(slide.number) }
-                                .semantics { contentDescription = "Episode ${slide.number} details" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = palette.muted, modifier = Modifier.size(16.dp))
-                        }
-                    }
                 }
+            }
+            if (!active) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(KittyMono.Line),
+                )
             }
         }
         if (slides.size > shown) {
@@ -1066,14 +1068,183 @@ internal fun EpisodeThumbRows(
                 style = KittyType.cardTitle,
                 color = palette.text,
                 modifier = Modifier
+                    .padding(top = KittySpace.sm)
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .infoCard()
                     .spacePress { shown += pageSize }
                     .padding(horizontal = KittySpace.md, vertical = 14.dp),
             )
+        } else if (upcoming.isNotEmpty()) {
+            val reminder = if (showId > 0) rememberReminderToggle(showId) else null
+            val nowSec = System.currentTimeMillis() / 1000L
+            upcoming.forEachIndexed { index, next ->
+                val first = index == 0
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    EpisodeRowThumb(fallbackArt, dim = true)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(start = KittySpace.smd),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            "Episode ${next.episode}",
+                            style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
+                            color = palette.muted,
+                            maxLines = 1,
+                        )
+                        Text(
+                            "EP ${next.episode} · " + if (first) {
+                                "Airing in ${airingCountdownLabel(next.airingAtSec - nowSec)}"
+                            } else {
+                                "Airs ${airDateLabel(next.airingAtSec)}"
+                            },
+                            style = KittyType.meta,
+                            color = palette.muted,
+                            maxLines = 1,
+                        )
+                    }
+                    if (first && reminder != null) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(if (reminder.on) Color.White else Color.Transparent)
+                                .border(1.dp, if (reminder.on) Color.White else KittyMono.Line, CircleShape)
+                                .spacePress { reminder.toggle() }
+                                .semantics {
+                                    contentDescription = if (reminder.on) "Reminder on, turn off" else "Remind me when it airs"
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (reminder.on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                contentDescription = null,
+                                tint = if (reminder.on) Color.Black else Color.White,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = KittyMono.Ash,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .size(20.dp),
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(KittyMono.Line),
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun EpisodeRowThumb(url: String?, dim: Boolean = false) {
+    Box(
+        Modifier
+            .width(96.dp)
+            .height(54.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(4.dp)),
+    ) {
+        KittyImage(
+            url = url,
+            contentDescription = null,
+            widthPx = 320,
+            heightPx = 180,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (dim) 0.45f else 1f },
+        )
+    }
+}
+
+/** One episode that has not aired yet, for the bottom of the list. */
+@Immutable
+internal data class UpcomingEpisode(val episode: Int, val airingAtSec: Long)
+
+/**
+ * The next airing episode at its AniList time, then up to [max] - 1 more
+ * a week apart (estimates), never past [total] when it is known.
+ */
+internal fun upcomingEpisodeRows(
+    nextEpisode: Int?,
+    nextAiringAtSec: Long?,
+    total: Int?,
+    releasedThrough: Int,
+    max: Int = 3,
+): List<UpcomingEpisode> {
+    val first = nextEpisode?.takeIf { it > 0 } ?: return emptyList()
+    val at = nextAiringAtSec?.takeIf { it > 0 } ?: return emptyList()
+    if (first <= releasedThrough) return emptyList()
+    val last = total?.takeIf { it > 0 }
+    if (last != null && first > last) return emptyList()
+    val out = ArrayList<UpcomingEpisode>()
+    var n = first
+    while (out.size < max && (last == null || n <= last)) {
+        out += UpcomingEpisode(n, at + (n - first) * WEEK_SEC)
+        if (last == null) break
+        n++
+    }
+    return out
+}
+
+private const val WEEK_SEC = 7L * 24L * 60L * 60L
+
+/** "24 EPISODES · 7 WATCHED"; drops the watched part at zero. */
+internal fun episodeListLabel(total: Int, watched: Int): String {
+    val head = if (total == 1) "1 EPISODE" else "$total EPISODES"
+    val shown = if (total > 0) watched.coerceAtMost(total) else watched
+    return if (shown > 0) "$head · $shown WATCHED" else head
+}
+
+/** "EP 6 · 24m · Watched", skipping missing parts. */
+internal fun episodeRowMeta(number: Int, runtimeMinutes: Int?, tail: String?): String =
+    listOfNotNull(
+        "EP $number",
+        runtimeMinutes?.takeIf { it > 0 }?.let { "${it}m" },
+        tail?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
+/** "14 min left" from the runtime and progress; "In progress" when the runtime is unknown. */
+internal fun minutesLeftLabel(runtimeMinutes: Int?, progress: Float): String {
+    val runtime = runtimeMinutes?.takeIf { it > 0 } ?: return "In progress · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%"
+    val left = kotlin.math.ceil(runtime * (1f - progress.coerceIn(0f, 1f))).toInt().coerceAtLeast(1)
+    return "$left min left"
+}
+
+/** "2d 4h", "5h 12m", "18m"; "now" once it is due. */
+internal fun airingCountdownLabel(secondsLeft: Long): String {
+    if (secondsLeft <= 0) return "now"
+    val days = secondsLeft / 86_400
+    val hours = (secondsLeft % 86_400) / 3_600
+    val minutes = (secondsLeft % 3_600) / 60
+    return when {
+        days > 0 -> "${days}d ${hours}h"
+        hours > 0 -> "${hours}h ${minutes}m"
+        else -> "${minutes.coerceAtLeast(1)}m"
+    }
+}
+
+/** "12 Dec" in the device's zone. */
+internal fun airDateLabel(epochSec: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val date = java.time.Instant.ofEpochSecond(epochSec).atZone(zone).toLocalDate()
+    return "${date.dayOfMonth} ${date.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)}"
 }
 
 /** Full-screen poster with pinch-zoom, pan and double-tap; tap outside or Close to leave. */

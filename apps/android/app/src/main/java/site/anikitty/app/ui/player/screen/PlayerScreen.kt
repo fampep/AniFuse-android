@@ -5639,6 +5639,28 @@ fun PlayerScreen(
             LaunchedEffect(television, showEndAutoplay) {
                 if (television && showEndAutoplay) awaitTvFocus(playNowFocus)
             }
+            if (showEndAutoplay && !television) {
+                val signedIn = accountStore?.signedIn == true
+                EpisodeEndScreen(
+                    title = title,
+                    anilistId = anilistId,
+                    finishedEpisode = episode,
+                    nextEpisode = episode + 1,
+                    nextSlide = episodeSlides.firstOrNull { it.number == episode + 1 },
+                    art = fallbackArt,
+                    secondsLeft = autoplaySecLeft,
+                    totalSeconds = AUTOPLAY_COUNTDOWN_SEC,
+                    busy = nextTriggered,
+                    xpLine = if (signedIn) {
+                        "+${site.anikitty.app.data.account.LevelRules.XP_EPISODE} XP for finishing EP $episode"
+                    } else {
+                        null
+                    },
+                    onPlayNow = { goNextEpisode() },
+                    onStay = { autoplayCancelled = true },
+                    onClose = onClose,
+                )
+            } else {
             NextEpisodePrompt(
                 modifier = Modifier
                     .align(if (showEndAutoplay) Alignment.Center else Alignment.BottomStart)
@@ -5667,6 +5689,7 @@ fun PlayerScreen(
                     }
                 },
             )
+            }
         }
 
         val failoverPlateVisible = error == null &&
