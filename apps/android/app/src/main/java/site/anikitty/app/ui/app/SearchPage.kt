@@ -357,7 +357,7 @@ fun SearchFeed(
     val suggestions = if (query.trim().length >= 2) items.take(6) else emptyList()
     val gridItems = if (items.isNotEmpty()) items else if (!showingResults) discover else emptyList()
     // MAL (Tenrai) fills a missing cover/score/genres from the disk cache; never a request per card.
-    val shownGrid = rememberTenraiCards(gridItems)
+    val shownGrid = rememberTenraiCards(gridItems, warm = true)
 
     val palette = LocalKittyPalette.current
     Box(modifier = Modifier.fillMaxSize().background(palette.page)) {

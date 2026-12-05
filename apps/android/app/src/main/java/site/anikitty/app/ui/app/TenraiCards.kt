@@ -17,10 +17,11 @@ import site.anikitty.app.data.tenrai.withTenrai
 /**
  * Poster cards and library rows with MAL metadata folded in, AniList first.
  *
- * Reads the Tenrai disk cache only: a shelf never fires a request per card.
- * With [warm] set, a few cards that really lack a cover or genres (capped per
- * call and per hour) are fetched once and then served from cache. The list
- * always renders immediately from [items]; enrichment arrives as a quiet fill.
+ * Reads the Tenrai cache only: a shelf never fires a request per card. With
+ * [warm] set, the shelf's uncached titles are fetched in one public
+ * `/anime?ids=` batch (25 ids, capped per hour) so every card can show its MAL
+ * score. The list always renders immediately from [items]; enrichment arrives
+ * as a quiet fill.
  */
 @Composable
 internal fun rememberTenraiCards(items: List<AnimeSummary>, warm: Boolean = false): List<AnimeSummary> {

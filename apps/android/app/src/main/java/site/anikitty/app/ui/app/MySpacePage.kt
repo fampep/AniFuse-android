@@ -961,7 +961,10 @@ private fun CloudSyncBlock(
                                         LibraryListRow(
                                             title = card.title,
                                             imageUrl = card.imageUrl?.takeIf { it.isNotBlank() } ?: mal.coverImageUrl,
-                                            subtitle = card.subtitle,
+                                            subtitle = listOfNotNull(
+                                                card.subtitle.takeIf { it.isNotBlank() },
+                                                (mal.malRank ?: card.anime.malRank)?.takeIf { it > 0 }?.let { "MAL #$it" },
+                                            ).joinToString(" · ").takeIf { it.isNotBlank() },
                                             progress = card.progress,
                                             score = mal.shownScore ?: card.anime.shownScore,
                                             fresh = card.fresh,

@@ -259,6 +259,8 @@ internal fun InfoHero(
     posterModifier: Modifier,
     pills: List<InfoPill>,
     onPosterClick: () -> Unit,
+    logoUrl: String? = null,
+    subtitle: String? = null,
 ) {
     val palette = LocalKittyPalette.current
     val overlap = 76.dp
@@ -324,13 +326,38 @@ internal fun InfoHero(
                     .padding(bottom = KittySpace.xs),
                 verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
             ) {
-                Text(
-                    detail.title,
-                    style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
-                    color = palette.text,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!logoUrl.isNullOrBlank()) {
+                    // TMDB title logo (white treatment) in place of the text title.
+                    KittyImage(
+                        url = logoUrl,
+                        contentDescription = detail.title,
+                        widthPx = 600,
+                        heightPx = 200,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        placeholder = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    )
+                } else {
+                    Text(
+                        detail.title,
+                        style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.text,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        subtitle,
+                        style = KittyType.meta,
+                        color = palette.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (pills.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -974,6 +1001,16 @@ internal fun EpisodeThumbRows(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val romaji = slide.subtitle?.takeIf { it.isNotBlank() && name != null }
+                    if (romaji != null) {
+                        Text(
+                            romaji,
+                            style = KittyType.meta,
+                            color = palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (active && progress > 0f) {
                         Text(
                             episodeRowMeta(slide.number, null, minutesLeftLabel(slide.runtimeMinutes, progress)),
@@ -1003,13 +1040,23 @@ internal fun EpisodeThumbRows(
                                 slide.runtimeMinutes,
                                 when {
                                     done -> "Watched"
-                                    slide.marker == "FILLER" -> "Filler"
                                     else -> slide.airLabel?.takeIf { it.isNotBlank() }
                                 },
                             ),
                             style = KittyType.meta,
                             color = palette.muted,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    EpisodeRowFlags(slide)
+                    val overview = slide.overview?.trim()?.takeIf { it.isNotEmpty() }
+                    if (overview != null && !active) {
+                        Text(
+                            overview,
+                            style = KittyType.meta,
+                            color = palette.muted,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -1306,6 +1353,44 @@ internal fun PosterPreview(url: String, title: String, onDismiss: () -> Unit) {
             ) {
                 InfoCircleButton(Icons.Rounded.Close, "Close", onDismiss)
             }
+        }
+    }
+}
+
+/** RECAP / FILLER (MAL, filler list), FINALE (TMDB) and the MAL episode score. */
+@Composable
+private fun EpisodeRowFlags(slide: EpisodeSlide) {
+    val flags = listOfNotNull(
+        slide.marker?.takeIf { it == "RECAP" || it == "FILLER" },
+        slide.badge?.takeIf { it.isNotBlank() },
+    )
+    val score = slide.score?.takeIf { it > 0.0 }
+    if (flags.isEmpty() && score == null) return
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier.padding(top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        flags.forEach { flag ->
+            Text(
+                flag,
+                style = KittyType.chip,
+                color = palette.text,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(InfoPillShape)
+                    .border(1.dp, KittyMono.Line, InfoPillShape)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        if (score != null) {
+            Text(
+                "★ " + String.format(java.util.Locale.US, "%.2f", score),
+                style = KittyType.meta,
+                color = KittyGreen,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -5,10 +5,45 @@ fills gaps next to AniList. It is never a stream source and never replaces AniLi
 `/anime/{id}/streaming` for playback, and never ship an `X-Server-Key` (`/anime/bulk` needs one, so it is not used).
 
 - Client: `data/tenrai/TenraiHttp.kt`. Paced to 4 rps / 110 rpm per host, honours `Retry-After`, one retry on 5xx,
-  16 MB disk cache (TTL per endpoint), stale-on-error, breaker, automatic fallback to the self-hosted Jikan mirror
+  32 MB disk cache (TTL per endpoint, ETag revalidation), stale-on-error, breaker, automatic fallback to the self-hosted Jikan mirror
   (`TENRAI_FALLBACK_BASE`). Failures end as "no data"; the UI never shows a Tenrai error.
 - Merge: `data/tenrai/TenraiMerge.kt`. AniList wins; Tenrai only fills empty cover / score / genres / episodes /
   studios. Alternate titles, MAL themes, MAL score/rank and MAL relations live in their own `AnimeSummary` fields and
   never feed stream matching (`synonyms`, `searchTitles()` are untouched).
-- Lists never fetch per card: `rememberTenraiCards` reads the disk cache only; `TenraiEnricher.warm` is capped
-  (6 per call, 30 per hour) and only used for library rows that have no data.
+- Lists never fetch per card: `rememberTenraiCards` reads the cache only; with `warm = true` a shelf sends one
+  public `/anime?ids=` batch (`TenraiBatch`, 25 ids, at most 12 batches an hour) so every card shows its MAL score.
+
+## TTLs (`tenraiTtlSeconds`)
+
+| Path | TTL |
+|---|---|
+| `/full` | 6 h airing, 7 d finished (detected from the body) |
+| `/statistics` | 6 h |
+| `/statistics/history` | 24 h |
+| `/episodes` | 1 h airing, 30 d finished (hint header from `TenraiEpisodes.load`) |
+| `/characters`, `/staff`, `/pictures`, `/external`, `/themes`, `/genres` | 7 d |
+| `/recommendations` | 3 d |
+| `/reviews` | 1 d |
+| `/news`, `/stacks` | 12 h |
+| `/schedules`, `/seasons` | 3 h |
+| `/anime?ids=` | 6 h |
+| search (`q=`) | 10 min |
+
+TMDB: title art 7 d (24 h while airing), season episodes as before.
+
+## Where the data shows (public endpoints only)
+
+- Title top: TMDB logo, romaji / Japanese sub-line, TMDB tagline and keywords, broadcast slot in Japan time and in
+  the viewer's own time (`MalBroadcast`).
+- Details: 30-day trend from `/statistics/history` (`TenraiCommunityStore.trend`, loads when the tab opens), MAL
+  background, every alt title, "Officially on" service **names** (never links, never a source), characters with a
+  dub-language switcher, grouped key staff with the full list behind "All", TMDB networks.
+- Episodes: MAL title + romaji, TMDB overview first then MAL synopsis, TMDB still first. Episode art on a streaming
+  CDN is never shown (`isStreamingCdnImage`, `malHostedImage`). RECAP / FILLER from MAL, FINALE from TMDB.
+- More: PVs and music videos, source material as an info card with a MAL link-out (never a watch page), stacks
+  ("Appears in lists") and MAL news, both loaded when the tab opens.
+- Discover: "Airing this week" in the viewer's time (`TenraiScheduleStore`, reads the JST day before, of and after),
+  studio / age rating / source / dub filters on the public `/anime` search (`TenraiCatalog`, ids mapped to AniList).
+  Rx is never offered. Library rows show MAL rank.
+
+Server-key endpoints (`/bulk`, `/ids`) are not used. Anything that needs them must go through a backend proxy.

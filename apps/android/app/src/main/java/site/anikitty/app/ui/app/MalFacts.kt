@@ -67,7 +67,10 @@ internal fun malDetailFacts(
         (mal?.status ?: detail.statusLabel())?.let { SpineFact("Status", it) },
         (malSeasonLabel(mal) ?: detail.seasonLabel())?.let { SpineFact("Season", it) },
         (mal?.aired ?: detail.airedRangeLabel())?.let { SpineFact("Aired", it) },
-        mal?.broadcast?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) }?.let { SpineFact("Broadcast", it) },
+        (
+            mal?.broadcastSlot?.line(java.time.ZonedDateTime.now())
+                ?: mal?.broadcast?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) }
+            )?.let { SpineFact("Broadcast", it) },
         mal?.source?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) }?.let { SpineFact("Source", it.replace('_', ' ')) },
         mal?.rating?.takeIf { it.isNotBlank() }?.let { SpineFact("Rating", it) },
         names(mal?.demographics.orEmpty())?.let { SpineFact("Demographic", it) },

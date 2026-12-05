@@ -176,13 +176,13 @@ internal fun SpineSectionHead(title: String, trailing: String? = null) {
 /** Upcoming episodes from AniList's airing schedule, with MAL's broadcast slot as a note. */
 @Composable
 internal fun SpineSchedule(rows: List<NextAiring>, broadcast: String?) {
-    if (rows.isEmpty()) return
+    if (rows.isEmpty() && broadcast.isNullOrBlank()) return
     val palette = LocalKittyPalette.current
     val zone = remember { ZoneId.systemDefault() }
     val day = remember { DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()) }
     val time = remember { DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()) }
     Column {
-        SpineSectionHead("Schedule", trailing = broadcast)
+        SpineSectionHead("Schedule")
         Column(
             modifier = Modifier
                 .padding(horizontal = KittySpace.md)
@@ -234,6 +234,34 @@ internal fun SpineSchedule(rows: List<NextAiring>, broadcast: String?) {
                         style = KittyType.meta,
                         color = if (index == 0) KittyGreen else palette.muted,
                         maxLines = 1,
+                    )
+                }
+            }
+            // Weekly slot from MAL, shown in Japan time and in the viewer's own time.
+            if (!broadcast.isNullOrBlank()) {
+                if (rows.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(KittyMono.Line),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KittySpace.smd, vertical = KittySpace.smd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(KittySpace.smd),
+                ) {
+                    Text("Broadcast", style = KittyType.meta, color = palette.muted, maxLines = 1)
+                    Text(
+                        broadcast,
+                        style = KittyType.meta,
+                        color = palette.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

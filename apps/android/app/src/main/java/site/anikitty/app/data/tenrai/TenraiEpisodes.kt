@@ -175,3 +175,12 @@ internal fun malHostedImage(url: String?): String? {
     val host = clean.removePrefix("https://").substringBefore('/').substringBefore(':').lowercase()
     return clean.takeIf { host == "myanimelist.net" || host.endsWith(".myanimelist.net") }
 }
+
+private val STREAMING_CDN_HOSTS = listOf("crunchyroll", "hidive", "funimation", "nflxso", "netflix", "aniplus", "bilibili")
+
+/** True for episode art served from a streaming service's CDN. Those thumbs are never shown. */
+internal fun isStreamingCdnImage(url: String?): Boolean {
+    val clean = url?.trim()?.lowercase() ?: return false
+    val host = clean.substringAfter("://").substringBefore('/').substringBefore(':')
+    return STREAMING_CDN_HOSTS.any { host.contains(it) }
+}

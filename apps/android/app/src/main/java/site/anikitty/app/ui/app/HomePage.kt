@@ -702,7 +702,7 @@ internal fun HomePosterRow(
     val homeAdaptive = LocalHomeAdaptive.current
     val showCounts = subById.isNotEmpty() || dubById.isNotEmpty() || releasedById.isNotEmpty()
     // MAL (Tenrai) fills a missing cover or score from the disk cache; AniList stays primary.
-    val shownItems = rememberTenraiCards(items)
+    val shownItems = rememberTenraiCards(items, warm = true)
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1276,7 +1276,7 @@ internal fun HomeRankRow(
     items: List<AnimeSummary>,
     onOpen: (AnimeSummary) -> Unit,
 ) {
-    val shown = rememberTenraiCards(items).take(10)
+    val shown = rememberTenraiCards(items, warm = true).take(10)
     if (shown.isEmpty()) return
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current

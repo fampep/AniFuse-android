@@ -79,6 +79,14 @@ import kotlinx.coroutines.launch
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.tenrai.TenraiSeasonStore
 import site.anikitty.app.data.tenrai.TenraiTopStore
+import site.anikitty.app.data.tenrai.TENRAI_DUBS
+import site.anikitty.app.data.tenrai.TENRAI_RATINGS
+import site.anikitty.app.data.tenrai.TENRAI_SOURCES
+import site.anikitty.app.data.tenrai.TENRAI_STUDIOS
+import site.anikitty.app.data.tenrai.TenraiCatalog
+import site.anikitty.app.data.tenrai.TenraiCatalogQuery
+import site.anikitty.app.data.tenrai.TenraiScheduleStore
+import site.anikitty.app.data.tenrai.LocalScheduleRow
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.KittyEmptyState
@@ -127,10 +135,18 @@ private data class DiscoverFilter(
     val status: String? = null,
     val minScore: Int? = null,
     val sort: String = "POPULARITY_DESC",
+    /** MAL-only filters (public Tenrai `/anime` search). */
+    val studioId: Int? = null,
+    val rating: String? = null,
+    val source: String? = null,
+    val dub: String? = null,
 ) {
     fun active(): Boolean =
         genre != null || year != null || season != null || format != null ||
-            status != null || minScore != null || sort != "POPULARITY_DESC"
+            status != null || minScore != null || sort != "POPULARITY_DESC" || malOnly()
+
+    /** Any filter AniList cannot answer, so the search runs on MAL data instead. */
+    fun malOnly(): Boolean = studioId != null || rating != null || source != null || dub != null
 }
 
 private fun discoverFilterLabels(filter: DiscoverFilter): List<String> = buildList {
@@ -149,6 +165,10 @@ private fun discoverFilterLabels(filter: DiscoverFilter): List<String> = buildLi
         )
     }
     filter.minScore?.let { add("$it+ score") }
+    filter.studioId?.let { id -> TENRAI_STUDIOS.firstOrNull { it.second == id }?.let { add(it.first) } }
+    filter.rating?.let { value -> TENRAI_RATINGS.firstOrNull { it.second == value }?.let { add(it.first) } }
+    filter.source?.let { value -> TENRAI_SOURCES.firstOrNull { it.second == value }?.let { add(it.first) } }
+    filter.dub?.let { value -> TENRAI_DUBS.firstOrNull { it.second == value }?.let { add("${it.first} dub") } }
     if (filter.sort != "POPULARITY_DESC") add(discoverSortLabel(filter.sort))
 }
 
@@ -200,6 +220,27 @@ fun DiscoverFeed(
     var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var tenraiUpcomingItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     val filterJob = remember { FilterJob() }
+    // "Airing this week" in the viewer's own time (MAL schedule via public Tenrai).
+    var airingDay by rememberSaveable { mutableStateOf(java.time.LocalDate.now().dayOfWeek.value) }
+    var airingRows by remember { mutableStateOf<List<Pair<LocalScheduleRow, AnimeSummary>>>(emptyList()) }
+    var airingSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(airingDay, demo) {
+        if (demo) return@LaunchedEffect
+        val day = java.time.DayOfWeek.of(airingDay)
+        airingRows = runCatching {
+            val rows = TenraiScheduleStore.localDay(day)
+            if (rows.isEmpty()) {
+                emptyList()
+            } else {
+                val byMal = aniList.mediaByMalIds(rows.map { it.item.malId }).associateBy { it.malId }
+                rows.mapNotNull { row -> byMal[row.item.malId]?.let { anime -> row to anime } }
+            }
+        }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            emptyList()
+        }
+        if (airingRows.isNotEmpty()) airingSeen = true
+    }
 
     fun reload() {
         if (demo) {
@@ -301,6 +342,39 @@ fun DiscoverFeed(
         }
         filtering = true
         filterJob.job = scope.launch {
+            if (next.malOnly()) {
+                // Studio / rating / source / dub: MAL search on public Tenrai, mapped to AniList.
+                // Fails quietly as "no matches".
+                val found = runCatching {
+                    val ids = TenraiCatalog.search(
+                        TenraiCatalogQuery(
+                            genre = next.genre,
+                            year = next.year,
+                            season = next.season,
+                            format = next.format,
+                            status = next.status,
+                            minScore = next.minScore,
+                            studioId = next.studioId,
+                            rating = next.rating,
+                            source = next.source,
+                            dub = next.dub,
+                            sort = next.sort,
+                        ),
+                    )
+                    if (ids.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val byMal = aniList.mediaByMalIds(ids).associateBy { it.malId }
+                        ids.mapNotNull { byMal[it] }
+                    }
+                }.getOrElse { e ->
+                    if (e is CancellationException) throw e
+                    emptyList()
+                }
+                filtered = found.distinctBy { it.id }
+                filtering = false
+                return@launch
+            }
             val found = runCatching {
                 aniList.browse(
                     genre = next.genre,
@@ -358,7 +432,8 @@ fun DiscoverFeed(
         "Hidden Gems" -> gems
         else -> trending
     }
-    val grid = (if (applied.active()) filtered else categoryItems).distinctBy { it.id }
+    // MAL score on every card: one cached `/anime?ids=` batch per grid, never per card.
+    val grid = rememberTenraiCards((if (applied.active()) filtered else categoryItems).distinctBy { it.id }, warm = true)
 
     var heroOverride by remember { mutableStateOf<AnimeSummary?>(null) }
 
@@ -479,6 +554,16 @@ fun DiscoverFeed(
                             items = tenraiUpcomingItems,
                             onOpen = { openTitle(it) },
                             onMore = { onOpenChart("upcoming") },
+                        )
+                    }
+                }
+                if (airingSeen && !applied.active()) {
+                    item(key = "airing-week") {
+                        AiringWeekSection(
+                            day = airingDay,
+                            rows = airingRows,
+                            onDay = { airingDay = it },
+                            onOpen = { openTitle(it) },
                         )
                     }
                 }
@@ -1099,8 +1184,18 @@ private fun DiscoverFilterSheet(
         FilterChipRow(listOf("70", "75", "80", "85"), draft.minScore?.toString()) {
             draft = draft.copy(minScore = it?.toIntOrNull())
         }
+        Text("Studio", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        LabeledChipRow(TENRAI_STUDIOS.map { it.first to it.second.toString() }, draft.studioId?.toString()) {
+            draft = draft.copy(studioId = it?.toIntOrNull())
+        }
+        Text("Age rating", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        LabeledChipRow(TENRAI_RATINGS, draft.rating) { draft = draft.copy(rating = it) }
+        Text("Source", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        LabeledChipRow(TENRAI_SOURCES, draft.source) { draft = draft.copy(source = it) }
+        Text("Dub language", color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        LabeledChipRow(TENRAI_DUBS, draft.dub) { draft = draft.copy(dub = it) }
         Text(
-            "Sub and dub are chosen per episode in the player. The catalog does not filter by audio.",
+            "Studio, age rating, source and dub search MyAnimeList data. Sub and dub are still picked per episode in the player.",
             color = palette.faint,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 10.dp),
@@ -1134,6 +1229,26 @@ private fun DiscoverFilterSheet(
             ) {
                 Text("Apply", fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/** Chips whose label differs from the value sent (label to value). */
+@Composable
+private fun LabeledChipRow(
+    options: List<Pair<String, String>>,
+    selected: String?,
+    onPick: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SpaceChip(label = "Any", selected = selected == null, onClick = { onPick(null) })
+        options.forEach { (label, value) ->
+            SpaceChip(label = label, selected = selected == value, onClick = { onPick(value) })
         }
     }
 }
@@ -1190,6 +1305,87 @@ private fun DiscoverDoor(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(subtitle, color = palette.muted, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Weekday chips and the titles that air that day, in the viewer's time zone. */
+@Composable
+private fun AiringWeekSection(
+    day: Int,
+    rows: List<Pair<LocalScheduleRow, AnimeSummary>>,
+    onDay: (Int) -> Unit,
+    onOpen: (AnimeSummary) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val today = remember { java.time.LocalDate.now().dayOfWeek.value }
+    val time = remember { java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.getDefault()) }
+    Column(Modifier.padding(top = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Text("Airing this week", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Your time · MyAnimeList schedule", color = palette.muted, fontSize = 11.sp)
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(vertical = 8.dp),
+        ) {
+            items((0 until 7).map { ((today - 1 + it) % 7) + 1 }, key = { it }) { value ->
+                val label = if (value == today) {
+                    "Today"
+                } else {
+                    java.time.DayOfWeek.of(value)
+                        .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
+                }
+                SpaceChip(label = label, selected = value == day, onClick = { onDay(value) })
+            }
+        }
+        if (rows.isEmpty()) {
+            Text(
+                "Nothing listed for this day.",
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(rows, key = { it.first.item.malId }) { (row, anime) ->
+                    Column(
+                        modifier = Modifier
+                            .width(112.dp)
+                            .spacePress { onOpen(anime) },
+                    ) {
+                        KittyImage(
+                            url = anime.coverImageUrl ?: row.item.imageUrl,
+                            contentDescription = anime.title,
+                            widthPx = 240,
+                            heightPx = 350,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.69f)
+                                .clip(RoundedCornerShape(KittyRadius.xs))
+                                .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
+                        )
+                        Text(
+                            time.format(row.localAt),
+                            color = palette.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        Text(
+                            anime.title,
+                            color = palette.muted,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }

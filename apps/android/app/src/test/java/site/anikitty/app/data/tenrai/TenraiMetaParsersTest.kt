@@ -228,6 +228,14 @@ class TenraiMetaParsersTest {
     }
 
     @Test
+    fun streamingCdnStillsAreRecognised() {
+        assertTrue(isStreamingCdnImage("https://img1.ak.crunchyroll.com/i/spire1-tmb/x.jpg"))
+        assertFalse(isStreamingCdnImage("https://image.tmdb.org/t/p/w300/x.jpg"))
+        assertFalse(isStreamingCdnImage("https://s4.anilist.co/file/anilistcdn/media/anime/cover/x.jpg"))
+        assertFalse(isStreamingCdnImage(null))
+    }
+
+    @Test
     fun ttlFollowsTheProposal() {
         assertEquals(24 * 3600L, tenraiTtlSeconds("/v1/anime/1/statistics/history", "start_date=2025-11-03&sort=asc"))
         assertEquals(6 * 3600L, tenraiTtlSeconds("/v1/anime/1/statistics", null))

@@ -134,10 +134,15 @@ import site.anikitty.app.data.tenrai.TenraiCharacterFull
 import site.anikitty.app.data.tenrai.TenraiExtras
 import site.anikitty.app.data.tenrai.TenraiExtrasStore
 import site.anikitty.app.data.tenrai.TenraiStats
-import site.anikitty.app.data.tenrai.TenraiStaffEntry
 import site.anikitty.app.data.tenrai.TenraiThemes
 import site.anikitty.app.data.tenrai.TenraiLink
 import site.anikitty.app.data.tenrai.TenraiVideo
+import site.anikitty.app.data.tenrai.TenraiCommunityStore
+import site.anikitty.app.data.tenrai.TenraiNews
+import site.anikitty.app.data.tenrai.TenraiStack
+import site.anikitty.app.data.tenrai.TenraiTrend
+import site.anikitty.app.data.tenrai.tenraiKeyStaff
+import site.anikitty.app.data.tenrai.isStreamingCdnImage
 import site.anikitty.app.data.animethemes.AnimeThemeClip
 import site.anikitty.app.data.animethemes.AnimeThemesClient
 import site.anikitty.app.data.tenrai.TenraiReview
@@ -317,7 +322,8 @@ internal fun TitleStage(
     var reviewsLoading by remember(detail.id) { mutableStateOf(false) }
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
-        tenrai = runCatching { TenraiEpisodes.load(malId) }.getOrNull()
+        val finished = detail.status.equals("FINISHED", ignoreCase = true)
+        tenrai = runCatching { TenraiEpisodes.load(malId, finished = finished) }.getOrNull()
     }
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
@@ -330,6 +336,11 @@ internal fun TitleStage(
         val malId = detail.malId ?: return@LaunchedEffect
         tenraiExtras = runCatching { TenraiExtrasStore.load(malId) }.getOrNull()
     }
+    // Community extras (public Tenrai): 30-day trend on Details, stacks and
+    // news on More. Each loads once when its tab opens and hides when empty.
+    var tenraiTrend by remember(detail.id) { mutableStateOf<TenraiTrend?>(null) }
+    var tenraiStacks by remember(detail.id) { mutableStateOf<List<TenraiStack>>(emptyList()) }
+    var tenraiNews by remember(detail.id) { mutableStateOf<List<TenraiNews>>(emptyList()) }
     var themeClips by remember(detail.id) { mutableStateOf<List<AnimeThemeClip>>(emptyList()) }
     var themeTried by remember(detail.id) { mutableStateOf(false) }
     var playingTheme by remember(detail.id) { mutableStateOf<AnimeThemeClip?>(null) }
@@ -364,32 +375,37 @@ internal fun TitleStage(
     LaunchedEffect(detail.id) {
         anipmAudio = runCatching { AnipmAvailability.load(detail.id) }.getOrNull()
     }
-    val metaSlides = remember(slides, tenrai) {
+    val metaSlides = remember(slides, tenrai, art) {
         val meta = tenrai?.byNumber.orEmpty()
-        if (meta.isEmpty()) {
-            slides
-        } else {
-            slides.map { slide ->
-                val episode = meta[slide.number]
-                if (episode == null) {
-                    slide
-                } else {
-                    slide.copy(
-                        title = episode.title.ifBlank { slide.title },
-                        overview = episode.synopsis ?: slide.overview,
-                        runtimeMinutes = episode.durationSeconds
-                            ?.let { (it + 59) / 60 }
-                            ?: slide.runtimeMinutes,
-                        airLabel = episode.aired?.take(10) ?: slide.airLabel,
-                        marker = when {
-                            episode.recap -> "RECAP"
-                            episode.filler -> "FILLER"
-                            else -> slide.marker
-                        },
-                        imageUrl = slide.imageUrl ?: episode.imageUrl,
-                        score = episode.score ?: slide.score,
-                    )
-                }
+        val stills = art?.episodes.orEmpty()
+        slides.map { slide ->
+            val episode = meta[slide.number]
+            // Stills: TMDB first, then any non-streaming-CDN art, then MAL; the poster fills the rest.
+            val still = stills[slide.number]?.stillUrl?.takeIf { it.startsWith("http") }
+                ?: slide.imageUrl?.takeUnless { isStreamingCdnImage(it) }
+                ?: episode?.imageUrl
+            if (episode == null) {
+                slide.copy(imageUrl = still)
+            } else {
+                slide.copy(
+                    title = episode.title.ifBlank { slide.title },
+                    // Overview: TMDB first (already on the slide), MAL synopsis fills gaps.
+                    overview = slide.overview?.takeIf { it.isNotBlank() } ?: episode.synopsis,
+                    subtitle = episode.titleRomaji
+                        ?.takeIf { romaji -> !romaji.equals(episode.title, ignoreCase = true) }
+                        ?: slide.subtitle,
+                    runtimeMinutes = episode.durationSeconds
+                        ?.let { (it + 59) / 60 }
+                        ?: slide.runtimeMinutes,
+                    airLabel = episode.aired?.take(10) ?: slide.airLabel,
+                    marker = when {
+                        episode.recap -> "RECAP"
+                        episode.filler -> "FILLER"
+                        else -> slide.marker
+                    },
+                    imageUrl = still,
+                    score = episode.score ?: slide.score,
+                )
             }
         }
     }
@@ -602,6 +618,18 @@ internal fun TitleStage(
                 detail.statusLabel(),
             )
         }
+        // Romaji and Japanese under the title (MAL first, AniList fills).
+        val spineSubtitle = remember(detail.title, detail.romajiTitle, detail.nativeTitle, tenraiAnime) {
+            listOfNotNull(
+                tenraiAnime?.titleRomaji ?: detail.romajiTitle,
+                tenraiAnime?.titleJapanese ?: detail.nativeTitle,
+            )
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals(detail.title, ignoreCase = true) }
+                .distinct()
+                .joinToString(" · ")
+                .takeIf { it.isNotBlank() }
+        }
         val spineRuntime = detail.durationMinutes ?: art?.runtimeMinutes
         val spinePills = remember(detail, total, spineRuntime, tenraiAnime) {
             infoStatPills(detail, total, spineRuntime, tenraiAnime)
@@ -623,6 +651,18 @@ internal fun TitleStage(
         val spineStats = remember(detail, tenraiAnime) { malStatCallouts(detail, tenraiAnime) }
         val factsOn = if (spine) infoTab == TitleInfoTab.Details else detailTab == "info"
         val mediaOn = if (spine) infoTab == TitleInfoTab.More else detailTab == "info"
+        // Lazy community reads: the trend when Details opens, stacks/news when More opens.
+        LaunchedEffect(detail.id, factsOn, detail.malId) {
+            if (!factsOn || tenraiTrend != null) return@LaunchedEffect
+            val malId = detail.malId ?: return@LaunchedEffect
+            tenraiTrend = runCatching { TenraiCommunityStore.trend(malId) }.getOrNull()
+        }
+        LaunchedEffect(detail.id, mediaOn, detail.malId) {
+            if (!mediaOn || tenraiStacks.isNotEmpty() || tenraiNews.isNotEmpty()) return@LaunchedEffect
+            val malId = detail.malId ?: return@LaunchedEffect
+            tenraiStacks = runCatching { TenraiCommunityStore.stacks(malId) }.getOrDefault(emptyList())
+            tenraiNews = runCatching { TenraiCommunityStore.news(malId) }.getOrDefault(emptyList())
+        }
         var shownTab by remember(detail.id) { mutableStateOf(infoTab) }
         LaunchedEffect(infoTab, spine) {
             if (!spine) return@LaunchedEffect
@@ -657,6 +697,15 @@ internal fun TitleStage(
                 .filter { it.airingAtEpochSec > now }
                 .take(4)
         }
+        // "Fri 23:00 JST · Fri 15:00 your time" while the show is airing.
+        val spineBroadcast = remember(tenraiAnime, detail.status) {
+            if (!detail.status.equals("RELEASING", ignoreCase = true)) {
+                null
+            } else {
+                tenraiAnime?.broadcastSlot?.line(java.time.ZonedDateTime.now())
+                    ?: tenraiAnime?.broadcast?.takeIf { it.isNotBlank() && !it.startsWith("Unknown") }
+            }
+        }
         val spineCrew = remember(detail.staff, detail.studios) { spineCrewFacts(detail) }
         val spineThemes = remember(detail.malThemes, detail.tags, detail.genres) { spineThemeLabels(detail) }
         val spineRelated = remember(related, detail.malRelations, onOpenRelation, onOpenMalTitle) {
@@ -690,11 +739,20 @@ internal fun TitleStage(
             }
         }
         val spineAbout = remember(detail, tenraiAnime) {
-            val alt = detail.altTitles.ifEmpty {
-                listOfNotNull(detail.romajiTitle, detail.nativeTitle).filter { it != detail.title }
-            }
+            // Every alt title: MAL English / romaji / Japanese / synonyms first, then AniList.
+            val alt = (
+                listOfNotNull(
+                    tenraiAnime?.titleEnglish,
+                    tenraiAnime?.titleRomaji,
+                    tenraiAnime?.titleJapanese,
+                ) + tenraiAnime?.titleSynonyms.orEmpty() +
+                    detail.altTitles.ifEmpty { listOfNotNull(detail.romajiTitle, detail.nativeTitle) }
+                )
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals(detail.title, ignoreCase = true) }
+                .distinctBy { it.lowercase(Locale.US) }
             listOfNotNull(
-                alt.distinct().take(3).joinToString(" · ").takeIf { it.isNotBlank() }
+                alt.take(6).joinToString(" · ").takeIf { it.isNotBlank() }
                     ?.let { SpineFact("Also known as", it) },
                 formatName(detail.format)?.let { SpineFact("Format", it) },
                 tenraiAnime?.source?.takeIf { it.isNotBlank() }?.let { SpineFact("Source", it) },
@@ -733,6 +791,8 @@ internal fun TitleStage(
                         posterModifier = posterModifier,
                         pills = spinePills,
                         onPosterClick = { if (!detail.coverImageUrl.isNullOrBlank()) posterOpen = true },
+                        logoUrl = transparentLogo(art?.logoUrl),
+                        subtitle = spineSubtitle,
                     )
                 }
                 item(key = "spine-head", contentType = "copy") {
@@ -803,10 +863,32 @@ internal fun TitleStage(
                             InfoStoryline(synopsis, maxLines = 4) { infoTab = TitleInfoTab.Details }
                         }
                     }
+                    val tagline = art?.tagline?.trim()?.takeIf { it.isNotEmpty() }
+                    if (tagline != null) {
+                        item(key = "spine-tagline", contentType = "copy") {
+                            Text(
+                                "“$tagline”",
+                                style = KittyType.body,
+                                color = palette.muted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(top = KittySpace.sm),
+                            )
+                        }
+                    }
                     val genres = detail.genres.filter { it.isNotBlank() }
                     if (genres.isNotEmpty()) {
                         item(key = "spine-genres", contentType = "tags") {
                             InfoChipFlow("Genres", genres, onOpenGenre)
+                        }
+                    }
+                    val keywords = art?.keywords.orEmpty().filter { it.isNotBlank() }.take(12)
+                    if (keywords.isNotEmpty()) {
+                        item(key = "spine-keywords", contentType = "tags") {
+                            InfoChipFlow("Keywords", keywords, null)
                         }
                     }
                 }
@@ -1487,9 +1569,9 @@ internal fun TitleStage(
                 }
             }
             if (spine && infoTab == TitleInfoTab.Overview) {
-                if (spineSchedule.isNotEmpty()) {
+                if (spineSchedule.isNotEmpty() || spineBroadcast != null) {
                     item(key = "spine-schedule", contentType = "schedule") {
-                        SpineSchedule(spineSchedule, tenraiAnime?.broadcast)
+                        SpineSchedule(spineSchedule, spineBroadcast)
                     }
                 }
                 if (spineFranchise.size > 1) {
@@ -1547,6 +1629,12 @@ internal fun TitleStage(
                         InfoStatCallouts(spineStats)
                     }
                 }
+                val trend = tenraiTrend
+                if (trend != null && trend.usable) {
+                    item(key = "spine-trend", contentType = "stats") {
+                        InfoTrendCard(trend)
+                    }
+                }
                 if (spineFacts.isNotEmpty()) {
                     item(key = "spine-facts", contentType = "facts") {
                         InfoFactGrid("Details", spineFacts)
@@ -1555,6 +1643,12 @@ internal fun TitleStage(
                 if (!synopsis.isNullOrBlank()) {
                     item(key = "spine-synopsis-full", contentType = "copy") {
                         InfoStoryline(synopsis, maxLines = Int.MAX_VALUE, onReadMore = null)
+                    }
+                }
+                val malBackground = tenraiAnime?.background?.trim()?.takeIf { it.isNotEmpty() }
+                if (malBackground != null) {
+                    item(key = "spine-background", contentType = "copy") {
+                        InfoBackgroundCard(malBackground)
                     }
                 }
                 if (spineCrew.isNotEmpty()) {
@@ -1566,6 +1660,12 @@ internal fun TitleStage(
                 if (spineAlso.isNotEmpty()) {
                     item(key = "spine-about", contentType = "facts") {
                         SpineFactCard("Also", spineAlso)
+                    }
+                }
+                val services = tenraiAnime?.officialServices.orEmpty()
+                if (services.isNotEmpty()) {
+                    item(key = "spine-official", contentType = "tags") {
+                        InfoOfficiallyOn(services)
                     }
                 }
                 if (spineThemes.isNotEmpty()) {
@@ -1686,9 +1786,21 @@ internal fun TitleStage(
                 }
             }
             val malStaff = tenraiExtras?.staff.orEmpty()
+            if (factsOn && tenraiCharacters.isNotEmpty()) {
+                item(key = "mal-voices", contentType = "people") {
+                    CastVoicesSection(tenraiCharacters, onOpenPerson)
+                }
+            }
             if (factsOn && malStaff.isNotEmpty()) {
                 item(key = "mal-staff", contentType = "people") {
-                    MalStaffSection(malStaff, onOpenPerson)
+                    val keyStaff = remember(malStaff) { tenraiKeyStaff(malStaff) }
+                    KeyStaffSection(keyStaff, malStaff, onOpenPerson)
+                }
+            }
+            val production = art?.networks.orEmpty().map { it.name }.filter { it.isNotBlank() }.distinct()
+            if (factsOn && production.isNotEmpty()) {
+                item(key = "production", contentType = "tags") {
+                    InfoProductionChips(production)
                 }
             }
             if (
@@ -1836,6 +1948,22 @@ internal fun TitleStage(
                             }
                         },
                     )
+                }
+            }
+            val sourceWorks = tenraiAnime?.sourceWorks.orEmpty().filter { it.url != null }
+            if (mediaOn && sourceWorks.isNotEmpty()) {
+                item(key = "source-works", contentType = "source") {
+                    SourceWorkCard(sourceWorks, onOpenUrl)
+                }
+            }
+            if (mediaOn && tenraiStacks.isNotEmpty()) {
+                item(key = "mal-stacks", contentType = "stacks") {
+                    StacksSection(tenraiStacks, onOpenUrl)
+                }
+            }
+            if (mediaOn && tenraiNews.isNotEmpty()) {
+                item(key = "mal-news", contentType = "news") {
+                    NewsSection(tenraiNews, onOpenUrl)
                 }
             }
             if (
@@ -4249,68 +4377,6 @@ private fun ThemeClipRow(clip: AnimeThemeClip, onPlay: (AnimeThemeClip) -> Unit)
 }
 
 @Composable
-private fun MalStaffSection(
-    staff: List<TenraiStaffEntry>,
-    onOpenPerson: ((Int) -> Unit)?,
-) {
-    val palette = LocalKittyPalette.current
-    Column(Modifier.padding(top = KittySpace.md)) {
-        KittySectionHeading(
-            title = "Staff",
-            padded = false,
-            mark = false,
-            modifier = Modifier.padding(horizontal = KittySpace.md),
-        )
-        Spacer(Modifier.height(KittySpace.sm))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = KittySpace.md),
-            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
-        ) {
-            items(staff, key = { "${it.personMalId}-${it.name}" }, contentType = { "staff" }) { entry ->
-                val open = onOpenPerson
-                Column(
-                    modifier = Modifier
-                        .width(76.dp)
-                        .then(
-                            if (open != null && entry.personMalId > 0) {
-                                Modifier.spacePress { open(entry.personMalId) }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                ) {
-                    KittyImage(
-                        url = entry.imageUrl,
-                        contentDescription = entry.name,
-                        widthPx = 160,
-                        heightPx = 160,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape),
-                    )
-                    Text(
-                        entry.name,
-                        color = palette.text,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    Text(
-                        entry.positions,
-                        color = palette.muted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun MalVideoRow(videos: List<TenraiVideo>, onOpenUrl: (String) -> Unit) {
     val palette = LocalKittyPalette.current
     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
@@ -4344,7 +4410,7 @@ private fun MalVideoRow(videos: List<TenraiVideo>, onOpenUrl: (String) -> Unit) 
                             )
                         }
                         Text(
-                            "▶ PV",
+                            "▶ ${video.kind}",
                             color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -4368,7 +4434,7 @@ private fun MalVideoRow(videos: List<TenraiVideo>, onOpenUrl: (String) -> Unit) 
             }
         }
         Text(
-            "Promos · MyAnimeList",
+            "Promos and music videos · MyAnimeList",
             color = palette.muted.copy(alpha = 0.7f),
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 6.dp),

@@ -35,8 +35,11 @@ data class MalBroadcast(
 
     /** "Fri 23:00 JST": the slot as MAL lists it. */
     fun sourceLabel(locale: Locale = Locale.US): String {
-        val stamp = ZonedDateTime.of(2024, 1, 5, time.hour, time.minute, 0, 0, zone)
-        val abbreviation = DateTimeFormatter.ofPattern("zzz", locale).format(stamp)
+        // Fixed names for the usual broadcast zones: Android's ICU often prints "GMT+9" instead.
+        val abbreviation = KNOWN_ZONES[zone.id] ?: run {
+            val stamp = ZonedDateTime.of(2024, 1, 5, time.hour, time.minute, 0, 0, zone)
+            DateTimeFormatter.ofPattern("zzz", locale).format(stamp)
+        }
         return "${day.getDisplayName(TextStyle.SHORT, locale)} ${TIME.format(time)} $abbreviation"
     }
 
@@ -59,6 +62,7 @@ data class MalBroadcast(
 
     private companion object {
         val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+        val KNOWN_ZONES = mapOf("Asia/Tokyo" to "JST", "Asia/Seoul" to "KST", "UTC" to "UTC", "Etc/UTC" to "UTC")
     }
 }
 
