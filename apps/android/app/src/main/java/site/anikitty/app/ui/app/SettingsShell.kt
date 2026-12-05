@@ -4,6 +4,11 @@
 package site.anikitty.app.ui.app
 
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.MilitaryTech
+import androidx.compose.material.icons.outlined.ManageAccounts
 import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Security
@@ -829,7 +834,25 @@ internal fun SettingsFeed(
 
     // linkTick bumps after save/clear so Compose re-reads prefs-backed isLinked.
     val isLinked = linkTick.let { aniListAuth.isLinked }
-    var page by rememberSaveable { mutableStateOf("hub") }
+    val television = isTelevision()
+    // Phone Profile tab: the profile is the root and Settings opens from its gear.
+    val splitProfile = !television && onOpenReminders != null
+    val rootPage = settingsRoot(splitProfile)
+    var page by rememberSaveable { mutableStateOf(rootPage) }
+    var pageTrail by rememberSaveable { mutableStateOf("") }
+    var navBack by remember { mutableStateOf(false) }
+    fun go(next: String) {
+        if (next == page) return
+        pageTrail = settingsPush(pageTrail, page)
+        navBack = false
+        page = next
+    }
+    fun back() {
+        val (prev, rest) = settingsPop(pageTrail, rootPage)
+        pageTrail = rest
+        navBack = true
+        page = prev
+    }
     val myLevel = rememberLevel()
     LaunchedEffect(accountStore?.sessionToken) {
         if (accountStore?.signedIn == true) site.anikitty.app.data.account.AccountLevels.syncNow()
@@ -840,7 +863,7 @@ internal fun SettingsFeed(
     LaunchedEffect(accountStore?.sessionToken, page) {
         val api = accountApi ?: return@LaunchedEffect
         val token = accountStore?.takeIf { it.signedIn }?.sessionToken
-        if (page != "hub") return@LaunchedEffect
+        if (page != "hub" && page != "profile") return@LaunchedEffect
         if (token != null) {
             weekRank = runCatching { api.leaderboard("week", token, limit = 1) }.getOrNull()
                 ?.myRank?.takeIf { it > 0 }?.let { "#$it" }
@@ -848,14 +871,13 @@ internal fun SettingsFeed(
         newsUnread = runCatching { api.announcements(token, limit = 1) }.getOrNull()?.unread ?: 0
     }
     LaunchedEffect(openAccountTick) {
-        if (openAccountTick > 0) page = "account"
+        if (openAccountTick > 0) go("account")
     }
     BackHandler {
-        if (page != "hub") page = "hub" else onClose()
+        if (page != rootPage) back() else onClose()
     }
     val selectedName = resolvers.firstOrNull { it.server.id == selectedId }?.server?.name ?: "None selected"
     val homeShown = homeLayout.sections().count { it.enabled }
-    val television = isTelevision()
     val apiEndpoint by anifuseStore.baseUrl.collectAsState()
     val disabledExtIds by catalog.extensions.disabled.collectAsState()
     var healthTick by remember { mutableIntStateOf(0) }
@@ -912,8 +934,8 @@ internal fun SettingsFeed(
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                val back = targetState == "hub"
-                val dir = if (back) -1 else 1
+                val backward = navBack || targetState == rootPage
+                val dir = if (backward) -1 else 1
                 (slideInHorizontally(tween(280)) { it / 5 * dir } + fadeIn(tween(220))) togetherWith
                     (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(150)))
             },
@@ -960,9 +982,7 @@ internal fun SettingsFeed(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when (current) {
-                "hub" -> {
-                    val showOverview = !television && onOpenReminders != null
-                    if (showOverview) {
+                "profile" -> {
                         item(key = "profile-overview") {
                             ProfileOverview(
                                 level = if (accountStore?.signedIn == true) myLevel else null,
@@ -980,14 +1000,85 @@ internal fun SettingsFeed(
                                         }
                                     load
                                 },
-                                onSettings = {
-                                    val target = 1 + if (isLinked && !demo) 1 else 0
-                                    scope.launch { listState.animateScrollToItem(target) }
-                                },
+                                onSettings = { go("hub") },
                                 onResume = onResume,
                                 onOpenReminders = { onOpenReminders?.invoke() },
+                                onOpenList = { onOpenLibrary(it) },
                             )
                         }
+                    item(key = "profile-more") {
+                        SettingsGroup(title = "More") {
+                            SettingsHubRow(
+                                icon = Icons.Outlined.ManageAccounts,
+                                title = "AniFuse account",
+                                detail = if (accountStore?.signedIn == true) {
+                                    "Profile, security, devices and data"
+                                } else {
+                                    "Sign in or create an account"
+                                },
+                                onClick = { go("anifuseaccount") },
+                            )
+                            if (accountStore?.signedIn == true) {
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.MilitaryTech,
+                                    title = "Level & badges",
+                                    detail = weekRank?.let { "XP, roles and the weekly board · $it" } ?: "XP, roles and the weekly board",
+                                    onClick = { go("level") },
+                                )
+                            }
+                            if (isLinked && !demo) {
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.Person,
+                                    title = "AniList profile",
+                                    detail = "Favourites, lists and sync",
+                                    onClick = { go("anilistprofile") },
+                                )
+                            }
+                            if (accountStore != null && accountApi != null) {
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.Forum,
+                                    title = "Community",
+                                    detail = "Live room, your people and site pulse",
+                                    onClick = { go("community") },
+                                )
+                            }
+                        }
+                    }
+                }
+                "level" -> {
+                    item(key = "level-header") {
+                        SpacePageHeader(
+                            title = "Level & badges",
+                            subtitle = "Your XP, role and badges, and the weekly board.",
+                            onBack = { back() },
+                            eyebrow = "PROFILE",
+                        )
+                    }
+                    if (accountStore != null && accountApi != null && accountStore.signedIn) {
+                        item(key = "profile-level") {
+                            ProfileLevelCard(
+                                myLevel,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                onLeaderboard = { go("leaderboard") },
+                                rankLabel = weekRank,
+                                loadXpHistory = accountStore.sessionToken?.takeIf { it.isNotBlank() }?.let { t ->
+                                    suspend { accountApi.xpHistory(t) }
+                                },
+                            )
+                        }
+                    }
+                }
+                "anilistprofile" -> {
+                    item(key = "anilist-profile-header") {
+                        SpacePageHeader(
+                            title = "AniList profile",
+                            subtitle = "Favourites and lists from your linked AniList account.",
+                            onBack = { back() },
+                            eyebrow = "PROFILE",
+                        )
                     }
                     if (isLinked && !demo) {
                         item(key = "profile-header") {
@@ -1003,77 +1094,17 @@ internal fun SettingsFeed(
                             )
                         }
                     }
-                    item {
-                        // settings.jpg: a bare 32sp Bold title at the 14dp gutter.
-                        Text(
-                            "Settings",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 32.sp,
-                            lineHeight = 38.sp,
-                            letterSpacing = (-0.6).sp,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp),
+                }
+                "community" -> {
+                    item(key = "community-header") {
+                        SpacePageHeader(
+                            title = "Community",
+                            subtitle = "The live room, people you follow and what's happening on AniFuse.",
+                            onBack = { back() },
+                            eyebrow = "PROFILE",
                         )
-                        if (demo) {
-                            Text(
-                                "Sample library. Nothing is linked.",
-                                color = KittyMono.Silver,
-                                fontSize = 15.sp,
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                            )
-                        }
                     }
-                    if (accountStore != null && accountApi != null && accountSync != null) {
-                        item {
-                            AniFuseAccountCard(
-                                accountStore = accountStore,
-                                accountApi = accountApi,
-                                accountSync = accountSync,
-                                aniListLinked = isLinked && !demo,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                                onSignOut = onAccountSignOut,
-                            )
-                        }
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
-                                    .padding(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                SpaceChip("AniList", selected = false, icon = Icons.Outlined.Sync) { page = "account" }
-                                SpaceChip("Security", selected = false, icon = Icons.Outlined.Security) { page = "security" }
-                                SpaceChip("Account & data", selected = false, icon = Icons.Outlined.Storage) { page = "accountdata" }
-                                SpaceChip("Devices", selected = false, icon = Icons.Outlined.Devices) { page = "devices" }
-                                SpaceChip("Leaderboard", selected = false, icon = Icons.Outlined.EmojiEvents) { page = "leaderboard" }
-                                SpaceChip(if (newsUnread > 0) "Team news · $newsUnread" else "Team news", selected = false, icon = Icons.Outlined.Campaign) { page = "news" }
-                                SpaceChip("Data report", selected = false, icon = Icons.Outlined.Assessment) { page = "data" }
-                                if (accountStore.signedIn && isStaff(myLevel?.staffRole)) {
-                                    SpaceChip("Admin", selected = false, icon = Icons.Outlined.AdminPanelSettings) { page = "admin" }
-                                }
-                            }
-                        }
-                        if (accountStore.signedIn) {
-                            item(key = "profile-level") {
-                                ProfileLevelCard(
-                                    myLevel,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                    onLeaderboard = { page = "leaderboard" },
-                                    rankLabel = weekRank,
-                                    loadXpHistory = accountStore.sessionToken?.takeIf { it.isNotBlank() }?.let { t ->
-                                        suspend { accountApi.xpHistory(t) }
-                                    },
-                                )
-                            }
-                        }
-                        item {
-                            AccountPulseCard(
-                                accountApi = accountApi,
-                                accountSync = accountSync,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                        }
+                    if (accountStore != null && accountApi != null) {
                         if (accountStore.signedIn) {
                             item(key = "profile-community") {
                                 ProfileCommunityCard(
@@ -1085,13 +1116,232 @@ internal fun SettingsFeed(
                                 )
                             }
                         }
-                        item {
+                        item(key = "community-chat") {
                             LiveChatEntry(
                                 accountStore = accountStore,
                                 accountApi = accountApi,
                                 onOpen = onOpenChat,
                                 modifier = Modifier.padding(bottom = 8.dp),
                             )
+                        }
+                        item(key = "community-pulse") {
+                            AccountPulseCard(
+                                accountApi = accountApi,
+                                accountSync = accountSync,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                    }
+                }
+                "anifuseaccount" -> {
+                    val signedIn = accountStore?.signedIn == true
+                    item(key = "anifuse-account-header") {
+                        SpacePageHeader(
+                            title = "AniFuse account",
+                            subtitle = if (signedIn) {
+                                "Profile, security, devices and data in one place."
+                            } else {
+                                "Sign in to sync your library, level and devices."
+                            },
+                            onBack = { back() },
+                            eyebrow = "ACCOUNT",
+                        )
+                    }
+                    if (accountStore != null && accountApi != null && accountSync != null) {
+                        item(key = "anifuse-account-card") {
+                            AniFuseAccountCard(
+                                accountStore = accountStore,
+                                accountApi = accountApi,
+                                accountSync = accountSync,
+                                aniListLinked = isLinked && !demo,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                onSignOut = onAccountSignOut,
+                            )
+                        }
+                    }
+                    if (signedIn) {
+                        item(key = "anifuse-account-security") {
+                            SettingsGroup(title = "Security") {
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.Security,
+                                    title = "Password & two-factor",
+                                    detail = "Password, authenticator and backup codes",
+                                    onClick = { go("security") },
+                                )
+                            }
+                        }
+                    }
+                    item(key = "anifuse-account-devices") {
+                        SettingsGroup(title = "Devices") {
+                            SettingsHubRow(
+                                icon = Icons.Outlined.Devices,
+                                title = "Devices",
+                                detail = if (demo) "Not available in the demo" else "This phone, other devices and TV pairing",
+                                onClick = { go("devices") },
+                            )
+                        }
+                    }
+                    item(key = "anifuse-account-connections") {
+                        SettingsGroup(title = "Connections") {
+                            SettingsHubRow(
+                                icon = Icons.Outlined.Sync,
+                                title = "AniList",
+                                detail = when {
+                                    demo -> "Demo library"
+                                    isLinked -> aniListAuth.username?.takeIf { it.isNotBlank() }
+                                        ?.let { "Linked as @$it" } ?: "Linked"
+                                    else -> "Not linked"
+                                },
+                                onClick = { go("account") },
+                            )
+                        }
+                    }
+                    item(key = "anifuse-account-data") {
+                        SettingsGroup(title = "Privacy & data") {
+                            SettingsHubRow(
+                                icon = Icons.Outlined.Assessment,
+                                title = "Data report",
+                                detail = "What AniFuse keeps on this phone",
+                                onClick = { go("data") },
+                            )
+                            if (accountApi != null) {
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.Storage,
+                                    title = "Account & data",
+                                    detail = "Export your data or delete the account",
+                                    onClick = { go("accountdata") },
+                                )
+                            }
+                        }
+                    }
+                    if (signedIn && isStaff(myLevel?.staffRole)) {
+                        item(key = "anifuse-account-admin") {
+                            SettingsGroup(title = "Staff") {
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.AdminPanelSettings,
+                                    title = "Admin",
+                                    detail = "Roles, reports and announcements",
+                                    onClick = { go("admin") },
+                                )
+                            }
+                        }
+                    }
+                }
+                "hub" -> {
+                    if (splitProfile) {
+                        item(key = "settings-header") {
+                            SpacePageHeader(
+                                title = "Settings",
+                                subtitle = if (demo) "Sample library. Nothing is linked." else "",
+                                onBack = { back() },
+                            )
+                        }
+                    } else {
+                        if (isLinked && !demo) {
+                            item(key = "profile-header") {
+                                AniListProfileCard(
+                                    auth = aniListAuth,
+                                    fallbackName = accountLabel,
+                                    syncLabel = syncLabel,
+                                    pendingPushCount = pendingPushCount,
+                                    onOpenList = { onOpenLibrary(it) },
+                                    loadFavourites = aniListAuth.accessToken?.takeIf { it.isNotBlank() }?.let { token ->
+                                        suspend { aniList.favourites(token, aniListAuth.userId) }
+                                    },
+                                )
+                            }
+                        }
+                        item {
+                            // settings.jpg: a bare 32sp Bold title at the 14dp gutter.
+                            Text(
+                                "Settings",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 32.sp,
+                                lineHeight = 38.sp,
+                                letterSpacing = (-0.6).sp,
+                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp),
+                            )
+                            if (demo) {
+                                Text(
+                                    "Sample library. Nothing is linked.",
+                                    color = KittyMono.Silver,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                )
+                            }
+                        }
+                        if (accountStore != null && accountApi != null && accountSync != null) {
+                            item {
+                                AniFuseAccountCard(
+                                    accountStore = accountStore,
+                                    accountApi = accountApi,
+                                    accountSync = accountSync,
+                                    aniListLinked = isLinked && !demo,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    onSignOut = onAccountSignOut,
+                                )
+                            }
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                                        .padding(horizontal = 20.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    SpaceChip("AniList", selected = false, icon = Icons.Outlined.Sync) { go("account") }
+                                    SpaceChip("Security", selected = false, icon = Icons.Outlined.Security) { go("security") }
+                                    SpaceChip("Account & data", selected = false, icon = Icons.Outlined.Storage) { go("accountdata") }
+                                    SpaceChip("Devices", selected = false, icon = Icons.Outlined.Devices) { go("devices") }
+                                    SpaceChip("Leaderboard", selected = false, icon = Icons.Outlined.EmojiEvents) { go("leaderboard") }
+                                    SpaceChip(if (newsUnread > 0) "Team news · $newsUnread" else "Team news", selected = false, icon = Icons.Outlined.Campaign) { go("news") }
+                                    SpaceChip("Data report", selected = false, icon = Icons.Outlined.Assessment) { go("data") }
+                                    if (accountStore.signedIn && isStaff(myLevel?.staffRole)) {
+                                        SpaceChip("Admin", selected = false, icon = Icons.Outlined.AdminPanelSettings) { go("admin") }
+                                    }
+                                }
+                            }
+                            if (accountStore.signedIn) {
+                                item(key = "profile-level") {
+                                    ProfileLevelCard(
+                                        myLevel,
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                        onLeaderboard = { go("leaderboard") },
+                                        rankLabel = weekRank,
+                                        loadXpHistory = accountStore.sessionToken?.takeIf { it.isNotBlank() }?.let { t ->
+                                            suspend { accountApi.xpHistory(t) }
+                                        },
+                                    )
+                                }
+                            }
+                            item {
+                                AccountPulseCard(
+                                    accountApi = accountApi,
+                                    accountSync = accountSync,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
+                            if (accountStore.signedIn) {
+                                item(key = "profile-community") {
+                                    ProfileCommunityCard(
+                                        accountStore = accountStore,
+                                        accountApi = accountApi,
+                                        loadGenres = aniListAuth.accessToken?.takeIf { it.isNotBlank() && isLinked && !demo }
+                                            ?.let { token -> suspend { aniList.viewerTopGenres(token) } },
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                    )
+                                }
+                            }
+                            item {
+                                LiveChatEntry(
+                                    accountStore = accountStore,
+                                    accountApi = accountApi,
+                                    onOpen = onOpenChat,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
                         }
                     }
                     item {
@@ -1118,7 +1368,7 @@ internal fun SettingsFeed(
                                     qualityLabel(cap),
                                 ).joinToString(" · ")
                             },
-                            onOpen = { page = it },
+                            onOpen = { go(it) },
                             onOpenInbox = onOpenInbox,
                             onOpenDownloads = { onOpenLibrary("downloads") },
                             onOpenForum = onOpenForum,
@@ -1127,6 +1377,18 @@ internal fun SettingsFeed(
                             onOpenDiagnostics = onOpenDiagnostics,
                             onOpenStats = onOpenStats,
                             onOpenSnapshots = onOpenSnapshots,
+                            onOpenAccountPage = if (splitProfile) {
+                                { go("anifuseaccount") }
+                            } else {
+                                null
+                            },
+                            accountDetail = when {
+                                accountStore?.signedIn == true -> accountStore?.username?.takeIf { it.isNotBlank() }
+                                    ?.let { "@$it · security, devices, data" } ?: "Security, devices, data"
+                                else -> "Sign in or create an account"
+                            },
+                            onOpenReminders = if (splitProfile) onOpenReminders else null,
+                            newsUnread = newsUnread,
                         )
                     }
                 }
@@ -1137,8 +1399,8 @@ internal fun SettingsFeed(
                                 accountStore = accountStore,
                                 accountApi = accountApi,
                                 bannerUrl = aniListAuth.bannerUrl,
-                                onOpenDevices = { page = "devices" },
-                                onBack = { page = "hub" },
+                                onOpenDevices = { go("devices") },
+                                onBack = { back() },
                             )
                         }
                     }
@@ -1151,8 +1413,8 @@ internal fun SettingsFeed(
                                 accountSync = accountSync,
                                 signedIn = !accountStore?.sessionToken.isNullOrBlank(),
                                 bannerUrl = aniListAuth.bannerUrl,
-                                onExport = { page = "data" },
-                                onBack = { page = "hub" },
+                                onExport = { go("data") },
+                                onBack = { back() },
                             )
                         }
                     }
@@ -1164,7 +1426,7 @@ internal fun SettingsFeed(
                                 accountApi = accountApi,
                                 token = accountStore?.takeIf { it.signedIn }?.sessionToken,
                                 myUsername = accountStore?.takeIf { it.signedIn }?.username,
-                                onBack = { page = "hub" },
+                                onBack = { back() },
                                 myAvatarUrl = accountStore?.takeIf { it.signedIn }?.avatarUrl,
                                 myLevel = myLevel?.level,
                                 myStaffRole = myLevel?.staffRole,
@@ -1178,7 +1440,7 @@ internal fun SettingsFeed(
                             SpacePageHeader(
                                 title = "App lock",
                                 subtitle = "Ask for your fingerprint, face or screen lock when AniFuse opens.",
-                                onBack = { page = "hub" },
+                                onBack = { back() },
                                 eyebrow = "PRIVACY",
                             )
                             AppLockSettings(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -1192,7 +1454,7 @@ internal fun SettingsFeed(
                                 accountApi = accountApi,
                                 token = accountStore?.takeIf { it.signedIn }?.sessionToken,
                                 isAdmin = accountStore?.signedIn == true && myLevel?.staffRole == "admin",
-                                onBack = { page = "hub" },
+                                onBack = { back() },
                                 onUnreadCleared = { newsUnread = 0 },
                             )
                         }
@@ -1206,7 +1468,7 @@ internal fun SettingsFeed(
                                 accountApi = accountApi,
                                 token = token,
                                 myRole = myLevel?.staffRole,
-                                onBack = { page = "hub" },
+                                onBack = { back() },
                             )
                         }
                     }
@@ -1216,7 +1478,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "Devices",
                             subtitle = "Every signed-in device, its IP, and the TV pairing code.",
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "PAIR",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1266,7 +1528,7 @@ internal fun SettingsFeed(
                             } else {
                                 "Lists and progress only — your AniFuse profile stays separate."
                             },
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "LINK",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1332,7 +1594,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "Home",
                             subtitle = "Turn rows on or off, and move them.",
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "LAYOUT",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1357,7 +1619,7 @@ internal fun SettingsFeed(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .spacePress { page = "hub" }
+                                    .spacePress { back() }
                                     .semantics { contentDescription = "Back" },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1489,7 +1751,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "Data report",
                             subtitle = "Everything stored on this phone — copy it, export it, restore it.",
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "LOCAL",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1516,7 +1778,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "Player",
                             subtitle = "Defaults the video player uses. Changes apply the next time you play.",
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "PLAYBACK",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1535,7 +1797,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "AniFuse API (optional)",
                             subtitle = "Playback uses live site extensions on this phone. This hosted API is optional for self-hosters only.",
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "HOSTED",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1560,7 +1822,7 @@ internal fun SettingsFeed(
                         SpacePageHeader(
                             title = "App",
                             subtitle = "Version ${BuildConfig.VERSION_NAME}",
-                            onBack = { page = "hub" },
+                            onBack = { back() },
                             eyebrow = "SYSTEM",
                             trailing = {
                                 SpaceHeaderChrome {
@@ -1722,6 +1984,12 @@ private fun SettingsHubBody(
     onOpenDiagnostics: (() -> Unit)? = null,
     onOpenStats: (() -> Unit)? = null,
     onOpenSnapshots: (() -> Unit)? = null,
+    /** Phone only: opens the consolidated AniFuse account page. */
+    onOpenAccountPage: (() -> Unit)? = null,
+    accountDetail: String = "",
+    /** Phone only: the week of airing reminders. */
+    onOpenReminders: (() -> Unit)? = null,
+    newsUnread: Int = 0,
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -1733,7 +2001,7 @@ private fun SettingsHubBody(
         }
     }
 
-    val entries = listOf(
+    val baseEntries = listOf(
         HubEntry(
             group = "Appearance",
             icon = FluentuiSystemIconsSettingsOutline,
@@ -1838,6 +2106,7 @@ private fun SettingsHubBody(
             title = "Team news",
             detail = "Updates and polls from the AniFuse team",
             action = { onOpen("news") },
+            value = if (newsUnread > 0) "$newsUnread new" else null,
         ),
         HubEntry(
             group = "Community",
@@ -1899,6 +2168,31 @@ private fun SettingsHubBody(
             action = { onOpen("app") },
         ),
     )
+    val entries = buildList {
+        onOpenAccountPage?.let { open ->
+            add(
+                HubEntry(
+                    group = "Account",
+                    icon = Icons.Outlined.ManageAccounts,
+                    title = "AniFuse account",
+                    detail = accountDetail,
+                    action = open,
+                ),
+            )
+        }
+        addAll(baseEntries)
+        onOpenReminders?.let { open ->
+            add(
+                HubEntry(
+                    group = "Notifications",
+                    icon = Icons.Outlined.NotificationsActive,
+                    title = "Reminders",
+                    detail = "This week's airing alerts",
+                    action = open,
+                ),
+            )
+        }
+    }
 
     val trimmed = query.trim()
     val filtered = if (trimmed.isEmpty()) {

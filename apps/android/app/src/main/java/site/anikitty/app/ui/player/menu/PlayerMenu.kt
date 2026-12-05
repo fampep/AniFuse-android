@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.SpaceChromeIcon
@@ -174,6 +175,7 @@ internal fun PlayerMenuFrame(
     focusGate: MenuFocusGate? = null,
     content: @Composable () -> Unit,
 ) {
+    val television = site.anikitty.app.ui.tv.isTelevision()
     Box(
         modifier
             .fillMaxSize()
@@ -214,6 +216,8 @@ internal fun PlayerMenuFrame(
                 else -> maxHeight * 0.64f
             }
             val panelWidth = when {
+                // Phone Episodes page: a wide right-hand sheet over the dimmed video.
+                tall && side && !television -> playerEpisodeSheetWidth(maxWidth)
                 tablet && side -> 380.dp
                 side -> 340.dp
                 tablet -> 420.dp
@@ -550,3 +554,7 @@ private fun PreviewRows() {
     PlayerMenuRow(label = "Episodes", icon = Icons.Outlined.VideoLibrary, showChevron = true, onClick = {})
     PlayerMenuRow(label = "Next episode", icon = Icons.Outlined.SkipNext, showChevron = true, onClick = {})
 }
+
+/** Landscape Episodes sheet: about half the screen, between 340dp and 480dp. */
+internal fun playerEpisodeSheetWidth(maxWidth: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    (maxWidth * 0.5f).coerceIn(340.dp, 480.dp)

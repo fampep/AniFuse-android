@@ -87,8 +87,11 @@ internal fun ProfileOverview(
     onSettings: () -> Unit,
     onResume: (WatchHistoryEntity) -> Unit,
     onOpenReminders: () -> Unit,
+    /** Opens a Library list ("watching", "plan", "done"); null hides the lists row. */
+    onOpenList: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val lists = remember(history) { profileListCounts(history) }
     val local = remember(history) { computeWatchStats(history) }
     val watching = remember(history) { watchingNow(history) }
     var xp by remember { mutableStateOf<List<XpHistoryDto>>(emptyList()) }
@@ -306,6 +309,34 @@ internal fun ProfileOverview(
                     }
                 }
             }
+            if (onOpenList != null) {
+                SpaceLabel("YOUR LISTS")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    lists.forEach { entry ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(KittyMono.Coal)
+                                .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp))
+                                .spacePress { onOpenList(entry.key) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                entry.count.toString(),
+                                style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                            Text(entry.label, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
+                        }
+                    }
+                }
+            }
             if (xp.isNotEmpty()) {
                 SpaceLabel("RECENT")
                 ProfileCard(padded = false) {
@@ -478,4 +509,27 @@ internal fun recentXpTitle(e: XpHistoryDto, history: List<WatchHistoryEntity>): 
         show != null && (e.kind == "rating" || e.kind == "rate") -> "Rated $show"
         else -> xpKindLabel(e)
     }
+}
+
+/** One tile in the profile's "Your lists" row; [key] is a Library filter. */
+internal data class ProfileListCount(val key: String, val label: String, val count: Int)
+
+/** Watching / Planned / Completed counts from local history (AniList status when synced). */
+internal fun profileListCounts(history: List<WatchHistoryEntity>): List<ProfileListCount> {
+    var watching = 0
+    var planned = 0
+    var completed = 0
+    history.forEach { entry ->
+        when (entry.listStatus?.uppercase()) {
+            "PLANNING" -> planned++
+            "COMPLETED" -> completed++
+            "PAUSED", "DROPPED" -> Unit
+            else -> watching++
+        }
+    }
+    return listOf(
+        ProfileListCount("watching", "Watching", watching),
+        ProfileListCount("plan", "Planned", planned),
+        ProfileListCount("done", "Completed", completed),
+    )
 }

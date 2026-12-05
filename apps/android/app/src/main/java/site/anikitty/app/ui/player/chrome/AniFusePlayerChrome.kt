@@ -4,6 +4,17 @@
 package site.anikitty.app.ui.player
 
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -135,9 +146,9 @@ internal fun AniFusePlayerChrome(
     onEpisodes: () -> Unit,
     onPrevious: () -> Unit,
     onSources: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onQuality: () -> Unit,
+    onQuality: () -> Unit,
     onSubtitles: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSpeed: () -> Unit,
+    onSpeed: () -> Unit,
     onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
@@ -173,6 +184,7 @@ internal fun AniFusePlayerChrome(
             )
         }
         val wide = maxWidth >= 700.dp
+        val narrow = maxWidth < 480.dp
         val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
         val playSize = when {
             wide -> 56.dp
@@ -278,34 +290,30 @@ internal fun AniFusePlayerChrome(
                 )
             }
             Spacer(Modifier.width(8.dp))
+            // Quiet top row: cast (system route picker), captions, and one
+            // overflow for everything else.
             CastRouteButton(
                 unavailable = castUnavailable,
                 onUnavailable = onCastUnavailable,
                 modifier = Modifier.size(40.dp),
             )
-            FlatTopIcon(Icons.Outlined.Tv, "TV remote") { PhoneRemoteGate.open = true }
-            if (onPip != null) {
-                FlatTopIcon(Icons.Outlined.PictureInPicture, "Picture in picture", onPip)
-            }
             FlatTopIcon(Icons.Outlined.ClosedCaption, "Subtitles", onSubtitles)
-            FlatTopIcon(Icons.Outlined.Settings, "Settings", onSettings)
-            if (wide) {
-                FlatTopIcon(Icons.Outlined.Lock, "Lock controls", onLock)
-                if (onDownload != null) {
-                    FlatTopIcon(Icons.Outlined.Download, "Download", onDownload)
-                }
-            }
-            Text(
-                qualityLabel.trim().ifBlank { "Auto" },
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .spacePress(onClick = onQuality)
-                    .clip(RoundedCornerShape(5.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            PlayerOverflowButton(
+                items = playerOverflowItems(
+                    hasPip = onPip != null,
+                    hasDownload = onDownload != null,
+                    hasFullscreen = onFullscreen != null,
+                ),
+                onPick = { item ->
+                    when (item) {
+                        PlayerOverflowItem.Remote -> PhoneRemoteGate.open = true
+                        PlayerOverflowItem.Pip -> onPip?.invoke()
+                        PlayerOverflowItem.Settings -> onSettings()
+                        PlayerOverflowItem.Lock -> onLock()
+                        PlayerOverflowItem.Download -> onDownload?.invoke()
+                        PlayerOverflowItem.ExitFullscreen -> onFullscreen?.invoke()
+                    }
+                },
             )
         }
 
@@ -331,6 +339,7 @@ internal fun AniFusePlayerChrome(
                     description = if (playing) "Pause" else "Play",
                     onClick = onPlayPause,
                     iconSize = playSize,
+                    ring = true,
                 )
                 FlatCenterIcon(
                     icon = seekForwardIcon(seekStepSeconds),
@@ -339,20 +348,6 @@ internal fun AniFusePlayerChrome(
                     iconSize = seekSize,
                 )
             }
-        }
-
-        // Edge chevron for the next episode.
-        if (showNext) {
-            FlatCenterIcon(
-                icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                description = nextEpisodeNumber?.let { "Next episode $it" } ?: "Next episode",
-                onClick = onNext,
-                iconSize = 32.dp,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .windowInsetsPadding(WindowInsets.displayCutout)
-                    .padding(end = 16.dp),
-            )
         }
 
         // Seek line + timestamps, then one flat black pill bar.
@@ -366,6 +361,25 @@ internal fun AniFusePlayerChrome(
                 .graphicsLayer { alpha = barAlpha },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (skipLabel != null && onSkip != null) {
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White)
+                        .spacePress(onClick = onSkip)
+                        .padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.SkipNext,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.padding(end = 6.dp).size(18.dp),
+                    )
+                    Text(skipLabel, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            }
             LiveTimeline(
                 player = player,
                 scrubbing = scrubbing,
@@ -432,18 +446,19 @@ internal fun AniFusePlayerChrome(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (skipLabel != null && onSkip != null) {
-                    Text(
-                        skipLabel,
-                        color = Color.Black,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        modifier = Modifier
-                            .spacePress(onClick = onSkip)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White)
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
+                // Quick settings on the left, episode actions on the right.
+                DockPill(
+                    speedLabel.trim().ifBlank { "1×" },
+                    onClick = onSpeed,
+                    icon = Icons.Outlined.Speed,
+                )
+                DockPill(
+                    qualityLabel.trim().ifBlank { "Auto" },
+                    onClick = onQuality,
+                    icon = Icons.Outlined.Tune,
+                )
+                if (!narrow) {
+                    DockPill("Subs", onClick = onSubtitles, icon = Icons.Outlined.Subtitles)
                 }
                 Spacer(Modifier.weight(1f))
                 if (showEpisodes) {
@@ -453,11 +468,9 @@ internal fun AniFusePlayerChrome(
                     DockPill(
                         nextEpisodeNumber?.let { "Next EP $it" } ?: "Next",
                         onClick = onNext,
-                        trailing = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        icon = Icons.Outlined.SkipNext,
+                        accent = true,
                     )
-                }
-                if (onFullscreen != null) {
-                    FlatTopIcon(Icons.Outlined.FullscreenExit, "Exit full screen", onFullscreen)
                 }
             }
         }
@@ -483,10 +496,22 @@ private fun FlatCenterIcon(
     onClick: () -> Unit,
     iconSize: Dp,
     modifier: Modifier = Modifier,
+    /** The play button sits inside a thin white ring. */
+    ring: Boolean = false,
 ) {
     Box(
         modifier = modifier
-            .size(iconSize + 16.dp)
+            .size(iconSize + if (ring) 28.dp else 16.dp)
+            .then(
+                if (ring) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
+                } else {
+                    Modifier
+                },
+            )
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -495,21 +520,33 @@ private fun FlatCenterIcon(
 }
 
 @Composable
-private fun DockPill(label: String, onClick: () -> Unit, trailing: ImageVector? = null, icon: ImageVector? = null) {
+private fun DockPill(
+    label: String,
+    onClick: () -> Unit,
+    trailing: ImageVector? = null,
+    icon: ImageVector? = null,
+    /** "Next episode" is the one green pill. */
+    accent: Boolean = false,
+) {
+    val tint = if (accent) site.anikitty.app.ui.theme.KittyGreen else Color.White
     Row(
         modifier = Modifier
             .spacePress(onClick = onClick)
             .clip(RoundedCornerShape(999.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+            .border(
+                1.dp,
+                if (accent) tint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.32f),
+                RoundedCornerShape(999.dp),
+            )
             .padding(start = if (icon != null) 12.dp else 16.dp, end = if (trailing != null) 10.dp else 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(end = 6.dp).size(18.dp))
         }
-        Text(label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Text(label, color = tint, fontWeight = FontWeight.Medium, fontSize = 14.sp)
         if (trailing != null) {
-            Icon(trailing, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+            Icon(trailing, contentDescription = null, tint = tint, modifier = Modifier.padding(start = 4.dp).size(20.dp))
         }
     }
 }
@@ -744,5 +781,71 @@ private fun FlatScrubber(
                 .clip(CircleShape)
                 .background(Color.White),
         )
+    }
+}
+
+/** Entries in the player's overflow menu, in display order. */
+internal enum class PlayerOverflowItem(val label: String) {
+    Remote("TV remote"),
+    Pip("Picture in picture"),
+    Settings("Player settings"),
+    Lock("Lock controls"),
+    Download("Download episode"),
+    ExitFullscreen("Exit full screen"),
+}
+
+/** Overflow entries; ones without an action on this device are left out. */
+internal fun playerOverflowItems(
+    hasPip: Boolean,
+    hasDownload: Boolean,
+    hasFullscreen: Boolean,
+): List<PlayerOverflowItem> = buildList {
+    add(PlayerOverflowItem.Settings)
+    if (hasPip) add(PlayerOverflowItem.Pip)
+    add(PlayerOverflowItem.Remote)
+    if (hasDownload) add(PlayerOverflowItem.Download)
+    add(PlayerOverflowItem.Lock)
+    if (hasFullscreen) add(PlayerOverflowItem.ExitFullscreen)
+}
+
+private fun overflowIcon(item: PlayerOverflowItem): ImageVector = when (item) {
+    PlayerOverflowItem.Remote -> Icons.Outlined.Tv
+    PlayerOverflowItem.Pip -> Icons.Outlined.PictureInPicture
+    PlayerOverflowItem.Settings -> Icons.Outlined.Settings
+    PlayerOverflowItem.Lock -> Icons.Outlined.Lock
+    PlayerOverflowItem.Download -> Icons.Outlined.Download
+    PlayerOverflowItem.ExitFullscreen -> Icons.Outlined.FullscreenExit
+}
+
+@Composable
+private fun PlayerOverflowButton(
+    items: List<PlayerOverflowItem>,
+    onPick: (PlayerOverflowItem) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FlatTopIcon(Icons.Outlined.MoreVert, "More options", onClick = { open = true })
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(6.dp),
+            containerColor = Color(0xFF101010),
+            border = BorderStroke(1.dp, Color(0xFF292929)),
+        ) {
+            items.forEach { item ->
+                DropdownMenuItem(
+                    text = {
+                        Text(item.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    },
+                    leadingIcon = {
+                        Icon(overflowIcon(item), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    },
+                    onClick = {
+                        open = false
+                        onPick(item)
+                    },
+                )
+            }
+        }
     }
 }

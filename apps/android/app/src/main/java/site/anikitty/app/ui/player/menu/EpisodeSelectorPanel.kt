@@ -33,6 +33,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -102,6 +108,16 @@ internal fun EpisodeSelectorPanel(
     val jumpFocus = remember { FocusRequester() }
     var hideFiller by remember { mutableStateOf(false) }
     var showStills by remember { mutableStateOf(false) }
+    // Phone sheet: Rows / List / Grid like the title page, remembered across episodes.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val television = site.anikitty.app.ui.tv.isTelevision()
+    val threeLayouts = showNowPlaying && !television
+    val layoutPrefs = remember(context) {
+        context.getSharedPreferences(EPISODE_LAYOUT_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var layout by remember {
+        mutableStateOf(parseEpisodeLayout(layoutPrefs.getString(EPISODE_LAYOUT_KEY, null)))
+    }
     var filtersOpen by remember { mutableStateOf(requestJumpFocus) }
     LaunchedEffect(requestJumpFocus) {
         if (requestJumpFocus) filtersOpen = true
@@ -302,6 +318,47 @@ internal fun EpisodeSelectorPanel(
                     }
                 }
             }
+        } else if (threeLayouts) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EpisodeLayouts.forEach { key ->
+                    PlayerFilterChip(
+                        label = episodeLayoutLabel(key),
+                        selected = layout == key,
+                        onClick = {
+                            layout = key
+                            layoutPrefs.edit().putString(EPISODE_LAYOUT_KEY, key).apply()
+                        },
+                        icon = episodeLayoutIcon(key),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                PlayerFilterChip(
+                    label = when {
+                        filtersOpen -> "Done"
+                        hideFiller -> "Filters 1"
+                        else -> "Filters"
+                    },
+                    selected = filtersOpen || hideFiller,
+                    onClick = { filtersOpen = !filtersOpen },
+                    icon = Icons.Outlined.Tune,
+                )
+            }
+            Text(
+                episodeLayoutCountLabel(
+                    total = total,
+                    watchedThrough = watchedThrough,
+                    range = if (rangeCount > 1) rangeStart..rangeEnd else null,
+                ),
+                color = PlayerChrome.Faint,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         } else {
             Text(
                 "Episodes",
@@ -419,7 +476,42 @@ internal fun EpisodeSelectorPanel(
             )
         }
 
-        if (!showStills) {
+        if (threeLayouts && layout != "grid") {
+            val byNumber = remember(markedRangeSlides) { markedRangeSlides.associateBy { it.number } }
+            if (numbers.isEmpty()) {
+                Text(
+                    "No episodes in this range.",
+                    color = PlayerChrome.Faint,
+                    fontSize = 13.sp,
+                )
+            } else {
+                Column {
+                    numbers.forEachIndexed { index, number ->
+                        if (index > 0 && layout == "list") {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(site.anikitty.app.ui.theme.KittyMono.Line),
+                            )
+                        }
+                        PlayerEpisodeRow(
+                            number = number,
+                            slide = byNumber[number],
+                            thumbnails = layout == "rows",
+                            current = episode,
+                            watchedThrough = watchedThrough,
+                            positionFraction = positionFraction,
+                            minutesLeft = minutesLeft,
+                            filler = number in fillerEpisodes,
+                            fallbackArt = fallbackArt,
+                            onPick = onPick,
+                            onToggleWatched = onToggleWatched,
+                        )
+                    }
+                }
+            }
+        } else if (!showStills || threeLayouts) {
             if (numbers.isEmpty()) {
                 Text(
                     "No episodes in this range.",
@@ -599,14 +691,12 @@ private fun PlayerFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     compact: Boolean = false,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    Text(
-        label,
-        color = if (selected) PlayerChrome.Ink else PlayerChrome.Paper,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-        fontSize = 12.sp,
-        maxLines = 1,
+    val ink = if (selected) PlayerChrome.Ink else PlayerChrome.Paper
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .heightIn(min = if (compact) 32.dp else 40.dp)
             .playerFocusCue(shape)
@@ -622,7 +712,18 @@ private fun PlayerFilterChip(
                 horizontal = if (compact) 10.dp else 14.dp,
                 vertical = if (compact) 4.dp else 8.dp,
             ),
-    )
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+        }
+        Text(
+            label,
+            color = ink,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 12.sp,
+            maxLines = 1,
+        )
+    }
 }
 
 /** Selected SpaceChromeIcon is white — enabled glyphs must invert to black. */
@@ -734,5 +835,213 @@ private fun EpisodeNumberCell(
             )
         }
         // Spec: the playing pill is plain white; progress lives on the seek line.
+    }
+}
+
+internal const val EPISODE_LAYOUT_PREFS = "anikitty_player"
+internal const val EPISODE_LAYOUT_KEY = "episode_layout"
+
+/** In-player episode layouts, in switcher order (same three as the title page). */
+internal val EpisodeLayouts = listOf("rows", "list", "grid")
+
+/** Saved layout key, falling back to rows for anything unknown. */
+internal fun parseEpisodeLayout(raw: String?): String =
+    raw?.trim()?.lowercase()?.takeIf { it in EpisodeLayouts } ?: "rows"
+
+internal fun episodeLayoutLabel(key: String): String = when (key) {
+    "list" -> "List"
+    "grid" -> "Grid"
+    else -> "Rows"
+}
+
+private fun episodeLayoutIcon(key: String): androidx.compose.ui.graphics.vector.ImageVector = when (key) {
+    "list" -> Icons.AutoMirrored.Outlined.ViewList
+    "grid" -> Icons.Outlined.GridView
+    else -> Icons.Outlined.ViewAgenda
+}
+
+/** "24 EPISODES · 7 WATCHED", plus the visible range when the show is split into pages. */
+internal fun episodeLayoutCountLabel(total: Int, watchedThrough: Int, range: IntRange?): String {
+    val parts = mutableListOf(if (total == 1) "1 EPISODE" else "$total EPISODES")
+    if (watchedThrough > 0) parts += "${watchedThrough.coerceAtMost(total)} WATCHED"
+    if (range != null) parts += "${range.first}–${range.last}"
+    return parts.joinToString(" · ")
+}
+
+/** Second line of an episode row: "EP 8 · 14 min left", "EP 6 · 24m · Watched", … */
+internal fun playerEpisodeRowMeta(
+    number: Int,
+    current: Int,
+    watchedThrough: Int,
+    minutesLeft: Int?,
+    runtimeMinutes: Int?,
+    airLabel: String?,
+    filler: Boolean,
+): String {
+    val parts = mutableListOf("EP $number")
+    when {
+        number == current -> parts += minutesLeft?.takeIf { it > 0 }?.let { "$it min left" } ?: "Now playing"
+        watchedThrough > 0 && number <= watchedThrough -> {
+            runtimeMinutes?.takeIf { it > 0 }?.let { parts += "${it}m" }
+            parts += "Watched"
+        }
+        !airLabel.isNullOrBlank() -> parts += airLabel.trim()
+        else -> runtimeMinutes?.takeIf { it > 0 }?.let { parts += "${it}m" }
+    }
+    if (filler) parts += "Filler"
+    return parts.joinToString(" · ")
+}
+
+/** Row title: the episode's own name, or "Episode n" when the catalog has none. */
+internal fun playerEpisodeRowTitle(number: Int, title: String?): String =
+    title?.trim()?.takeIf { it.isNotEmpty() } ?: "Episode $number"
+
+/**
+ * One episode in the Rows (still + text) or List (number tile + text) layout.
+ * The playing episode gets a white outline, a green progress line and a play disc.
+ */
+@Composable
+private fun PlayerEpisodeRow(
+    number: Int,
+    slide: EpisodeSlide?,
+    thumbnails: Boolean,
+    current: Int,
+    watchedThrough: Int,
+    positionFraction: Float,
+    minutesLeft: Int?,
+    filler: Boolean,
+    fallbackArt: String?,
+    onPick: (Int) -> Unit,
+    onToggleWatched: ((Int) -> Unit)?,
+) {
+    val playing = number == current
+    val watched = !playing && watchedThrough > 0 && number <= watchedThrough
+    val shape = RoundedCornerShape(6.dp)
+    val green = site.anikitty.app.ui.theme.KittyGreen
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = if (thumbnails) 5.dp else 2.dp)
+            .playerFocusCue(shape)
+            .clip(shape)
+            .then(
+                if (playing) {
+                    Modifier
+                        .background(Color(0xFF101010))
+                        .border(1.5.dp, Color.White, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(role = Role.Button) { onPick(number) }
+            .padding(horizontal = if (playing) 10.dp else 0.dp, vertical = if (thumbnails) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (thumbnails) {
+            site.anikitty.app.ui.components.KittyImage(
+                url = slide?.imageUrl ?: fallbackArt,
+                contentDescription = null,
+                widthPx = 320,
+                heightPx = 180,
+                modifier = Modifier
+                    .width(108.dp)
+                    .height(61.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF1A1A1A)),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF101010))
+                    .border(1.dp, Color(0xFF292929), RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    number.toString(),
+                    color = if (playing) green else PlayerChrome.Paper,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                playerEpisodeRowTitle(number, slide?.title),
+                color = if (filler && !playing) PlayerChrome.Faint else PlayerChrome.Paper,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                playerEpisodeRowMeta(
+                    number = number,
+                    current = current,
+                    watchedThrough = watchedThrough,
+                    minutesLeft = minutesLeft,
+                    runtimeMinutes = slide?.runtimeMinutes,
+                    airLabel = slide?.airLabel,
+                    filler = filler,
+                ),
+                color = if (playing) green else PlayerChrome.Faint,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (playing && positionFraction > 0.02f) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF292929)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
+                            .background(green),
+                    )
+                }
+            }
+        }
+        when {
+            playing -> Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Playing", tint = Color.Black, modifier = Modifier.size(20.dp))
+            }
+            onToggleWatched != null -> Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(role = Role.Checkbox) { onToggleWatched(number) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.CheckCircle,
+                    contentDescription = if (watched) "Mark episode $number unwatched" else "Mark episode $number watched",
+                    tint = if (watched) Color.White.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.22f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            watched -> Icon(
+                Icons.Outlined.CheckCircle,
+                contentDescription = "Watched",
+                tint = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
