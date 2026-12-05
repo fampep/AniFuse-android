@@ -415,7 +415,7 @@ private fun NewsComposer(onPost: (String, String, Boolean, String, List<String>)
                 NewsField(o, { v -> options = options.toMutableList().also { it[i] = v } }, "Option ${i + 1}", max = 80)
             }
             if (options.size < 4) {
-                NewsTextPill("Add option", icon = Icons.Outlined.Add) { options = options + "" }
+                NewsTextPill("Add option", onClick = { options = options + "" }, icon = Icons.Outlined.Add)
             }
             val ready = title.isNotBlank() && body.isNotBlank() &&
                 (question.isBlank() || options.count { it.isNotBlank() } >= 2)
