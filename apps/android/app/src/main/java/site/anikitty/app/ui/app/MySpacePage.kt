@@ -557,7 +557,7 @@ fun MySpaceFeed(
         LazyColumn(
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(max = 1040.dp)
+                .widthIn(max = WideColumnCap)
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(bottom = if (selecting) 176.dp else 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -900,17 +900,16 @@ private fun CloudSyncBlock(
                     )
                 } else {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val tablet = maxWidth >= 700.dp
-                        if (tablet || grid) {
-                            // Grid tool: 3 portrait posters across on phones,
-                            // the two-column cards on tablets.
-                            val columns = if (tablet) 2 else 3
-                            val gap = if (tablet) 12.dp else 8.dp
-                            val pad = if (tablet) 20.dp else LibraryGutter
+                        // The phone list and poster grid on every width. The grid tool
+                        // shows 3 portrait posters across on a phone, 5 on a tablet.
+                        val columns = if (maxWidth >= 700.dp) 5 else 3
+                        if (grid) {
+                            val gap = if (columns > 3) 10.dp else 8.dp
+                            val pad = LibraryGutter
                             val cell = (maxWidth - pad * 2 - gap * (columns - 1)) / columns
                             Column(
                                 modifier = Modifier.padding(horizontal = pad),
-                                verticalArrangement = Arrangement.spacedBy(if (tablet) 14.dp else 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 row.chunked(columns).forEach { pair ->
                                     Row(
@@ -934,7 +933,7 @@ private fun CloudSyncBlock(
                                                 },
                                                 onLongClick = { selection.onStart(card.anime.id) },
                                                 widthOverride = cell,
-                                                heightOverride = if (tablet) cell * 0.58f else cell * 1.42f,
+                                                heightOverride = cell * 1.42f,
                                             )
                                         }
                                         repeat(columns - pair.size) {

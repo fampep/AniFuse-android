@@ -3,11 +3,16 @@
 
 package site.anikitty.app.ui.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,7 +32,6 @@ internal data class HomeAdaptive(
     val posterWidth: Dp,
     val railPosterWidth: Dp,
     val continueWidth: Dp,
-    val miruroSideWidth: Dp,
     val heroHeight: Dp,
     val bottomPad: Dp,
     val shelfTake: Int,
@@ -47,7 +51,6 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
         posterWidth = 168.dp,
         railPosterWidth = 140.dp,
         continueWidth = 340.dp,
-        miruroSideWidth = 400.dp,
         heroHeight = 520.dp,
         bottomPad = 132.dp,
         shelfTake = 24,
@@ -60,7 +63,6 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
         posterWidth = 156.dp,
         railPosterWidth = 132.dp,
         continueWidth = 320.dp,
-        miruroSideWidth = 360.dp,
         heroHeight = 480.dp,
         bottomPad = 128.dp,
         shelfTake = 18,
@@ -73,7 +75,6 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
         posterWidth = 148.dp,
         railPosterWidth = 124.dp,
         continueWidth = 300.dp,
-        miruroSideWidth = 320.dp,
         heroHeight = 440.dp,
         bottomPad = 124.dp,
         shelfTake = 14,
@@ -93,7 +94,6 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
             posterWidth = poster,
             railPosterWidth = poster,
             continueWidth = ((content - 6.dp * 2) / 3f).coerceIn(104.dp, 160.dp),
-            miruroSideWidth = 300.dp,
             heroHeight = (content * 0.51f).coerceIn(170.dp, 240.dp),
             bottomPad = 124.dp,
             shelfTake = 8,
@@ -122,4 +122,15 @@ internal fun ProvideHomeAdaptive(
 ) {
     val adaptive = rememberHomeAdaptive(maxWidth)
     CompositionLocalProvider(LocalHomeAdaptive provides adaptive, content = content)
+}
+
+/** Widest a content column grows on a tablet: title, people and search pages. */
+internal val WideColumnCap = 920.dp
+
+/** Centres a full screen in a [WideColumnCap] column; below the cap it is a no-op. */
+@Composable
+internal fun WideColumn(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = WideColumnCap).fillMaxSize()) { content() }
+    }
 }

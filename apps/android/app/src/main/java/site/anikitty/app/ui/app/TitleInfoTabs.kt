@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -261,9 +262,16 @@ internal fun InfoHero(
     onPosterClick: () -> Unit,
     logoUrl: String? = null,
     subtitle: String? = null,
+    /** Landscape: shorter banner, poster and title side by side in the capped column. */
+    landscape: Boolean = false,
+    /** A short landscape window (a phone on its side): smaller poster so nothing clips. */
+    compact: Boolean = false,
+    columnCap: Dp = Dp.Infinity,
 ) {
     val palette = LocalKittyPalette.current
-    val overlap = 76.dp
+    val overlap = if (compact) 50.dp else if (landscape) 72.dp else 76.dp
+    val posterWidth = if (compact) 70.dp else 112.dp
+    val posterHeight = if (compact) 102.dp else 164.dp
     Box(Modifier.fillMaxWidth()) {
         Box(
             Modifier
@@ -297,9 +305,15 @@ internal fun InfoHero(
                     ),
             )
         }
-        Row(
+        Box(
             modifier = Modifier
                 .padding(top = bannerHeight - overlap)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = columnCap)
                 .fillMaxWidth()
                 .padding(horizontal = KittySpace.md),
             verticalAlignment = Alignment.Bottom,
@@ -313,8 +327,8 @@ internal fun InfoHero(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .then(posterModifier)
-                    .width(112.dp)
-                    .height(164.dp)
+                    .width(posterWidth)
+                    .height(posterHeight)
                     .clip(InfoCard)
                     .border(1.dp, Color.White.copy(alpha = 0.72f), InfoCard)
                     .spacePress(onPosterClick)
@@ -338,12 +352,13 @@ internal fun InfoHero(
                         placeholder = Color.Transparent,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .height(if (compact) 36.dp else 52.dp),
                     )
                 } else {
                     Text(
                         detail.title,
-                        style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
+                        style = (if (compact) KittyType.cardTitle else KittyType.heading)
+                            .copy(fontWeight = FontWeight.ExtraBold),
                         color = palette.text,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -367,6 +382,7 @@ internal fun InfoHero(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -39,10 +39,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -104,6 +106,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.data.episodeCountLabel
@@ -582,28 +585,20 @@ internal fun TitleStage(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.page)) {
         site.anikitty.app.ui.theme.KittyAtmosphere(modifier = Modifier.fillMaxSize())
-        // Landscape/tablet needs a shorter, horizontal hero; the stacked phone
-        // layout overflows and clips the poster on a 360dp-tall window.
-        val wideHero = !television && (maxWidth > maxHeight || maxWidth >= 700.dp)
-        // Keep tablet content readable instead of stretching rows edge to edge.
-        val contentGutter = if (wideHero) {
-            ((maxWidth - 760.dp) / 2).coerceAtLeast(16.dp)
-        } else {
-            16.dp
+        // Every non-TV screen uses the single-scroll spine. Landscape (tablet or phone)
+        // gets a shorter banner with the poster and title side by side; a short
+        // landscape window (a phone on its side) shrinks the poster so it never clips.
+        val spine = !television
+        val landscape = spine && maxWidth > maxHeight
+        val shortLandscape = landscape && maxHeight < 500.dp
+        // The old Episodes / Info layout stays only for TV.
+        val bannerHeight = (maxHeight * 0.42f).coerceIn(240.dp, 300.dp)
+        val columnCap = if (television) Dp.Infinity else WideColumnCap
+        val spineBannerHeight = when {
+            shortLandscape -> (maxHeight * 0.30f).coerceIn(104.dp, 140.dp)
+            landscape -> (maxHeight * 0.28f).coerceIn(180.dp, 240.dp)
+            else -> (maxWidth * 0.56f).coerceIn(200.dp, 300.dp)
         }
-        val bannerHeight = if (television) {
-            (maxHeight * 0.42f).coerceIn(240.dp, 300.dp)
-        } else if (wideHero) {
-            (maxHeight * 0.84f).coerceIn(280.dp, 460.dp)
-        } else {
-            val byWidth = maxWidth * 0.94f
-            val byHeight = maxHeight * 0.48f
-            minOf(byWidth, byHeight).coerceIn(300.dp, 430.dp)
-        }
-        // Phone portrait: the single-scroll "spine" from the approved detail previews.
-        // Tablet, landscape and TV keep the wide hero and the Episodes / Info tabs.
-        val spine = !television && !wideHero
-        val spineBannerHeight = (maxWidth * 0.56f).coerceIn(200.dp, 300.dp)
         val spineBanner = detail.bannerImageUrl?.takeIf { it.isNotBlank() }
             ?: art?.backdrops?.firstOrNull()
             ?: tenraiExtras?.pictures?.firstOrNull()
@@ -788,7 +783,7 @@ internal fun TitleStage(
         LazyColumn(
             state = listState,
             modifier = Modifier.nestedScroll(rememberDockScroll()),
-            contentPadding = PaddingValues(bottom = when { television -> 64.dp; wideHero -> 164.dp; else -> 120.dp }),
+            contentPadding = PaddingValues(bottom = if (television) 64.dp else 120.dp),
         ) {
             if (spine) {
                 item(key = "spine-hero", contentType = "hero") {
@@ -796,6 +791,9 @@ internal fun TitleStage(
                         detail = detail,
                         bannerUrl = spineBanner,
                         bannerHeight = spineBannerHeight,
+                        landscape = landscape,
+                        compact = shortLandscape,
+                        columnCap = columnCap,
                         posterModifier = posterModifier,
                         pills = spinePills,
                         onPosterClick = { if (!detail.coverImageUrl.isNullOrBlank()) posterOpen = true },
@@ -803,7 +801,7 @@ internal fun TitleStage(
                         subtitle = spineSubtitle,
                     )
                 }
-                item(key = "spine-head", contentType = "copy") {
+                titleItem(spine, key = "spine-head", contentType = "copy") {
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
@@ -846,7 +844,7 @@ internal fun TitleStage(
                         freshLine?.let { SpineNewEpisodeLine(it) }
                     }
                 }
-                item(key = "spine-tabs", contentType = "tabs") {
+                titleItem(spine, key = "spine-tabs", contentType = "tabs") {
                     InfoTabDock(
                         selected = infoTab,
                         onSelect = { infoTab = it },
@@ -854,7 +852,7 @@ internal fun TitleStage(
                     )
                 }
                 if (infoTab == TitleInfoTab.Overview) {
-                    item(key = "spine-storyline", contentType = "copy") {
+                    titleItem(spine, key = "spine-storyline", contentType = "copy") {
                         if (detailLoading && synopsis.isNullOrBlank()) {
                             Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.lg)) {
                                 repeat(3) {
@@ -873,7 +871,7 @@ internal fun TitleStage(
                     }
                     val tagline = art?.tagline?.trim()?.takeIf { it.isNotEmpty() }
                     if (tagline != null) {
-                        item(key = "spine-tagline", contentType = "copy") {
+                        titleItem(spine, key = "spine-tagline", contentType = "copy") {
                             Text(
                                 "“$tagline”",
                                 style = KittyType.body,
@@ -889,13 +887,13 @@ internal fun TitleStage(
                     }
                     val genres = detail.genres.filter { it.isNotBlank() }
                     if (genres.isNotEmpty()) {
-                        item(key = "spine-genres", contentType = "tags") {
+                        titleItem(spine, key = "spine-genres", contentType = "tags") {
                             InfoChipFlow("Genres", genres, onOpenGenre)
                         }
                     }
                     val keywords = art?.keywords.orEmpty().filter { it.isNotBlank() }.take(12)
                     if (keywords.isNotEmpty()) {
-                        item(key = "spine-keywords", contentType = "tags") {
+                        titleItem(spine, key = "spine-keywords", contentType = "tags") {
                             InfoChipFlow("Keywords", keywords, null)
                         }
                     }
@@ -990,240 +988,14 @@ internal fun TitleStage(
                     )
                     Column(
                         modifier = Modifier
-                            .align(
-                                if (!television && !wideHero) Alignment.TopStart else Alignment.BottomStart,
-                            )
-                            .padding(horizontal = if (television) 48.dp else KittySpace.md)
-                            .then(
-                                if (!television && !wideHero) {
-                                    Modifier
-                                        .windowInsetsPadding(WindowInsets.statusBars)
-                                        .padding(top = 50.dp)
-                                } else {
-                                    Modifier.padding(bottom = if (television) 28.dp else 20.dp)
-                                },
-                            )
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 48.dp)
+                            .padding(bottom = 28.dp)
                             .fillMaxWidth(if (television) 0.5f else 1f)
                             .graphicsLayer { alpha = heroMetaAlpha },
                         horizontalAlignment = Alignment.Start,
                     ) {
                         val logo = transparentLogo(art?.logoUrl)
-                        if (!television && !wideHero) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                if (!detail.coverImageUrl.isNullOrBlank()) {
-                                    val posterShape = RoundedCornerShape(16.dp)
-                                    Box {
-                                        AsyncImage(
-                                            model = detail.coverImageUrl,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .width(112.dp)
-                                                .height(164.dp)
-                                                .kittyFloatingChrome(shape = posterShape, elevation = 14.dp),
-                                        )
-                                        detail.scoreLabel()?.let { score ->
-                                            Text(
-                                                "★ $score",
-                                                color = Color.White,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(6.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(Color.Black.copy(alpha = 0.62f))
-                                                    .border(
-                                                        0.5.dp,
-                                                        Color.White.copy(alpha = 0.28f),
-                                                        RoundedCornerShape(999.dp),
-                                                    )
-                                                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    if (logo != null) {
-                                        AsyncImage(
-                                            model = logo,
-                                            contentDescription = detail.title,
-                                            contentScale = ContentScale.Fit,
-                                            alignment = Alignment.CenterStart,
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.94f)
-                                                .height(48.dp),
-                                        )
-                                    } else {
-                                        Text(
-                                            detail.title,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 25.sp,
-                                            lineHeight = 28.sp,
-                                            letterSpacing = (-0.6).sp,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = TextStyle(
-                                                shadow = Shadow(Color.Black, Offset(0f, 2f), 16f),
-                                            ),
-                                        )
-                                    }
-                                    val alt = listOfNotNull(detail.romajiTitle, detail.nativeTitle)
-                                        .distinct()
-                                        .joinToString("  ·  ")
-                                    if (alt.isNotBlank()) {
-                                        Text(
-                                            alt,
-                                            color = Color.White.copy(alpha = 0.64f),
-                                            fontSize = 11.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(top = 3.dp),
-                                        )
-                                    }
-                                    if (watchedThrough > 0 && total > 0) {
-                                        Spacer(Modifier.height(8.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(0.94f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            StageProgressBar(
-                                                fraction = seriesFraction,
-                                                barHeight = 3.dp,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                "$watchedThrough / $total",
-                                                color = Color.White.copy(alpha = 0.8f),
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 11.sp,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (!television && wideHero) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    val heroEyebrow =
-                                        formatName(detail.format)?.uppercase() ?: "DETAILS"
-                                    SpaceHeaderChrome {
-                                        SpaceChromeAction(heroEyebrow)
-                                        heroStatus?.let { SpaceChromeAction(it) }
-                                        listStatus?.let { status ->
-                                            SpaceChromeAction(listBadge(status))
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    if (logo != null) {
-                                        AsyncImage(
-                                            model = logo,
-                                            contentDescription = detail.title,
-                                            contentScale = ContentScale.Fit,
-                                            alignment = Alignment.CenterStart,
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.62f)
-                                                .height(46.dp),
-                                        )
-                                    } else {
-                                        Text(
-                                            detail.title,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 26.sp,
-                                            lineHeight = 29.sp,
-                                            letterSpacing = (-0.7).sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = TextStyle(
-                                                shadow = Shadow(Color.Black, Offset(0f, 2f), 18f),
-                                            ),
-                                        )
-                                    }
-                                    val alt = listOfNotNull(detail.romajiTitle, detail.nativeTitle)
-                                        .distinct()
-                                        .joinToString("  ·  ")
-                                    if (alt.isNotBlank()) {
-                                        Text(
-                                            alt,
-                                            color = Color.White.copy(alpha = 0.62f),
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(top = 3.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.height(7.dp))
-                                    MetaLine(detail, movie, total, art)
-                                    if (watchedThrough > 0 && total > 0) {
-                                        Spacer(Modifier.height(7.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(0.7f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            StageProgressBar(
-                                                fraction = seriesFraction,
-                                                barHeight = 3.dp,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                            Text(
-                                                "$watchedThrough / $total",
-                                                color = Color.White.copy(alpha = 0.78f),
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 12.sp,
-                                            )
-                                        }
-                                    }
-                                }
-                                if (!detail.coverImageUrl.isNullOrBlank()) {
-                                    Box {
-                                        AsyncImage(
-                                            model = detail.coverImageUrl,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .width(92.dp)
-                                                .height(132.dp)
-                                                .kittyFloatingChrome(
-                                                    shape = RoundedCornerShape(18.dp),
-                                                    elevation = 16.dp,
-                                                ),
-                                        )
-                                        detail.scoreLabel()?.let { score ->
-                                            Text(
-                                                "★ $score",
-                                                color = Color.White,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(5.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(Color.Black.copy(alpha = 0.62f))
-                                                    .border(
-                                                        0.5.dp,
-                                                        Color.White.copy(alpha = 0.28f),
-                                                        RoundedCornerShape(999.dp),
-                                                    )
-                                                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         if (television) {
                         if (logo != null) {
                             AsyncImage(
@@ -1367,140 +1139,7 @@ internal fun TitleStage(
                 }
             }
             }
-            if (!television && !spine) {
-            item(key = "play", contentType = "play") {
-                val picked = displaySlides.firstOrNull { it.number == episode }
-                val pickedTitle = picked?.title?.trim()?.takeIf { title ->
-                    title.isNotEmpty() && !title.equals("Episode $episode", ignoreCase = true)
-                }
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = contentGutter,
-                        vertical = KittySpace.md,
-                    ),
-                ) {
-                    // Miruro-style hero actions: one bright Watch, one dark
-                    // Add to list, then quiet text actions underneath.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayButton(
-                            label = playLabel,
-                            busy = resolving,
-                            busyLabel = status?.takeIf { resolving },
-                            fraction = if (episodeFraction > 0f) episodeFraction else seriesFraction,
-                            onClick = onPlay,
-                            modifier = Modifier.weight(1.35f),
-                            light = true,
-                        )
-                        HeroListButton(
-                            icon = if (listStatus != null) {
-                                FluentuiSystemIconsBookmarkFilled
-                            } else {
-                                FluentuiSystemIconsBookmarkOutline
-                            },
-                            label = if (listStatus != null) "On list" else "Add to list",
-                            onClick = { if (canEditList) listSheet = true else onMyList() },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TitleTextAction(
-                            icon = FluentuiSystemIconsShareOutline,
-                            label = "Share",
-                            onClick = onShare,
-                        )
-                        if (trailerClick != null) {
-                            TitleTextAction(
-                                icon = FluentuiSystemIconsPlayFilled,
-                                label = "Trailer",
-                                onClick = trailerClick,
-                            )
-                        }
-                        TitleTextAction(
-                            icon = Icons.Outlined.Extension,
-                            label = "Sources",
-                            onClick = onSources,
-                        )
-                    }
-                    if (!movie && pickedTitle != null) {
-                        Text(
-                            "E$episode  ·  $pickedTitle",
-                            color = palette.text,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(KittySpace.md))
-                    if (status != null && !resolving) {
-                        Text(
-                            status,
-                            color = palette.muted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(top = KittySpace.sm)
-                                .kittyGlassRail(
-                                    shape = RoundedCornerShape(999.dp),
-                                    elevation = 4.dp,
-                                )
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-            }
-            item(key = "overview", contentType = "copy") {
-                TitleInfoFacts(
-                    detail = detail,
-                    episodeCount = maxEp,
-                    availability = anipmAudio,
-                    alreadyOnHero = wideHero,
-                    modifier = Modifier
-                        .padding(horizontal = contentGutter)
-                        .padding(top = 4.dp, bottom = 6.dp),
-                )
-                if (detailLoading && detail.description.isNullOrBlank()) {
-                    Column(Modifier.padding(KittySpace.md)) {
-                        repeat(3) {
-                            ShimmerBox(
-                                Modifier
-                                    .padding(bottom = 8.dp)
-                                    .fillMaxWidth(if (it == 2) 0.55f else 1f)
-                                    .height(14.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                            )
-                        }
-                    }
-                } else if (!synopsis.isNullOrBlank()) {
-                    Synopsis(synopsis)
-                }
-                detail.nextAiring?.let { next ->
-                    Text(
-                        "Episode ${next.episode}  ·  ${airCountdown(next.airingAtEpochSec)}",
-                        color = palette.muted,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .padding(horizontal = contentGutter)
-                            .padding(bottom = 8.dp),
-                    )
-                }
-            }
-            }
-            if (!spine) item(key = "detail-tabs", contentType = "tabs") {
+            if (!spine) titleItem(spine, key = "detail-tabs", contentType = "tabs") {
                 Column(Modifier.fillMaxWidth()) {
                     TitleSectionTabs(
                         selected = detailTab,
@@ -1529,7 +1168,7 @@ internal fun TitleStage(
                     }
                 }
             }
-            if (if (spine) infoTab == TitleInfoTab.Episodes else detailTab != "info") item(key = "episodes", contentType = "episodes") {
+            if (if (spine) infoTab == TitleInfoTab.Episodes else detailTab != "info") titleItem(spine, key = "episodes", contentType = "episodes") {
                 if (detailLoading && episodeSlides.size <= 1 && detail.streamingEpisodes.isEmpty()) {
                     Column {
                         KittySectionHeading(title = "Episodes")
@@ -1578,12 +1217,12 @@ internal fun TitleStage(
             }
             if (spine && infoTab == TitleInfoTab.Overview) {
                 if (spineSchedule.isNotEmpty() || spineBroadcast != null) {
-                    item(key = "spine-schedule", contentType = "schedule") {
+                    titleItem(spine, key = "spine-schedule", contentType = "schedule") {
                         SpineSchedule(spineSchedule, spineBroadcast)
                     }
                 }
                 if (spineFranchise.size > 1) {
-                    item(key = "spine-franchise", contentType = "posters") {
+                    titleItem(spine, key = "spine-franchise", contentType = "posters") {
                         FranchiseLane(spineFranchise, onOpenRelation)
                     }
                 }
@@ -1591,7 +1230,7 @@ internal fun TitleStage(
                     themes.openings.map { "OP" to it } + themes.endings.map { "ED" to it }
                 }.orEmpty()
                 if (themeClips.isNotEmpty() || themeFallback.isNotEmpty()) {
-                    item(key = "spine-theme-preview", contentType = "themes") {
+                    titleItem(spine, key = "spine-theme-preview", contentType = "themes") {
                         InfoThemePreview(
                             clips = themeClips,
                             fallback = themeFallback,
@@ -1601,11 +1240,11 @@ internal fun TitleStage(
                     }
                 }
                 if (castWithVoice.isNotEmpty()) {
-                    item(key = "spine-cast", contentType = "people") {
+                    titleItem(spine, key = "spine-cast", contentType = "people") {
                         SpineCastRow(castWithVoice) { person = it to "character" }
                     }
                 } else if (detailLoading && !detail.detailLoaded) {
-                    item(key = "spine-cast-loading", contentType = "people") {
+                    titleItem(spine, key = "spine-cast-loading", contentType = "people") {
                         Column {
                             SpineSectionHead("Cast")
                             ShimmerBox(
@@ -1621,63 +1260,63 @@ internal fun TitleStage(
                 val franchiseIds = spineFranchise.map { it.id }.toSet()
                 val otherRelated = spineRelated.filter { it.id !in franchiseIds }
                 if (otherRelated.isNotEmpty()) {
-                    item(key = "spine-related", contentType = "posters") {
+                    titleItem(spine, key = "spine-related", contentType = "posters") {
                         SpinePosterRow(if (spineFranchise.size > 1) "More from this world" else "Related", otherRelated)
                     }
                 }
                 if (spineRecs.isNotEmpty()) {
-                    item(key = "spine-recs", contentType = "posters") {
+                    titleItem(spine, key = "spine-recs", contentType = "posters") {
                         SpinePosterRow("You might also like", spineRecs)
                     }
                 }
             }
             if (spine && infoTab == TitleInfoTab.Details) {
                 if (spineStats.isNotEmpty()) {
-                    item(key = "spine-stats", contentType = "stats") {
+                    titleItem(spine, key = "spine-stats", contentType = "stats") {
                         InfoStatCallouts(spineStats)
                     }
                 }
                 val trend = tenraiTrend
                 if (trend != null && trend.usable) {
-                    item(key = "spine-trend", contentType = "stats") {
+                    titleItem(spine, key = "spine-trend", contentType = "stats") {
                         InfoTrendCard(trend)
                     }
                 }
                 if (spineFacts.isNotEmpty()) {
-                    item(key = "spine-facts", contentType = "facts") {
+                    titleItem(spine, key = "spine-facts", contentType = "facts") {
                         InfoFactGrid("Details", spineFacts)
                     }
                 }
                 if (!synopsis.isNullOrBlank()) {
-                    item(key = "spine-synopsis-full", contentType = "copy") {
+                    titleItem(spine, key = "spine-synopsis-full", contentType = "copy") {
                         InfoStoryline(synopsis, maxLines = Int.MAX_VALUE, onReadMore = null)
                     }
                 }
                 val malBackground = tenraiAnime?.background?.trim()?.takeIf { it.isNotEmpty() }
                 if (malBackground != null) {
-                    item(key = "spine-background", contentType = "copy") {
+                    titleItem(spine, key = "spine-background", contentType = "copy") {
                         InfoBackgroundCard(malBackground)
                     }
                 }
                 if (spineCrew.isNotEmpty()) {
-                    item(key = "spine-crew", contentType = "facts") {
+                    titleItem(spine, key = "spine-crew", contentType = "facts") {
                         SpineFactCard("Crew", spineCrew)
                     }
                 }
                 val spineAlso = spineAbout.filter { it.label == "Also known as" || it.label == "Studios" || it.label == "MAL score" }
                 if (spineAlso.isNotEmpty()) {
-                    item(key = "spine-about", contentType = "facts") {
+                    titleItem(spine, key = "spine-about", contentType = "facts") {
                         SpineFactCard("Also", spineAlso)
                     }
                 }
                 val services = tenraiAnime?.officialServices.orEmpty()
                 if (services.isNotEmpty()) {
-                    item(key = "spine-official", contentType = "tags") {
+                    titleItem(spine, key = "spine-official", contentType = "tags") {
                         InfoOfficiallyOn(services)
                     }
                 }
                 if (spineThemes.isNotEmpty()) {
-                    item(key = "spine-themes", contentType = "tags") {
+                    titleItem(spine, key = "spine-themes", contentType = "tags") {
                         InfoChipFlow("Themes", spineThemes, null)
                     }
                 }
@@ -1685,7 +1324,7 @@ internal fun TitleStage(
             if (!spine && detailTab != "info") {
                 val likeThis = detail.recommendations.filter { it.id != detail.id }.take(12)
                 if (related.isNotEmpty()) {
-                    item(key = "episodes-related", contentType = "posters") {
+                    titleItem(spine, key = "episodes-related", contentType = "posters") {
                         PosterLane(
                             title = "Related",
                             cards = related.take(8).map { rel ->
@@ -1697,7 +1336,7 @@ internal fun TitleStage(
                     }
                 }
                 if (likeThis.isNotEmpty()) {
-                    item(key = "episodes-like", contentType = "posters") {
+                    titleItem(spine, key = "episodes-like", contentType = "posters") {
                         PosterLane(
                             title = "More like this",
                             cards = likeThis.map { rec ->
@@ -1708,7 +1347,7 @@ internal fun TitleStage(
                         )
                     }
                 }
-                item(key = "comments", contentType = "comments") {
+                titleItem(spine, key = "comments", contentType = "comments") {
                     CommentsSection(
                         anilistId = detail.id.toLong(),
                         episode = episode.takeIf { it > 0 },
@@ -1721,7 +1360,7 @@ internal fun TitleStage(
                     )
                 }
             }
-            if (!spine && detailTab == "info") item(key = "characters", contentType = "people") {
+            if (!spine && detailTab == "info") titleItem(spine, key = "characters", contentType = "people") {
                 TitleCharacterGrid(
                     people = castWithVoice,
                     loading = detailLoading,
@@ -1730,7 +1369,7 @@ internal fun TitleStage(
                 )
             }
             if (factsOn || mediaOn) {
-            if (!spine) item(key = "about", contentType = "about") {
+            if (!spine) titleItem(spine, key = "about", contentType = "about") {
                 if (detailLoading && !detail.detailLoaded) {
                     Column(Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md)) {
                         ShimmerBox(
@@ -1756,25 +1395,25 @@ internal fun TitleStage(
             }
             val tenraiThemes = tenraiExtras?.themes
             if (mediaOn && tenraiThemes != null) {
-                item(key = "themes", contentType = "themes") {
+                titleItem(spine, key = "themes", contentType = "themes") {
                     ThemeSection(tenraiThemes, themeClips) { playingTheme = it }
                 }
             }
             val malVideos = tenraiExtras?.videos.orEmpty()
             if (mediaOn && malVideos.isNotEmpty()) {
-                item(key = "mal-videos", contentType = "videos") {
+                titleItem(spine, key = "mal-videos", contentType = "videos") {
                     MalVideoRow(malVideos, onOpenUrl)
                 }
             }
             val malPictures = tenraiExtras?.pictures.orEmpty()
             if (mediaOn && malPictures.isNotEmpty()) {
-                item(key = "mal-pictures", contentType = "gallery") {
+                titleItem(spine, key = "mal-pictures", contentType = "gallery") {
                     MalPictureStrip(malPictures, onOpenUrl)
                 }
             }
             val gallery = galleryTiles(art)
             if (mediaOn && gallery.size > 1) {
-                item(key = "gallery", contentType = "gallery") {
+                titleItem(spine, key = "gallery", contentType = "gallery") {
                     BackdropStrip(
                         tiles = gallery,
                         selected = backdropIndex,
@@ -1783,31 +1422,31 @@ internal fun TitleStage(
                 }
             }
             if (!spine && factsOn && detail.tags.isNotEmpty()) {
-                item(key = "tags", contentType = "tags") {
+                titleItem(spine, key = "tags", contentType = "tags") {
                     KeywordRow(detail.tags)
                 }
             }
             }
             if (mediaOn && !art?.clips.isNullOrEmpty()) {
-                item(key = "trailers", contentType = "trailers") {
+                titleItem(spine, key = "trailers", contentType = "trailers") {
                     TrailerRow(art?.clips.orEmpty(), onOpenUrl)
                 }
             }
             val malStaff = tenraiExtras?.staff.orEmpty()
             if (factsOn && tenraiCharacters.isNotEmpty()) {
-                item(key = "mal-voices", contentType = "people") {
+                titleItem(spine, key = "mal-voices", contentType = "people") {
                     CastVoicesSection(tenraiCharacters, onOpenPerson)
                 }
             }
             if (factsOn && malStaff.isNotEmpty()) {
-                item(key = "mal-staff", contentType = "people") {
+                titleItem(spine, key = "mal-staff", contentType = "people") {
                     val keyStaff = remember(malStaff) { tenraiKeyStaff(malStaff) }
                     KeyStaffSection(keyStaff, malStaff, onOpenPerson)
                 }
             }
             val production = art?.networks.orEmpty().map { it.name }.filter { it.isNotBlank() }.distinct()
             if (factsOn && production.isNotEmpty()) {
-                item(key = "production", contentType = "tags") {
+                titleItem(spine, key = "production", contentType = "tags") {
                     InfoProductionChips(production)
                 }
             }
@@ -1817,12 +1456,12 @@ internal fun TitleStage(
                 detail.staff.isNotEmpty() &&
                 tenraiExtras?.staff.isNullOrEmpty()
             ) {
-                item(key = "staff", contentType = "people") {
+                titleItem(spine, key = "staff", contentType = "people") {
                     PeopleRow("Staff", detail.staff) { person = it to "staff" }
                 }
             }
             if (factsOn && !art?.crew.isNullOrEmpty()) {
-                item(key = "crew", contentType = "people") {
+                titleItem(spine, key = "crew", contentType = "people") {
                     PeopleRow(
                         "Crew",
                         art?.crew.orEmpty().map { credit ->
@@ -1833,7 +1472,7 @@ internal fun TitleStage(
             }
             val tmdbCast = art?.castList.orEmpty()
             if (factsOn && tmdbCast.isNotEmpty()) {
-                item(key = "cast", contentType = "people") {
+                titleItem(spine, key = "cast", contentType = "people") {
                     PeopleRow(
                         "Cast",
                         tmdbCast.map { credit ->
@@ -1853,17 +1492,17 @@ internal fun TitleStage(
                     }
                 }
             } else if (!spine && factsOn && !detailLoading && cast.isNotEmpty()) {
-                item(key = "cast", contentType = "people") {
+                titleItem(spine, key = "cast", contentType = "people") {
                     PeopleRow("Cast", castWithVoice) { person = it to "character" }
                 }
             }
             if (factsOn && !art?.providers.isNullOrEmpty()) {
-                item(key = "watch", contentType = "watch") {
+                titleItem(spine, key = "watch", contentType = "watch") {
                     ProviderRow(art?.providers.orEmpty(), art?.providerLink, onOpenUrl)
                 }
             }
             if (mediaOn && !art?.collectionName.isNullOrBlank() && !art?.collectionItems.isNullOrEmpty()) {
-                item(key = "collection", contentType = "posters") {
+                titleItem(spine, key = "collection", contentType = "posters") {
                     PosterLane(
                         title = art?.collectionName ?: "Collection",
                         cards = art?.collectionItems.orEmpty().map { rec ->
@@ -1886,7 +1525,7 @@ internal fun TitleStage(
                 }
             }
             if (!spine && detailTab == "info" && related.isNotEmpty()) {
-                item(key = "related", contentType = "posters") {
+                titleItem(spine, key = "related", contentType = "posters") {
                     PosterLane(
                         title = "Related",
                         cards = related.map { rel ->
@@ -1899,7 +1538,7 @@ internal fun TitleStage(
             }
             // MAL sequels/prequels (Tenrai) only when AniList has none of its own.
             if (!spine && detailTab == "info" && related.isEmpty() && detail.malRelations.isNotEmpty()) {
-                item(key = "mal-related", contentType = "posters") {
+                titleItem(spine, key = "mal-related", contentType = "posters") {
                     PosterLane(
                         title = "Related",
                         cards = detail.malRelations.map { rel ->
@@ -1915,7 +1554,7 @@ internal fun TitleStage(
                 suggestion.anilistId != detail.id && picks.none { it.id == suggestion.anilistId }
             }
             if (mediaOn && (fromTmdb.isNotEmpty() || (!spine && picks.isNotEmpty()))) {
-                item(key = "recs", contentType = "posters") {
+                titleItem(spine, key = "recs", contentType = "posters") {
                     PosterLane(
                         title = "More like this",
                         cards = (if (spine) emptyList() else picks).map { rec ->
@@ -1942,7 +1581,7 @@ internal fun TitleStage(
             val malRecs = tenraiExtras?.recommendations.orEmpty()
             // The phone spine already leads its "You might also like" row with these.
             if (mediaOn && !spine && malRecs.isNotEmpty()) {
-                item(key = "mal-recs", contentType = "posters") {
+                titleItem(spine, key = "mal-recs", contentType = "posters") {
                     PosterLane(
                         title = "MAL users recommend",
                         cards = malRecs.map { rec ->
@@ -1960,17 +1599,17 @@ internal fun TitleStage(
             }
             val sourceWorks = tenraiAnime?.sourceWorks.orEmpty().filter { it.url != null }
             if (mediaOn && sourceWorks.isNotEmpty()) {
-                item(key = "source-works", contentType = "source") {
+                titleItem(spine, key = "source-works", contentType = "source") {
                     SourceWorkCard(sourceWorks, onOpenUrl)
                 }
             }
             if (mediaOn && tenraiStacks.isNotEmpty()) {
-                item(key = "mal-stacks", contentType = "stacks") {
+                titleItem(spine, key = "mal-stacks", contentType = "stacks") {
                     StacksSection(tenraiStacks, onOpenUrl)
                 }
             }
             if (mediaOn && tenraiNews.isNotEmpty()) {
-                item(key = "mal-news", contentType = "news") {
+                titleItem(spine, key = "mal-news", contentType = "news") {
                     NewsSection(tenraiNews, onOpenUrl)
                 }
             }
@@ -1982,7 +1621,7 @@ internal fun TitleStage(
                 art?.suggestions.isNullOrEmpty() &&
                 tenraiExtras?.recommendations.isNullOrEmpty()
             ) {
-                item(key = "recs-empty", contentType = "note") {
+                titleItem(spine, key = "recs-empty", contentType = "note") {
                     Text(
                         "No recommendations yet.",
                         color = palette.muted,
@@ -1996,17 +1635,17 @@ internal fun TitleStage(
                 tenraiExtras?.stats == null &&
                 (detail.scoreDistribution.isNotEmpty() || detail.rankings.isNotEmpty())
             ) {
-                item(key = "stats", contentType = "stats") {
+                titleItem(spine, key = "stats", contentType = "stats") {
                     ScoreBreakdown(detail)
                 }
             }
             val malStats = tenraiExtras?.stats
             if (factsOn && malStats != null) {
-                item(key = "mal-stats", contentType = "stats") {
+                titleItem(spine, key = "mal-stats", contentType = "stats") {
                     MalCommunitySection(malStats)
                 }
             }
-            if (factsOn) item(key = "links", contentType = "links") {
+            if (factsOn) titleItem(spine, key = "links", contentType = "links") {
                 LinkRow(
                     detail = detail,
                     art = art,
@@ -2014,7 +1653,7 @@ internal fun TitleStage(
                     external = tenraiExtras?.links.orEmpty(),
                 )
             }
-            if (factsOn) item(key = "reviews", contentType = "reviews") {
+            if (factsOn) titleItem(spine, key = "reviews", contentType = "reviews") {
                 TenraiReviewList(
                     reviews = tenraiReviews,
                     loading = reviewsLoading,
@@ -2022,7 +1661,7 @@ internal fun TitleStage(
                 )
             }
             // Phone spine: comments close the page, under every section (ReAnimate order).
-            if (spine && (infoTab == TitleInfoTab.Overview || infoTab == TitleInfoTab.Episodes)) item(key = "spine-comments", contentType = "comments") {
+            if (spine && (infoTab == TitleInfoTab.Overview || infoTab == TitleInfoTab.Episodes)) titleItem(spine, key = "spine-comments", contentType = "comments") {
                 CommentsSection(
                     anilistId = detail.id.toLong(),
                     episode = (commentEpisode ?: episode).takeIf { it > 0 },
@@ -2067,9 +1706,13 @@ internal fun TitleStage(
                 fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 4 }
             },
         ) {
-            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+            Column(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             Row(
                 modifier = Modifier
+                    .widthIn(max = columnCap)
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 14.dp)
@@ -2109,13 +1752,19 @@ internal fun TitleStage(
                 enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(140)),
                 exit = if (reduced) fadeOut(tween(0)) else fadeOut(tween(100)),
             ) {
-                InfoTabDock(
-                    selected = infoTab,
-                    onSelect = { infoTab = it },
-                    modifier = Modifier
+                Box(
+                    Modifier
+                        .fillMaxWidth()
                         .background(palette.page)
                         .padding(vertical = KittySpace.xs),
-                )
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    InfoTabDock(
+                        selected = infoTab,
+                        onSelect = { infoTab = it },
+                        modifier = Modifier.widthIn(max = columnCap),
+                    )
+                }
             }
             }
         }
@@ -2152,26 +1801,6 @@ internal fun TitleStage(
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
-                }
-                if (!spine && !television) {
-                    HeaderIcon(
-                        onClick = { if (canEditList) listSheet = true else onMyList() },
-                        description = "Watchlist",
-                        icon = if (listStatus != null) {
-                            FluentuiSystemIconsBookmarkFilled
-                        } else {
-                            FluentuiSystemIconsBookmarkOutline
-                        },
-                    )
-                    HeaderIcon(
-                        // Was "details", a tab that does not exist, so More did nothing.
-                        onClick = {
-                            pendingTabJump = "info"
-                            detailTab = "info"
-                        },
-                        description = "More",
-                        icon = Icons.Outlined.MoreVert,
-                    )
                 }
             }
         }
@@ -2771,182 +2400,6 @@ private fun TvTitleIcon(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun HeroListButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = 54.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.22f), shape)
-            .spacePress(onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            label,
-            color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun TitleTextAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val palette = LocalKittyPalette.current
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .spacePress(onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.muted, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            label,
-            color = palette.muted,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun Synopsis(text: String) {
-    var open by remember(text) { mutableStateOf(false) }
-    var canExpand by remember(text) { mutableStateOf(false) }
-    val palette = LocalKittyPalette.current
-    Column(
-        Modifier
-            .padding(horizontal = KittySpace.md, vertical = KittySpace.sm),
-    ) {
-        Text(
-            "Synopsis",
-            color = palette.text,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            letterSpacing = (-0.2).sp,
-            modifier = Modifier.padding(bottom = 7.dp),
-        )
-        Text(
-            text,
-            color = palette.text.copy(alpha = 0.78f),
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
-            maxLines = if (open) Int.MAX_VALUE else 4,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { result ->
-                if (result.hasVisualOverflow) canExpand = true
-            },
-        )
-        if (canExpand || open) {
-            IconTextAction(
-                if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
-                    .padding(top = 6.dp)
-                    .spacePress { open = !open },
-                tint = palette.text,
-                trailing = true,
-            ) {
-                Text(
-                    if (open) "Show less" else "Read more",
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.5.sp
-                )
-            }
-        }
-    }
-}
-
-/** Compact meta chips under the synopsis: score, year, episodes, format, genres. */
-@Composable
-private fun TitleInfoFacts(
-    detail: AnimeSummary,
-    episodeCount: Int,
-    availability: AnipmEpisodeAvailability?,
-    alreadyOnHero: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalKittyPalette.current
-    val season = detail.season?.lowercase()?.replaceFirstChar { it.titlecase() }
-    val whenLabel = listOfNotNull(season, detail.seasonYear?.toString())
-        .joinToString(" ")
-        .takeIf { it.isNotBlank() }
-    val chips = buildList {
-        if (!alreadyOnHero) {
-            (detail.averageScore?.takeIf { it > 0 }?.let { it / 10.0 }).let { score ->
-                if (score != null) add("★ %.1f".format(java.util.Locale.US, score))
-            }
-            whenLabel?.let { add(it) }
-            episodeCount.takeIf { it > 0 }?.let { add("$it Episodes") }
-            detail.durationMinutes?.takeIf { it > 0 }?.let { add("$it min") }
-            formatName(detail.format)?.let { add(it) }
-            detail.status?.takeIf { it.isNotBlank() }?.let { status ->
-                add(status.replace('_', ' ').lowercase().replaceFirstChar { it.titlecase() })
-            }
-        }
-        availability?.subCount?.takeIf { it > 0 }?.let { add("Subbed $it") }
-        availability?.dubCount?.takeIf { it > 0 }?.let { add("Dubbed $it") }
-        detail.studios.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
-        detail.genres.filter { it.isNotBlank() }.take(3).forEach { add(it) }
-        val extraGenres = detail.genres.count { it.isNotBlank() } - 3
-        if (extraGenres > 0) add("+$extraGenres")
-    }
-    if (chips.isEmpty()) return
-    val chipShape = RoundedCornerShape(999.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        chips.forEach { label ->
-            val scoreChip = label.startsWith("★")
-            Box(
-                modifier = Modifier
-                    .clip(chipShape)
-                    .background(if (scoreChip) Color.White else Color.White.copy(alpha = 0.08f))
-                    .border(
-                        0.5.dp,
-                        Color.White.copy(alpha = if (scoreChip) 0.55f else 0.18f),
-                        chipShape,
-                    )
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    label,
-                    color = if (scoreChip) Color.Black else palette.text,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (scoreChip) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }
 
@@ -4982,6 +4435,27 @@ private fun cleanReviewText(raw: String): String =
         .replace(Regex("\\[/?[a-zA-Z][^\\]]*\\]"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
+
+/**
+ * A title-page row that centres in a [WideColumnCap] column on wide screens.
+ * [capped] is false on TV, where the row is added untouched.
+ */
+private fun LazyListScope.titleItem(
+    capped: Boolean,
+    key: Any,
+    contentType: Any,
+    content: @Composable () -> Unit,
+) {
+    item(key = key, contentType = contentType) {
+        if (capped) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = WideColumnCap).fillMaxWidth()) { content() }
+            }
+        } else {
+            content()
+        }
+    }
+}
 
 @Composable
 private fun TitleSectionTabs(

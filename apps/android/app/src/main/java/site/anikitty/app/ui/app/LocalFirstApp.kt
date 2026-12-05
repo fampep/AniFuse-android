@@ -2557,48 +2557,54 @@ fun LocalFirstApp(
             )
         }
         is Screen.Person -> {
-            PersonPage(
-                malId = current.malId,
-                aniList = aniList,
-                historyDao = historyDao,
-                onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
-                onOpenAnime = { anime -> openDetail(anime) },
-                onOpenMalTitle = { openMalTitle(it) },
-                onOpenPerson = { id ->
-                    peopleTrail.add(screen)
-                    screen = Screen.Person(id)
-                },
-                onOpenCharacter = { id ->
-                    peopleTrail.add(screen)
-                    screen = Screen.Character(id)
-                },
-                onOpenTmdbPerson = { id ->
-                    peopleTrail.add(screen)
-                    screen = Screen.TmdbPerson(id)
-                },
-            )
+            WideColumn {
+                PersonPage(
+                    malId = current.malId,
+                    aniList = aniList,
+                    historyDao = historyDao,
+                    onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
+                    onOpenAnime = { anime -> openDetail(anime) },
+                    onOpenMalTitle = { openMalTitle(it) },
+                    onOpenPerson = { id ->
+                        peopleTrail.add(screen)
+                        screen = Screen.Person(id)
+                    },
+                    onOpenCharacter = { id ->
+                        peopleTrail.add(screen)
+                        screen = Screen.Character(id)
+                    },
+                    onOpenTmdbPerson = { id ->
+                        peopleTrail.add(screen)
+                        screen = Screen.TmdbPerson(id)
+                    },
+                )
+            }
         }
         is Screen.TmdbPerson -> {
-            TmdbPersonPage(
-                tmdbId = current.tmdbId,
-                aniList = aniList,
-                historyDao = historyDao,
-                onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
-                onOpenAnime = { anime -> openDetail(anime) },
-                onOpenPerson = { id ->
-                    peopleTrail.add(screen)
-                    screen = Screen.Person(id)
-                },
-            )
+            WideColumn {
+                TmdbPersonPage(
+                    tmdbId = current.tmdbId,
+                    aniList = aniList,
+                    historyDao = historyDao,
+                    onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
+                    onOpenAnime = { anime -> openDetail(anime) },
+                    onOpenPerson = { id ->
+                        peopleTrail.add(screen)
+                        screen = Screen.Person(id)
+                    },
+                )
+            }
         }
         Screen.PeopleSearch -> {
-            PeopleSearchPage(
-                onBack = { screen = Screen.Tabs },
-                onOpenPerson = { malId ->
-                    personBack = Screen.PeopleSearch
-                    screen = Screen.Person(malId)
-                },
-            )
+            WideColumn {
+                PeopleSearchPage(
+                    onBack = { screen = Screen.Tabs },
+                    onOpenPerson = { malId ->
+                        personBack = Screen.PeopleSearch
+                        screen = Screen.Person(malId)
+                    },
+                )
+            }
         }
         is Screen.Browse -> {
             BrowsePage(
@@ -2609,18 +2615,20 @@ fun LocalFirstApp(
             )
         }
         is Screen.Character -> {
-            CharacterPage(
-                malId = current.malId,
-                aniList = aniList,
-                historyDao = historyDao,
-                onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
-                onOpenAnime = { anime -> openDetail(anime) },
-                onOpenMalTitle = { openMalTitle(it) },
-                onOpenPerson = { personId ->
-                    peopleTrail.add(screen)
-                    screen = Screen.Person(personId)
-                },
-            )
+            WideColumn {
+                CharacterPage(
+                    malId = current.malId,
+                    aniList = aniList,
+                    historyDao = historyDao,
+                    onBack = { screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack) },
+                    onOpenAnime = { anime -> openDetail(anime) },
+                    onOpenMalTitle = { openMalTitle(it) },
+                    onOpenPerson = { personId ->
+                        peopleTrail.add(screen)
+                        screen = Screen.Person(personId)
+                    },
+                )
+            }
         }
         is Screen.Detail -> {
             TitleDetailScreen(
@@ -3458,7 +3466,6 @@ private fun HomeFeed(
                         )
                     }
                 ProvideHomeAdaptive(maxWidth) {
-                val wideHome = homeAdaptive.wide
                 // The spec bar carries no refresh icon; pulling the feed refreshes it.
                 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -3492,18 +3499,16 @@ private fun HomeFeed(
                                 onShuffle = shuffleCatalog,
                                 onOpenNotifications = onOpenNotifications,
                             )
-                            if (!wideHome) {
-                                HomeGreeting(
-                                    greeting = homeGreeting(
-                                        java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
-                                        viewerName,
-                                    ),
-                                    line = homeGreetingLine(continueWatching.size, airingToday.size),
-                                    onSurprise = shuffleCatalog.takeIf { trending.isNotEmpty() || seasonal.isNotEmpty() },
-                                    level = rememberLevel(),
-                                    onLevel = onOpenAccount,
-                                )
-                            }
+                            HomeGreeting(
+                                greeting = homeGreeting(
+                                    java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+                                    viewerName,
+                                ),
+                                line = homeGreetingLine(continueWatching.size, airingToday.size),
+                                onSurprise = shuffleCatalog.takeIf { trending.isNotEmpty() || seasonal.isNotEmpty() },
+                                level = rememberLevel(),
+                                onLevel = onOpenAccount,
+                            )
                             if (showHero) {
                                 HomeFeatured(
                                     items = heroItems,

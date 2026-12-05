@@ -459,7 +459,7 @@ fun SearchFeed(
         (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
 
     Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
-        Column(Modifier.fillMaxSize().widthIn(max = 1200.dp).align(Alignment.TopCenter)) {
+        Column(Modifier.fillMaxSize().widthIn(max = WideColumnCap).align(Alignment.TopCenter)) {
             Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Search", style = KittyType.display, color = KittyMono.White, modifier = Modifier.weight(1f))

@@ -27,7 +27,6 @@ class HomeAdaptiveTest {
         assertTrue(tablet.wide)
         assertFalse(tablet.expanded)
         assertEquals(148.dp, tablet.posterWidth)
-        assertEquals(320.dp, tablet.miruroSideWidth)
         assertEquals(3, tablet.continueColumns)
         assertEquals(14, tablet.shelfTake)
     }
