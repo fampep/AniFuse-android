@@ -3,9 +3,11 @@
 
 package site.anikitty.app.data.anilist
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Spaces AniList starts without holding the lock for the whole HTTP call.
@@ -23,28 +25,38 @@ internal class AniListPacer(
 
     suspend fun <T> run(background: Boolean, block: suspend () -> T): T {
         while (true) {
-            val wait = gate.withLock {
-                if (background && interactive > 0) return@withLock WAIT
+            val ticket = gate.withLock {
+                if (background && interactive > 0) return@withLock null
                 if (!background) interactive++
                 val now = clock()
                 val start = maxOf(now, nextStartAt)
                 nextStartAt = start + minIntervalMs
-                start - now
+                Ticket(start = start, wait = start - now)
             }
-            if (wait == WAIT) {
+            if (ticket == null) {
                 sleep(50)
                 continue
             }
-            if (wait > 0) sleep(wait)
-            return try {
-                block()
+            var started = false
+            try {
+                if (ticket.wait > 0) sleep(ticket.wait)
+                started = true
+                return block()
             } finally {
-                if (!background) {
-                    gate.withLock { interactive = (interactive - 1).coerceAtLeast(0) }
+                // A call cancelled while still queued (a newer keystroke) never sent
+                // anything: give its slot back when nothing queued behind it, and always
+                // release the interactive count so background sync is not held up.
+                withContext(NonCancellable) {
+                    gate.withLock {
+                        if (!started && nextStartAt == ticket.start + minIntervalMs) nextStartAt = ticket.start
+                        if (!background) interactive = (interactive - 1).coerceAtLeast(0)
+                    }
                 }
             }
         }
     }
+
+    private class Ticket(val start: Long, val wait: Long)
 
     suspend fun penalize(extraMs: Long) {
         if (extraMs <= 0L) return

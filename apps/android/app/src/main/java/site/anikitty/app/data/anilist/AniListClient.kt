@@ -67,6 +67,31 @@ class AniListClient(
     """.trimIndent()
 
     /**
+     * Result-list payload for search and filters: what a row, list line or poster
+     * shows (titles, cover, format, status, year, episodes, score, genres, studio).
+     * No description, trailer, external links, banner or end date, which made every
+     * search page several times larger than it needed to be.
+     */
+    private val searchFields = """
+        id
+        idMal
+        title { romaji english native }
+        synonyms
+        coverImage { extraLarge large }
+        episodes
+        format
+        status
+        season
+        seasonYear
+        startDate { day month year }
+        duration
+        popularity
+        averageScore
+        genres
+        studios(isMain: true) { nodes { name } }
+    """.trimIndent()
+
+    /**
      * Sync-only payload. Full [mediaFields] on every MediaList row was megabytes
      * of unused relations/trailers — this keeps pull fast and local-first.
      */
@@ -672,6 +697,7 @@ class AniListClient(
         sort: String = "POPULARITY_DESC",
         page: Int = 1,
         perPage: Int = 24,
+        slim: Boolean = false,
     ): List<AnimeSummary> {
         val parts = browseParts(
             query, format, status, season, genre, tag, seasonYear, country, genres, tags,
@@ -682,12 +708,12 @@ class AniListClient(
         val variables = parts.variables
         val key = parts.key
         return queryMedia(
-            cacheKey = "browse:$key",
+            cacheKey = if (slim) "browse:slim:$key" else "browse:$key",
             ttlMs = AniListCache.TTL_SEARCH_MS,
             graphql = """
             query (${decls.joinToString(", ")}) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(${args.joinToString(", ")}, sort: ${'$'}sort) { $mediaFields }
+                media(${args.joinToString(", ")}, sort: ${'$'}sort) { ${if (slim) searchFields else mediaFields} }
               }
             }
             """.trimIndent(),
@@ -981,7 +1007,7 @@ class AniListClient(
     }
 
     /** Resolve MAL ids in batched AniList round-trips (Tenrai seasonal/top/person rows). */
-    suspend fun mediaByMalIds(malIds: List<Int>): List<AnimeSummary> = withContext(Dispatchers.IO) {
+    suspend fun mediaByMalIds(malIds: List<Int>, slim: Boolean = false): List<AnimeSummary> = withContext(Dispatchers.IO) {
         val ids = malIds.distinct().filter { it > 0 }
         if (ids.isEmpty()) return@withContext emptyList()
         val out = ArrayList<AnimeSummary>(ids.size)
@@ -989,7 +1015,7 @@ class AniListClient(
             val graphql = """
                 query (${'$'}ids: [Int]) {
                   Page(perPage: 50) {
-                    media(idMal_in: ${'$'}ids, type: ANIME) { $mediaFields }
+                    media(idMal_in: ${'$'}ids, type: ANIME) { ${if (slim) searchFields else mediaFields} }
                   }
                 }
             """.trimIndent()

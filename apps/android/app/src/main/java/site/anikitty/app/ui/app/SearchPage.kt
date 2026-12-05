@@ -67,6 +67,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,10 +96,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.friendlyFailure
@@ -109,6 +112,7 @@ import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.net.ConnectivityMonitor
 import site.anikitty.app.data.search.CatalogFilter
 import site.anikitty.app.data.search.LocalOrigin
+import site.anikitty.app.data.search.LocalSearchIndex
 import site.anikitty.app.data.search.LocalSearchMemory
 import site.anikitty.app.data.search.didYouMean
 import site.anikitty.app.data.tenrai.TenraiScheduleStore
@@ -214,6 +218,7 @@ fun SearchFeed(
     var page by remember { mutableIntStateOf(1) }
     var end by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
+    var titlesLight by remember { mutableStateOf(false) }
     var moreJob by remember { mutableStateOf<Job?>(null) }
 
     var entities by remember { mutableStateOf(EntityResults()) }
@@ -231,9 +236,14 @@ fun SearchFeed(
     var recentRaw by remember { mutableStateOf(prefs.getString(SEARCH_RECENTS_KEY, "").orEmpty()) }
     val recent = remember(recentRaw) { decodeSearchRecents(recentRaw) }
 
-    val localIndex = remember(history, trending) { buildLocalIndex(history, trending) }
+    // Built off the main thread (history plus up to 3000 titles seen this session).
+    val localIndex by produceState(LocalSearchIndex.build(emptyList()), history, trending) {
+        value = withContext(Dispatchers.Default) { buildLocalIndex(history, trending) }
+    }
     val q = query.trim()
-    val localHits = remember(localIndex, q) { if (q.isEmpty()) emptyList() else localIndex.search(q, 4) }
+    val localHits = remember(localIndex, q) { if (q.isEmpty()) emptyList() else localIndex.search(q, 8) }
+    val suggesting = focused && q.isNotEmpty()
+    val emptyState = q.length < 2 && !filter.active()
 
     fun persistRecent(next: List<String>) {
         val encoded = encodeSearchRecents(next)
@@ -266,7 +276,7 @@ fun SearchFeed(
     }
 
     fun loadMore() {
-        if (demo || loadingMore || end || titles.isEmpty() || titlesLoading || !online) return
+        if (demo || loadingMore || end || titles.isEmpty() || titlesLoading || titlesLight || !online) return
         val q0 = q
         val f0 = filter
         val next = page + 1
@@ -290,18 +300,22 @@ fun SearchFeed(
         }
     }
 
-    // Titles: cache first (0 ms), then a narrowed preview, then the network after 180 ms.
-    // A newer keystroke cancels this effect, which cancels the HTTP call itself.
-    LaunchedEffect(q, filter, retryTick, online) {
+    // Titles: cache first (0 ms), then a narrowed preview, then the network after a short
+    // debounce. Sources stream in: the first one to answer replaces the skeleton, the rest
+    // fill in. While focused the query is a light one (8 rows); submitting loads the full page.
+    // A newer keystroke cancels this effect, which cancels the HTTP calls themselves.
+    val perPage = if (suggesting) SearchEngine.SUGGEST_PAGE else SearchEngine.PAGE
+    LaunchedEffect(q, filter, retryTick, online, perPage) {
         moreJob?.cancel()
         loadingMore = false
-        if (q.length < 2 && !filter.active()) {
+        if (emptyState) {
             titles = emptyList()
             titlesError = null
             titlesLoading = false
             savedOnly = false
             duplicates = 0
             end = true
+            titlesLight = false
             return@LaunchedEffect
         }
         if (demo) {
@@ -311,11 +325,14 @@ fun SearchFeed(
             end = true
             return@LaunchedEffect
         }
-        val cached = engine.cachedTitles(q, filter)
+        val cachedFull = engine.cachedTitles(q, filter)
+        val cached = cachedFull ?: engine.cachedTitles(q, filter, perPage)
         if (cached != null) {
+            val usedPerPage = if (cachedFull != null) SearchEngine.PAGE else perPage
             titles = cached.items
             page = 1
-            end = engine.lastTitlePage(q, filter)?.end ?: true
+            end = engine.lastTitlePage(q, filter, usedPerPage)?.end ?: true
+            titlesLight = usedPerPage != SearchEngine.PAGE
             savedOnly = false
             if (!cached.stale) {
                 titlesError = null
@@ -336,20 +353,22 @@ fun SearchFeed(
             return@LaunchedEffect
         }
         titlesLoading = true
-        if (cached == null) delay(180)
+        if (cached == null) delay(if (q.length < 3) 300L else 140L)
         try {
-            val first = engine.titles(q, filter, 1)
-            titles = first.items
-            duplicates = first.duplicates
-            end = first.end
-            page = 1
-            titlesError = null
-            savedOnly = false
-            SearchSession.save(q, first.items)
+            engine.titlesFlow(q, filter, 1, perPage).collect { result ->
+                titles = result.items
+                duplicates = result.duplicates
+                end = result.end
+                page = 1
+                titlesLight = perPage != SearchEngine.PAGE
+                savedOnly = false
+                if (result.items.isNotEmpty() || !result.partial) titlesError = null
+                if (!result.partial) SearchSession.save(q, result.items)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            titlesError = searchFailure(e)
+            if (titles.isEmpty()) titlesError = searchFailure(e)
         } finally {
             if (isActive) titlesLoading = false
         }
@@ -386,10 +405,12 @@ fun SearchFeed(
             return@LaunchedEffect
         }
         entitiesLoading = true
-        delay(450)
+        delay(350)
         try {
-            entities = engine.entities(q, entityKinds, entityLimit)
-            entitiesError = null
+            engine.entitiesFlow(q, entityKinds, entityLimit).collect { found ->
+                entities = found
+                entitiesError = null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -399,12 +420,16 @@ fun SearchFeed(
         }
     }
 
-    LaunchedEffect(trendingTick, online) {
+    // Empty-state rails only load while the empty state is showing, and after a short
+    // pause, so they never queue ahead of the first search (AniList starts are spaced).
+    LaunchedEffect(trendingTick, online, emptyState) {
         if (demo) {
             trending = site.anikitty.app.data.demo.DemoLibrary.catalog.take(12)
             return@LaunchedEffect
         }
-        if (!online && trending.isNotEmpty()) return@LaunchedEffect
+        if (!emptyState || (!online && trending.isNotEmpty())) return@LaunchedEffect
+        if (trending.isNotEmpty() && trendingTick == 0) return@LaunchedEffect
+        delay(400)
         try {
             trending = aniList.trending(perPage = 12)
             trendingError = null
@@ -415,16 +440,17 @@ fun SearchFeed(
         }
     }
 
-    LaunchedEffect(airingTick, online) {
-        if (demo || !online) {
-            airingLoading = false
+    LaunchedEffect(airingTick, online, emptyState) {
+        if (demo || !online || !emptyState) {
+            if (demo || !online) airingLoading = false
             return@LaunchedEffect
         }
         airingLoading = airing.isEmpty()
+        delay(900)
         try {
             val rows = TenraiScheduleStore.localDay(LocalDate.now().dayOfWeek)
             val top = rows.sortedByDescending { it.item.members ?: 0 }.take(12).sortedBy { it.localAt }
-            val media = if (top.isEmpty()) emptyMap() else aniList.mediaByMalIds(top.map { it.item.malId }).associateBy { it.malId }
+            val media = if (top.isEmpty()) emptyMap() else aniList.mediaByMalIds(top.map { it.item.malId }, slim = true).associateBy { it.malId }
             airing = top.mapNotNull { row -> media[row.item.malId]?.let { it to row.localAt } }.distinctBy { it.first.id }
             airingError = false
         } catch (e: CancellationException) {
@@ -448,9 +474,9 @@ fun SearchFeed(
             last.index >= gridState.layoutInfo.totalItemsCount - 6
         }
     }
-    val shownTitles = rememberTenraiCards(titles, warm = true)
-    val searching = q.length >= 2 || filter.active()
-    val suggesting = focused && q.isNotEmpty()
+    // MAL card data is read from cache only while typing; the batch fetch waits for settled results.
+    val shownTitles = rememberTenraiCards(titles, warm = !titlesLoading && !suggesting)
+    val searching = !emptyState
     val animeListShown = searching && !suggesting && (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
     LaunchedEffect(nearEnd, titles.size, animeListShown) {
         if (nearEnd && animeListShown) loadMore()
@@ -512,7 +538,7 @@ fun SearchFeed(
                 when {
                     suggesting -> suggestionItems(
                         query = q,
-                        localHits = localHits.map { it.anime to it.origin },
+                        localHits = localHits.take(4).map { it.anime to it.origin },
                         titles = shownTitles,
                         titlesLoading = titlesLoading,
                         entities = entities,
@@ -573,10 +599,13 @@ fun SearchFeed(
                                 onSeeAll = { scopeName = it.name },
                             )
                         }
+                        // Until the first source answers, the matches already on the device show at once.
+                        val interim = titles.isEmpty() && titlesLoading && localHits.isNotEmpty()
                         animeResultItems(
                             query = q,
                             filter = filter,
-                            titles = shownTitles,
+                            interim = interim,
+                            titles = if (interim) localHits.map { it.anime } else shownTitles,
                             loading = titlesLoading,
                             error = titlesError,
                             savedOnly = savedOnly,
@@ -984,6 +1013,7 @@ private val SortOptions = listOf("POPULARITY_DESC", "SCORE_DESC", "TRENDING_DESC
 private fun LazyGridScope.animeResultItems(
     query: String,
     filter: CatalogFilter,
+    interim: Boolean,
     titles: List<AnimeSummary>,
     loading: Boolean,
     error: String?,
@@ -1055,6 +1085,12 @@ private fun LazyGridScope.animeResultItems(
                     SearchLayout.ROWS -> full("r-${anime.id}") {
                         SearchResultRow(anime, query, marks[anime.id]) { onOpen(anime) }
                     }
+                }
+            }
+            if (interim) {
+                repeat(2) { i ->
+                    if (layout == SearchLayout.GRID) item(key = "r-interim-$i") { SearchSkeleton(layout) }
+                    else full("r-interim-$i") { SearchSkeleton(layout) }
                 }
             }
             if (loadingMore) {
