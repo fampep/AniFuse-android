@@ -94,7 +94,16 @@ data class TmdbEpisode(
     val airLabel: String?,
     val overview: String? = null,
     val runtimeMinutes: Int? = null,
+    /** TMDB `episode_type`: "standard", "mid_season", "finale". */
+    val type: String? = null,
 )
+
+/** Row badge for a TMDB episode type: "FINALE", "MID-SEASON FINALE", or null for a regular episode. */
+fun tmdbEpisodeBadge(type: String?): String? = when (type?.trim()?.lowercase()) {
+    "finale" -> "FINALE"
+    "mid_season" -> "MID-SEASON FINALE"
+    else -> null
+}
 
 data class SeasonChip(
     val number: Int,

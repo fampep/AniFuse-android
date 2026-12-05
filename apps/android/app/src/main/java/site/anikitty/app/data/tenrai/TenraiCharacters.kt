@@ -20,7 +20,77 @@ internal data class TenraiCharacter(
     val role: String?,
     val japaneseVoiceActor: TenraiVoiceActor?,
     val malId: Int = 0,
+    /** Character art from MAL. */
+    val imageUrl: String? = null,
+    /** Every credited voice, by language ("Japanese", "English", "French"…). */
+    val voices: List<TenraiDub> = emptyList(),
+    val favorites: Int? = null,
+) {
+    fun voiceIn(language: String): TenraiVoiceActor? =
+        voices.firstOrNull { it.language.equals(language, ignoreCase = true) }?.actor
+}
+
+/** One voice credit for a character in one dub language. */
+internal data class TenraiDub(
+    val language: String,
+    val actor: TenraiVoiceActor,
 )
+
+/** Dub languages present in a cast, Japanese first, then by how many characters they cover. */
+internal fun tenraiDubLanguages(characters: List<TenraiCharacter>): List<String> {
+    val counts = LinkedHashMap<String, Int>()
+    characters.forEach { character ->
+        character.voices.map { it.language }.distinct().forEach { counts[it] = (counts[it] ?: 0) + 1 }
+    }
+    return counts.entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.key.equals("Japanese", true) }.thenByDescending { it.value })
+        .map { it.key }
+}
+
+/** Parses the `data` array of `/anime/{id}/characters`. Pure, unit-tested. */
+internal fun parseTenraiCharacters(rows: org.json.JSONArray): List<TenraiCharacter> {
+    val out = ArrayList<TenraiCharacter>(rows.length())
+    for (i in 0 until rows.length()) {
+        val row = rows.optJSONObject(i) ?: continue
+        val character = row.optJSONObject("character") ?: continue
+        val name = character.optString("name").trim()
+        if (name.isEmpty()) continue
+        val voices = ArrayList<TenraiDub>()
+        val actors = row.optJSONArray("voice_actors")
+        if (actors != null) {
+            for (a in 0 until actors.length()) {
+                val actor = actors.optJSONObject(a) ?: continue
+                val language = actor.optString("language").trim().takeIf { it.isNotEmpty() } ?: continue
+                val person = actor.optJSONObject("person") ?: continue
+                val actorName = person.optString("name").trim()
+                if (actorName.isEmpty()) continue
+                if (voices.any { it.language.equals(language, true) }) continue
+                voices += TenraiDub(
+                    language = language,
+                    actor = TenraiVoiceActor(
+                        malId = person.optInt("mal_id", 0).takeIf { it > 0 } ?: 0,
+                        name = actorName,
+                        imageUrl = malHostedImage(
+                            person.optJSONObject("images")?.optJSONObject("jpg")?.optString("image_url"),
+                        ),
+                    ),
+                )
+            }
+        }
+        out += TenraiCharacter(
+            name = name,
+            role = row.optString("role").trim().takeIf { it.isNotEmpty() && !it.equals("null", true) },
+            japaneseVoiceActor = voices.firstOrNull { it.language.equals("Japanese", true) }?.actor,
+            malId = character.optInt("mal_id", 0).takeIf { it > 0 } ?: 0,
+            imageUrl = malHostedImage(
+                character.optJSONObject("images")?.optJSONObject("jpg")?.optString("image_url"),
+            ),
+            voices = voices,
+            favorites = row.optInt("favorites", 0).takeIf { it > 0 },
+        )
+    }
+    return out
+}
 
 internal data class TenraiCharacterRole(
     val animeMalId: Int,
@@ -78,42 +148,7 @@ internal object TenraiCharacters {
             val rows = runCatching {
                 JSONObject(body).optJSONArray("data")
             }.getOrNull() ?: return@withContext emptyList()
-            val out = ArrayList<TenraiCharacter>(rows.length())
-            for (i in 0 until rows.length()) {
-                val row = rows.optJSONObject(i) ?: continue
-                val character = row.optJSONObject("character") ?: continue
-                val name = character.optString("name").trim()
-                if (name.isEmpty()) continue
-                val actors = row.optJSONArray("voice_actors")
-                var japanese: TenraiVoiceActor? = null
-                if (actors != null) {
-                    for (a in 0 until actors.length()) {
-                        val actor = actors.optJSONObject(a) ?: continue
-                        if (!actor.optString("language").equals("Japanese", ignoreCase = true)) {
-                            continue
-                        }
-                        val person = actor.optJSONObject("person") ?: continue
-                        val actorName = person.optString("name").trim()
-                        if (actorName.isEmpty()) continue
-                        japanese = TenraiVoiceActor(
-                            malId = person.optInt("mal_id", 0).takeIf { it > 0 } ?: 0,
-                            name = actorName,
-                            imageUrl = person.optJSONObject("images")
-                                ?.optJSONObject("jpg")
-                                ?.optString("image_url")
-                                ?.trim()
-                                ?.takeIf { it.isNotEmpty() },
-                        )
-                        break
-                    }
-                }
-                out += TenraiCharacter(
-                    name = name,
-                    role = row.optString("role").trim().takeIf { it.isNotEmpty() },
-                    japaneseVoiceActor = japanese,
-                    malId = character.optInt("mal_id", 0).takeIf { it > 0 } ?: 0,
-                )
-            }
+            val out = parseTenraiCharacters(rows)
             cache[malId] = System.currentTimeMillis() to out
             out
         }

@@ -54,6 +54,8 @@ internal data class TenraiVideo(
     val title: String,
     val youtubeId: String?,
     val url: String?,
+    /** "PV" for promos and trailers, "MV" for music videos. */
+    val kind: String = "PV",
 )
 
 internal data class TenraiLink(
@@ -194,7 +196,7 @@ internal object TenraiExtrasStore {
         val rows = body.optJSONArray("data") ?: return emptyList()
         val out = ArrayList<TenraiStaffEntry>(rows.length())
         for (i in 0 until rows.length()) {
-            if (out.size >= 10) break
+            if (out.size >= MAX_STAFF) break
             val row = rows.optJSONObject(i) ?: continue
             val person = row.optJSONObject("person") ?: continue
             val personId = person.optInt("mal_id", 0)
@@ -224,31 +226,7 @@ internal object TenraiExtrasStore {
 
     private fun fetchVideos(malId: Int): List<TenraiVideo> {
         val data = get("$BASE/anime/$malId/videos")?.optJSONObject("data") ?: return emptyList()
-        val rows = data.optJSONArray("promo") ?: return emptyList()
-        val out = ArrayList<TenraiVideo>(rows.length())
-        for (i in 0 until rows.length()) {
-            if (out.size >= 6) break
-            val row = rows.optJSONObject(i) ?: continue
-            val trailer = row.optJSONObject("trailer") ?: continue
-            val embed = trailer.optString("embed_url").trim()
-            val fromEmbed = Regex("/embed/([A-Za-z0-9_-]{6,})")
-                .find(embed)
-                ?.groupValues
-                ?.getOrNull(1)
-            val youtubeId = trailer.optString("youtube_id").trim()
-                .takeIf { it.isNotEmpty() && !it.equals("null", true) }
-                ?: fromEmbed
-            val url = trailer.optString("url").trim()
-                .takeIf { it.isNotEmpty() && !it.equals("null", true) }
-                ?: youtubeId?.let { "https://www.youtube.com/watch?v=$it" }
-            if (youtubeId == null && url == null) continue
-            out += TenraiVideo(
-                title = row.optString("title").trim().ifEmpty { "Promo video" },
-                youtubeId = youtubeId,
-                url = url,
-            )
-        }
-        return out
+        return parseTenraiVideos(data)
     }
 
     private fun fetchLinks(malId: Int): List<TenraiLink> {
@@ -287,6 +265,8 @@ internal object TenraiExtrasStore {
         return out
     }
 
+    private const val MAX_STAFF = 160
+
     private fun readStrings(array: org.json.JSONArray?): List<String> {
         if (array == null) return emptyList()
         val out = ArrayList<String>(array.length())
@@ -310,4 +290,79 @@ internal object TenraiExtrasStore {
             }
         }.getOrNull()
     }
+}
+
+/** Promos first (max 6), then music videos (max 4). Pure, unit-tested. */
+internal fun parseTenraiVideos(data: JSONObject): List<TenraiVideo> {
+    val out = ArrayList<TenraiVideo>()
+    fun read(key: String, kind: String, limit: Int) {
+        val rows = data.optJSONArray(key) ?: return
+        var taken = 0
+        for (i in 0 until rows.length()) {
+            if (taken >= limit) break
+            val row = rows.optJSONObject(i) ?: continue
+            // Promos carry "trailer", music videos carry "video"; both are YouTube.
+            val clip = row.optJSONObject("trailer") ?: row.optJSONObject("video") ?: continue
+            val embed = clip.optString("embed_url").trim()
+            val fromEmbed = Regex("/embed/([A-Za-z0-9_-]{6,})")
+                .find(embed)
+                ?.groupValues
+                ?.getOrNull(1)
+            val youtubeId = clip.optString("youtube_id").trim()
+                .takeIf { it.isNotEmpty() && !it.equals("null", true) }
+                ?: fromEmbed
+            val url = clip.optString("url").trim()
+                .takeIf { it.isNotEmpty() && !it.equals("null", true) }
+                ?: youtubeId?.let { "https://www.youtube.com/watch?v=$it" }
+            if (youtubeId == null && url == null) continue
+            val meta = row.optJSONObject("meta")
+            val musicTitle = listOfNotNull(
+                meta?.optString("title")?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) },
+                meta?.optString("author")?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) },
+            ).joinToString(" · ")
+            out += TenraiVideo(
+                title = row.optString("title").trim().takeIf { it.isNotEmpty() && !it.equals("null", true) }
+                    ?: musicTitle.ifEmpty { if (kind == "MV") "Music video" else "Promo video" },
+                youtubeId = youtubeId,
+                url = url,
+                kind = kind,
+            )
+            taken++
+        }
+    }
+    read("promo", "PV", 6)
+    read("music_videos", "MV", 4)
+    return out
+}
+
+/** One role group on the title page: "Director" -> people. */
+internal data class TenraiStaffGroup(
+    val role: String,
+    val people: List<TenraiStaffEntry>,
+)
+
+/**
+ * The creative leads, in the order fans read them: director first, then
+ * composition, design, music, creator. Producers and the long animator
+ * credits stay in the full list. Pure, unit-tested.
+ */
+internal fun tenraiKeyStaff(staff: List<TenraiStaffEntry>, perRole: Int = 2): List<TenraiStaffGroup> {
+    val order = listOf(
+        "Director" to setOf("director", "chief director", "series director"),
+        "Series composition" to setOf("series composition"),
+        "Script" to setOf("script", "screenplay"),
+        "Character design" to setOf("character design", "original character design"),
+        "Music" to setOf("music"),
+        "Original creator" to setOf("original creator"),
+        "Sound director" to setOf("sound director"),
+        "Art director" to setOf("art director"),
+    )
+    val out = ArrayList<TenraiStaffGroup>()
+    for ((label, keys) in order) {
+        val people = staff.filter { entry ->
+            entry.positions.split(',').any { it.trim().lowercase() in keys }
+        }.distinctBy { it.personMalId }.take(perRole)
+        if (people.isNotEmpty()) out += TenraiStaffGroup(label, people)
+    }
+    return out
 }

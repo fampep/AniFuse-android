@@ -47,6 +47,14 @@ internal data class TenraiAnime(
     val relations: List<MalRelation> = emptyList(),
     /** MAL large cover, used only when AniList has none. */
     val coverUrl: String? = null,
+    /** MAL's default (romaji) title. */
+    val titleRomaji: String? = null,
+    /** Weekly slot as parts, so the UI can show it in the viewer's time zone. */
+    val broadcastSlot: MalBroadcast? = null,
+    /** Manga, novels and other non-anime relations (the source material). Info only. */
+    val sourceWorks: List<MalRelation> = emptyList(),
+    /** Official streaming services MAL lists. Names only: never opened, never a source. */
+    val officialServices: List<String> = emptyList(),
 )
 
 /** One related anime on MAL. Opened through the existing MAL-id resolver, not an AniList id. */
@@ -56,6 +64,12 @@ data class MalRelation(
     val title: String,
     val relation: String,
     val imageUrl: String? = null,
+    /** "anime", "manga"… Non-anime entries open as an info card, never a watch page. */
+    val kind: String = "anime",
+    /** MAL media type ("TV", "Manga", "Light Novel"…) when Tenrai sends it. */
+    val mediaType: String? = null,
+    /** MAL page for link-out (source works only). */
+    val url: String? = null,
 )
 
 internal object TenraiAnimeStore {
@@ -134,6 +148,7 @@ internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
         for (i in 0 until rows.length()) rows.optString(i).trim().takeIf { it.isNotEmpty() }?.let(synonyms::add)
     }
     var english = data.clean("title_english")
+    var romaji = data.clean("title")
     var japanese = data.clean("title_japanese")
     data.optJSONArray("titles")?.let { rows ->
         for (i in 0 until rows.length()) {
@@ -142,12 +157,13 @@ internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
             when (row.optString("type")) {
                 "English" -> if (english == null) english = title
                 "Japanese" -> if (japanese == null) japanese = title
-                "Default" -> Unit
+                "Default" -> if (romaji == null) romaji = title
                 else -> synonyms += title
             }
         }
     }
     val relations = ArrayList<MalRelation>()
+    val works = ArrayList<MalRelation>()
     data.optJSONArray("relations")?.let { groups ->
         for (i in 0 until groups.length()) {
             val group = groups.optJSONObject(i) ?: continue
@@ -155,21 +171,37 @@ internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
             val entries = group.optJSONArray("entry") ?: continue
             for (j in 0 until entries.length()) {
                 val entry = entries.optJSONObject(j) ?: continue
-                if (!entry.optString("type").equals("anime", true)) continue
+                val kind = entry.optString("type").trim().lowercase()
                 val id = entry.optInt("mal_id", 0).takeIf { it > 0 } ?: continue
                 val name = entry.clean("name") ?: continue
+                val image = entry.optJSONObject("images")?.optJSONObject("jpg")
+                    ?.let { it.clean("large_image_url") ?: it.clean("image_url") }
+                if (kind != "anime") {
+                    if (kind.isEmpty() || works.any { it.malId == id && it.kind == kind }) continue
+                    works += MalRelation(
+                        malId = id,
+                        title = name,
+                        relation = label,
+                        imageUrl = image,
+                        kind = kind,
+                        mediaType = entry.clean("media_type"),
+                        url = entry.clean("url")?.takeIf { it.startsWith("https://myanimelist.net/") },
+                    )
+                    continue
+                }
                 if (relations.any { it.malId == id }) continue
                 relations += MalRelation(
                     malId = id,
                     title = name,
                     relation = label,
-                    imageUrl = entry.optJSONObject("images")?.optJSONObject("jpg")
-                        ?.let { it.clean("large_image_url") ?: it.clean("image_url") },
+                    imageUrl = image,
+                    mediaType = entry.clean("media_type"),
                 )
             }
         }
     }
     val genres = data.names("genres") + data.names("explicit_genres")
+    val broadcast = data.optJSONObject("broadcast")
     return TenraiAnime(
         malId = data.optInt("mal_id", malId),
         score = data.optDouble("score", Double.NaN).takeIf { !it.isNaN() && it > 0.0 },
@@ -181,7 +213,7 @@ internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
         episodes = data.optInt("episodes", 0).takeIf { it > 0 },
         source = data.clean("source"),
         rating = data.clean("rating"),
-        broadcast = data.optJSONObject("broadcast")?.clean("string") ?: data.clean("broadcast"),
+        broadcast = broadcast?.clean("string") ?: data.clean("broadcast"),
         background = data.clean("background"),
         season = data.clean("season"),
         year = data.optInt("year", 0).takeIf { it > 0 },
@@ -201,5 +233,9 @@ internal fun parseTenraiAnime(data: JSONObject, malId: Int): TenraiAnime {
         relations = relations,
         coverUrl = data.optJSONObject("images")?.optJSONObject("jpg")
             ?.let { it.clean("large_image_url") ?: it.clean("image_url") },
+        titleRomaji = romaji,
+        broadcastSlot = broadcast?.let { parseMalBroadcast(it.clean("day"), it.clean("time"), it.clean("timezone")) },
+        sourceWorks = works,
+        officialServices = data.names("streaming").take(8),
     )
 }

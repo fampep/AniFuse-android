@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
  */
 internal object TenraiHttp {
     private const val USER_AGENT = "AniFuse/1.0 (https://anikitty.moe; Android metadata client)"
-    private const val CACHE_BYTES = 16L * 1024 * 1024
+    private const val CACHE_BYTES = 32L * 1024 * 1024
 
     internal val limiters = ConcurrentHashMap<String, TenraiRateLimiter>()
     internal val breaker = TenraiBreaker()
@@ -164,16 +164,29 @@ internal class TenraiNetworkInterceptor(
     private val limiterFor: (String) -> TenraiRateLimiter,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
+        val original = chain.request()
+        val hint = original.header(TENRAI_TTL_HINT)?.toLongOrNull()?.takeIf { it > 0 }
+        val request = if (original.header(TENRAI_TTL_HINT) != null) {
+            original.newBuilder().removeHeader(TENRAI_TTL_HINT).build()
+        } else {
+            original
+        }
         limiterFor(request.url.host).acquire()
         val response = chain.proceed(request)
         if (!response.isSuccessful) return response
-        val ttl = tenraiTtlSeconds(request.url.encodedPath, request.url.query)
+        val path = request.url.encodedPath
+        val finished = path.endsWith("/full") && path.contains("/anime/") &&
+            tenraiLooksFinished(runCatching { response.peekBody(FULL_PEEK_BYTES).string() }.getOrNull())
+        val ttl = hint ?: tenraiTtlSeconds(path, request.url.query, finished)
         return response.newBuilder()
             .removeHeader("Pragma")
             .removeHeader("Expires")
             .header("Cache-Control", "public, max-age=$ttl")
             .build()
+    }
+
+    private companion object {
+        const val FULL_PEEK_BYTES = 512L * 1024L
     }
 }
 
@@ -271,12 +284,43 @@ internal fun tenraiRetryAfterMs(header: String?, nowMs: Long): Long {
     return if (date != null) (date - nowMs).coerceIn(0L, 10 * 60_000L) else 2_000L
 }
 
-/** Cache lifetime by endpoint: lists move faster than a title's own facts. */
-internal fun tenraiTtlSeconds(path: String, query: String?): Long = when {
-    query?.contains("q=") == true -> 10 * 60L
-    path.contains("/top/") || path.contains("/schedules") -> 30 * 60L
-    path.contains("/seasons") -> 3 * 60 * 60L
-    else -> 6 * 60 * 60L
+/** Request header a caller may set to pick the cache lifetime (seconds). Stripped before the network. */
+internal const val TENRAI_TTL_HINT = "X-AniFuse-Ttl"
+internal const val TENRAI_TTL_HOUR = 60 * 60L
+internal const val TENRAI_TTL_DAY = 24 * TENRAI_TTL_HOUR
+internal const val TENRAI_TTL_WEEK = 7 * TENRAI_TTL_DAY
+internal const val TENRAI_TTL_MONTH = 30 * TENRAI_TTL_DAY
+
+/**
+ * Cache lifetime by endpoint: lists move faster than a title's own facts.
+ * [finished] (a finished show's `/full`) keeps title facts a week.
+ */
+internal fun tenraiTtlSeconds(path: String, query: String?, finished: Boolean = false): Long {
+    val q = query.orEmpty()
+    return when {
+        q.startsWith("q=") || q.contains("&q=") -> 10 * 60L
+        q.startsWith("ids=") || q.contains("&ids=") -> 6 * TENRAI_TTL_HOUR
+        path.contains("/top/") -> 30 * 60L
+        path.contains("/schedules") -> 3 * TENRAI_TTL_HOUR
+        path.contains("/seasons") -> 3 * TENRAI_TTL_HOUR
+        path.contains("/statistics/history") -> TENRAI_TTL_DAY
+        path.contains("/statistics") -> 6 * TENRAI_TTL_HOUR
+        path.contains("/episodes") -> TENRAI_TTL_HOUR
+        path.endsWith("/characters") || path.endsWith("/staff") || path.endsWith("/pictures") ||
+            path.endsWith("/external") || path.endsWith("/themes") || path.contains("/genres/") -> TENRAI_TTL_WEEK
+        path.endsWith("/recommendations") -> 3 * TENRAI_TTL_DAY
+        path.endsWith("/reviews") -> TENRAI_TTL_DAY
+        path.endsWith("/news") || path.endsWith("/stacks") -> 12 * TENRAI_TTL_HOUR
+        finished && path.endsWith("/full") -> TENRAI_TTL_WEEK
+        else -> 6 * TENRAI_TTL_HOUR
+    }
+}
+
+/** A `/anime/{id}/full` body for a title that has finished airing (or a movie that is out). */
+internal fun tenraiLooksFinished(body: String?): Boolean {
+    if (body.isNullOrEmpty()) return false
+    if (Regex("\"airing\"\\s*:\\s*true").containsMatchIn(body)) return false
+    return Regex("\"status\"\\s*:\\s*\"Finished Airing\"").containsMatchIn(body)
 }
 
 /** `api.tenrai.org/v1/x` -> `anikitty.moe/jikan/v4/x`; null when [url] is not a primary URL. */

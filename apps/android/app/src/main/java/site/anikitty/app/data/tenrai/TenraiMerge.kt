@@ -60,51 +60,48 @@ internal fun AnimeSummary.hasGaps(): Boolean =
 /**
  * Where lists get their MAL metadata.
  *
- * - [cachedMeta]: reads only what the disk cache already holds, so scrolling a
- *   shelf never costs a request.
- * - [warm]: a tiny, capped top-up for cards with real gaps (no cover, no genres).
- *   At most [WARM_PER_CALL] ids per call and [WARM_PER_HOUR] per hour; the shared
- *   limiter spaces them out and any failure is swallowed.
+ * - [cachedMeta]: reads only what memory and the disk cache already hold, so
+ *   scrolling a shelf never costs a request.
+ * - [warm]: one public `/anime?ids=` batch (up to 25 ids) for the cards that
+ *   have no MAL data yet, so every card can show its MAL score. At most
+ *   [WARM_BATCHES_PER_HOUR] batches an hour; the shared limiter paces them and
+ *   any failure is swallowed.
  *
- * Detail pages call [TenraiAnimeStore.load] directly (one paced request, cached 6 h).
+ * Detail pages call [TenraiAnimeStore.load] directly (one paced request, cached).
  */
 internal object TenraiEnricher {
-    private const val WARM_PER_CALL = 6
-    private const val WARM_PER_HOUR = 30
+    private const val WARM_BATCHES_PER_HOUR = 12
     private val warmed = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
-    private val warmBudget = AtomicInteger(WARM_PER_HOUR)
+    private val warmBudget = AtomicInteger(WARM_BATCHES_PER_HOUR)
     @Volatile private var budgetResetAt = 0L
 
     suspend fun cachedMeta(malIds: Collection<Int>): Map<Int, TenraiAnime> {
         val out = HashMap<Int, TenraiAnime>()
         for (id in malIds) {
             if (id <= 0) continue
-            runCatching { TenraiAnimeStore.cached(id) }.getOrNull()?.let { out[id] = it }
+            val hit = TenraiBatch.cached(id) ?: runCatching { TenraiAnimeStore.cached(id) }.getOrNull()
+            if (hit != null) out[id] = hit
         }
         return out
     }
 
-    /** Fetches MAL data for the first few gap cards. Returns how many requests were started. */
+    /** Fetches MAL card data for up to 25 cards in one request. Returns how many ids were asked for. */
     suspend fun warm(items: List<AnimeSummary>): Int {
         val now = System.currentTimeMillis()
         if (now >= budgetResetAt) {
             budgetResetAt = now + 60 * 60 * 1000L
-            warmBudget.set(WARM_PER_HOUR)
+            warmBudget.set(WARM_BATCHES_PER_HOUR)
         }
         val targets = items.asSequence()
-            .filter { it.hasGaps() }
             .mapNotNull { it.malId?.takeIf { id -> id > 0 } }
-            .filter { it !in warmed }
+            .filter { it !in warmed && TenraiBatch.cached(it) == null }
             .distinct()
-            .take(WARM_PER_CALL)
+            .take(TenraiBatch.MAX_IDS)
             .toList()
-        var started = 0
-        for (id in targets) {
-            if (warmBudget.decrementAndGet() < 0) break
-            warmed += id
-            started++
-            runCatching { TenraiAnimeStore.load(id) }
-        }
-        return started
+        if (targets.isEmpty()) return 0
+        if (warmBudget.decrementAndGet() < 0) return 0
+        warmed += targets
+        runCatching { TenraiBatch.load(targets) }
+        return targets.size
     }
 }

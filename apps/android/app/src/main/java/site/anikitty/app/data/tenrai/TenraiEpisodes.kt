@@ -26,6 +26,8 @@ internal data class TenraiEpisode(
     val durationSeconds: Int?,
     val imageUrl: String?,
     val score: Double?,
+    /** MAL's romaji episode title, shown under the English one. */
+    val titleRomaji: String? = null,
 )
 
 internal data class TenraiArc(
@@ -52,7 +54,7 @@ internal object TenraiEpisodes {
         """(?i)(?:([^\n:]{2,80}?)\s+saga:\s*)?([^\n:]{2,80}?)\s+arc:\s*\(\s*(\d+)\s*/\s*(\d+)\s*\)""",
     )
 
-    suspend fun load(malId: Int): TenraiEpisodeSet? {
+    suspend fun load(malId: Int, finished: Boolean = false): TenraiEpisodeSet? {
         if (malId <= 0) return null
         cache[malId]?.let { (at, value) ->
             if (System.currentTimeMillis() - at <= TTL_MS) return value
@@ -63,7 +65,7 @@ internal object TenraiEpisodes {
             var page = 1
             var lastPage = 1
             while (page <= lastPage && page <= MAX_PAGES) {
-                val body = fetchPage(malId, page) ?: break
+                val body = fetchPage(malId, page, finished) ?: break
                 val root = runCatching { JSONObject(body) }.getOrNull() ?: break
                 val data = root.optJSONArray("data") ?: break
                 for (i in 0 until data.length()) {
@@ -80,13 +82,16 @@ internal object TenraiEpisodes {
                         aired = row.optString("aired").trim()
                             .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                         durationSeconds = row.optInt("duration", 0).takeIf { it > 0 },
-                        imageUrl = row.optJSONObject("images")
-                            ?.optJSONObject("jpg")
-                            ?.optString("image_url")
-                            ?.trim()
-                            ?.takeIf { it.isNotEmpty() },
+                        // Only MAL-hosted art: episode thumbs that sit on a streaming CDN are never used.
+                        imageUrl = malHostedImage(
+                            row.optJSONObject("images")
+                                ?.optJSONObject("jpg")
+                                ?.optString("image_url"),
+                        ),
                         score = row.optDouble("score", Double.NaN)
                             .takeIf { !it.isNaN() && it > 0.0 },
+                        titleRomaji = row.optString("title_romanji").trim()
+                            .takeIf { it.isNotEmpty() && !it.equals("null", true) },
                     )
                 }
                 val pagination = root.optJSONObject("pagination")
@@ -106,11 +111,13 @@ internal object TenraiEpisodes {
         }
     }
 
-    private fun fetchPage(malId: Int, page: Int): String? {
+    private fun fetchPage(malId: Int, page: Int, finished: Boolean): String? {
         val request = Request.Builder()
             .url("$BASE/anime/$malId/episodes?page=$page")
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
+            // A finished show's episode list does not change: keep it a month. Airing: one hour.
+            .header(TENRAI_TTL_HINT, (if (finished) TENRAI_TTL_MONTH else TENRAI_TTL_HOUR).toString())
             .build()
         return runCatching {
             TenraiHttp.client.newCall(request).execute().use { response ->
@@ -160,4 +167,11 @@ internal object TenraiEpisodes {
         }
         return out
     }
+}
+
+/** MAL-hosted image only. Episode thumbs on a streaming CDN are dropped (TMDB or the poster fill in). */
+internal fun malHostedImage(url: String?): String? {
+    val clean = url?.trim()?.takeIf { it.startsWith("https://") } ?: return null
+    val host = clean.removePrefix("https://").substringBefore('/').substringBefore(':').lowercase()
+    return clean.takeIf { host == "myanimelist.net" || host.endsWith(".myanimelist.net") }
 }

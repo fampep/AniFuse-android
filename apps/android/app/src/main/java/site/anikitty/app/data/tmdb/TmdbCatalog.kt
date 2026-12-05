@@ -35,7 +35,9 @@ class TmdbCatalog(context: Context) {
     fun load(detail: AnimeSummary): TitleArt? {
         if (detail.id <= 0) return null
         if (site.anikitty.app.data.demo.DemoLibrary.find(detail.id) != null) return null
-        cached(detail.id)?.let { return it }
+        // An airing show's art (next episode, new stills) refreshes daily; finished shows weekly.
+        val maxAge = if (detail.status.equals("RELEASING", true)) DAY_MS else WEEK_MS
+        cached(detail.id, maxAge)?.let { return it }
         val key = apiKey()
         if (key.isBlank()) return null
         val art = runCatching { fetch(detail, key) }.getOrNull() ?: return null
@@ -511,6 +513,7 @@ class TmdbCatalog(context: Context) {
                 airLabel = shortAirDate(item.optString("air_date")),
                 overview = item.optString("overview").trim().takeIf { it.isNotEmpty() },
                 runtimeMinutes = item.optInt("runtime").takeIf { it > 0 },
+                type = item.optString("episode_type").trim().takeIf { it.isNotEmpty() && it != "null" },
             )
         }
         return out
@@ -572,8 +575,8 @@ class TmdbCatalog(context: Context) {
         return entered.ifBlank { BuildConfig.TMDB_API_KEY.trim() }
     }
 
-    private fun cached(anilistId: Int): TitleArt? {
-        val raw = freshString("art4$anilistId", WEEK_MS) ?: return null
+    private fun cached(anilistId: Int, maxAgeMs: Long = WEEK_MS): TitleArt? {
+        val raw = freshString("art4$anilistId", maxAgeMs) ?: return null
         return runCatching { decode(raw) }.getOrNull()
     }
 
@@ -680,6 +683,7 @@ class TmdbCatalog(context: Context) {
 
         private const val PREFS = "anikitty_tmdb"
         private val WEEK_MS = TimeUnit.DAYS.toMillis(7)
+        private val DAY_MS = TimeUnit.DAYS.toMillis(1)
         private val TWO_WEEKS_MS = TimeUnit.DAYS.toMillis(14)
     }
 }
@@ -1142,7 +1146,8 @@ private fun encode(art: TitleArt): String {
                 .put("still", episode.stillUrl ?: "")
                 .put("air", episode.airLabel ?: "")
                 .put("overview", episode.overview ?: "")
-                .put("runtime", episode.runtimeMinutes ?: 0),
+                .put("runtime", episode.runtimeMinutes ?: 0)
+                .put("type", episode.type ?: ""),
         )
     }
     val networks = JSONArray()
@@ -1235,6 +1240,7 @@ private fun decode(raw: String): TitleArt {
                 airLabel = item.optString("air").takeIf { it.isNotBlank() },
                 overview = item.optString("overview").takeIf { it.isNotBlank() },
                 runtimeMinutes = item.optInt("runtime").takeIf { it > 0 },
+                type = item.optString("type").takeIf { it.isNotBlank() },
             )
         }
     }

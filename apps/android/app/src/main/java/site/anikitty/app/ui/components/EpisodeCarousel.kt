@@ -78,6 +78,10 @@ data class EpisodeSlide(
     val overview: String? = null,
     val runtimeMinutes: Int? = null,
     val score: Double? = null,
+    /** Second title line (MAL romaji). */
+    val subtitle: String? = null,
+    /** TMDB finale flag ("FINALE", "MID-SEASON FINALE"). */
+    val badge: String? = null,
 )
 
 /**

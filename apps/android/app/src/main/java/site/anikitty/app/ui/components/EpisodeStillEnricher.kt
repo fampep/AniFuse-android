@@ -21,6 +21,7 @@ import site.anikitty.app.data.servers.SiteEpisodeArt
 import site.anikitty.app.data.tmdb.TitleArt
 import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.tmdb.preferEpisodeTitle
+import site.anikitty.app.data.tmdb.tmdbEpisodeBadge
 
 /**
  * Series cover used as a filler thumb is not a real episode still — treat it
@@ -69,6 +70,7 @@ fun enrichEpisodeSlides(
             airLabel = episodeArt?.airLabel ?: slide.airLabel,
             overview = site?.overview ?: episodeArt?.overview ?: slide.overview,
             runtimeMinutes = episodeArt?.runtimeMinutes ?: slide.runtimeMinutes,
+            badge = tmdbEpisodeBadge(episodeArt?.type) ?: slide.badge,
         )
     }
 }
