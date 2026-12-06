@@ -145,6 +145,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.annotation.ExperimentalCoilApi
 import coil.compose.AsyncImage
 import coil.imageLoader
@@ -664,9 +665,9 @@ internal fun SettingsFeed(
     onOpenReminders: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
-    val selectedId by catalog.selectedId.collectAsState()
-    val resolvers by catalog.resolvers.collectAsState()
-    val installedExt by catalog.extensions.installed.collectAsState()
+    val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
+    val resolvers by catalog.resolvers.collectAsStateWithLifecycle()
+    val installedExt by catalog.extensions.installed.collectAsStateWithLifecycle()
     val accountProfile by remember(accountSync) {
         accountSync?.profile
             ?: MutableStateFlow<site.anikitty.app.data.account.AccountUser?>(null)
@@ -833,8 +834,8 @@ internal fun SettingsFeed(
     }
     val selectedName = resolvers.firstOrNull { it.server.id == selectedId }?.server?.name ?: "None selected"
     val homeShown = homeLayout.sections().count { it.enabled }
-    val apiEndpoint by anifuseStore.baseUrl.collectAsState()
-    val disabledExtIds by catalog.extensions.disabled.collectAsState()
+    val apiEndpoint by anifuseStore.baseUrl.collectAsStateWithLifecycle()
+    val disabledExtIds by catalog.extensions.disabled.collectAsStateWithLifecycle()
     var healthTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -864,8 +865,8 @@ internal fun SettingsFeed(
         }.distinctBy { it.id }
     }
     // Lookup order. Until the user drags something, today's implicit order shows.
-    val savedOrder by catalog.extensions.order.collectAsState()
-    val customOrder by catalog.extensions.customOrder.collectAsState()
+    val savedOrder by catalog.extensions.order.collectAsStateWithLifecycle()
+    val customOrder by catalog.extensions.customOrder.collectAsStateWithLifecycle()
     val reorderRows = remember(sourceRows) { sourceRows.filter { it.id != catalog.anifuseExtensionId } }
     val fallbackRow = remember(sourceRows) { sourceRows.firstOrNull { it.id == catalog.anifuseExtensionId } }
     val rowById = remember(reorderRows) { reorderRows.associateBy { it.id } }
@@ -2432,7 +2433,7 @@ private fun AnifuseApiSettingsCard(
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
-    val savedEndpoint by store.baseUrl.collectAsState()
+    val savedEndpoint by store.baseUrl.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf(savedEndpoint) }
     var note by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }

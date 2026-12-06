@@ -23,7 +23,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
@@ -92,7 +92,7 @@ internal fun AniFuseAccountCard(
             onCancel = { challenge = null },
         )
     }
-    val profile by accountSync.profile.collectAsState()
+    val profile by accountSync.profile.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(18.dp)
 
     // Pick up GIFs set on the website without restarting the app.

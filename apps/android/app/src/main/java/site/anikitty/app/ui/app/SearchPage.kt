@@ -62,7 +62,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,6 +94,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -195,7 +195,7 @@ fun SearchFeed(
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
-    val online by ConnectivityMonitor.online.collectAsState()
+    val online by ConnectivityMonitor.online.collectAsStateWithLifecycle()
 
     var query by rememberSaveable { mutableStateOf(SearchSession.query) }
     var filter by rememberSaveable(stateSaver = CatalogFilterSaver) { mutableStateOf(SearchSession.filter) }

@@ -35,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.anifuse.AnifuseApi
 import site.anikitty.app.data.anifuse.AnifuseApiStore
@@ -93,7 +93,7 @@ fun AnifuseProvidersPage(
     var refreshedAt by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("all") }
-    val endpoint by store.baseUrl.collectAsState()
+    val endpoint by store.baseUrl.collectAsStateWithLifecycle()
 
     fun reload(force: Boolean = false) {
         if (force) refreshing = true else loading = true

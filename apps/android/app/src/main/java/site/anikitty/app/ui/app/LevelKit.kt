@@ -70,7 +70,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountLevels
@@ -903,6 +903,6 @@ internal fun LevelMomentHost(suppressed: Boolean = false) {
 /** Collects the cached level for composables. */
 @Composable
 internal fun rememberLevel(): LevelDto? {
-    val level by AccountLevels.level.collectAsState()
+    val level by AccountLevels.level.collectAsStateWithLifecycle()
     return level
 }

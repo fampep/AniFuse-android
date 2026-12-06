@@ -66,7 +66,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +82,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import site.anikitty.app.BuildConfig
@@ -128,9 +128,9 @@ fun ExtensionStoreFeed(
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
-    val selectedId by catalog.selectedId.collectAsState()
-    val installedExt by catalog.extensions.installed.collectAsState()
-    val resolvers by catalog.resolvers.collectAsState()
+    val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
+    val installedExt by catalog.extensions.installed.collectAsStateWithLifecycle()
+    val resolvers by catalog.resolvers.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
 
     var query by remember { mutableStateOf("") }

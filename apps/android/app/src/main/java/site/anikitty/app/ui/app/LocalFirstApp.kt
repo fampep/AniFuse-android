@@ -98,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -4059,8 +4060,8 @@ private fun TitleDetailScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val selectedId by streamServers.selectedId.collectAsState()
-    val resolvers by streamServers.resolvers.collectAsState()
+    val selectedId by streamServers.selectedId.collectAsStateWithLifecycle()
+    val resolvers by streamServers.resolvers.collectAsStateWithLifecycle()
     val activeServer = remember(selectedId, resolvers) {
         resolvers.firstOrNull { it.server.id == selectedId }?.server
             ?: resolvers.firstOrNull()?.server
