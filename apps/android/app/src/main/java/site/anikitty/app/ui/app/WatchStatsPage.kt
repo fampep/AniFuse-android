@@ -34,11 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.data.ratings.EpisodeRatings
+import site.anikitty.app.data.ratings.SavedEpisodeRating
 import site.anikitty.app.data.stats.ACTIVITY_DAYS
 import site.anikitty.app.data.stats.WatchStats
 import site.anikitty.app.data.stats.computeWatchStats
@@ -48,6 +51,7 @@ import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
+import java.util.Locale
 
 /**
  * Local watch statistics. Everything here comes from the history table, so it
@@ -62,6 +66,8 @@ fun WatchStatsPage(
 ) {
     val palette = LocalKittyPalette.current
     val stats = remember(history) { computeWatchStats(history) }
+    val context = LocalContext.current
+    val ratings = remember(history) { EpisodeRatings.all(context) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -94,6 +100,9 @@ fun WatchStatsPage(
                 item(key = "year-recap") { YearRecapCard(history, loadEvents) }
             }
             item { StatsGrid(stats) }
+            if (ratings.isNotEmpty()) {
+                item { RatingsCard(ratings) }
+            }
             item { ActivityCard(stats) }
             item { StatusCard(stats) }
             item { GenresCard(stats) }
@@ -441,6 +450,82 @@ private fun RecentCard(recent: List<WatchHistoryEntity>) {
                     entry.listStatus?.lowercase()?.replaceFirstChar { it.titlecase() } ?: "Watching",
                     color = palette.faint,
                     fontSize = 10.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingsCard(ratings: List<SavedEpisodeRating>) {
+    val palette = LocalKittyPalette.current
+    val average = ratings.sumOf { it.stars }.toDouble() / ratings.size
+    val distribution = IntArray(5)
+    ratings.forEach { rating -> distribution[(rating.stars - 1).coerceIn(0, 4)] += 1 }
+    val peak = distribution.max().coerceAtLeast(1)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("EPISODE RATINGS", style = KittyType.label, color = palette.muted)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                String.format(Locale.US, "%.1f", average),
+                color = palette.text,
+                fontWeight = FontWeight.Black,
+                fontSize = 34.sp,
+                letterSpacing = (-1.2).sp,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "★ average",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${ratings.size} rated",
+                color = palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        for (star in 5 downTo 1) {
+            val count = distribution[star - 1]
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "$star★",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.width(30.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(palette.hairline),
+                ) {
+                    if (count > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((count.toFloat() / peak.toFloat()).coerceIn(0.04f, 1f))
+                                .background(palette.accent),
+                        )
+                    }
+                }
+                Text(
+                    "$count",
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .width(34.dp)
+                        .padding(start = 8.dp),
                 )
             }
         }

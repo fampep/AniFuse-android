@@ -33,7 +33,23 @@ object EpisodeRatings {
         }
         edit.apply()
     }
+
+    /** Every saved rating, for the stats card. Unreadable keys are skipped. */
+    fun all(context: Context): List<SavedEpisodeRating> = prefs(context).all.mapNotNull { (key, value) ->
+        val stars = (value as? Int)?.coerceIn(1, 5) ?: return@mapNotNull null
+        val anilistId = key.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+        val episode = key.substringAfter(':', "").toIntOrNull() ?: return@mapNotNull null
+        if (anilistId <= 0 || episode <= 0) return@mapNotNull null
+        SavedEpisodeRating(anilistId, episode, stars)
+    }
 }
+
+/** One device-saved rating, for reporting. */
+data class SavedEpisodeRating(
+    val anilistId: Int,
+    val episode: Int,
+    val stars: Int,
+)
 
 internal fun episodeRatingKey(anilistId: Int, episode: Int): String = "$anilistId:$episode"
 

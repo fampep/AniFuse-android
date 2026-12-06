@@ -2843,6 +2843,7 @@ private fun EpisodeBlock(
                     watchedThrough = watchedThrough,
                     currentProgress = episodeFraction,
                     onPlay = onPlayEpisode,
+                    communityRatings = communityRatings,
                 )
             } else if (episodeView == "grid") {
                 EpisodeNumberGrid(
@@ -2929,6 +2930,7 @@ private fun EpisodeListColumn(
     watchedThrough: Int,
     currentProgress: Float,
     onPlay: (Int) -> Unit,
+    communityRatings: Map<Int, site.anikitty.app.data.account.EpisodeRatingSummary> = emptyMap(),
 ) {
     Column(
         modifier = Modifier.padding(horizontal = KittySpace.md),
@@ -3002,6 +3004,15 @@ private fun EpisodeListColumn(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    communityRatings[slide.number]?.takeIf { it.count > 0 }?.let { rating ->
+                        Text(
+                            "★ " + String.format(Locale.US, "%.1f", rating.average) +
+                                " · " + rating.count,
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    }
                     if (progress > 0f) {
                         Spacer(Modifier.height(5.dp))
                         StageProgressBar(
