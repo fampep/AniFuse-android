@@ -47,6 +47,7 @@ import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /**
  * AniFuse cloud account — Argon2id register/login, sealed vault sync,
@@ -206,7 +207,7 @@ internal fun AniFuseAccountCard(
                                 busy = true
                                 scope.launch {
                                     status = runCatchingCancellable { accountSync.pushAndPull() }
-                                        .getOrElse { it.message ?: "Sync failed" }
+                                        .getOrElse { userFailure(it, "Sync failed") }
                                     busy = false
                                 }
                             }
@@ -321,7 +322,7 @@ internal fun AniFuseAccountCard(
                                         accountSync.pushAndPull()
                                         signedIn = true
                                         null
-                                    }.getOrElse { it.message ?: "Create failed" }
+                                    }.getOrElse { userFailure(it, "Create failed") }
                                     busy = false
                                 }
                             }
@@ -348,7 +349,7 @@ internal fun AniFuseAccountCard(
                                             challenge = it.challengeToken
                                             null
                                         } else {
-                                            it.message ?: "Sign-in failed"
+                                            userFailure(it, "Sign-in failed")
                                         }
                                     }
                                     busy = false

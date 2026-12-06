@@ -51,6 +51,7 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import java.util.concurrent.TimeUnit
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /** Live metrics strip — same pulse as anikitty.moe community block. */
 @Composable
@@ -224,7 +225,7 @@ internal fun LiveChatPanel(
                     }
 
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                        scope.launch { status = t.message ?: "Disconnected" }
+                        scope.launch { status = userFailure(t, "Disconnected") }
                     }
                 },
             )

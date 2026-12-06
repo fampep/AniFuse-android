@@ -66,6 +66,7 @@ import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /**
  * Mandatory AniFuse cloud account gate — no Home / player until signed in.
@@ -143,7 +144,7 @@ internal fun AccountGateScreen(
                     challenge = it.challengeToken
                     null
                 } else {
-                    it.message ?: "Failed"
+                    userFailure(it, "Failed")
                 }
             }
             busy = false

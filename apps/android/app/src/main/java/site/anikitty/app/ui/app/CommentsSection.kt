@@ -83,6 +83,7 @@ import site.anikitty.app.ui.theme.kittyGlassRail
 import java.time.Duration
 import java.time.OffsetDateTime
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /**
  * Title / episode comments — spoiler blur, report, offline queue via [AccountSync].
@@ -295,7 +296,7 @@ internal fun CommentsSection(
                                     roomJoined = true
                                     status = "Joined the ${it.name} room — find it under Rooms"
                                 }.onFailure {
-                                    status = it.message ?: "Could not open the room"
+                                    status = userFailure(it, "Could not open the room")
                                 }
                             }
                         }
@@ -615,7 +616,7 @@ internal fun CommentsSection(
                             api.deleteComment(token, comment.id)
                             comments = comments.filterNot { it.id == comment.id }
                         }.onFailure {
-                            status = it.message ?: "Delete failed"
+                            status = userFailure(it, "Delete failed")
                         }
                     }
                 },

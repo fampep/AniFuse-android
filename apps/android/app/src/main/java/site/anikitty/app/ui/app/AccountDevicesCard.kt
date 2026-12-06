@@ -48,6 +48,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /**
  * Devices & sessions: every phone/TV signed into the AniFuse account, with the
@@ -82,7 +83,7 @@ internal fun AccountDevicesCard(
                 sessions = it
                 note = null
             }
-            .onFailure { note = it.message ?: "Could not load devices" }
+            .onFailure { note = userFailure(it, "Could not load devices") }
         loading = false
     }
 

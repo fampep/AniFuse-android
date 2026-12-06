@@ -92,6 +92,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 import site.anikitty.app.ui.components.KittyErrorState
 import site.anikitty.app.ui.components.KittyEmptyState
 
@@ -562,7 +563,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                             "Download failed for ${build.versionName}",
                                             it,
                                         )
-                                        notice = it.message ?: "Couldn't download that build"
+                                        notice = userFailure(it, "Couldn't download that build")
                                     }
                                     busy = false
                                     progress = -1

@@ -3,6 +3,19 @@
 
 package site.anikitty.app.data
 
+/**
+ * Copy for a failed account or app-server call. A message the server sent (wrong
+ * password, not allowed) is shown as is; a transport failure (no network, timeout,
+ * TLS) becomes plain text instead of "Unable to resolve host api...".
+ */
+fun userFailure(error: Throwable, fallback: String): String {
+    val transport = generateSequence(error) { it.cause }.take(4).firstOrNull {
+        it is java.io.IOException && it !is java.io.FileNotFoundException
+    }
+    if (transport != null) return friendlyFailure(transport.message ?: "network")
+    return error.message?.trim()?.takeIf { it.isNotEmpty() }?.take(160) ?: fallback
+}
+
 /** Short copy for failures the person can act on. */
 fun friendlyFailure(raw: String?): String {
     val msg = raw?.trim().orEmpty()

@@ -77,6 +77,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import site.anikitty.app.data.userFailure
 
 /** The community invite. Shown on the update feed, opened in the browser/app. */
 internal const val ANIFUSE_FLUXER_URL = "https://fluxer.gg/VqHYqMWy"
@@ -150,7 +151,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                     }
                 }
             }.onFailure {
-                notice = it.message ?: "Couldn't download that build"
+                notice = userFailure(it, "Couldn't download that build")
             }
             busy = false
             progress = -1

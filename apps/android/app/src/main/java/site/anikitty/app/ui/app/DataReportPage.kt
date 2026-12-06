@@ -69,6 +69,7 @@ import site.anikitty.app.data.report.importSettingsJson
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /**
  * Data report — one screen that shows everything the app actually stores
@@ -165,7 +166,7 @@ internal fun DataReportSettings(
             note = withContext(Dispatchers.IO) {
                 runCatching {
                     importSettingsJson(context, catalog, apiStore, homeLayout, text)
-                }.getOrElse { "Import failed: ${it.message ?: "unknown error"}" }
+                }.getOrElse { "Import failed: ${userFailure(it, "unknown error")}" }
             }
             tick++
         }
@@ -374,7 +375,7 @@ internal fun DataReportSettings(
                                     "Couldn't build the settings export."
                                 } else {
                                     runCatchingCancellable { sync.saveSetup(JSONObject(payload)) }
-                                        .getOrElse { it.message ?: "Save failed" }
+                                        .getOrElse { userFailure(it, "Save failed") }
                                 }
                             }
                         }
@@ -402,7 +403,7 @@ internal fun DataReportSettings(
                                 } else {
                                     runCatching {
                                         importSettingsJson(context, catalog, apiStore, homeLayout, saved.toString())
-                                    }.getOrElse { it.message ?: "Restore failed" }
+                                    }.getOrElse { userFailure(it, "Restore failed") }
                                 }
                             }
                             tick++

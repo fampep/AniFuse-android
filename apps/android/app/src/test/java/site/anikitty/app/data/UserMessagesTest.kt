@@ -41,4 +41,18 @@ class UserMessagesTest {
         val message = "x".repeat(500)
         assertEquals(160, friendlyFailure(message).length)
     }
+
+    @Test
+    fun accountFailuresKeepServerTextButHideTransportErrors() {
+        assertEquals("Wrong password", userFailure(IllegalStateException("Wrong password"), "Sign-in failed"))
+        assertEquals("Sign-in failed", userFailure(IllegalStateException(""), "Sign-in failed"))
+        assertEquals(
+            "No connection. Check the network and try again.",
+            userFailure(java.net.UnknownHostException("Unable to resolve host \"api.example\""), "Sign-in failed"),
+        )
+        assertEquals(
+            "No connection. Check the network and try again.",
+            userFailure(RuntimeException("wrapped", java.net.SocketTimeoutException("timeout")), "Sign-in failed"),
+        )
+    }
 }

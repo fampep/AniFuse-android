@@ -65,6 +65,7 @@ import site.anikitty.app.data.account.GifDto
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 /**
  * Edit the AniFuse profile on the phone: KLIPY GIF avatar, GIF banner and bio.
@@ -106,7 +107,7 @@ internal fun AccountProfileEditor(
                 accountStore.saveProfile(user)
                 accountSync.adoptProfile(user)
                 "Profile updated."
-            }.getOrElse { it.message ?: "Could not save the profile" }
+            }.getOrElse { userFailure(it, "Could not save the profile") }
             busy = false
         }
     }
@@ -309,7 +310,7 @@ private fun GifPickerDialog(
         scope.launch {
             runCatchingCancellable { accountApi.searchGifs(q, token) }
                 .onSuccess { gifs = it }
-                .onFailure { error = it.message ?: "Could not load GIFs" }
+                .onFailure { error = userFailure(it, "Could not load GIFs") }
             loading = false
         }
     }

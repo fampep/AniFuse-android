@@ -82,6 +82,7 @@ import site.anikitty.app.data.account.otpDigits
 import site.anikitty.app.ui.components.KittySwitch
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 // Two-factor screens: strict black and white on #080808, #292929 hairlines
 // with 6dp corners, white pills. The QR code is drawn on the phone from the
@@ -299,7 +300,7 @@ internal fun TwoFactorLoginDialog(
                 val (token, user) = accountApi.loginTwoFactor(challengeToken, value, backup = backupMode)
                 onSignedIn(token, user)
             }.onFailure {
-                error = it.message ?: "Sign-in failed"
+                error = userFailure(it, "Sign-in failed")
                 code = ""
             }
             busy = false
@@ -448,7 +449,7 @@ internal fun AccountSecurityPage(
                                     scope.launch {
                                         runCatchingCancellable { accountApi.setupTwoFactor(t) }
                                             .onSuccess { setup = it; flow = SecurityFlow.Setup }
-                                            .onFailure { note = it.message ?: "Could not start setup" }
+                                            .onFailure { note = userFailure(it, "Could not start setup") }
                                     }
                                 } else {
                                     flow = SecurityFlow.Disable
@@ -513,7 +514,7 @@ internal fun AccountSecurityPage(
                         scope.launch {
                             runCatchingCancellable { accountApi.confirmTwoFactor(t, code) }
                                 .onSuccess { codes = it; setup = null; flow = SecurityFlow.Backup }
-                                .onFailure { error = it.message ?: "That code did not match"; code = "" }
+                                .onFailure { error = userFailure(it, "That code did not match"); code = "" }
                             busy = false
                         }
                     }
@@ -562,7 +563,7 @@ internal fun AccountSecurityPage(
                                 codes = accountApi.regenerateBackupCodes(t, code)
                                 flow = SecurityFlow.Backup
                             }
-                        }.onFailure { error = it.message ?: "That did not work" }
+                        }.onFailure { error = userFailure(it, "That did not work") }
                         busy = false
                     }
                 }
@@ -592,7 +593,7 @@ internal fun AccountSecurityPage(
                         }.onSuccess {
                             flow = SecurityFlow.Home
                             note = "Password changed. Other devices were signed out."
-                        }.onFailure { error = it.message ?: "Could not change the password" }
+                        }.onFailure { error = userFailure(it, "Could not change the password") }
                         busy = false
                     }
                 }

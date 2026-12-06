@@ -85,6 +85,7 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyMono
 import java.util.concurrent.TimeUnit
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 private enum class ChatState { SignedOut, Connecting, Live, Offline }
 
@@ -556,7 +557,7 @@ internal fun LiveChatPage(
                                     roomId = created.id
                                     inRoom = true
                                 }
-                                .onFailure { statusLine = it.message ?: "Couldn't start the party" }
+                                .onFailure { statusLine = userFailure(it, "Couldn't start the party") }
                         }
                     }
                 },

@@ -37,6 +37,7 @@ import site.anikitty.app.ui.theme.KittyMono
 import java.time.Duration
 import java.time.OffsetDateTime
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.userFailure
 
 private const val PROFILE_PREFS = "anifuse_profile"
 private const val KEY_SHARE_GENRES = "share_genres"
@@ -111,7 +112,7 @@ internal fun ProfileCommunityCard(
                         share = next
                         prefs.edit().putBoolean(KEY_SHARE_GENRES, next).apply()
                         note = if (next) "Genres show on your public profile" else "Genres removed from your profile"
-                    }.onFailure { note = it.message ?: "Could not update" }
+                    }.onFailure { note = userFailure(it, "Could not update") }
                 }
             }
         }
@@ -146,7 +147,7 @@ internal fun ProfileCommunityCard(
                     scope.launch {
                         runCatchingCancellable { accountApi.putProfileSummary(token, null, activityPublic = !isPublic) }
                             .onSuccess { activityPublic = !isPublic }
-                            .onFailure { note = it.message ?: "Could not update" }
+                            .onFailure { note = userFailure(it, "Could not update") }
                     }
                 }
             }
