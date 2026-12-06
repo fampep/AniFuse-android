@@ -67,6 +67,7 @@ class MainActivity : AppCompatActivity() {
         consumePairIntent(intent)
         consumeAccountPairIntent(intent)
         consumeOAuthIntent(intent)
+        consumeMalIntent(intent)
         consumeTitleIntent(intent)
         val app = application as AnikittyApp
         // Optional app lock (Settings → App lock). A fresh start always asks.
@@ -137,7 +138,14 @@ class MainActivity : AppCompatActivity() {
         consumePairIntent(intent)
         consumeAccountPairIntent(intent)
         consumeOAuthIntent(intent)
+        consumeMalIntent(intent)
         consumeTitleIntent(intent)
+    }
+
+    private fun consumeMalIntent(intent: Intent?) {
+        if (!site.anikitty.app.data.mal.MalAccount.matchesCallback(intent)) return
+        intent?.data?.let { site.anikitty.app.data.mal.MalAccount.handleCallback(it) }
+        intent?.data = null
     }
 
     override fun onUserLeaveHint() {

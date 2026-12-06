@@ -160,6 +160,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             onTitleFrontierAdvance = streamServers::forgetLiveTitle,
         )
         SubtitleLibrary.install(this)
+        site.anikitty.app.data.mal.MalAccount.install(this, database.watchHistoryDao(), aniList)
         serverConfig = ServerConfig(this)
         session = SessionStore(this)
         savedPassphrase = SavedPassphraseStore(this)

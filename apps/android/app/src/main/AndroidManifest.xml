@@ -65,6 +65,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="anikitty" android:host="anilist" />
             </intent-filter>
+            <!-- MyAnimeList sign-in (PKCE) returns here; state is checked in MalAccount. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anikitty" android:host="myanimelist" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

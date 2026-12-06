@@ -25,6 +25,7 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.servers.PlayableWarmCache
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
+import site.anikitty.app.data.mal.MalAccount
 import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
@@ -528,6 +529,7 @@ class AniListSync(
      * rows. Returns true when this title left the pending queue.
      */
     suspend fun pushProgress(anilistId: Int, episode: Int, totalEpisodes: Int?): Boolean {
+        MalAccount.pushProgress(anilistId, episode, totalEpisodes)
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0 || episode < 0) return false
         val existing = pendingPushes.get(anilistId)
@@ -561,6 +563,7 @@ class AniListSync(
         episode: Int,
         totalEpisodes: Int? = null,
     ): Boolean {
+        MalAccount.pushStatus(anilistId, status, episode)
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0) return false
         val normalized = status.trim().uppercase()
@@ -589,6 +592,7 @@ class AniListSync(
      * progress or status row without inventing AniList progress.
      */
     suspend fun pushScore(anilistId: Int, score: Int): Boolean {
+        MalAccount.pushScore(anilistId, score)
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0) return false
         val clamped = score.coerceIn(0, 100)
@@ -619,6 +623,7 @@ class AniListSync(
      * pending progress/status/score for this title.
      */
     suspend fun pushDelete(anilistId: Int): Boolean {
+        MalAccount.pushDelete(anilistId)
         if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0) return false
         val existing = pendingPushes.get(anilistId)
