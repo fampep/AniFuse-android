@@ -276,19 +276,32 @@ fun SearchFeed(
     }
 
     fun loadMore() {
-        if (demo || loadingMore || end || titles.isEmpty() || titlesLoading || titlesLight || !online) return
+        if (demo || loadingMore || end || titles.isEmpty() || titlesLoading || !online) return
         val q0 = q
         val f0 = filter
-        val next = page + 1
         moreJob?.cancel()
         moreJob = scope.launch {
             loadingMore = true
             try {
-                val more = engine.titles(q0, f0, next)
-                if (q0 == query.trim() && f0 == filter) {
-                    titles = (titles + more.items).distinctBy { it.id }
-                    page = next
-                    end = more.end || more.items.isEmpty()
+                if (titlesLight) {
+                    // While typing the first page is a light 8-row preview. Before
+                    // paging, replace it with the full page so page numbers line up
+                    // and the suggestion list can keep growing.
+                    val full = engine.titles(q0, f0, 1)
+                    if (q0 == query.trim() && f0 == filter) {
+                        titles = full.items
+                        page = 1
+                        end = full.end
+                        titlesLight = false
+                    }
+                } else {
+                    val next = page + 1
+                    val more = engine.titles(q0, f0, next)
+                    if (q0 == query.trim() && f0 == filter) {
+                        titles = (titles + more.items).distinctBy { it.id }
+                        page = next
+                        end = more.end || more.items.isEmpty()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -478,8 +491,14 @@ fun SearchFeed(
     val shownTitles = rememberTenraiCards(titles, warm = !titlesLoading && !suggesting)
     val searching = !emptyState
     val animeListShown = searching && !suggesting && (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
-    LaunchedEffect(nearEnd, titles.size, animeListShown) {
-        if (nearEnd && animeListShown) loadMore()
+    val scrolling by remember {
+        derivedStateOf { gridState.isScrollInProgress }
+    }
+    LaunchedEffect(nearEnd, titles.size, animeListShown, suggesting, scrolling) {
+        // Grow the suggestion panel on real scrolling only: the full results
+        // grid pages whenever it nears the end, and while typing we wait for a
+        // scroll before upgrading the light preview and loading more pages.
+        if (nearEnd && (animeListShown || (suggesting && scrolling))) loadMore()
     }
     val grid = layout == SearchLayout.GRID && !suggesting && searching &&
         (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
@@ -541,6 +560,7 @@ fun SearchFeed(
                         localHits = localHits.take(4).map { it.anime to it.origin },
                         titles = shownTitles,
                         titlesLoading = titlesLoading,
+                        loadingMore = loadingMore,
                         entities = entities,
                         marks = listMarks,
                         onOpen = ::open,
@@ -678,6 +698,7 @@ private fun LazyGridScope.suggestionItems(
     localHits: List<Pair<AnimeSummary, LocalOrigin>>,
     titles: List<AnimeSummary>,
     titlesLoading: Boolean,
+    loadingMore: Boolean,
     entities: EntityResults,
     marks: Map<Int, String>,
     onOpen: (AnimeSummary) -> Unit,
@@ -694,7 +715,7 @@ private fun LazyGridScope.suggestionItems(
             }
         }
     }
-    val remote = titles.filter { it.id !in localIds }.take(5)
+    val remote = titles.filter { it.id !in localIds }
     if (remote.isNotEmpty() || titlesLoading) {
         sectionLabel("s-titles-h", "Anime")
         if (remote.isEmpty()) {
@@ -702,6 +723,17 @@ private fun LazyGridScope.suggestionItems(
         }
         remote.forEach { anime ->
             full("s-t-${anime.id}") { SearchResultLine(anime, query, marks[anime.id]) { onOpen(anime) } }
+        }
+    }
+    if (loadingMore) {
+        full("s-more") {
+            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                LinearProgressIndicator(
+                    modifier = Modifier.width(96.dp).height(2.dp),
+                    color = KittyMono.White,
+                    trackColor = KittyMono.Line,
+                )
+            }
         }
     }
     if (entities.characters.isNotEmpty()) {

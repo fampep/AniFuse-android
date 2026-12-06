@@ -41,7 +41,7 @@ import site.anikitty.app.data.tenrai.TenraiStudioHit
 internal data class TitlePage(
     val items: List<AnimeSummary>,
     val duplicates: Int,
-    /** Fewer hits than a page: there is no next page. */
+    /** No hits: every page before this one has been fully drained. */
     val end: Boolean,
     /** More sources are still answering; this page may grow. */
     val partial: Boolean = false,
@@ -127,7 +127,10 @@ internal class SearchEngine(private val aniList: AniListClient) {
                 TitlePage(
                     items = merged.items,
                     duplicates = merged.duplicates,
-                    end = ani?.let { it.size < perPage } ?: true,
+                    // AniList can answer with fewer than perPage while later pages
+                    // still exist (adult/region filters). Only an empty page ends
+                    // the run, so scrolling keeps loading instead of capping early.
+                    end = ani?.isEmpty() ?: true,
                     partial = !final,
                     degraded = ani == null || malFailed,
                 ),
