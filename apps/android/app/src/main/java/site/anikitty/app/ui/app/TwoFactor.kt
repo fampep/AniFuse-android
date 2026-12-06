@@ -81,6 +81,7 @@ import site.anikitty.app.data.account.groupSetupKey
 import site.anikitty.app.data.account.otpDigits
 import site.anikitty.app.ui.components.KittySwitch
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
 
@@ -346,7 +347,7 @@ internal fun TwoFactorLoginDialog(
             }
             error?.let {
                 Spacer(Modifier.height(14.dp))
-                Text(it, color = KittyMono.Silver, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text(it, color = KittyMono.Silver, style = KittyType.caption, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.weight(1f))
             WhitePill(
@@ -436,7 +437,7 @@ internal fun AccountSecurityPage(
                                     if (s.enabled) "On, authenticator app" else "Use any authenticator app"
                                 } ?: "Use any authenticator app",
                                 color = KittyMono.Silver,
-                                fontSize = 13.sp,
+                                style = KittyType.caption,
                             )
                         }
                         KittySwitch(
@@ -463,7 +464,7 @@ internal fun AccountSecurityPage(
                     SecurityRow("Password", null) { flow = SecurityFlow.Password }
                     SecurityRow("Devices", null, onOpenDevices)
                 }
-                note?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+                note?.let { Text(it, color = KittyMono.Silver, style = KittyType.caption) }
                 CrashReportsCard()
             }
             SecurityFlow.Setup -> {
@@ -479,7 +480,7 @@ internal fun AccountSecurityPage(
                     Text(
                         "Works with Proton Authenticator, Aegis or any TOTP app.",
                         color = KittyMono.Silver,
-                        fontSize = 14.sp,
+                        style = KittyType.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -493,7 +494,7 @@ internal fun AccountSecurityPage(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Setup key", color = KittyMono.Silver, fontSize = 13.sp)
+                            Text("Setup key", color = KittyMono.Silver, style = KittyType.caption)
                             Text(groupSetupKey(s.secret), color = KittyMono.White, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
                         }
                         Box(
@@ -507,7 +508,7 @@ internal fun AccountSecurityPage(
                         }
                     }
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { OtpBoxes(code, { code = it }) }
-                    error?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+                    error?.let { Text(it, color = KittyMono.Silver, style = KittyType.caption) }
                     WhitePill(if (busy) "Checking…" else "Verify", enabled = code.length == 6 && !busy, modifier = Modifier.fillMaxWidth()) {
                         val t = token ?: return@WhitePill
                         busy = true
@@ -536,11 +537,11 @@ internal fun AccountSecurityPage(
                     if (disabling) "Enter your password and a code from your authenticator app or a backup code."
                     else "Enter a code from your authenticator app. Your old backup codes stop working.",
                     color = KittyMono.Silver,
-                    fontSize = 14.sp,
+                    style = KittyType.bodySmall,
                 )
                 if (disabling) HairlineField(password, { password = it }, "Password", password = true)
                 HairlineField(code, { code = it.take(24) }, "6-digit code or backup code", mono = true)
-                error?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+                error?.let { Text(it, color = KittyMono.Silver, style = KittyType.caption) }
                 WhitePill(
                     when {
                         busy -> "Checking…"
@@ -577,11 +578,11 @@ internal fun AccountSecurityPage(
                 Text(
                     "Changing it signs every other device out. Two-factor stays on.",
                     color = KittyMono.Silver,
-                    fontSize = 14.sp,
+                    style = KittyType.bodySmall,
                 )
                 HairlineField(current, { current = it }, "Current password", password = true)
                 HairlineField(next, { next = it }, "New password (10+ characters)", password = true)
-                error?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+                error?.let { Text(it, color = KittyMono.Silver, style = KittyType.caption) }
                 WhitePill(if (busy) "Saving…" else "Change password", enabled = !busy && current.isNotEmpty() && next.length >= 10, modifier = Modifier.fillMaxWidth()) {
                     val t = token ?: return@WhitePill
                     busy = true
@@ -614,7 +615,7 @@ private fun SecurityRow(title: String, subtitle: String?, onClick: () -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 16.dp),
         ) {
             Text(title, color = KittyMono.White, fontSize = 16.sp)
-            if (subtitle != null) Text(subtitle, color = KittyMono.Silver, fontSize = 13.sp)
+            if (subtitle != null) Text(subtitle, color = KittyMono.Silver, style = KittyType.caption)
         }
     }
 }
@@ -631,7 +632,7 @@ private fun BackupCodesView(context: Context, codes: List<String>, account: Stri
         }.getOrElse { "Could not save the file" }
     }
     SubHeader("Backup codes", onDone)
-    Text("Each code works once. Store them somewhere safe.", color = KittyMono.Silver, fontSize = 14.sp)
+    Text("Each code works once. Store them somewhere safe.", color = KittyMono.Silver, style = KittyType.bodySmall)
     Column(
         Modifier
             .fillMaxWidth()
@@ -656,6 +657,6 @@ private fun BackupCodesView(context: Context, codes: List<String>, account: Stri
             WhitePill("Save", modifier = Modifier.weight(1f).height(44.dp)) { saver.launch("anifuse-backup-codes.txt") }
         }
     }
-    note?.let { Text(it, color = KittyMono.Silver, fontSize = 13.sp) }
+    note?.let { Text(it, color = KittyMono.Silver, style = KittyType.caption) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GreyLink("Done", onDone) }
 }
