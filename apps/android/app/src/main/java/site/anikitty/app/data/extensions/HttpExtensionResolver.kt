@@ -10,6 +10,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.servers.BuiltInSourceMeta
 import site.anikitty.app.data.servers.PlayableSource
 import site.anikitty.app.data.servers.StreamResolver
@@ -55,12 +56,22 @@ class HttpExtensionResolver(
             .put("episode", episode)
             .put("audio", mode)
             .put("titleHint", titleHint)
+            .put(
+                "client",
+                JSONObject()
+                    .put("name", "AniFuse")
+                    .put("version", BuildConfig.VERSION_NAME)
+                    .put("protocol", PROTOCOL)
+                    .put("apiVersion", ExtensionManifest.SUPPORTED_API),
+            )
             .toString()
         val req = Request.Builder()
             .url(manifest.resolveEndpoint())
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
-            .header("User-Agent", "AniFuse-ExtensionClient/1")
+            .header("User-Agent", "AniFuse-ExtensionClient/$PROTOCOL")
+            .header("X-AniFuse-Protocol", PROTOCOL)
+            .header("X-AniFuse-Version", BuildConfig.VERSION_NAME)
             .post(payload.toRequestBody(JSON_MEDIA))
             .build()
         val (code, body) = postOnce(req)
@@ -97,6 +108,7 @@ class HttpExtensionResolver(
         val root = JSONObject(body)
         val arr = root.optJSONArray("sources") ?: JSONArray()
         val out = ArrayList<PlayableSource>()
+        val priorities = HashMap<String, Int>()
         for (i in 0 until arr.length()) {
             val s = arr.getJSONObject(i)
             val url = s.optString("url", "").trim()
@@ -137,11 +149,22 @@ class HttpExtensionResolver(
                     }
                 }
             }
+            // A DRM/encrypted stream cannot play through Media3 here; never
+            // offer it as a normal source.
+            if (s.optBoolean("drm", false) || s.optBoolean("protected", false)) continue
             val fields = BuiltInSourceMeta.fromExtension(
                 quality = s.optString("quality").takeIf { it.isNotBlank() },
                 audio = s.optString("audio").takeIf { it.isNotBlank() },
                 qualityRating = s.optString("qualityRating").takeIf { it.isNotBlank() },
             )
+            val serverName = s.optString("serverName")
+                .ifBlank { s.optString("server") }
+                .trim()
+                .takeIf { it.isNotBlank() }
+            val lang = s.optString("audioLanguage")
+                .ifBlank { s.optString("language") }
+                .trim()
+                .takeIf { it.length in 2..8 && !it.contains(':') }
             out += PlayableSource(
                 url = url,
                 headers = headers,
@@ -157,11 +180,18 @@ class HttpExtensionResolver(
                 // (anigato's proxy, deeznuts.txt, .ico variants, MegaPlay
                 // masters) flag it so playback forces the HLS pipeline.
                 hls = s.optBoolean("hls", false),
+                serverName = serverName,
+                audioLanguage = lang,
             )
+            val priority = s.optInt("priority", 0)
+            if (priority != 0) priorities[url] = priority
         }
         return out
             .distinctBy { it.url }
-            .sortedByDescending { qualityHeight(it.label) }
+            .sortedWith(
+                compareByDescending<PlayableSource> { priorities[it.url] ?: 0 }
+                    .thenByDescending { qualityHeight(it.label) },
+            )
     }
 
     /** 1080p / 720 / HD-style labels so the best listed quality plays first. */
@@ -179,6 +209,8 @@ class HttpExtensionResolver(
     }
 
     private companion object {
+        /** Resolve protocol document version; apiVersion stays 1. */
+        const val PROTOCOL = "1.1"
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }
