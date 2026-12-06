@@ -381,18 +381,18 @@ internal fun HomeFeatured(
                     val watchEp = resumeEp ?: airingEp?.minus(1)?.takeIf { it > 0 }
                     Row(
                         modifier = Modifier
-                            .height(30.dp)
+                            .height(34.dp)
                             .spacePress { onWatch(anime) }
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White)
-                            .padding(horizontal = 11.dp),
+                            .padding(horizontal = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.Black,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
@@ -404,12 +404,12 @@ internal fun HomeFeatured(
                     }
                     Row(
                         modifier = Modifier
-                            .height(30.dp)
+                            .height(34.dp)
                             .spacePress { onAdd(anime) }
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color(0xFF080808).copy(alpha = 0.55f))
                             .border(1.dp, Color(0xFF707070), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
