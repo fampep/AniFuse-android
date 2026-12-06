@@ -218,6 +218,7 @@ import site.anikitty.app.ui.components.stageBackPose
 import site.anikitty.app.ui.components.stageHazeSource
 import site.anikitty.app.ui.components.stagePredictive
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
@@ -2870,16 +2871,19 @@ private fun DockOverlay(
     // glass dock and colliding with its labels.
     Box(modifier = modifier.fillMaxWidth()) {
         val palette = LocalKittyPalette.current
+        // Flat scrim, no gradient: a solid page-black plate with a hairline top edge
+        // keeps fast-scrolling cards from colliding with the dock labels.
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.35f to palette.page.copy(alpha = 0.72f),
-                        1f to palette.page,
-                    ),
-                ),
+                .background(palette.page.copy(alpha = 0.94f)),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .align(Alignment.TopCenter)
+                .background(KittyMono.Hairline),
         )
         Column(
             modifier = Modifier

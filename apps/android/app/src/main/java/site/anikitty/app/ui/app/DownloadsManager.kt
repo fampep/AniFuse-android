@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
@@ -52,9 +53,6 @@ import site.anikitty.app.ui.components.KittySwitch
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
-
-/** Soft red for a failed download's reason, the one warning colour on the page. */
-internal val DownloadFailRed = Color(0xFFE07070)
 
 /** "Auto-delete after watching": removes saved episodes once they are watched. */
 internal object DownloadPrefs {
@@ -273,10 +271,28 @@ internal fun DownloadsManager(
                             } else {
                                 subtitleFor(row)
                             }
+                            if (isFailed) {
+                                // Monochrome failed state: a white alert mark and a plain label,
+                                // not a warning colour. The reason stays in the grey line below.
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "Failed",
+                                        style = KittyType.meta.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                    )
+                                }
+                            }
                             Text(
                                 sub,
                                 style = KittyType.meta,
-                                color = if (isFailed) DownloadFailRed else KittyMono.Silver,
+                                color = KittyMono.Silver,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -308,7 +324,7 @@ internal fun DownloadsManager(
                                 RowCircle(Icons.Outlined.DeleteOutline, "Delete episode ${row.episode}") { onDelete(row) }
                             }
                             DownloadPhase.FAILED.name ->
-                                RowCircle(Icons.Outlined.Refresh, "Retry episode ${row.episode}") { onRetry(row) }
+                                RowCircle(Icons.Outlined.Refresh, "Retry episode ${row.episode}", filled = true) { onRetry(row) }
                             else ->
                                 RowCircle(Icons.Outlined.Close, "Cancel episode ${row.episode}") { onCancel(row) }
                         }
