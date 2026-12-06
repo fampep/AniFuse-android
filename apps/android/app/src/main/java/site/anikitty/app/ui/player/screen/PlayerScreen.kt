@@ -5707,8 +5707,12 @@ fun PlayerScreen(
                     title = title,
                     anilistId = anilistId,
                     finishedEpisode = episode,
-                    nextEpisode = episode + 1,
-                    nextSlide = episodeSlides.firstOrNull { it.number == episode + 1 },
+                    nextEpisode = if (onNextEpisode != null) episode + 1 else 0,
+                    nextSlide = if (onNextEpisode != null) {
+                        episodeSlides.firstOrNull { it.number == episode + 1 }
+                    } else {
+                        null
+                    },
                     art = fallbackArt,
                     secondsLeft = autoplaySecLeft,
                     totalSeconds = AUTOPLAY_COUNTDOWN_SEC,
@@ -5721,6 +5725,8 @@ fun PlayerScreen(
                     onPlayNow = { goNextEpisode() },
                     onStay = { autoplayCancelled = true },
                     onClose = onClose,
+                    accountStore = accountStore,
+                    accountApi = accountApi,
                 )
             } else {
             NextEpisodePrompt(

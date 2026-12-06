@@ -871,6 +871,36 @@ class AccountApi(
         return path
     }
 
+    /** Episode star ratings (1..5) stored on the account, keyed by episode. */
+    suspend fun episodeRatings(token: String, anilistId: Int): Map<Int, Int> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("/v1/ratings?anilist_id=$anilistId", token)
+            val rows = json.optJSONArray("ratings") ?: JSONArray()
+            buildMap {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val episode = row.optInt("episode", 0)
+                    val stars = row.optInt("stars", 0)
+                    if (episode > 0 && stars in 1..5) put(episode, stars)
+                }
+            }
+        }
+
+    /** Stores one episode rating on the account; 0 clears it. */
+    suspend fun putEpisodeRating(
+        token: String,
+        anilistId: Int,
+        episode: Int,
+        stars: Int,
+    ): Boolean = withContext(Dispatchers.IO) {
+        putJson(
+            "/v1/ratings/$anilistId/$episode",
+            JSONObject().put("stars", stars.coerceIn(0, 5)),
+            token,
+        )
+        true
+    }
+
     suspend fun staffGet(token: String, path: String): JSONObject = withContext(Dispatchers.IO) {
         getJson(staffPath(path), token)
     }

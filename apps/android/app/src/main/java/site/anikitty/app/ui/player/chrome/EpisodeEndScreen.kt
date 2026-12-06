@@ -37,10 +37,13 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +71,8 @@ import site.anikitty.app.ui.theme.KittyMono
 /**
  * Full-screen end of episode: the show's art fading into the page, the XP
  * line, an Up next card with a countdown ring, Play now / Stay, and five
- * stars to rate the episode just finished (kept on this device).
+ * stars to rate the episode just finished (synced to the account when signed
+ * in, kept on the device otherwise).
  */
 @Composable
 internal fun EpisodeEndScreen(
@@ -85,11 +89,34 @@ internal fun EpisodeEndScreen(
     onPlayNow: () -> Unit,
     onStay: () -> Unit,
     onClose: () -> Unit,
+    accountStore: site.anikitty.app.data.account.AccountStore? = null,
+    accountApi: site.anikitty.app.data.account.AccountApi? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val signedInToken = accountStore?.sessionToken?.takeIf { it.isNotBlank() }
     var stars by remember(anilistId, finishedEpisode) {
         mutableIntStateOf(EpisodeRatings.get(context, anilistId, finishedEpisode))
+    }
+    // Signed in: the account is the source of truth. A rating made on another
+    // device lands here; a rating made offline is pushed up on the next open.
+    LaunchedEffect(anilistId, finishedEpisode, signedInToken) {
+        val api = accountApi ?: return@LaunchedEffect
+        val token = signedInToken ?: return@LaunchedEffect
+        val local = EpisodeRatings.get(context, anilistId, finishedEpisode)
+        val remote = runCatching { api.episodeRatings(token, anilistId) }.getOrNull()
+            ?: return@LaunchedEffect
+        val server = remote[finishedEpisode] ?: 0
+        when {
+            server > 0 && server != local -> {
+                EpisodeRatings.set(context, anilistId, finishedEpisode, server)
+                stars = server
+            }
+            server == 0 && local > 0 -> {
+                runCatching { api.putEpisodeRating(token, anilistId, finishedEpisode, local) }
+            }
+        }
     }
     Box(
         modifier
@@ -234,6 +261,15 @@ internal fun EpisodeEndScreen(
                                     val next = if (stars == i) 0 else i
                                     stars = next
                                     EpisodeRatings.set(context, anilistId, finishedEpisode, next)
+                                    signedInToken?.let { token ->
+                                        accountApi?.let { api ->
+                                            scope.launch {
+                                                runCatching {
+                                                    api.putEpisodeRating(token, anilistId, finishedEpisode, next)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 .semantics { contentDescription = "Rate $i of 5" },
                             contentAlignment = Alignment.Center,
