@@ -61,7 +61,7 @@ data class AppDataReport(
         appendLine("ACCOUNT")
         appendLine("  AniFuse: ${accountLabel ?: "Not signed in"}")
         if (!accountEmail.isNullOrBlank()) appendLine("  Email: $accountEmail")
-        appendLine("  AniList: ${aniListUser ?: "Not linked"}")
+        appendLine("  MyAnimeList: ${aniListUser ?: "Not connected"}")
         appendLine()
         appendLine("SOURCES")
         appendLine("  Selected: $selectedSource")
@@ -81,7 +81,7 @@ data class AppDataReport(
         appendLine()
         appendLine("LIBRARY")
         appendLine("  Watch history rows: $historyCount")
-        appendLine("  Pending AniList pushes: $pendingPush")
+        appendLine("  Pending MyAnimeList pushes: $pendingPush")
         appendLine("  Pending favourites: $pendingFavourite")
         appendLine("  Saved episodes: $downloadCount")
         appendLine("  Home rows on: $homeRows of $homeRowsTotal")
@@ -113,7 +113,7 @@ data class AppDataReport(
         appendLine("### Account")
         appendLine("- AniFuse: ${accountLabel ?: "Not signed in"}")
         if (!accountEmail.isNullOrBlank()) appendLine("- Email: $accountEmail")
-        appendLine("- AniList: ${aniListUser ?: "Not linked"}")
+        appendLine("- MyAnimeList: ${aniListUser ?: "Not connected"}")
         appendLine()
         appendLine("### Sources")
         appendLine("- Selected: $selectedSource")
@@ -129,7 +129,7 @@ data class AppDataReport(
         appendLine()
         appendLine("### Library")
         appendLine("- Watch history: $historyCount")
-        appendLine("- Pending AniList pushes: $pendingPush")
+        appendLine("- Pending MyAnimeList pushes: $pendingPush")
         appendLine("- Pending favourites: $pendingFavourite")
         appendLine("- Saved episodes: $downloadCount")
         appendLine("- Home rows on: $homeRows of $homeRowsTotal")
@@ -181,7 +181,9 @@ suspend fun collectAppDataReport(
         accountLabel = accountStore?.username?.takeIf { it.isNotBlank() }
             ?: accountStore?.email?.takeIf { it.isNotBlank() },
         accountEmail = accountStore?.email?.takeIf { it.isNotBlank() },
-        aniListUser = aniListAuth.username?.takeIf { it.isNotBlank() && aniListAuth.isLinked },
+        // Field name kept for the report format; it now holds the MyAnimeList user (list sync).
+        aniListUser = site.anikitty.app.data.mal.MalAccount.state.value
+            .takeIf { it.connected }?.let { it.name ?: "Connected" },
         sourcesTotal = (catalog.bundledSiteIds + installed.map { it.id }).toSet().size,
         sourcesEnabled = catalog.resolvers.value.size,
         disabledSources = disabled.map { names[it] ?: it }.sorted(),
@@ -190,7 +192,7 @@ suspend fun collectAppDataReport(
         homeRows = sections.count { it.enabled },
         homeRowsTotal = sections.size,
         historyCount = runCatching { database.watchHistoryDao().count() }.getOrDefault(0),
-        pendingPush = runCatching { database.pendingAniListPushDao().count() }.getOrDefault(0),
+        pendingPush = site.anikitty.app.data.mal.MalAccount.pendingCount.value,
         pendingFavourite = runCatching {
             database.pendingAniListFavouriteDao().count()
         }.getOrDefault(0),

@@ -189,7 +189,7 @@ internal fun HistoryFeed(
         item {
             KittyPageHeader(
                 title = "Library",
-                subtitle = "Favourites, watching, and the rest of your AniList.",
+                subtitle = "Favourites, watching, and the rest of your library.",
                 trailing = if (aniListLinked) {
                     {
                         Button(
@@ -430,9 +430,9 @@ internal fun HistoryFeed(
                 val body = when {
                     searching -> "Try another word, or clear the search."
                     libraryFilter == "favourites" && aniListLinked ->
-                        "Heart a show on AniList and it shows up here."
+                        "Favourites came from AniList, and MyAnimeList has none for apps."
                     libraryFilter == "favourites" ->
-                        "Favourites come from your AniList account."
+                        "Favourites came from AniList, and MyAnimeList has none for apps."
                     else -> "Favourite a show, or set it to Watching, and it lands here."
                 }
                 KittyEmptyState(title = title, body = body)

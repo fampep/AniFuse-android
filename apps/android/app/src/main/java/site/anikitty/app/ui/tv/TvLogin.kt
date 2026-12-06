@@ -81,7 +81,7 @@ fun TvLoginScreen(
             )
             Spacer(Modifier.height(28.dp))
             Text(
-                "Sign in with AniList",
+                "Sign in",
                 color = Color.White,
                 fontSize = row,
                 fontWeight = FontWeight.SemiBold,
@@ -94,7 +94,7 @@ fun TvLoginScreen(
             )
             Spacer(Modifier.height(22.dp))
             TvPill(
-                label = "Sign in with AniList",
+                label = "Sign in",
                 requester = signIn,
                 onClick = {
                     if (!statusMessage.isNullOrBlank()) onClearStatus()
@@ -108,7 +108,7 @@ fun TvLoginScreen(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Sample library. Not your AniList account. Nothing is saved to your lists.",
+                "Sample library. Not your MyAnimeList account. Nothing is saved to your lists.",
                 color = KittyMuted,
                 fontSize = body,
             )

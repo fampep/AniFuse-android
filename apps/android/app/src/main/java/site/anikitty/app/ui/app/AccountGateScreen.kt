@@ -342,8 +342,8 @@ internal fun AccountGateScreen(
             }
             Spacer(Modifier.height(18.dp))
             Text(
-                "Passwords use Argon2id. Vault + linked AniList tokens are AES-GCM sealed on account.anikitty.moe.\n" +
-                    "AniFuse is not affiliated with AniList.",
+                "Passwords use Argon2id. The vault is AES-GCM sealed on account.anikitty.moe.\n" +
+                    "AniFuse is not affiliated with MyAnimeList or AniList.",
                 color = KittyMono.Silver,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,

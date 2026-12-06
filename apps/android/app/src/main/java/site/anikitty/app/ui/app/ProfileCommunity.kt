@@ -118,7 +118,7 @@ internal fun ProfileCommunityCard(
         }
         if (genres.isEmpty()) {
             Text(
-                if (loadGenres == null) "Link AniList to see your genres." else "No genre stats yet.",
+                if (loadGenres == null) "Genre stats need a connected list." else "No genre stats yet.",
                 color = KittyMono.Ash,
                 fontSize = 13.sp,
             )

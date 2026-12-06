@@ -241,7 +241,7 @@ internal fun DataReportSettings(
         report?.let { data ->
             SpaceCard {
                 ReportRow("AniFuse account", data.accountLabel ?: "Not signed in")
-                ReportRow("AniList", data.aniListUser ?: "Not linked")
+                ReportRow("MyAnimeList", data.aniListUser ?: "Not connected")
                 ReportDivider()
                 ReportRow("Selected source", data.selectedSource)
                 ReportRow("Sources enabled", "${data.sourcesEnabled} of ${data.sourcesTotal}")
@@ -252,7 +252,7 @@ internal fun DataReportSettings(
                 ReportDivider()
                 ReportRow("Installed extensions", data.extensions.size.toString())
                 ReportRow("Watch history", "${data.historyCount} titles")
-                ReportRow("Pending AniList pushes", data.pendingPush.toString())
+                ReportRow("Pending MyAnimeList pushes", data.pendingPush.toString())
                 ReportRow("Saved episodes", data.downloadCount.toString())
                 ReportRow("Home rows on", "${data.homeRows} of ${data.homeRowsTotal}")
                 ReportDivider()

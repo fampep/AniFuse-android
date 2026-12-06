@@ -170,7 +170,7 @@ internal fun PlayerWatchBelow(
             onDownload = onDownload,
             onToggleWatched = onToggleWatched,
             share = {
-                val link = "https://anilist.co/anime/$anilistId"
+                val link = site.anikitty.app.ui.app.titleShareLink(anilistId, malId)
                 val text = if (isMovie) "$title — $link" else "$title · Episode $episode — $link"
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"

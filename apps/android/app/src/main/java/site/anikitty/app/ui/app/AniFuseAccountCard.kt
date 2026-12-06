@@ -190,8 +190,7 @@ internal fun AniFuseAccountCard(
                     Text(bio, color = palette.text.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
                 Text(
-                    if (aniListLinked) "AniList linked · vault encrypted at rest"
-                    else "Sign into AniList to link it to this account",
+                    "Vault encrypted at rest · list sync is MyAnimeList",
                     color = palette.muted,
                     fontSize = 12.sp,
                 )
