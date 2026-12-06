@@ -6,9 +6,10 @@ package site.anikitty.app.data.ratings
 import android.content.Context
 
 /**
- * One to five stars per episode, kept on this device only. Nothing is sent
- * anywhere and no XP is claimed for it; the series score on AniList stays the
- * place for a public rating.
+ * One to five stars per episode. Kept on this device as the offline copy and,
+ * when the user is signed in, mirrored to the account (`/v1/ratings`) so it
+ * follows them to another device. No XP is claimed for a rating; the series
+ * score on AniList stays the place for a public rating.
  */
 object EpisodeRatings {
     private const val PREFS = "anifuse_episode_ratings"
