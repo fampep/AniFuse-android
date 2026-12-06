@@ -111,6 +111,24 @@ internal class AnifuseFeedCache(
             .toSet()
     }
 
+    /**
+     * Forget every health mark for [keys] — pulse marks and the remote down
+     * list. Called when a provider comes back on purpose (the user re-enabled
+     * it, or installed a fixed build): it must rejoin the race now instead of
+     * sitting out the [LOCAL_HOLD_MS] pulse or [DOWN_MAX_AGE_MS] down window.
+     */
+    fun clearMarks(keys: Collection<String>) {
+        val drop = keys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        if (drop.isEmpty()) return
+        synchronized(pulseLock) {
+            val marks = (pulseMemory ?: readPulse()).filterNot { it.key in drop }
+            pulseMemory = marks
+            writePulse(marks)
+        }
+        val down = downNames()
+        if (down.any { it in drop }) writeDown(down - drop)
+    }
+
     private fun readPulse(): List<PulseMark> {
         val file = File(root, PULSE_FILE)
         if (!file.isFile) return emptyList()

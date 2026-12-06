@@ -97,6 +97,29 @@ class AnifuseFeedCacheTest {
     }
 
     @Test
+    fun revivingASourceDropsBothPulseAndRemoteDownMarks() {
+        val dir = File.createTempFile("revive", "").apply {
+            delete()
+            mkdirs()
+        }
+        var now = 30_000L
+        val cache = AnifuseFeedCache(dir) { now }
+        cache.writeDown(listOf("Gogo", "AniHosts"))
+        cache.notePulse(listOf("gogo"), ok = false)
+        assertEquals(setOf("gogo"), cache.pulseDownKeys())
+
+        cache.clearMarks(listOf("GoGo"))
+        assertTrue(cache.pulseDownKeys().isEmpty())
+        // Only the revived key leaves the down list; others keep their mark.
+        assertEquals(setOf("anihosts"), cache.downNames())
+        // The cleared pulse mark must not come back from disk either.
+        val again = AnifuseFeedCache(dir) { now }
+        assertTrue(again.pulseDownKeys().isEmpty())
+        assertEquals(setOf("anihosts"), again.downNames())
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun aColdPreferredResolverLosesItsHeadStart() {
         assertEquals(900L, resolveHeadStartMs(anyDown = false, preferredCold = false))
         assertEquals(350L, resolveHeadStartMs(anyDown = true, preferredCold = false))

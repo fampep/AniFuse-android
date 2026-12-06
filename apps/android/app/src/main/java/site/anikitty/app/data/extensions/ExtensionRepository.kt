@@ -33,6 +33,12 @@ class ExtensionRepository(
     context: Context,
     private val dao: ExtensionRecordDao,
     private val stateDao: SourceStateDao,
+    /**
+     * Called when a source deliberately re-enters the race — the user turned it
+     * back on, re-exported the setup, or installed a newer build. Stale
+     * provider-health marks must not keep it sunk after that.
+     */
+    private val onSourceRevived: (id: String, name: String) -> Unit = { _, _ -> },
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -101,13 +107,29 @@ class ExtensionRepository(
         scope.launch {
             stateDao.upsert(SourceStateEntity(id = id, enabled = enabled, updatedAtMs = now()))
         }
+        if (enabled) revive(id)
     }
 
     /** Clears every disable flag so the full failover race is live again. */
     fun enableAll() {
         if (_disabled.value.isEmpty()) return
+        val revived = _installed.value.map { it.id to it.name }
         _disabled.value = emptySet()
         scope.launch { stateDao.enableAll() }
+        revived.forEach { (id, name) -> notifyRevived(id, name) }
+    }
+
+    /**
+     * Drop health marks for [id] so a source the user just switched back on is
+     * not skipped by the race for the length of the pulse / remote-down window.
+     */
+    private fun revive(id: String) {
+        val name = _installed.value.firstOrNull { it.id == id }?.name
+        notifyRevived(id, name ?: id)
+    }
+
+    private fun notifyRevived(id: String, name: String) {
+        runCatching { onSourceRevived(id, name) }
     }
 
     /**
@@ -134,6 +156,8 @@ class ExtensionRepository(
         scope.launch {
             dao.upsert(manifest.toRecord())
         }
+        // Install / update is an explicit act: give the new build a clean slate.
+        notifyRevived(manifest.id, manifest.name)
     }
 
     fun remove(id: String) {
@@ -165,6 +189,9 @@ class ExtensionRepository(
                 stateDao.upsert(SourceStateEntity(id = it, enabled = false, updatedAtMs = now()))
             }
         }
+        // Imported setup is a deliberate reset — every enabled row starts clean.
+        sorted.filterNot { it.id in disabledIds }
+            .forEach { notifyRevived(it.id, it.name) }
     }
 
     /** Installed extensions with their current on/off state, for the report. */

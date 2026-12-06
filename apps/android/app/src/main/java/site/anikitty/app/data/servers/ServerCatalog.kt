@@ -66,6 +66,7 @@ class ServerCatalog(
         context,
         database.extensionRecordDao(),
         database.sourceStateDao(),
+        onSourceRevived = ::reviveProviderHealth,
     )
     val installer = ExtensionInstaller(extensions)
     val storeClient = ExtensionStoreClient()
@@ -744,6 +745,20 @@ class ServerCatalog(
 
     private fun downProviderNames(): Set<String> =
         providerHealth.downNames() + providerHealth.pulseDownKeys()
+
+    /**
+     * A source the user deliberately brought back (toggle on, reinstall, import)
+     * must not inherit yesterday's failure marks: the pulse hold is 90s and the
+     * remote down list runs 30 minutes, so a fixed extension would still lose
+     * the race — or never be tried at all once the parallel window fills.
+     */
+    internal fun reviveProviderHealth(id: String, name: String) {
+        val keys = listOf(id, name)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        if (keys.isEmpty()) return
+        runCatching { providerHealth.clearMarks(keys) }
+    }
 
     /** Soft-block providers that just hard-failed so the next race skips them first. */
     private fun rememberProviderDown(resolver: StreamResolver, message: String?) {
