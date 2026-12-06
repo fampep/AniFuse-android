@@ -5,30 +5,17 @@
 
 package site.anikitty.app.ui.player
 
-import site.anikitty.app.R
 import android.Manifest
 import android.app.Activity
-import android.app.PictureInPictureParams
-import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
 import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import android.util.Rational
 import android.widget.Toast
 import android.graphics.Color as AndroidColor
-import android.graphics.Typeface
 import android.media.AudioManager
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
@@ -40,89 +27,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.animation.core.animate
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Replay
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Forward
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PictureInPicture
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Replay10
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.BrightnessHigh
-import androidx.compose.material.icons.outlined.BrightnessLow
-import androidx.compose.material.icons.outlined.BrightnessMedium
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Equalizer
-import androidx.compose.material.icons.outlined.FormatColorFill
-import androidx.compose.material.icons.outlined.FormatColorText
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.Title
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material.icons.automirrored.outlined.VolumeDown
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.media3.cast.SessionAvailabilityListener
@@ -151,12 +60,10 @@ import site.anikitty.app.cast.castRelayCeilingRank
 import site.anikitty.app.cast.castSelectedChipHeight
 import site.anikitty.app.cast.castShouldPushCaptions
 import site.anikitty.app.cast.castSubtitleApplyArgs
-import site.anikitty.app.cast.castVolumeFromGesture
 import site.anikitty.app.cast.castJoin
 import site.anikitty.app.cast.castSameItem
 import site.anikitty.app.cast.castAdoptQualityChipId
 import site.anikitty.app.cast.castAdoptRenderedHeight
-import site.anikitty.app.cast.castVideoIdForHeight
 import site.anikitty.app.cast.castAttachPositionMs
 import site.anikitty.app.cast.castLiveCommitPositionMs
 import site.anikitty.app.cast.castDisconnectResumeMs
@@ -166,7 +73,6 @@ import site.anikitty.app.cast.CAST_PLAYHEAD_CONFIRM_SLACK_MS
 import site.anikitty.app.cast.castBlanksPhoneSurface
 import site.anikitty.app.cast.castHandoffChromeVisible
 import site.anikitty.app.cast.castPhoneApplyStartMs
-import site.anikitty.app.cast.castPhoneCaptionAttachAllowed
 import site.anikitty.app.cast.castPhoneShouldApplyMedia
 import site.anikitty.app.cast.castPhoneShouldStayQuiet
 import site.anikitty.app.cast.castReceiverNeedsSeek
@@ -195,18 +101,8 @@ import site.anikitty.app.cast.safeSeekTarget
 import site.anikitty.app.cast.seekPlayerCastAware
 import site.anikitty.app.cast.setPlaybackParametersCastAware
 import site.anikitty.app.ui.components.EpisodeSlide
-import site.anikitty.app.ui.theme.KittyDarkPalette
 import site.anikitty.app.ui.theme.KittyHaptics
-import site.anikitty.app.ui.theme.LocalKittyPalette
-import site.anikitty.app.ui.theme.LookState
-import site.anikitty.app.ui.theme.kittyFloatingChrome
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -221,56 +117,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
-import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -279,7 +144,6 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -287,7 +151,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
 import site.anikitty.app.AnikittyApp
 import site.anikitty.app.ui.components.STAGE_EDGE_LEFT
 import site.anikitty.app.ui.components.STAGE_EDGE_RIGHT
@@ -301,14 +164,12 @@ import site.anikitty.app.data.download.EpisodeDownloadEntity
 import site.anikitty.app.data.download.EpisodeDownloads
 import site.anikitty.app.data.download.cacheDataSourceFactory
 import site.anikitty.app.data.download.DownloadPhase
-import site.anikitty.app.data.download.downloadButtonLabel
 import site.anikitty.app.data.download.downloadStatus
 import site.anikitty.app.data.download.downloadYieldOwner
 import site.anikitty.app.data.download.downloadYieldPlayingHost
 import site.anikitty.app.data.download.encodeHeaders
 import site.anikitty.app.data.download.hlsStreamKeys
 import site.anikitty.app.data.download.playbackSavedEpisode
-import site.anikitty.app.data.download.resolvedStripBytes
 import site.anikitty.app.data.download.savedLocalFile
 import site.anikitty.app.data.download.savedMatches
 import site.anikitty.app.data.download.shouldClearLocalPlayingOnLeave
@@ -320,9 +181,6 @@ import site.anikitty.app.data.download.usesHlsCache
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
-import site.anikitty.app.data.servers.GotakuObfDataSource
-import site.anikitty.app.data.servers.FlixUnwrapDataSource
-import site.anikitty.app.data.servers.PlaybackHttp
 import site.anikitty.app.data.servers.PlayableSource
 import site.anikitty.app.data.servers.PlayableWarmCache
 import site.anikitty.app.data.servers.HostHealthProbe
@@ -331,24 +189,15 @@ import site.anikitty.app.data.servers.playableHost
 import site.anikitty.app.data.servers.rankPlayableByHostHealth
 import site.anikitty.app.data.servers.sourcesExcludingHosts
 import site.anikitty.app.data.servers.SegmentShadow
-import site.anikitty.app.data.servers.SegmentStripDataSource
 import site.anikitty.app.data.servers.audioSwitchLabel
 import site.anikitty.app.data.servers.requestedAudioLanguage
-import site.anikitty.app.data.servers.SubtitleTrack
 import site.anikitty.app.data.servers.SubtitleLibrary
-import site.anikitty.app.data.servers.libraryCaptionsOrEmpty
 import site.anikitty.app.data.skip.AniSkipStamp
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.data.skip.chooseSkip
 import site.anikitty.app.data.skip.malIdFromTitleHint
 import site.anikitty.app.data.tmdb.TmdbCatalog
-import site.anikitty.app.ui.theme.KittyInk
-import site.anikitty.app.ui.app.spacePress
-import site.anikitty.app.ui.tv.awaitTvFocus
 import site.anikitty.app.ui.tv.isTelevision
-import site.anikitty.app.ui.theme.PlayerChrome
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -421,7 +270,8 @@ fun PlayerScreen(
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
 ) {
     val context = LocalContext.current
-    var titleLogo by remember(anilistId) { mutableStateOf<String?>(null) }
+    val titleLogoState = remember(anilistId) { mutableStateOf<String?>(null) }
+    var titleLogo by titleLogoState
     LaunchedEffect(anilistId) {
         titleLogo = if (anilistId <= 0) null else withContext(Dispatchers.IO) {
             TmdbCatalog.shared(context).logoFor(anilistId)
@@ -438,14 +288,21 @@ fun PlayerScreen(
         seriesCoverUrl = fallbackArt,
         titleHint = titleHint,
     )
-    var error by remember { mutableStateOf<String?>(null) }
-    var ready by remember { mutableStateOf(false) }
+    val errorState = remember { mutableStateOf<String?>(null) }
+    var error by errorState
+    val readyState = remember { mutableStateOf(false) }
+    var ready by readyState
     var readyLoggedIndex by remember { mutableIntStateOf(-1) }
-    var playing by remember { mutableStateOf(true) }
-    var controlsVisible by remember { mutableStateOf(true) }
-    var chromeFocused by remember { mutableStateOf(false) }
-    var positionMs by remember { mutableLongStateOf(0L) }
-    var durationMs by remember { mutableLongStateOf(0L) }
+    val playingState = remember { mutableStateOf(true) }
+    var playing by playingState
+    val controlsVisibleState = remember { mutableStateOf(true) }
+    var controlsVisible by controlsVisibleState
+    val chromeFocusedState = remember { mutableStateOf(false) }
+    var chromeFocused by chromeFocusedState
+    val positionMsState = remember { mutableLongStateOf(0L) }
+    var positionMs by positionMsState
+    val durationMsState = remember { mutableLongStateOf(0L) }
+    var durationMs by durationMsState
     androidx.compose.runtime.SideEffect {
         if (anilistId > 0) {
             site.anikitty.app.data.pair.PhoneRemoteGate.local = site.anikitty.app.data.pair.RemotePlay(
@@ -460,99 +317,145 @@ fun PlayerScreen(
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { site.anikitty.app.data.pair.PhoneRemoteGate.local = null }
     }
-    var scrubbing by remember { mutableStateOf(false) }
-    var scrubValue by remember { mutableFloatStateOf(0f) }
-    var playAttempt by remember { mutableIntStateOf(0) }
+    val scrubbingState = remember { mutableStateOf(false) }
+    var scrubbing by scrubbingState
+    val scrubValueState = remember { mutableFloatStateOf(0f) }
+    var scrubValue by scrubValueState
+    val playAttemptState = remember { mutableIntStateOf(0) }
+    var playAttempt by playAttemptState
     // Automatic retries once failover is exhausted; reset when playback runs.
-    var autoRetries by remember(episode) { mutableIntStateOf(0) }
-    var retryCountdown by remember { mutableStateOf<Int?>(null) }
+    val autoRetriesState = remember(episode) { mutableIntStateOf(0) }
+    var autoRetries by autoRetriesState
+    val retryCountdownState = remember { mutableStateOf<Int?>(null) }
+    var retryCountdown by retryCountdownState
     // Race-dock health first so SoftReplace / peer walks open on a hot CDN,
     // not resolve-order luck after a dead rung.
-    var playlist by remember(sources) {
+    val playlistState = remember(sources) {
         mutableStateOf(rankPlayableByHostHealth(sources))
     }
-    var sourceIndex by remember(playlist, playAttempt) { mutableIntStateOf(0) }
+    var playlist by playlistState
+    val sourceIndexState = remember(playlist, playAttempt) { mutableIntStateOf(0) }
+    var sourceIndex by sourceIndexState
     /** Hosts that already failed this episode. The next failover skips them. */
-    var deadHosts by remember(anilistId, episode) { mutableStateOf(emptySet<String>()) }
+    val deadHostsState = remember(anilistId, episode) { mutableStateOf(emptySet<String>()) }
+    var deadHosts by deadHostsState
     /** Probed runner-up for this episode. Cleared when it takes over playback. */
-    var shadowList by remember(anilistId, episode) { mutableStateOf<List<PlayableSource>>(emptyList()) }
-    var shadowHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
+    val shadowListState = remember(anilistId, episode) { mutableStateOf<List<PlayableSource>>(emptyList()) }
+    var shadowList by shadowListState
+    val shadowHostState = remember(anilistId, episode) { mutableStateOf<String?>(null) }
+    var shadowHost by shadowHostState
     var shadowAt by remember(anilistId, episode) { mutableLongStateOf(0L) }
     var shadowArmedHost by remember(anilistId, episode) { mutableStateOf<String?>(null) }
-    var refreshingSources by remember(anilistId, episode) { mutableStateOf(false) }
-    var settleAfterResolve by remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
-    var recoveryNote by remember(anilistId, episode) { mutableStateOf<String?>(null) }
-    var failoverGlass by remember(anilistId, episode) { mutableStateOf<PlayerFailoverGlassState?>(null) }
-    var retriedSource by remember(sourceIndex, playlist) { mutableStateOf(false) }
+    val refreshingSourcesState = remember(anilistId, episode) { mutableStateOf(false) }
+    var refreshingSources by refreshingSourcesState
+    val settleAfterResolveState = remember(anilistId, episode, playAttempt) { mutableStateOf(false) }
+    var settleAfterResolve by settleAfterResolveState
+    val recoveryNoteState = remember(anilistId, episode) { mutableStateOf<String?>(null) }
+    var recoveryNote by recoveryNoteState
+    val failoverGlassState = remember(anilistId, episode) { mutableStateOf<PlayerFailoverGlassState?>(null) }
+    var failoverGlass by failoverGlassState
+    val retriedSourceState = remember(sourceIndex, playlist) { mutableStateOf(false) }
+    var retriedSource by retriedSourceState
     /** One offline hold retry — separate from [retriedSource] so RetrySame cannot spend it. */
-    var offlineRetried by remember(anilistId, episode, sourceIndex) { mutableStateOf(false) }
-    var skipTimes by remember { mutableStateOf(SkipTimes()) }
-    var didSeekStart by remember { mutableStateOf(false) }
-    var resumeAtMs by remember { mutableLongStateOf(startPositionMs) }
+    val offlineRetriedState = remember(anilistId, episode, sourceIndex) { mutableStateOf(false) }
+    var offlineRetried by offlineRetriedState
+    val skipTimesState = remember { mutableStateOf(SkipTimes()) }
+    var skipTimes by skipTimesState
+    val didSeekStartState = remember { mutableStateOf(false) }
+    var didSeekStart by didSeekStartState
+    val resumeAtMsState = remember { mutableLongStateOf(startPositionMs) }
+    var resumeAtMs by resumeAtMsState
     /** True until the first successful resume seek or a user quality pick. */
-    var allowHistoryFallback by remember { mutableStateOf(true) }
-    var panel by remember { mutableStateOf(PlayerMenuPage.None) }
+    val allowHistoryFallbackState = remember { mutableStateOf(true) }
+    var allowHistoryFallback by allowHistoryFallbackState
+    val panelState = remember { mutableStateOf(PlayerMenuPage.None) }
+    var panel by panelState
     /** When true, Quality sheet leads with Sources (opened from the Source chip). */
-    var sourcePanelFocus by remember { mutableStateOf(false) }
+    val sourcePanelFocusState = remember { mutableStateOf(false) }
+    var sourcePanelFocus by sourcePanelFocusState
     LaunchedEffect(panel) {
         if (panel != PlayerMenuPage.Quality) sourcePanelFocus = false
     }
-    var episodeJumpFocus by remember { mutableStateOf(false) }
+    val episodeJumpFocusState = remember { mutableStateOf(false) }
+    var episodeJumpFocus by episodeJumpFocusState
     var immersive by remember { mutableStateOf(true) }
-    var resizeMode by remember {
+    val resizeModeState = remember {
         mutableIntStateOf(
             context.getSharedPreferences("anikitty_player", 0)
                 .getInt("resize_mode", AspectRatioFrameLayout.RESIZE_MODE_FIT),
         )
     }
-    var subStyle by remember {
+    var resizeMode by resizeModeState
+    val subStyleState = remember {
         mutableStateOf(
             loadSubStyle(context.getSharedPreferences("anikitty_player", 0)),
         )
     }
-    var subsEnabled by remember { mutableStateOf(true) }
-    var selectedTextId by remember { mutableStateOf("auto") }
-    var textOptions by remember { mutableStateOf<List<TextOption>>(emptyList()) }
-    var selectedVideoId by remember { mutableStateOf("auto") }
-    var renderedHeight by remember { mutableIntStateOf(0) }
-    var videoOptions by remember { mutableStateOf<List<VideoOption>>(emptyList()) }
-    var selectedAudioId by remember { mutableStateOf("auto") }
-    var audioOptions by remember { mutableStateOf<List<AudioOption>>(emptyList()) }
-    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    var subStyle by subStyleState
+    val subsEnabledState = remember { mutableStateOf(true) }
+    var subsEnabled by subsEnabledState
+    val selectedTextIdState = remember { mutableStateOf("auto") }
+    var selectedTextId by selectedTextIdState
+    val textOptionsState = remember { mutableStateOf<List<TextOption>>(emptyList()) }
+    var textOptions by textOptionsState
+    val selectedVideoIdState = remember { mutableStateOf("auto") }
+    var selectedVideoId by selectedVideoIdState
+    val renderedHeightState = remember { mutableIntStateOf(0) }
+    var renderedHeight by renderedHeightState
+    val videoOptionsState = remember { mutableStateOf<List<VideoOption>>(emptyList()) }
+    var videoOptions by videoOptionsState
+    val selectedAudioIdState = remember { mutableStateOf("auto") }
+    var selectedAudioId by selectedAudioIdState
+    val audioOptionsState = remember { mutableStateOf<List<AudioOption>>(emptyList()) }
+    var audioOptions by audioOptionsState
+    val playerViewRefState = remember { mutableStateOf<PlayerView?>(null) }
+    var playerViewRef by playerViewRefState
     val playerPrefs = remember { context.getSharedPreferences("anikitty_player", 0) }
     /** Double-tap and seek-button step; Settings → Playback writes the seconds. */
     val seekStepMs = remember(playerPrefs) {
         playerPrefs.getInt("seek_step_seconds", 10).coerceIn(5, 30) * 1000
     }
     /** Skip intros, outros, and previews automatically once their marker is active. */
-    var autoSkip by remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
+    val autoSkipState = remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
+    var autoSkip by autoSkipState
     /** Credits / preview auto-skip; follows the intro switch until set on its own. */
-    var autoSkipCredits by remember {
+    val autoSkipCreditsState = remember {
         mutableStateOf(playerPrefs.getBoolean("auto_skip_credits", playerPrefs.getBoolean("auto_skip", false)))
     }
+    var autoSkipCredits by autoSkipCreditsState
     /** One-time hint explaining the seek/volume/brightness touch gestures. */
     val gestureHintEligible = !isTelevision()
-    var showGestureHint by remember {
+    val showGestureHintState = remember {
         mutableStateOf(gestureHintEligible && !playerPrefs.getBoolean("gesture_hint_seen", false))
     }
+    var showGestureHint by showGestureHintState
     var unlockCoachShown by remember { mutableStateOf(false) }
     var wasControlsLocked by remember { mutableStateOf(false) }
-    var playbackSpeed by remember {
+    val playbackSpeedState = remember {
         mutableFloatStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX))
     }
-    var volumeBoost by remember {
+    var playbackSpeed by playbackSpeedState
+    val volumeBoostState = remember {
         mutableIntStateOf(playerPrefs.getInt("volume_boost", 0).coerceIn(0, 3))
     }
+    var volumeBoost by volumeBoostState
     val loudnessHold = remember { LoudnessHold() }
-    var autoNext by remember { mutableStateOf(playerPrefs.getBoolean("auto_next", true)) }
-    var holdBoost by remember { mutableStateOf(false) }
+    val autoNextState = remember { mutableStateOf(playerPrefs.getBoolean("auto_next", true)) }
+    var autoNext by autoNextState
+    val holdBoostState = remember { mutableStateOf(false) }
+    var holdBoost by holdBoostState
     /** A center hold already used this gesture, so the play disc must not toggle on release. */
-    var swallowCenterClick by remember { mutableStateOf(false) }
+    val swallowCenterClickState = remember { mutableStateOf(false) }
+    var swallowCenterClick by swallowCenterClickState
     /** Short "Zoomed to fill" / "Fit to screen" note after a pinch. */
-    var zoomNote by remember { mutableStateOf<String?>(null) }
-    var gestureHud by remember { mutableStateOf<GestureHud?>(null) }
-    var gestureDragging by remember { mutableStateOf(false) }
-    var controlsLocked by remember { mutableStateOf(false) }
+    val zoomNoteState = remember { mutableStateOf<String?>(null) }
+    var zoomNote by zoomNoteState
+    val gestureHudState = remember { mutableStateOf<GestureHud?>(null) }
+    var gestureHud by gestureHudState
+    val gestureDraggingState = remember { mutableStateOf(false) }
+    var gestureDragging by gestureDraggingState
+    val controlsLockedState = remember { mutableStateOf(false) }
+    var controlsLocked by controlsLockedState
     LaunchedEffect(controlsLocked) {
         if (wasControlsLocked && !controlsLocked && gestureHintEligible && !unlockCoachShown) {
             showGestureHint = true
@@ -568,24 +471,31 @@ fun PlayerScreen(
         }
     }
     /** Signed seek HUD total — stacks on rapid double-taps (e.g. +20s). */
-    var seekFlashMs by remember { mutableLongStateOf(0L) }
-    var buffering by remember { mutableStateOf(false) }
-    var isCasting by remember { mutableStateOf(false) }
-    var castHint by remember { mutableStateOf<String?>(null) }
+    val seekFlashMsState = remember { mutableLongStateOf(0L) }
+    var seekFlashMs by seekFlashMsState
+    val bufferingState = remember { mutableStateOf(false) }
+    var buffering by bufferingState
+    val isCastingState = remember { mutableStateOf(false) }
+    var isCasting by isCastingState
+    val castHintState = remember { mutableStateOf<String?>(null) }
+    var castHint by castHintState
     /** The current source exposes no audio track at all — offer a source switch. */
-    var noAudioNotice by remember { mutableStateOf(false) }
+    val noAudioNoticeState = remember { mutableStateOf(false) }
+    var noAudioNotice by noAudioNoticeState
     /**
      * System media volume. A live TV with a working track can still be silent
      * because the phone's media stream is at zero; surface that instead of
      * letting it look like another provider bug.
      */
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
-    var mediaVolume by remember {
+    val mediaVolumeState = remember {
         mutableIntStateOf(audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
     }
-    var mediaVolumeMax by remember {
+    var mediaVolume by mediaVolumeState
+    val mediaVolumeMaxState = remember {
         mutableIntStateOf(audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 1)
     }
+    var mediaVolumeMax by mediaVolumeMaxState
     LaunchedEffect(audioManager) {
         while (true) {
             audioManager?.let { am ->
@@ -596,9 +506,11 @@ fun PlayerScreen(
         }
     }
     /** A Chromecast is up, but the episode stream was not ready to load yet. */
-    var castPending by remember { mutableStateOf(false) }
+    val castPendingState = remember { mutableStateOf(false) }
+    var castPending by castPendingState
     /** Upstream playlist peek finished while Cast was still Connecting. */
-    var castWarmReady by remember { mutableStateOf(false) }
+    val castWarmReadyState = remember { mutableStateOf(false) }
+    var castWarmReady by castWarmReadyState
     /** The current session already loaded this source, so a later callback does not restart it. */
     var castAttachStarted by remember { mutableStateOf(false) }
     val castSession = rememberPlayerCastHelperSession(
@@ -622,12 +534,16 @@ fun PlayerScreen(
     /** One automatic re-load per episode: the first cast attempt often races the receiver. */
     var castLoadRetry by remember { mutableIntStateOf(0) }
     /** Wall clock of the last Cast seek — suppresses trickle during seek rebuffer. */
-    var castSeekArmedAt by remember { mutableLongStateOf(0L) }
-    var phoneSeekArmedAt by remember { mutableLongStateOf(0L) }
+    val castSeekArmedAtState = remember { mutableLongStateOf(0L) }
+    var castSeekArmedAt by castSeekArmedAtState
+    val phoneSeekArmedAtState = remember { mutableLongStateOf(0L) }
+    var phoneSeekArmedAt by phoneSeekArmedAtState
     /** Age of the active phone trickle-stall window; −1 when idle or seek grace. */
-    var phoneTrickleStallAgeMs by remember { mutableLongStateOf(-1L) }
+    val phoneTrickleStallAgeMsState = remember { mutableLongStateOf(-1L) }
+    var phoneTrickleStallAgeMs by phoneTrickleStallAgeMsState
     /** Cast trickle-stall age for glass budget; cleared on cast seek grace / pending. */
-    var castTrickleStallAgeMs by remember { mutableLongStateOf(-1L) }
+    val castTrickleStallAgeMsState = remember { mutableLongStateOf(-1L) }
+    var castTrickleStallAgeMs by castTrickleStallAgeMsState
     /** The receiver client never appeared. Further retries stay off and the phone plays. */
     var castClientGaveUp by remember { mutableStateOf(false) }
     /**
@@ -649,20 +565,28 @@ fun PlayerScreen(
     /** Bumped each loadOntoCast so a stale warm+load cannot overwrite a newer playhead. */
     val castLoadOntoGen = remember { AtomicInteger(0) }
     // Next-episode UX: soft offer near the end, then 10s autoplay once ended.
-    var nearEndDismissed by remember(episode) { mutableStateOf(false) }
-    var playbackEnded by remember(episode) { mutableStateOf(false) }
-    var autoplayCancelled by remember(episode) { mutableStateOf(false) }
-    var autoplaySecLeft by remember(episode) { mutableIntStateOf(AUTOPLAY_COUNTDOWN_SEC) }
-    var nextTriggered by remember(episode) { mutableStateOf(false) }
+    val nearEndDismissedState = remember(episode) { mutableStateOf(false) }
+    var nearEndDismissed by nearEndDismissedState
+    val playbackEndedState = remember(episode) { mutableStateOf(false) }
+    var playbackEnded by playbackEndedState
+    val autoplayCancelledState = remember(episode) { mutableStateOf(false) }
+    var autoplayCancelled by autoplayCancelledState
+    val autoplaySecLeftState = remember(episode) { mutableIntStateOf(AUTOPLAY_COUNTDOWN_SEC) }
+    var autoplaySecLeft by autoplaySecLeftState
+    val nextTriggeredState = remember(episode) { mutableStateOf(false) }
+    var nextTriggered by nextTriggeredState
     /** 0 off, positive minutes, -1 pause when this episode ends. */
-    var sleepChoice by remember { mutableIntStateOf(0) }
+    val sleepChoiceState = remember { mutableIntStateOf(0) }
+    var sleepChoice by sleepChoiceState
     var sleepArmedAt by remember { mutableLongStateOf(0L) }
     var sleepTick by remember { mutableIntStateOf(0) }
-    var sleepNote by remember { mutableStateOf<String?>(null) }
+    val sleepNoteState = remember { mutableStateOf<String?>(null) }
+    var sleepNote by sleepNoteState
 
     val source = playlist.getOrNull(sourceIndex)
     /** Bumps so Sources LEAD/HOT/DOWN recompose when probe samples land. */
-    var hostHealthTick by remember { mutableIntStateOf(0) }
+    val hostHealthTickState = remember { mutableIntStateOf(0) }
+    var hostHealthTick by hostHealthTickState
     val latestPlaylist by rememberUpdatedState(playlist)
     val latestShadowHost by rememberUpdatedState(shadowHost)
     val latestShadowAt by rememberUpdatedState(shadowAt)
@@ -845,8 +769,10 @@ fun PlayerScreen(
         if (television && panel != PlayerMenuPage.None) MenuFocusGate() else null
     }
     /** Inline video chrome. A tap reveals it; playing hides it again. */
-    var stageChrome by remember(episode) { mutableStateOf(!television) }
-    var showAudioSwitch by remember { mutableStateOf(false) }
+    val stageChromeState = remember(episode) { mutableStateOf(!television) }
+    var stageChrome by stageChromeState
+    val showAudioSwitchState = remember { mutableStateOf(false) }
+    var showAudioSwitch by showAudioSwitchState
     LaunchedEffect(audio, source?.audioLanguage) {
         if (audioSwitchLabel(audio, source?.audioLanguage) == null) {
             showAudioSwitch = false
@@ -856,14 +782,17 @@ fun PlayerScreen(
         delay(12_000)
         showAudioSwitch = false
     }
-    var stagePoke by remember { mutableIntStateOf(0) }
+    val stagePokeState = remember { mutableIntStateOf(0) }
+    var stagePoke by stagePokeState
     LaunchedEffect(stageChrome, playing, theater, scrubbing, stagePoke) {
         if (!stageChrome || !playing || theater || scrubbing) return@LaunchedEffect
         delay(2_800)
         stageChrome = false
     }
-    var muted by remember { mutableStateOf(false) }
-    var volumeHintDismissed by remember { mutableStateOf(false) }
+    val mutedState = remember { mutableStateOf(false) }
+    var muted by mutedState
+    val volumeHintDismissedState = remember { mutableStateOf(false) }
+    var volumeHintDismissed by volumeHintDismissedState
     LaunchedEffect(source?.url, episode) { volumeHintDismissed = false }
     /** Media stream at zero while video runs: the track is fine, the phone is not. */
     val mediaVolumeSilent = !isCasting && mediaVolume == 0
@@ -878,7 +807,8 @@ fun PlayerScreen(
     }
 
     val backBridge = remember { StageBackBridge() }
-    var playerBackPose by remember { mutableStateOf(StageBackPose.Rest) }
+    val playerBackPoseState = remember { mutableStateOf(StageBackPose.Rest) }
+    var playerBackPose by playerBackPoseState
     backBridge.slide = panel == PlayerMenuPage.None && !theater
     backBridge.reduced = prefersReducedMotion()
     backBridge.onPose = { playerBackPose = it }
@@ -1037,7 +967,8 @@ fun PlayerScreen(
     val shadowPrefetcher = remember(anilistId, episode) {
         ShadowStandbyPrefetcher(context.applicationContext)
     }
-    var shadowPrefetchHot by remember(anilistId, episode) { mutableStateOf(false) }
+    val shadowPrefetchHotState = remember(anilistId, episode) { mutableStateOf(false) }
+    var shadowPrefetchHot by shadowPrefetchHotState
     DisposableEffect(shadowPrefetcher) {
         onDispose { shadowPrefetcher.release() }
     }
@@ -1382,9 +1313,11 @@ fun PlayerScreen(
         if (wasSuppressed != isCasting) PlaybackSessions.refresh()
     }
 
-    var nearEndOffer by remember { mutableStateOf(false) }
+    val nearEndOfferState = remember { mutableStateOf(false) }
+    var nearEndOffer by nearEndOfferState
     var shownSkip by remember { mutableStateOf<Pair<String, site.anikitty.app.data.skip.SkipInterval>?>(null) }
-    var shelfMinutes by remember { mutableIntStateOf(-1) }
+    val shelfMinutesState = remember { mutableIntStateOf(-1) }
+    var shelfMinutes by shelfMinutesState
     var warmedNext by remember(anilistId, episode) { mutableStateOf(false) }
     var captionsWarmedNext by remember(anilistId, episode) { mutableStateOf(false) }
     var creditsArmed by remember(anilistId, episode) { mutableStateOf(false) }
@@ -4375,9 +4308,10 @@ fun PlayerScreen(
         castBlocks = castBlocks,
         playWhenReady = player?.playWhenReady == true,
     )
-    var inPip by remember {
+    val inPipState = remember {
         mutableStateOf(activity?.isInPictureInPictureMode == true)
     }
+    var inPip by inPipState
     LaunchedEffect(inPip, subStyle, playerViewRef) {
         applyCaptionStyle(
             playerViewRef,
@@ -4453,2251 +4387,167 @@ fun PlayerScreen(
         )
     }
 
-    // Menu side effects live in a bundle so the sheet can move out of this file.
-    val menuActions = PlayerMenuActions(
-        openPage = { panel = it },
-        close = { panel = PlayerMenuPage.None },
-        lockControls = {
-            controlsLocked = true
-            panel = PlayerMenuPage.None
-            controlsVisible = false
-        },
-        screenshot = {
-            panel = PlayerMenuPage.None
-            capturePlayerFrame(context, playerViewRef)
-        },
-        enterPip = { enterPip() },
-        nextEpisode = {
-            panel = PlayerMenuPage.None
-            goNextEpisode()
-        },
-        openEpisodes = {
-            episodeJumpFocus = false
-            panel = PlayerMenuPage.Episodes
-        },
-        report = PlayerMenuActions.reportAction(context, onReport, title, episode),
-    )
-
-    @Composable
-    fun PanelContents() {
-        val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 840
-        when (panel) {
-            PlayerMenuPage.None -> Unit
-            PlayerMenuPage.Root -> PlayerSettingsRoot(
-                compact = compact,
-                playbackSpeed = playbackSpeed,
-                sourcesValue = source?.serverName?.takeIf { it.isNotBlank() }
-                    ?: source?.label?.takeIf { it.isNotBlank() }
-                    ?: if (playlist.isNotEmpty()) {
-                        "Source ${sourceIndex + 1} of ${playlist.size}"
-                    } else {
-                        "None"
-                    },
-                qualityLabel = qualityLabel,
-                audioValue = audioOptions.firstOrNull { it.id == selectedAudioId }?.label
-                    ?: audioOptions.firstOrNull { it.selectedByPlayer }?.label
-                    ?: if (audio == "dub") "Dub" else "Sub",
-                volumeBoost = volumeBoost,
-                autoSkip = autoSkip,
-                autoSkipCredits = autoSkipCredits,
-                autoNext = autoNext,
-                subLabel = subLabel,
-                showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
-                episode = episode,
-                showNext = onNextEpisode != null && episode < totalEpisodes,
-                resizeMode = resizeMode,
-                sleepChoice = sleepChoice,
-                playbackEnded = playbackEnded,
-                castBlocks = castBlocks,
-                menuActions = menuActions,
-                onAutoSkip = { value ->
-                    autoSkip = value
-                    playerPrefs.edit().putBoolean("auto_skip", value).apply()
-                },
-                onAutoSkipCredits = { value ->
-                    autoSkipCredits = value
-                    playerPrefs.edit().putBoolean("auto_skip_credits", value).apply()
-                },
-                onAutoNext = { value ->
-                    autoNext = value
-                    playerPrefs.edit().putBoolean("auto_next", value).apply()
-                },
-                onOpenSources = {
-                    sourcePanelFocus = true
-                    panel = PlayerMenuPage.Quality
-                },
-                onOpenQuality = {
-                    sourcePanelFocus = false
-                    panel = PlayerMenuPage.Quality
-                },
-            )
-            PlayerMenuPage.Speed -> PlayerSpeedPage(
-                playbackSpeed = playbackSpeed,
-                resizeMode = resizeMode,
-                onSpeed = { playbackSpeed = it },
-                onResize = { resizeMode = it },
-            )
-            PlayerMenuPage.Quality -> {
-                val resolutions = stickyGlassResolutions(
-                    options = videoOptions,
-                    selectedId = selectedVideoId,
-                    casting = isCasting,
-                    theaterFallback = castTheaterVideoOptions(),
-                )
-                val resolutionBlock = @Composable {
-                    PlayerMenuSectionLabel(
-                        if (isCasting) "Resolution · TV lock" else "Resolution",
-                    )
-                    GlassResolutionChipRow(
-                        options = resolutions.map { opt ->
-                            val raw = if (isCasting && opt.id != "auto") {
-                                "${opt.label} · Cast"
-                            } else {
-                                opt.label
-                            }
-                            // Selected Auto shows live ABR rung (Auto · 1080p)
-                            // so the sheet matches the theater dock mid-episode.
-                            opt.id to glassResolutionOptionLabel(
-                                id = opt.id,
-                                rawLabel = raw,
-                                selectedId = selectedVideoId,
-                                renderedHeight = renderedHeight,
-                            )
-                        },
-                        selectedId = selectedVideoId,
-                        onSelect = { selectedVideoId = it },
-                    )
-                }
-                val sourcesBlock = @Composable {
-                    if (playlist.isNotEmpty()) {
-                        val playlistHosts = glassSourceProbeHosts(
-                            urls = playlist.map { it.url },
-                            extraHost = shadowHost,
-                        )
-                        PlayerMenuSectionLabel(
-                            glassSourcesSectionLabel(
-                                playlistHostCount = playlistHosts.size,
-                                affinityWarm = affinitySeedHosts().isNotEmpty(),
-                            ),
-                        )
-                        // Playing row stays LEAD on top; mirrors race-dock by live score.
-                        val sourceRows = remember(playlist, sourceIndex, hostHealthTick) {
-                            glassSourceRowsOrdered(
-                                count = playlist.size,
-                                playingIndex = sourceIndex,
-                            ) { index ->
-                                PlaybackHostHealth.score(playableHost(playlist[index].url))
-                            }
-                        }
-                        sourceRows.forEach { index ->
-                            // Key by playlist index — not visual slot — so live
-                            // race-dock reorders keep TV focus on the same mirror.
-                            key(glassSourceRowKey(index)) {
-                                val src = playlist[index]
-                                val host = playableHost(src.url)
-                                val rtt = PlaybackHostHealth.latencyMs(host)
-                                val score = PlaybackHostHealth.score(host)
-                                GlassSourceCard(
-                                    title = src.label.ifBlank {
-                                        src.serverName?.takeIf { it.isNotBlank() } ?: "Source ${index + 1}"
-                                    },
-                                    meta = glassSourceMetaLine(
-                                        serverName = src.serverName,
-                                        quality = src.quality,
-                                        audio = src.audio,
-                                        subtitleFallback = src.subtitles.joinToString(", ") { it.label }
-                                            .takeIf { src.subtitles.isNotEmpty() },
-                                    ),
-                                    rttLabel = glassSourcePulseLabel(
-                                        selected = index == sourceIndex,
-                                        latencyMs = rtt,
-                                        score = score,
-                                        cold = score < 0,
-                                    ) ?: glassSourceRttLabel(rtt),
-                                    selected = index == sourceIndex,
-                                    onClick = { pickQuality(index) },
-                                )
-                            }
-                        }
-                        // Armed shadow — visible failover, not a silent swap.
-                        if (shadowReadyNow() && shadowList.isNotEmpty()) {
-                            val standby = shadowList.first()
-                            val standbyRtt = PlaybackHostHealth.latencyMs(shadowHost.orEmpty())
-                            GlassSourceCard(
-                                title = standby.label.ifBlank {
-                                    standby.serverName?.takeIf { it.isNotBlank() } ?: "Standby"
-                                },
-                                meta = glassShadowStandbyMeta(
-                                    serverName = standby.serverName,
-                                    quality = standby.quality,
-                                    audio = standby.audio,
-                                    prefetchHot = shadowPrefetchHot,
-                                ),
-                                rttLabel = glassShadowStandbyPrefetchLabel(
-                                    standbyRtt,
-                                    prefetchHot = shadowPrefetchHot,
-                                ),
-                                selected = false,
-                                onClick = {
-                                    // Same resume policy as pickQuality — not stale positionMs.
-                                    swapToShadow(
-                                        glassStandbyResumeMs(
-                                            playerPositionMs = activePlayer?.currentPosition,
-                                            playheadMs = playhead.ms,
-                                        ),
-                                    )
-                                    panel = PlayerMenuPage.None
-                                },
-                            )
-                        }
-                    }
-                }
-                // Source chip lands on CDN picks first; Quality chip keeps resolution first.
-                if (sourcePanelFocus) {
-                    sourcesBlock()
-                    resolutionBlock()
-                } else {
-                    resolutionBlock()
-                    sourcesBlock()
-                }
-            }
-            PlayerMenuPage.Subs -> {
-                if (onPickAudio != null) {
-                    PlayerMenuSectionLabel("Audio")
-                    GlassResolutionChipRow(
-                        options = listOf("sub" to "Sub", "dub" to "Dub"),
-                        selectedId = glassAudioModeSelectedId(audio),
-                        onSelect = { id ->
-                            selectedAudioId = "auto"
-                            onPickAudio.invoke(id)
-                        },
-                    )
-                }
-                PlayerMenuSectionLabel("Subtitles")
-                val catalogEntries = remember(librarySubtitles, textOptions, playlist, sourceIndex) {
-                    val providerPairs = playlist.mapIndexed { index, src ->
-                        val name = src.serverName?.takeIf { it.isNotBlank() }
-                            ?: src.label.takeIf { it.isNotBlank() }
-                            ?: "source-$index"
-                        name to src.subtitles
-                    }
-                    val fromOptions = textOptions
-                        .filter { it.id != "off" && it.id != "auto" }
-                        .map { opt ->
-                            val matched = librarySubtitles.firstOrNull {
-                                stableTextId(it.language, it.label) == opt.id
-                            }
-                            SubtitleCatalogCandidate(
-                                track = SubtitleTrack(
-                                    url = matched?.url.orEmpty(),
-                                    label = opt.label,
-                                    language = languageFromTextOptionId(opt.id) ?: matched?.language,
-                                    sourceId = matched?.sourceId,
-                                    source = matched?.source,
-                                    ageLabel = matched?.ageLabel,
-                                    resolvedAtMs = matched?.resolvedAtMs ?: 0L,
-                                    contentHash = matched?.contentHash,
-                                    mimeType = matched?.mimeType,
-                                ),
-                                sourceId = matched?.sourceId?.takeIf { it.isNotBlank() } ?: "player",
-                                sourceLabel = matched?.source?.takeIf { it.isNotBlank() } ?: "Player",
-                                resolvedAtMs = matched?.resolvedAtMs ?: 0L,
-                                contentHash = matched?.contentHash,
-                            )
-                        }
-                        .filter { it.track.url.isNotEmpty() || it.track.label.isNotBlank() }
-                    dedupeSubtitleCatalog(
-                        aggregateSubtitleCandidates(
-                            providerBySource = providerPairs,
-                            library = librarySubtitles,
-                            librarySourceId = "sub-anikitty",
-                            librarySourceLabel = "sub.anikitty.moe",
-                            catalogRows = fromOptions,
-                        ),
-                    )
-                }
-                PlayerSubtitlePage(
-                    entries = catalogEntries,
-                    selectedId = glassSubsSelectedCaptionId(subsEnabled, selectedTextId),
-                    subsEnabled = subsEnabled,
-                    loading = captionsLoading,
-                    onSelect = { on, sel ->
-                        subsEnabled = on
-                        selectedTextId = sel
-                    },
-                )
-                PlayerMenuSectionLabel("Style")
-                CaptionPreview(subStyle)
-                Spacer(modifier = Modifier.height(10.dp))
-                SubtitleSizePanel(style = subStyle, onChange = { subStyle = it }, compact = true)
-                SubtitleTimingPanel(style = subStyle, onChange = { subStyle = it }, compact = true)
-                CaptionColorSwatches(style = subStyle, onChange = { subStyle = it })
-                CaptionEdgeChips(style = subStyle, onChange = { subStyle = it })
-                SubtitleBackgroundPanel(style = subStyle, onChange = { subStyle = it }, compact = true)
-            }
-            PlayerMenuPage.Size -> {
-                SubtitleSizePanel(
-                    style = subStyle,
-                    onChange = { subStyle = it },
-                )
-            }
-            PlayerMenuPage.Timing -> {
-                SubtitleTimingPanel(
-                    style = subStyle,
-                    onChange = { subStyle = it },
-                )
-            }
-            PlayerMenuPage.Volume -> PlayerVolumeBoostPage(
-                volumeBoost = volumeBoost,
-                onSelect = { volumeBoost = it },
-            )
-            PlayerMenuPage.Audio -> PlayerAudioPage(
-                audio = audio,
-                selectedAudioId = selectedAudioId,
-                audioOptions = audioOptions,
-                showOutput = !isCasting && audioManager != null,
-                mediaVolume = mediaVolume,
-                mediaVolumeMax = mediaVolumeMax,
-                onPickAudio = onPickAudio,
-                onSelectAudio = { selectedAudioId = it },
-                onVolumePercent = { level ->
-                    val target = (mediaVolumeMax * level / 100f)
-                        .toInt().coerceIn(0, mediaVolumeMax.coerceAtLeast(0))
-                    runCatching {
-                        audioManager?.setStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            target,
-                            0,
-                        )
-                    }
-                    mediaVolume = target
-                    volumeHintDismissed = true
-                },
-            )
-            PlayerMenuPage.Color -> {
-                CaptionColorSwatches(style = subStyle, onChange = { subStyle = it })
-            }
-            PlayerMenuPage.Edge -> {
-                CaptionPreview(subStyle)
-                Spacer(modifier = Modifier.height(12.dp))
-                CaptionEdgeChips(style = subStyle, onChange = { subStyle = it })
-            }
-            PlayerMenuPage.Background -> {
-                SubtitleBackgroundPanel(
-                    style = subStyle,
-                    onChange = { subStyle = it },
-                )
-            }
-            PlayerMenuPage.Resize -> PlayerResizePage(
-                resizeMode = resizeMode,
-                onSelect = { resizeMode = it },
-            )
-            PlayerMenuPage.Sleep -> PlayerSleepPage(
-                sleepChoice = sleepChoice,
-                onSelect = { value ->
-                    sleepNote = null
-                    sleepChoice = value
-                },
-            )
-            PlayerMenuPage.Episodes -> {
-                val fraction = if (durationMs > 0L && shelfMinutes >= 0) {
-                    (1f - (shelfMinutes * 60_000f / durationMs.toFloat())).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                EpisodeSelectorPanel(
-                    episode = episode,
-                    totalEpisodes = totalEpisodes.coerceAtLeast(1),
-                    watchedThrough = watchedThrough,
-                    positionFraction = fraction,
-                    slides = displaySlides,
-                    fallbackArt = fallbackArt,
-                    minutesLeft = shelfMinutes.takeIf { it >= 0 },
-                    anilistId = anilistId,
-                    onPick = { picked ->
-                        // The clicked episode button is the focused node. Removing
-                        // the panel in this click disposes it mid-gesture and crashes.
-                        if (picked != episode) {
-                            onPickEpisode?.invoke(picked)
-                        }
-                        episodeJumpFocus = false
-                        controlsVisible = true
-                        downloadScope.launch {
-                            yield()
-                            panel = PlayerMenuPage.None
-                        }
-                    },
-                    onToggleWatched = onToggleWatched,
-                    requestJumpFocus = episodeJumpFocus,
-                    fillerEpisodes = remember(anilistId) {
-                        site.anikitty.app.data.filler.FillerCatalog.fillerSet(context, anilistId)
-                    },
-                )
-            }
-        }
-    }
-
-    LaunchedEffect(panel) {
-        if (panel != PlayerMenuPage.Episodes) {
-            episodeJumpFocus = false
-        }
-    }
-
-    // Phone held sideways (not fullscreen): video + dock on the left, page on the right.
-    val watchConfig = LocalConfiguration.current
-    val watchSplit = !television && !theater && !inPip &&
-        watchPageSplit(watchConfig.screenWidthDp, watchConfig.screenHeightDp)
-    val watchSplitWidth = watchSplitVideoWidthDp(watchConfig.screenWidthDp, watchConfig.screenHeightDp).dp
-    val watchSlotAlign = if (watchSplit) Alignment.TopStart else Alignment.TopCenter
-    // The watch page tab survives rotating between stacked and split.
-    var watchTab by androidx.compose.runtime.saveable.rememberSaveable(anilistId) { mutableStateOf("") }
-    // Insets are read here (composable getters), not inside the modifier helper.
-    val watchSplitInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-        .union(WindowInsets.navigationBars)
-        .only(WindowInsetsSides.Top + WindowInsetsSides.Start)
-    val watchStatusInsets = WindowInsets.statusBars
-    /** The 16:9 video slot of the watch page: full width in portrait, the left column when split. */
-    fun Modifier.watchVideoSlot(): Modifier = if (watchSplit) {
-        this
-            .windowInsetsPadding(watchSplitInsets)
-            .width(watchSplitWidth)
-            .aspectRatio(16f / 9f)
-    } else {
-        this
-            .fillMaxWidth()
-            .windowInsetsPadding(watchStatusInsets)
-            .aspectRatio(16f / 9f)
-    }
-
-    @Composable
-    fun VideoStage(modifier: Modifier) {
-        val stageFocus = remember { FocusRequester() }
-        LaunchedEffect(television, controlsVisible, panel) {
-            if (television && panel == PlayerMenuPage.None && !controlsVisible) {
-                awaitTvFocus(stageFocus)
-            }
-        }
-        Box(
-        modifier = modifier
-            .clipToBounds()
-            .background(KittyInk)
-            .onFocusChanged { chromeFocused = it.hasFocus }
-            .focusRequester(stageFocus)
-            .focusProperties { canFocus = panel == PlayerMenuPage.None && !controlsVisible }
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val showChrome = {
-                    if (!controlsLocked) controlsVisible = true
-                }
-                when (event.key) {
-                    Key.MediaPlay -> {
-                        playOnScreen()
-                        showChrome()
-                        true
-                    }
-                    Key.MediaPause -> {
-                        pauseOnScreen()
-                        showChrome()
-                        true
-                    }
-                    Key.MediaPlayPause -> {
-                        toggleOnScreen()
-                        showChrome()
-                        true
-                    }
-                    Key.MediaRewind, Key.MediaPrevious -> {
-                        seekBy(-seekStepMs.toLong())
-                        true
-                    }
-                    Key.MediaFastForward, Key.MediaNext -> {
-                        seekBy(seekStepMs.toLong())
-                        true
-                    }
-                    Key.DirectionLeft -> {
-                        if (!controlsVisible) {
-                            if (controlsLocked) controlsVisible = true else seekBy(-seekStepMs.toLong())
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    Key.DirectionRight -> {
-                        if (!controlsVisible) {
-                            if (controlsLocked) controlsVisible = true else seekBy(seekStepMs.toLong())
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    Key.DirectionUp, Key.DirectionDown -> {
-                        if (!controlsVisible) {
-                            controlsVisible = true
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (controlsLocked) {
-                            controlsLocked = false
-                            controlsVisible = true
-                            true
-                        } else if (!controlsVisible) {
-                            controlsVisible = true
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    else -> false
-                }
-            }
-    ) {
-        LaunchedEffect(holdBoost) {
-            if (holdBoost) return@LaunchedEffect
-            delay(350)
-            swallowCenterClick = false
-        }
-        LaunchedEffect(gestureHud, gestureDragging) {
-            if (gestureDragging) return@LaunchedEffect
-            val shown = gestureHud ?: return@LaunchedEffect
-            delay(700)
-            if (!gestureDragging && gestureHud == shown) gestureHud = null
-        }
-        AnimatedVisibility(
-            visible = holdBoost,
-            enter = fadeIn(tween(90)) + scaleIn(
-                initialScale = 0.88f,
-                animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
-            ),
-            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.94f, animationSpec = tween(140)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 18.dp),
-        ) {
-            val boostShape = RoundedCornerShape(999.dp)
-            Row(
-                modifier = Modifier
-                    .kittyFloatingChrome(shape = boostShape, elevation = 18.dp)
-                    .clearAndSetSemantics {
-                        contentDescription = "Playing at double speed"
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Outlined.PlayCircle,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(17.dp),
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    "2×",
-                    color = Color.White,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 15.sp,
-                    letterSpacing = 0.8.sp,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "HOLD",
-                    color = Color.White.copy(alpha = 0.62f),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.2.sp,
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = seekFlashMs != 0L,
-            enter = fadeIn(tween(90)) + scaleIn(
-                initialScale = 0.86f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-            ),
-            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160)),
-            modifier = Modifier
-                .align(if (seekFlashMs < 0L) Alignment.CenterStart else Alignment.CenterEnd)
-                .padding(horizontal = 28.dp),
-        ) {
-            val label = seekFlashLabel(seekFlashMs)
-            val flashShape = RoundedCornerShape(20.dp)
-            Column(
-                modifier = Modifier
-                    .kittyFloatingChrome(shape = flashShape, elevation = 18.dp)
-                    .clearAndSetSemantics {
-                        contentDescription = seekFlashDescription(seekFlashMs)
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    if (seekFlashMs < 0L) Icons.Outlined.Replay10 else Icons.Outlined.Forward10,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    label,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    letterSpacing = 0.3.sp,
-                )
-            }
-        }
-        if (theater && !inPip && !castScreenUp) {
-            PlayerAmbientBackdrop(
-                url = fallbackArt,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        if (player != null && error == null && !castScreenUp) {
-            AndroidView(
-                factory = { ctx ->
-                    (LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView).apply {
-                        useController = false
-                        isFocusable = false
-                        isFocusableInTouchMode = false
-                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                        this.resizeMode = resizeMode
-                        // Let the ambient poster wash show through the
-                        // letterbox bars instead of a black shutter.
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        this.player = player
-                        subtitleView?.setApplyEmbeddedStyles(false)
-                        applyCaptionStyle(this, subStyle)
-                        playerViewRef = this
-                    }
-                },
-                update = {
-                    it.player = player
-                    it.resizeMode = resizeMode
-                    applyCaptionStyle(it, subStyle)
-                    playerViewRef = it
-                },
-                modifier = if (theater || television || inPip) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier
-                        .align(watchSlotAlign)
-                        .watchVideoSlot()
-                },
-            )
-        }
-
-        // Tap-to-reveal sits on the video, below the chrome. The stage no
-        // longer owns a full-screen pointer layer, so the chrome buttons can
-        // receive their taps; this child only exists while the chrome is down.
-        if ((!controlsVisible || gestureDragging) && panel == PlayerMenuPage.None && (theater || television)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(controlsLocked) {
-                        if (controlsLocked) return@pointerInput
-                        detectTapGestures(
-                            onTap = { if (!swallowCenterClick) controlsVisible = true },
-                            onDoubleTap = { offset ->
-                                if (offset.x < size.width / 2f) {
-                                    seekBy(-seekStepMs.toLong(), revealControls = false)
-                                } else {
-                                    seekBy(seekStepMs.toLong(), revealControls = false)
-                                }
-                            },
-                        )
-                    }
-            .pointerInput(controlsLocked, panel) {
-                // Lives on the chrome-down overlay, so the visible chrome keeps
-                // its own taps. Edge swipes for brightness / volume, a centre
-                // hold for 2x, a sideways drag to seek and a pinch for zoom.
-                if (playerMenuBlocksTheaterGestures(panel)) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val start = down.position
-                    val edgeZone = playerEdgeZone(start.x, size.width)
-                    var dragged = false
-                    var pinching = false
-                    var horizontal = false
-                    val releasedEarly = withTimeoutOrNull(280L) {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.count { it.pressed } >= 2) {
-                                pinching = true
-                                return@withTimeoutOrNull false
-                            }
-                            val change = event.changes.firstOrNull() ?: return@withTimeoutOrNull true
-                            if (!change.pressed) return@withTimeoutOrNull true
-                            val dx = kotlin.math.abs(change.position.x - start.x)
-                            val dy = kotlin.math.abs(change.position.y - start.y)
-                            if (!controlsLocked && dx > 36f && dx > dy) {
-                                dragged = true
-                                horizontal = true
-                                return@withTimeoutOrNull false
-                            }
-                            // Brightness / volume only from screen edges — center is scrub + double-tap.
-                            if (edgeZone != PlayerEdgeZone.Center && dy > 28f && dy > dx) {
-                                dragged = true
-                                return@withTimeoutOrNull false
-                            }
-                        }
-                    }
-                    if (pinching) {
-                        if (controlsLocked) return@awaitEachGesture
-                        var startSpan = 0f
-                        var lastSpan = 0f
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val pressed = event.changes.filter { it.pressed }
-                            if (pressed.size < 2) break
-                            val span = (pressed[0].position - pressed[1].position).getDistance()
-                            if (startSpan <= 0f) startSpan = span
-                            lastSpan = span
-                            pressed.forEach { it.consume() }
-                        }
-                        val next = pinchResizeMode(resizeMode, startSpan, lastSpan)
-                        if (next != resizeMode) {
-                            resizeMode = next
-                            zoomNote = if (next == AspectRatioFrameLayout.RESIZE_MODE_FIT) "Fit to screen" else "Zoomed to fill"
-                        }
-                        return@awaitEachGesture
-                    }
-                    // Locked: still allow brightness / volume edge swipes; block 2× hold.
-                    if (!dragged && releasedEarly == null) {
-                        if (controlsLocked) return@awaitEachGesture
-                        holdBoost = true
-                        swallowCenterClick = true
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.none { it.pressed }) break
-                        }
-                        holdBoost = false
-                    } else if (dragged && horizontal) {
-                        // Drive the same scrubbing path as GlassScrubber so SeekPreview + clock update.
-                        gestureDragging = true
-                        scrubbing = true
-                        controlsVisible = true
-                        val origin = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: positionMs
-                        val span = (activePlayer?.duration?.takeIf { it > 0L } ?: durationMs).coerceAtLeast(1L)
-                        var fraction = if (span > 0L) (origin.toFloat() / span.toFloat()).coerceIn(0f, 1f) else 0f
-                        scrubValue = fraction
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.pressed }
-                            if (change == null) break
-                            change.consume()
-                            fraction = gestureScrubFraction(
-                                originMs = origin,
-                                deltaX = change.position.x - start.x,
-                                width = size.width,
-                                durationMs = span,
-                            )
-                            scrubValue = fraction
-                        }
-                        val raw = (fraction * span).toLong()
-                        val landed = safeSeekTarget(raw, activePlayer?.duration ?: span, durationMs)
-                        seekPlayerCastAware(activePlayer, castHelper, landed)
-                        val seekStamp = System.currentTimeMillis()
-                        phoneSeekArmedAt = seekStamp
-                        if (isCasting) castSeekArmedAt = seekStamp
-                        positionMs = landed
-                        playhead.ms = landed
-                        resumeAtMs = landed
-                        didSeekStart = false
-                        allowHistoryFallback = false
-                        scrubbing = false
-                        gestureDragging = false
-                    } else if (dragged && edgeZone != PlayerEdgeZone.Center) {
-                        gestureDragging = true
-                        val activity = context as? Activity
-                        val startBrightness = activity?.let { brightnessFraction(it) } ?: 0.5f
-                        val startVolume = volumeFraction(context)
-                        val startCastVolume = castHelper?.readDeviceVolume() ?: startVolume
-                        val brightnessEdge = edgeZone == PlayerEdgeZone.Brightness
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.pressed }
-                            if (change == null) break
-                            val delta = (start.y - change.position.y) / size.height
-                            change.consume()
-                            if (brightnessEdge && activity != null) {
-                                val level = (startBrightness + delta).coerceIn(0.01f, 1f)
-                                applyBrightness(activity, level)
-                                gestureHud = GestureHud(
-                                    kind = GestureHudKind.Brightness,
-                                    level = level,
-                                )
-                            } else if (isCasting) {
-                                // Continuous finger volume coalesces latest
-                                // setVolume through CastPendingResultGate —
-                                // HUD uses the optimistic held level.
-                                val level = castHelper?.gestureDeviceVolume(startCastVolume, delta)
-                                    ?: castVolumeFromGesture(startCastVolume, delta)
-                                if (delta > 0.012f && level > 0.02f && muted) {
-                                    muted = false
-                                    castHelper?.setTvMuted(false)
-                                }
-                                gestureHud = GestureHud(
-                                    kind = GestureHudKind.Volume,
-                                    level = level,
-                                    caption = "TV",
-                                )
-                            } else {
-                                val level = (startVolume + delta).coerceIn(0f, 1f)
-                                applyVolumeFraction(context, level)
-                                gestureHud = GestureHud(
-                                    kind = GestureHudKind.Volume,
-                                    level = level,
-                                )
-                            }
-                        }
-                        gestureDragging = false
-                    }
-                }
-            },
-            )
-        }
-
-        val zoomShown = zoomNote
-        if (zoomShown != null) {
-            LaunchedEffect(zoomShown) {
-                delay(1_200)
-                if (zoomNote == zoomShown) zoomNote = null
-            }
-            if (!inPip) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(top = 18.dp)
-                        .kittyFloatingChrome(shape = RoundedCornerShape(999.dp), elevation = 18.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = zoomShown
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Outlined.AspectRatio,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(zoomShown, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                }
-            }
-        }
-
-        val switchingAudio = audioSwitchLabel(audio, source?.audioLanguage)
-        if (!inPip && showAudioSwitch && switchingAudio != null && !castScreenUp && error == null) {
-            Text(
-                switchingAudio,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-
-        // Glass badge when chrome is down / connecting. Phone cast chrome owns
-        // the status pill while controls are visible.
-        val castBadgeNeeded = castChromeUp && (
-            television ||
-                !isCasting ||
-                !theater ||
-                !controlsVisible ||
-                controlsLocked ||
-                panel != PlayerMenuPage.None
-            )
-        if (castBadgeNeeded) {
-            // Centred both ways: on the full screen in theater / TV, on the
-            // 16:9 video slot on the phone watch page.
-            Box(
-                modifier = if (castStatusFillsScreen(theater, television)) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier
-                        .align(watchSlotAlign)
-                        .watchVideoSlot()
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                CastStatusBadge(
-                    episode = episode,
-                    title = title,
-                    isMovie = isMovie,
-                    connecting = !isCasting,
-                    buffering = buffering,
-                    warmReady = castWarmReady && !isCasting,
-                    deviceName = castHelper?.receiverName(),
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
-            }
-        }
-
-        val hud = gestureHud
-        var heldHud by remember { mutableStateOf<GestureHud?>(null) }
-        if (hud != null) heldHud = hud
-        val reducedHud = site.anikitty.app.ui.theme.prefersReducedMotion()
-        AnimatedVisibility(
-            visible = hud != null,
-            modifier = Modifier
-                .align(
-                when (heldHud?.kind) {
-                    GestureHudKind.Brightness -> Alignment.CenterStart
-                    GestureHudKind.Seek -> Alignment.Center
-                    else -> Alignment.CenterEnd
-                },
-            )
-                .padding(horizontal = 28.dp),
-            enter = if (reducedHud) {
-                fadeIn(snap())
-            } else {
-                fadeIn(tween(90)) + scaleIn(
-                    initialScale = 0.90f,
-                    animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium),
-                )
-            },
-            exit = if (reducedHud) {
-                fadeOut(snap())
-            } else {
-                fadeOut(tween(140)) + scaleOut(targetScale = 0.94f, animationSpec = tween(140))
-            },
-        ) {
-            val shown = heldHud ?: return@AnimatedVisibility
-            val pct = (shown.level.coerceIn(0f, 1f) * 100f).toInt()
-            val hudShape = RoundedCornerShape(20.dp)
-            val hudDescription = when {
-                shown.kind == GestureHudKind.Seek -> "Seek to ${shown.caption ?: "$pct percent"}"
-                shown.kind == GestureHudKind.Brightness -> "Brightness $pct percent"
-                shown.caption != null -> "${shown.caption} volume $pct percent"
-                else -> "Volume $pct percent"
-            }
-            if (shown.kind == GestureHudKind.Seek) {
-                Row(
-                    modifier = Modifier
-                        .kittyFloatingChrome(shape = hudShape, elevation = 14.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = hudDescription
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Outlined.Forward10,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            shown.caption ?: "$pct%",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(120.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.16f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(shown.level.coerceIn(0f, 1f))
-                                    .background(Color.White),
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .kittyFloatingChrome(shape = hudShape, elevation = 14.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = hudDescription
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        when {
-                            shown.kind == GestureHudKind.Brightness && shown.level < 0.34f ->
-                                Icons.Outlined.BrightnessLow
-                            shown.kind == GestureHudKind.Brightness && shown.level < 0.67f ->
-                                Icons.Outlined.BrightnessMedium
-                            shown.kind == GestureHudKind.Brightness ->
-                                Icons.Outlined.BrightnessHigh
-                            shown.level <= 0.01f -> Icons.AutoMirrored.Outlined.VolumeOff
-                            shown.level < 0.45f -> Icons.AutoMirrored.Outlined.VolumeDown
-                            else -> Icons.AutoMirrored.Outlined.VolumeUp
-                        },
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(8.dp)
-                            .height(118.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.14f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .fillMaxHeight(shown.level.coerceIn(0f, 1f))
-                                .background(Color.White),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    if (shown.caption != null) {
-                        Text(
-                            shown.caption,
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                    }
-                    Text(
-                        "$pct%",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-        }
-
-        if (!inPip && !ready && error == null && !castScreenUp) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f)),
-            ) {}
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator(color = PlayerChrome.Accent)
-                if (recoveryNote != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        recoveryNote!!,
-                        color = PlayerChrome.Paper,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else if (sourceIndex > 0 && playlist.size > 1) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        "Source ${sourceIndex + 1} of ${playlist.size}",
-                        color = PlayerChrome.Paper,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        } else if (
-            !inPip && ready && buffering && error == null &&
-            seekFlashMs == 0L && !scrubbing && !holdBoost &&
-            // The centred cast card already says "Buffering on <TV>".
-            !(castScreenUp && (!theater || castBadgeNeeded))
-        ) {
-            val chromeUp = theater && controlsVisible && !controlsLocked
-            Column(
-                modifier = Modifier
-                    .align(if (chromeUp) Alignment.TopCenter else Alignment.Center)
-                    .then(
-                        if (chromeUp) {
-                            Modifier
-                                .windowInsetsPadding(WindowInsets.statusBars)
-                                .padding(top = 72.dp)
-                        } else {
-                            Modifier
-                        },
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (chromeUp) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC101010))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            color = Color.White.copy(alpha = 0.9f),
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        val stallMs = if (isCasting) castTrickleStallAgeMs else phoneTrickleStallAgeMs
-                        val note = playerBufferingGlassLabel(
-                            PlayerBufferingGlassInput(
-                                recoveryNote = recoveryNote,
-                                isCasting = isCasting,
-                                castPending = castPending,
-                                castSeekArmedAt = castSeekArmedAt,
-                                phoneSeekArmedAt = phoneSeekArmedAt,
-                                nowMs = System.currentTimeMillis(),
-                                playingOffline = playingOffline,
-                                offlineRetried = offlineRetried,
-                                shadowLeaveReady = shadowReadyNow(leaveOffline = true),
-                                shadowStandbyReady = shadowReadyNow(),
-                                phoneTrickleStallAgeMs = phoneTrickleStallAgeMs,
-                                castTrickleStallAgeMs = castTrickleStallAgeMs,
-                                sourceIndex = sourceIndex,
-                                playlistSize = playlist.size,
-                                refreshingSources = refreshingSources,
-                                settleAfterResolve = settleAfterResolve,
-                                failoverHostHint = failoverGlass?.hostHint
-                                    ?: playbackHost(source?.url.orEmpty())
-                                        .takeIf { it.isNotEmpty() }
-                                    ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
-                                failoverMode = failoverGlass?.mode,
-                                progressiveStandbyArming = offlineProgressiveStandbyArming(
-                                    playbackLocal = playbackLocal,
-                                    playingOffline = playingOffline,
-                                    playbackReady = ready,
-                                    shadowLeaveReady = shadowReadyNow(leaveOffline = true),
-                                ),
-                            ),
-                        )
-                        Text(
-                            // A stall that keeps going tells the user how long it
-                            // has been: "Buffering · 8s" instead of a static label.
-                            if (note.startsWith("Buffering") && stallMs >= 2_000L) {
-                                "$note · ${stallMs / 1000}s"
-                            } else {
-                                note
-                            },
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                } else {
-                    CircularProgressIndicator(
-                        color = Color.White.copy(alpha = 0.9f),
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(36.dp),
-                    )
-                    if (recoveryNote != null) {
-                        Text(
-                            recoveryNote!!,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            modifier = Modifier
-                                .padding(top = 14.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xCC101010))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        if (!inPip && sleepNote != null) {
-            PlayerSleepNote(
-                text = sleepNote!!,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 72.dp, start = 20.dp, end = 20.dp),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = !inPip && castHint != null,
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
-            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 4 },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 72.dp, start = 20.dp, end = 20.dp),
-        ) {
-            PlayerHintPill(text = castHint.orEmpty())
-        }
-
-        // A video-only source should say so and offer the fix, rather than
-        // looking like a device volume problem.
-        AnimatedVisibility(
-            visible = !inPip && noAudioNotice && panel == PlayerMenuPage.None,
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
-            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 4 },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 118.dp, start = 20.dp, end = 20.dp),
-        ) {
-            PlayerNoAudioHint(
-                onChangeSource = {
-                    sourcePanelFocus = true
-                    panel = PlayerMenuPage.Quality
-                    controlsVisible = true
-                },
-            )
-        }
-
-        // A working audio track can still be silent because the phone's media
-        // stream is at zero. Say so and offer a one-tap fix.
-        AnimatedVisibility(
-            visible = !inPip && mediaVolumeOff && !noAudioNotice &&
-                panel == PlayerMenuPage.None &&
-                !(nearEndOffer || showEndAutoplay),
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
-            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 4 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 118.dp, start = 20.dp, end = 20.dp),
-        ) {
-            PlayerVolumeHint(
-                onTurnUp = {
-                    val target = (mediaVolumeMax / 2).coerceAtLeast(1)
-                    runCatching {
-                        audioManager?.setStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            target,
-                            0,
-                        )
-                    }
-                    mediaVolume = target
-                    volumeHintDismissed = true
-                },
-            )
-        }
-
-        if (!inPip && (nearEndOffer || showEndAutoplay)) {
-            val playNowFocus = remember { FocusRequester() }
-            LaunchedEffect(television, showEndAutoplay) {
-                if (television && showEndAutoplay) awaitTvFocus(playNowFocus)
-            }
-            if (showEndAutoplay && !television) {
-                val signedIn = accountStore?.signedIn == true
-                EpisodeEndScreen(
-                    title = title,
-                    anilistId = anilistId,
-                    finishedEpisode = episode,
-                    nextEpisode = if (onNextEpisode != null) episode + 1 else 0,
-                    nextSlide = if (onNextEpisode != null) {
-                        episodeSlides.firstOrNull { it.number == episode + 1 }
-                    } else {
-                        null
-                    },
-                    art = fallbackArt,
-                    secondsLeft = autoplaySecLeft,
-                    totalSeconds = AUTOPLAY_COUNTDOWN_SEC,
-                    busy = nextTriggered,
-                    xpLine = if (signedIn) {
-                        "+${site.anikitty.app.data.account.LevelRules.XP_EPISODE} XP for finishing EP $episode"
-                    } else {
-                        null
-                    },
-                    onPlayNow = { goNextEpisode() },
-                    onStay = { autoplayCancelled = true },
-                    onClose = onClose,
-                    accountStore = accountStore,
-                    accountApi = accountApi,
-                )
-            } else {
-            NextEpisodePrompt(
-                modifier = Modifier
-                    .align(if (showEndAutoplay) Alignment.Center else Alignment.BottomStart)
-                    .then(
-                        if (showEndAutoplay) {
-                            Modifier.padding(28.dp)
-                        } else {
-                            Modifier
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .padding(start = 18.dp, bottom = 128.dp, end = 160.dp)
-                        },
-                    ),
-                nextEpisode = episode + 1,
-                ended = showEndAutoplay,
-                secondsLeft = autoplaySecLeft,
-                player = activePlayer,
-                durationMs = durationMs,
-                busy = nextTriggered,
-                onPlayNow = { goNextEpisode() },
-                playNowFocus = if (television && showEndAutoplay) playNowFocus else null,
-                onDismiss = {
-                    if (showEndAutoplay) {
-                        autoplayCancelled = true
-                    } else {
-                        nearEndDismissed = true
-                    }
-                },
-            )
-            }
-        }
-
-        val failoverPlateVisible = error == null &&
-            (refreshingSources || failoverGlass != null) &&
-            !inPip
-        val failoverMode = when {
-            refreshingSources -> PlayerFailoverMode.ColdResolve
-            failoverGlass != null -> failoverGlass!!.mode
-            else -> PlayerFailoverMode.ColdResolve
-        }
-        val failoverHostHint = failoverGlass?.hostHint
-            ?: playbackHost(source?.url.orEmpty()).takeIf { it.isNotEmpty() }
-            ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() }
-        val pipBufferingGlass = PlayerBufferingGlassInput(
-            recoveryNote = recoveryNote,
-            isCasting = isCasting,
-            castPending = castPending,
-            castSeekArmedAt = castSeekArmedAt,
-            phoneSeekArmedAt = phoneSeekArmedAt,
-            nowMs = System.currentTimeMillis(),
+    PlayerScreenContent(
+        PlayerScreenContext(
+            title = title,
+            episode = episode,
+            anilistId = anilistId,
+            titleHint = titleHint,
+            onReport = onReport,
+            onClose = onClose,
+            onDismiss = onDismiss,
+            onToggleWatched = onToggleWatched,
+            onNextEpisode = onNextEpisode,
+            totalEpisodes = totalEpisodes,
+            watchedThrough = watchedThrough,
+            audio = audio,
+            isMovie = isMovie,
+            onPickEpisode = onPickEpisode,
+            onPickAudio = onPickAudio,
+            episodeSlides = episodeSlides,
+            fallbackArt = fallbackArt,
+            stageModifier = stageModifier,
+            affinitySeedHosts = affinitySeedHosts,
+            accountStore = accountStore,
+            accountApi = accountApi,
+            accountSync = accountSync,
+            context = context,
+            activity = activity,
+            displaySlides = displaySlides,
+            playerPrefs = playerPrefs,
+            seekStepMs = seekStepMs,
+            audioManager = audioManager,
+            castHelper = castHelper,
+            castRouteReason = castRouteReason,
+            source = source,
+            playbackReady = playbackReady,
+            downloadScope = downloadScope,
+            download = download,
+            downloadAction = downloadAction,
+            television = television,
+            theater = theater,
+            menuFocusGate = menuFocusGate,
+            mediaVolumeSilent = mediaVolumeSilent,
+            mediaVolumeOff = mediaVolumeOff,
+            playbackLocal = playbackLocal,
+            previewEngine = previewEngine,
+            player = player,
+            activePlayer = activePlayer,
+            playhead = playhead,
             playingOffline = playingOffline,
-            offlineRetried = offlineRetried,
-            shadowLeaveReady = shadowReadyNow(leaveOffline = true),
-            shadowStandbyReady = shadowReadyNow(),
-            phoneTrickleStallAgeMs = phoneTrickleStallAgeMs,
-            castTrickleStallAgeMs = castTrickleStallAgeMs,
-            sourceIndex = sourceIndex,
-            playlistSize = playlist.size,
-            refreshingSources = refreshingSources,
-            settleAfterResolve = settleAfterResolve,
-            failoverHostHint = failoverHostHint,
-            failoverMode = failoverGlass?.mode,
-            progressiveStandbyArming = offlineProgressiveStandbyArming(
-                playbackLocal = playbackLocal,
-                playingOffline = playingOffline,
-                playbackReady = ready,
-                shadowLeaveReady = shadowReadyNow(leaveOffline = true),
-            ),
-        )
-        PlayerFailoverGlassPlate(
-            visible = failoverPlateVisible,
-            mode = failoverMode,
-            hostHint = failoverHostHint,
-            hapticOnShow = refreshingSources,
-            prefetchHot = failoverGlass?.prefetchHot == true,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 28.dp),
-        )
-
-        val pipRecoveryShow = pipRecoveryVisible(
-            inPip = inPip,
+            showEndAutoplay = showEndAutoplay,
+            activeSkip = activeSkip,
+            qualityLabel = qualityLabel,
+            subLabel = subLabel,
+            audioLabel = audioLabel,
+            castChromeUp = castChromeUp,
             castScreenUp = castScreenUp,
-            error = error,
-            ready = ready,
-            buffering = buffering,
-            recoveryNote = recoveryNote,
-            refreshingSources = refreshingSources,
-            playbackEnded = playbackEnded,
-        )
-        PipRecoveryGlass(
-            label = pipRecoveryLabel(
-                ready = ready,
-                buffering = buffering,
-                recoveryNote = recoveryNote,
-                refreshingSources = refreshingSources,
-                playbackEnded = playbackEnded,
-                bufferingGlass = pipBufferingGlass,
-                failoverMode = if (refreshingSources) failoverMode else failoverGlass?.mode,
-                failoverHostHint = failoverHostHint,
-            ),
-            visible = pipRecoveryShow,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 10.dp, start = 8.dp, end = 8.dp),
-        )
-
-        LaunchedEffect(ready, playing) {
-            if (ready && playing) autoRetries = 0
-        }
-        if (error != null) {
-            LaunchedEffect(error, autoRetries) {
-                retryCountdown = null
-                if (isCasting || autoRetries >= PLAYER_AUTO_RETRY_MAX) return@LaunchedEffect
-                val wait = playerRetryDelayMs(autoRetries + 1)
-                var left = wait
-                while (left > 0) {
-                    retryCountdown = ((left + 999) / 1000).toInt()
-                    val step = left.coerceAtMost(1_000L)
-                    delay(step)
-                    left -= step
-                }
-                retryCountdown = null
-                autoRetries++
-                AppLog.warn(LogCategory.PLAYER, "Auto retry $autoRetries after ${wait}ms")
-                error = null
-                ready = false
-                playAttempt++
-            }
-            val servers = playlist.map { it.serverName ?: playableHost(it.url) }
-            PlayerErrorCard(
-                error = error!!,
-                television = television,
-                serverName = source?.serverName ?: source?.url?.let { playableHost(it) },
-                otherServers = otherServerCount(servers, sourceIndex),
-                retryInSeconds = retryCountdown,
-                attempt = autoRetries + 1,
-                maxAttempts = PLAYER_AUTO_RETRY_MAX,
-                onRetry = {
-                    error = null
-                    ready = false
-                    playAttempt++
-                },
-                onChangeSource = {
-                    val next = nextServerIndex(servers, sourceIndex)
-                    if (next != null) {
-                        error = null
-                        ready = false
-                        retriedSource = false
-                        pickQuality(next)
-                    } else {
-                        // Nothing else queued: open the source list, which
-                        // only renders in fullscreen.
-                        if (!theater) enterTheater()
-                        sourcePanelFocus = true
-                        panel = PlayerMenuPage.Quality
-                        controlsVisible = true
-                    }
-                },
-                onBack = if (theater && !television) {
-                    { leaveTheater() }
-                } else {
-                    onClose
-                },
-            )
-        }
-
-        if (!inPip && controlsLocked) {
-            val unlockFocus = remember { FocusRequester() }
-            val unlockShape = RoundedCornerShape(999.dp)
-            LaunchedEffect(television, controlsLocked) {
-                if (television && controlsLocked) awaitTvFocus(unlockFocus)
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 16.dp)
-                    .focusRequester(unlockFocus)
-                    .playerFocusCue(unlockShape)
-                    .clip(unlockShape)
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), unlockShape)
-                    .clickable {
-                        controlsLocked = false
-                        controlsVisible = true
-                    }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Outlined.LockOpen,
-                    contentDescription = "Unlock controls",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (television) "Controls locked · select to unlock" else "Controls locked · tap to unlock",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-
-        val chromeVisible = !inPip && theater && !controlsLocked &&
-            (controlsVisible || error != null || panel != PlayerMenuPage.None)
-        if (chromeVisible) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Phone theater (local + cast): AniFuse glass chrome only.
-                // Opening a menu hides chrome under PlayerMenuFrame.
-                val phoneChrome = !television && panel == PlayerMenuPage.None
-                if (phoneChrome) {
-                    // The chip should agree with the Audio sheet: show the
-                    // selected embedded track's name when it has one, not a
-                    // stale global Sub/Dub label.
-                    val selectedTrack = audioOptions
-                        .firstOrNull {
-                            it.id == selectedAudioId ||
-                                (selectedAudioId == "auto" && it.selectedByPlayer)
-                        }
-                        ?.label
-                        ?.substringBefore(" ·")
-                        ?.trim()
-                        ?.takeIf {
-                            it.isNotEmpty() &&
-                                !it.equals("Audio", ignoreCase = true) &&
-                                !it.startsWith("Track", ignoreCase = true)
-                        }
-                    val audioDisplay = selectedTrack ?: if (audio == "dub") "Dub" else "Sub"
-                    val subsAgeHint = remember(
-                        librarySubtitles,
-                        captionsLoading,
-                        subsEnabled,
-                        selectedTextId,
-                    ) {
-                        val nowMs = System.currentTimeMillis()
-                        glassSubsActionPillAgeHint(
-                            subsEnabled = subsEnabled,
-                            selectedTextId = selectedTextId,
-                            loading = captionsLoading,
-                            languageAges = librarySubtitles.map { track ->
-                                stableTextId(track.language, track.label) to
-                                    subtitleCatalogAgeLabel(
-                                        track.resolvedAtMs,
-                                        track.ageLabel,
-                                        nowMs,
-                                    )
-                            },
-                        )
-                    }
-                    AniFusePlayerChrome(
-                        title = title,
-                        titleLogoUrl = titleLogo,
-                        episodeLine = if (isMovie) {
-                            "Movie"
-                        } else {
-                            playerEpisodeLine(
-                                episode = episode,
-                                episodeTitle = episodeSlides.firstOrNull { it.number == episode }?.title,
-                            )
-                        },
-                        statusPill = if (castChromeUp) {
-                            castTheaterStatusPill(
-                                connecting = !isCasting,
-                                buffering = buffering,
-                                isMovie = isMovie,
-                                episode = episode,
-                                title = title,
-                                warmReady = castWarmReady && !isCasting,
-                            )
-                        } else {
-                            // Provider only — the audio track gets its own chip
-                            // beside it, and the green chip already carries
-                            // quality, so this line stays short.
-                            source?.serverName?.takeIf { it.isNotBlank() } ?: "Player"
-                        },
-                        audioPill = if (castChromeUp) null else audioDisplay,
-                        audioWarning = mediaVolumeSilent || muted,
-                        onAudio = {
-                            panel = PlayerMenuPage.Audio
-                            controlsVisible = true
-                        },
-                        playing = playing,
-                        showCenterTransport = error == null &&
-                            !(nearEndOffer || showEndAutoplay),
-                        speedLabel = speedLabel(playbackSpeed),
-                        sleepLeft = if (sleepChoice != 0) "Sleep ${sleepLabel(sleepChoice)}" else null,
-                        qualityLabel = shortQuality(qualityLabel),
-                        showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
-                        showPrevious = chromeShowsPreviousEpisode(
-                            showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
-                            episode = episode,
-                        ),
-                        showNext = chromeShowsNextEpisode(
-                            showNext = onNextEpisode != null && episode < totalEpisodes,
-                        ),
-                        nextEpisodeNumber = if (onNextEpisode != null && episode < totalEpisodes) {
-                            episode + 1
-                        } else {
-                            null
-                        },
-                        castUnavailable = castRouteReason,
-                        onCastUnavailable = { castHint = it },
-                        player = activePlayer,
-                        scrubbing = scrubbing,
-                        scrubValue = scrubValue,
-                        durationMs = durationMs,
-                        skipTimes = skipTimes,
-                        thumbnails = source?.thumbnails,
-                        mediaUrl = source?.url,
-                        mediaHeaders = source?.headers.orEmpty(),
-                        previewEngine = previewEngine,
-                        onBack = { leaveTheater() },
-                        onBackgroundTap = { controlsVisible = false },
-                        backgroundTapsEnabled = !(nearEndOffer || showEndAutoplay),
-                        onLock = {
-                            controlsLocked = true
-                            panel = PlayerMenuPage.None
-                            controlsVisible = false
-                        },
-                        onSettings = {
-                            sourcePanelFocus = false
-                            panel = PlayerMenuPage.Root
-                            controlsVisible = true
-                        },
-                        onPlayPause = {
-                            if (!swallowCenterClick) toggleOnScreen()
-                            controlsVisible = true
-                        },
-                        onSeekBack = { seekBy(-seekStepMs.toLong()) },
-                        onSeekForward = { seekBy(seekStepMs.toLong()) },
-                        seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
-                        onEpisodes = {
-                            panel = PlayerMenuPage.Episodes
-                            controlsVisible = true
-                        },
-                        onPrevious = { goPreviousEpisode() },
-                        onSources = {
-                            sourcePanelFocus = true
-                            panel = PlayerMenuPage.Quality
-                            controlsVisible = true
-                        },
-                        onQuality = {
-                            sourcePanelFocus = false
-                            panel = PlayerMenuPage.Quality
-                            controlsVisible = true
-                        },
-                        onSubtitles = {
-                            panel = PlayerMenuPage.Subs
-                            controlsVisible = true
-                        },
-                        onSpeed = {
-                            panel = PlayerMenuPage.Speed
-                            controlsVisible = true
-                        },
-                        onSpeedReset = { playbackSpeed = 1f },
-                        skipLabel = activeSkip?.first?.let { skipActionDescription(it) },
-                        onSkip = activeSkip?.second?.let { iv -> { skipTo(iv.endMs) } },
-                        onNext = { goNextEpisode() },
-                        subsAgeHint = subsAgeHint,
-                        onScrub = {
-                            scrubbing = true
-                            scrubValue = it
-                            controlsVisible = true
-                        },
-                        onScrubFinished = { fraction ->
-                            val p = activePlayer
-                            val raw = (fraction * durationMs).toLong()
-                            val target = if (p != null) safeSeekTarget(raw, p.duration, durationMs) else raw.coerceAtLeast(0L)
-                            seekPlayerCastAware(p, castHelper, target)
-                            val seekStamp = System.currentTimeMillis()
-                            phoneSeekArmedAt = seekStamp
-                            if (isCasting) castSeekArmedAt = seekStamp
-                            playhead.ms = target
-                            positionMs = target
-                            resumeAtMs = target
-                            didSeekStart = false
-                            allowHistoryFallback = false
-                            scrubbing = false
-                        },
-                        castMode = castScreenUp || isCasting,
-                        muted = muted,
-                        onMute = { toggleMute() },
-                        onPip = if (!playbackEnded && !castBlocks) {
-                            { enterPip() }
-                        } else {
-                            null
-                        },
-                        onDownload = downloadAction,
-                        onFullscreen = { leaveTheater() },
-                    )
-                }
-                // TV wash only — phone cast uses AniFuse glass chrome.
-                if (!phoneChrome && television) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (television) 96.dp else 160.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
-                            ),
-                        ),
-                )
-                }
-
-                // Title strip — TV only (phone local + cast use AniFuse chrome).
-                if (panel == PlayerMenuPage.None && television) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ChromeDisc(onClick = { leaveTheater() }, size = 44.dp) {
-                            Icon(
-                                if (television) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.FullscreenExit,
-                                contentDescription = if (television) "Close" else "Exit full screen",
-                                tint = Color.White,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                title,
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                when {
-                                    isCasting && isMovie -> "Casting · Movie"
-                                    isCasting -> "Casting · Episode $episode of $totalEpisodes"
-                                    isMovie -> "Movie"
-                                    else -> "Episode $episode of $totalEpisodes"
-                                },
-                                color = Color.White.copy(alpha = 0.65f),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                            )
-                        }
-                        if (!isMovie && onPickEpisode != null && episode > 1) {
-                            ChromeDisc(
-                                onClick = { goPreviousEpisode() },
-                                size = 44.dp,
-                            ) {
-                                Icon(
-                                    Icons.Outlined.SkipPrevious,
-                                    contentDescription = "Previous episode",
-                                    tint = Color.White,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        if (onNextEpisode != null && episode < totalEpisodes) {
-                            ChromeDisc(onClick = { goNextEpisode() }, size = 44.dp) {
-                                Icon(
-                                    Icons.Outlined.SkipNext,
-                                    contentDescription = "Next episode",
-                                    tint = Color.White,
-                                )
-                            }
-                        }
-                    }
-
-                }
-
-                // TV capsules only — phone cast dock lives on AniFuse glass chrome.
-                if (television) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(
-                            WindowInsets.navigationBars.union(WindowInsets.displayCutout),
-                        )
-                        .padding(horizontal = if (television) 36.dp else 22.dp)
-                        .padding(top = if (television) 8.dp else 18.dp, bottom = if (television) 14.dp else 20.dp),
-                ) {
-                    LiveTimeline(
-                        player = activePlayer,
-                        scrubbing = scrubbing,
-                        scrubValue = scrubValue,
-                        durationMs = durationMs,
-                        skipTimes = skipTimes,
-                        thumbnails = source?.thumbnails,
-                        mediaUrl = source?.url,
-                        mediaHeaders = source?.headers.orEmpty(),
-                        previewEngine = previewEngine,
-                        onScrub = {
-                            scrubbing = true
-                            scrubValue = it
-                            controlsVisible = true
-                        },
-                        onScrubFinished = { fraction ->
-                            val p = activePlayer
-                            val raw = (fraction * durationMs).toLong()
-                            val target = if (p != null) {
-                                safeSeekTarget(raw, p.duration, durationMs)
-                            } else {
-                                raw.coerceAtLeast(0L)
-                            }
-                            seekPlayerCastAware(p, castHelper, target)
-                            val seekStamp = System.currentTimeMillis()
-                            phoneSeekArmedAt = seekStamp
-                            if (isCasting) castSeekArmedAt = seekStamp
-                            playhead.ms = target
-                            positionMs = target
-                            resumeAtMs = target
-                            didSeekStart = false
-                            allowHistoryFallback = false
-                            scrubbing = false
-                        },
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                            val playFocus = remember { FocusRequester() }
-                            LaunchedEffect(television, controlsVisible, panel, controlsLocked, showEndAutoplay) {
-                                if (
-                                    television &&
-                                    controlsVisible &&
-                                    !controlsLocked &&
-                                    panel == PlayerMenuPage.None &&
-                                    !showEndAutoplay
-                                ) {
-                                    awaitTvFocus(playFocus)
-                                }
-                            }
-                            PlayerCapsule {
-                                PillIcon(
-                                    icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                    description = if (playing) "Pause" else "Play",
-                                    focusRequester = if (television) playFocus else null,
-                                    onClick = {
-                                        toggleOnScreen()
-                                        controlsVisible = true
-                                    },
-                                )
-                                PillIcon(
-                                    icon = if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
-                                    description = if (muted) "Unmute" else "Mute",
-                                    onClick = { toggleMute() },
-                                )
-                                LiveClockText(
-                                    player = activePlayer,
-                                    scrubbing = scrubbing,
-                                    scrubValue = scrubValue,
-                                    durationMs = durationMs,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                )
-                            }
-                            PlayerCapsule {
-                                PillIcon(
-                                    icon = Icons.Outlined.Replay,
-                                    description = "Back ${seekStepMs / 1000} seconds",
-                                    onClick = { seekBy(-seekStepMs.toLong()) },
-                                )
-                                PillIcon(
-                                    icon = Icons.AutoMirrored.Outlined.Forward,
-                                    description = "Forward ${seekStepMs / 1000} seconds",
-                                    onClick = { seekBy(seekStepMs.toLong()) },
-                                )
-                                PillLabel(
-                                    label = "+85",
-                                    description = "Skip ahead 85 seconds",
-                                    onClick = { seekBy(85_000) },
-                                )
-                                PillLabel(
-                                    label = speedLabel(playbackSpeed),
-                                    description = "Play speed",
-                                    onClick = {
-                                        panel = if (panel == PlayerMenuPage.Speed) {
-                                            PlayerMenuPage.None
-                                        } else {
-                                            PlayerMenuPage.Speed
-                                        }
-                                        controlsVisible = true
-                                    },
-                                )
-                                val compactPills = LocalConfiguration.current.screenWidthDp < 840
-                                if (!isMovie && onPickEpisode != null && totalEpisodes > 1) {
-                                    PillIcon(
-                                        icon = Icons.Outlined.VideoLibrary,
-                                        description = "Episodes",
-                                        onClick = {
-                                            if (panel == PlayerMenuPage.Episodes) {
-                                                panel = PlayerMenuPage.None
-                                                episodeJumpFocus = false
-                                            } else {
-                                                episodeJumpFocus = false
-                                                panel = PlayerMenuPage.Episodes
-                                            }
-                                            controlsVisible = true
-                                        },
-                                    )
-                                }
-                                if (!compactPills) {
-                                    PillIcon(
-                                        icon = Icons.Outlined.PhotoCamera,
-                                        description = "Screenshot",
-                                        onClick = { capturePlayerFrame(context, playerViewRef) },
-                                    )
-                                }
-                                PillIcon(
-                                    icon = Icons.Outlined.Settings,
-                                    description = "Settings",
-                                    onClick = {
-                                        panel = if (panel == PlayerMenuPage.None) {
-                                            PlayerMenuPage.Root
-                                        } else {
-                                            PlayerMenuPage.None
-                                        }
-                                        controlsVisible = true
-                                    },
-                                )
-                                if (!compactPills && !television) {
-                                    PillIcon(
-                                        icon = Icons.Outlined.PictureInPicture,
-                                        description = "Picture in picture",
-                                        onClick = { enterPip() },
-                                    )
-                                }
-                                if (!television) {
-                                    PillIcon(
-                                        icon = Icons.Outlined.FullscreenExit,
-                                        description = "Exit full screen",
-                                        onClick = { leaveTheater() },
-                                    )
-                                }
-                                CastRouteButton(
-                                    unavailable = castRouteReason,
-                                    onUnavailable = { castHint = it },
-                                    modifier = Modifier.size(48.dp),
-                                )
-                            }
-                    }
-                }
-                }
-
-                if (panel != PlayerMenuPage.None) {
-                    PlayerMenuFrame(
-                        theater = true,
-                        page = panel,
-                        onBack = { panel = PlayerMenuPage.Root },
-                        onDismiss = { panel = PlayerMenuPage.None },
-                        focusGate = menuFocusGate,
-                    ) {
-                        if (!television && panel != PlayerMenuPage.Root) {
-                            PlayerDrawerTabs(page = panel, onSelect = { panel = it })
-                        }
-                        PanelContents()
-                    }
-                }
-            }
-        }
-
-        if (!inPip && showGestureHint) {
-            PlayerGestureHint(
-                modifier = Modifier.align(Alignment.Center),
-                onDismiss = {
-                    showGestureHint = false
-                    playerPrefs.edit().putBoolean("gesture_hint_seen", true).apply()
-                },
-            )
-        }
-        // Phone theater with the chrome up shows Skip intro inside the flat
-        // bottom bar (approved fullscreen spec), so the floating chip waits.
-        val skipInDock = theater && !television && controlsVisible && !controlsLocked
-        if (!inPip && activeSkip != null && panel == PlayerMenuPage.None && !skipInDock) {
-            val (kind, iv) = activeSkip
-            val chromeUp = theater && controlsVisible && !controlsLocked
-            val avoidNextCard = nearEndOffer || showEndAutoplay
-            GlassSkipChip(
-                kind = kind,
-                casting = isCasting,
-                onSkip = { skipTo(iv.endMs) },
-                modifier = Modifier
-                    .align(
-                        if (!television && chromeUp) {
-                            Alignment.BottomEnd
-                        } else if (avoidNextCard) {
-                            Alignment.BottomEnd
-                        } else {
-                            Alignment.BottomStart
-                        },
-                    )
-                    .then(
-                        if (theater) {
-                            Modifier.windowInsetsPadding(
-                                WindowInsets.navigationBars.union(WindowInsets.displayCutout),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(
-                        start = if (avoidNextCard) 0.dp else 22.dp,
-                        end = if (chromeUp || avoidNextCard) 22.dp else 0.dp,
-                        bottom = glassSkipBottomPaddingDp(chromeUp = chromeUp, casting = isCasting),
-                    )
-                    .playerFocusCue(RoundedCornerShape(if (isCasting) 16.dp else 14.dp)),
-            )
-        }
-        // Casting keeps the watch page: the 16:9 slot shows the cast status
-        // and the flat dock drives the TV. Hiding it here made casting look
-        // like an automatic jump to fullscreen.
-        if (
-            phoneWatchPageVisible(
-                television = television,
-                theater = theater,
-                inPip = inPip,
-                casting = castScreenUp,
-            )
-        ) {
-            // Menus live in fullscreen; the watch page opens it on the right page.
-            fun openWatchMenu(page: PlayerMenuPage) {
-                enterTheater()
-                sourcePanelFocus = false
-                panel = page
-                controlsVisible = true
-            }
-            val watchMalId = remember(titleHint) { malIdFromTitleHint(titleHint) }
-            val watchDock: @Composable (Boolean) -> Unit = { compactDock ->
-                PortraitStageDock(
-                    playing = playing,
-                    positionMs = if (scrubbing && durationMs > 0L) {
-                        (scrubValue * durationMs).toLong()
-                    } else {
-                        positionMs
-                    },
-                    durationMs = durationMs,
-                    seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
-                    onPlayPause = {
-                        toggleOnScreen()
-                        stageChrome = true
-                        stagePoke++
-                    },
-                    onSeekBack = {
-                        seekBy(-seekStepMs.toLong(), revealControls = false)
-                        stageChrome = true
-                        stagePoke++
-                    },
-                    onSeekForward = {
-                        seekBy(seekStepMs.toLong(), revealControls = false)
-                        stageChrome = true
-                        stagePoke++
-                    },
-                    onScrub = {
-                        scrubbing = true
-                        scrubValue = it
-                        stageChrome = true
-                    },
-                    onScrubFinished = { fraction ->
-                        val p = activePlayer
-                        val raw = (fraction * durationMs).toLong()
-                        val target = if (p != null) {
-                            safeSeekTarget(raw, p.duration, durationMs)
-                        } else {
-                            raw.coerceAtLeast(0L)
-                        }
-                        seekPlayerCastAware(p, castHelper, target)
-                        val seekStamp = System.currentTimeMillis()
-                        phoneSeekArmedAt = seekStamp
-                        if (isCasting) castSeekArmedAt = seekStamp
-                        playhead.ms = target
-                        positionMs = target
-                        resumeAtMs = target
-                        didSeekStart = false
-                        allowHistoryFallback = false
-                        scrubbing = false
-                        stageChrome = true
-                        stagePoke++
-                    },
-                    onFullscreen = { enterTheater() },
-                    qualityLabel = shortQuality(qualityLabel),
-                    onQuality = {
-                        // Menus live in fullscreen; open it on the quality page.
-                        enterTheater()
-                        sourcePanelFocus = false
-                        panel = PlayerMenuPage.Quality
-                        controlsVisible = true
-                    },
-                    castUnavailable = castRouteReason,
-                    onCastUnavailable = { castHint = it },
-                    bufferedFraction = activePlayer?.let { p ->
-                        if (durationMs > 0L) (p.bufferedPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-                    } ?: 0f,
-                    compact = compactDock,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            val watchBelow: @Composable (Modifier, Boolean) -> Unit = { belowModifier, splitPage ->
-                PlayerWatchBelow(
-                    title = title,
-                    episode = episode,
-                    totalEpisodes = totalEpisodes,
-                    watchedThrough = watchedThrough,
-                    positionFraction = if (durationMs > 0L) {
-                        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    },
-                    slides = displaySlides,
-                    fallbackArt = fallbackArt,
-                    minutesLeft = shelfMinutes.takeIf { it >= 0 },
-                    anilistId = anilistId,
-                    isMovie = isMovie,
-                    accountStore = accountStore,
-                    accountApi = accountApi,
-                    accountSync = accountSync,
-                    onPickEpisode = onPickEpisode,
-                    onToggleWatched = onToggleWatched,
-                    onExpandTheater = { enterTheater() },
-                    modifier = belowModifier,
-                    malId = watchMalId,
-                    split = splitPage,
-                    qualityLabel = shortQuality(qualityLabel),
-                    audioLabel = if (audio == "dub") "Dub" else "Sub",
-                    speedLabel = watchSpeedLabel(playbackSpeed),
-                    onQuality = { openWatchMenu(PlayerMenuPage.Quality) },
-                    onAudio = { openWatchMenu(PlayerMenuPage.Audio) },
-                    onSubtitles = { openWatchMenu(PlayerMenuPage.Subs) },
-                    onSpeed = { openWatchMenu(PlayerMenuPage.Speed) },
-                    selectedTab = watchTab.ifEmpty { null },
-                    onSelectTab = { watchTab = it },
-                    downloadLabel = download?.let { if (it.canStart) "Download" else it.label },
-                    onDownload = downloadAction,
-                )
-            }
-            if (watchSplit) {
-                // Sideways: video, dock and a compact title on the left; the
-                // tabbed page on the right. Same player, same surface.
-                Row(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier
-                            .windowInsetsPadding(watchSplitInsets)
-                            .width(watchSplitWidth)
-                            .fillMaxHeight(),
-                    ) {
-                        Spacer(
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f),
-                        )
-                        watchDock(true)
-                        WatchSplitTitle(
-                            title = title,
-                            episode = episode,
-                            totalEpisodes = totalEpisodes,
-                            isMovie = isMovie,
-                            slides = displaySlides,
-                            malId = watchMalId,
-                        )
-                    }
-                    watchBelow(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .windowInsetsPadding(
-                                WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                                    .only(WindowInsetsSides.Top + WindowInsetsSides.End),
-                            ),
-                        true,
-                    )
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .aspectRatio(16f / 9f),
-                    )
-                    // Spec: the seek bar, clock and control bar sit flat under the
-                    // video and stay put, so the picture is never covered on a phone.
-                    watchDock(false)
-                    watchBelow(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        false,
-                    )
-                }
-            }
-            Box(
-                Modifier
-                    .align(watchSlotAlign)
-                    .watchVideoSlot()
-                    .pointerInput(Unit) {
-                        // The controls live under the video now, so a tap on the
-                        // picture plays or pauses instead of revealing chrome.
-                        detectTapGestures(onTap = {
-                            toggleOnScreen()
-                            stagePoke++
-                        })
-                    },
-            )
-        }
-    }
-    }
-
-    var dismissY by remember { mutableFloatStateOf(0f) }
-    val dismissScope = rememberCoroutineScope()
-    fun Modifier.dismissDrag(): Modifier = pointerInput(onDismiss) {
-        detectVerticalDragGestures(
-            onVerticalDrag = { change, drag ->
-                if (drag > 0f || dismissY > 0f) {
-                    change.consume()
-                    dismissY = (dismissY + drag).coerceAtLeast(0f)
-                }
+            castBlocks = castBlocks,
+            titleLogoState = titleLogoState,
+            errorState = errorState,
+            readyState = readyState,
+            playingState = playingState,
+            controlsVisibleState = controlsVisibleState,
+            chromeFocusedState = chromeFocusedState,
+            positionMsState = positionMsState,
+            durationMsState = durationMsState,
+            scrubbingState = scrubbingState,
+            scrubValueState = scrubValueState,
+            playAttemptState = playAttemptState,
+            autoRetriesState = autoRetriesState,
+            retryCountdownState = retryCountdownState,
+            playlistState = playlistState,
+            sourceIndexState = sourceIndexState,
+            deadHostsState = deadHostsState,
+            shadowListState = shadowListState,
+            shadowHostState = shadowHostState,
+            refreshingSourcesState = refreshingSourcesState,
+            settleAfterResolveState = settleAfterResolveState,
+            recoveryNoteState = recoveryNoteState,
+            failoverGlassState = failoverGlassState,
+            retriedSourceState = retriedSourceState,
+            offlineRetriedState = offlineRetriedState,
+            skipTimesState = skipTimesState,
+            didSeekStartState = didSeekStartState,
+            resumeAtMsState = resumeAtMsState,
+            allowHistoryFallbackState = allowHistoryFallbackState,
+            panelState = panelState,
+            sourcePanelFocusState = sourcePanelFocusState,
+            episodeJumpFocusState = episodeJumpFocusState,
+            resizeModeState = resizeModeState,
+            subStyleState = subStyleState,
+            subsEnabledState = subsEnabledState,
+            selectedTextIdState = selectedTextIdState,
+            textOptionsState = textOptionsState,
+            selectedVideoIdState = selectedVideoIdState,
+            renderedHeightState = renderedHeightState,
+            videoOptionsState = videoOptionsState,
+            selectedAudioIdState = selectedAudioIdState,
+            audioOptionsState = audioOptionsState,
+            playerViewRefState = playerViewRefState,
+            autoSkipState = autoSkipState,
+            autoSkipCreditsState = autoSkipCreditsState,
+            showGestureHintState = showGestureHintState,
+            playbackSpeedState = playbackSpeedState,
+            volumeBoostState = volumeBoostState,
+            autoNextState = autoNextState,
+            holdBoostState = holdBoostState,
+            swallowCenterClickState = swallowCenterClickState,
+            zoomNoteState = zoomNoteState,
+            gestureHudState = gestureHudState,
+            gestureDraggingState = gestureDraggingState,
+            controlsLockedState = controlsLockedState,
+            seekFlashMsState = seekFlashMsState,
+            bufferingState = bufferingState,
+            isCastingState = isCastingState,
+            castHintState = castHintState,
+            noAudioNoticeState = noAudioNoticeState,
+            mediaVolumeState = mediaVolumeState,
+            mediaVolumeMaxState = mediaVolumeMaxState,
+            castPendingState = castPendingState,
+            castWarmReadyState = castWarmReadyState,
+            castSeekArmedAtState = castSeekArmedAtState,
+            phoneSeekArmedAtState = phoneSeekArmedAtState,
+            phoneTrickleStallAgeMsState = phoneTrickleStallAgeMsState,
+            castTrickleStallAgeMsState = castTrickleStallAgeMsState,
+            nearEndDismissedState = nearEndDismissedState,
+            playbackEndedState = playbackEndedState,
+            autoplayCancelledState = autoplayCancelledState,
+            autoplaySecLeftState = autoplaySecLeftState,
+            nextTriggeredState = nextTriggeredState,
+            sleepChoiceState = sleepChoiceState,
+            sleepNoteState = sleepNoteState,
+            hostHealthTickState = hostHealthTickState,
+            librarySubtitlesState = librarySubtitlesState,
+            captionsLoadingState = captionsLoadingState,
+            stageChromeState = stageChromeState,
+            showAudioSwitchState = showAudioSwitchState,
+            stagePokeState = stagePokeState,
+            mutedState = mutedState,
+            volumeHintDismissedState = volumeHintDismissedState,
+            playerBackPoseState = playerBackPoseState,
+            shadowPrefetchHotState = shadowPrefetchHotState,
+            nearEndOfferState = nearEndOfferState,
+            shelfMinutesState = shelfMinutesState,
+            inPipState = inPipState,
+            actions = object : PlayerScreenActions {
+                override fun leaveTheaterLocal(): Unit = leaveTheater()
+                override fun enterTheaterLocal(): Unit = enterTheater()
+                override fun goNextEpisodeLocal(): Unit = goNextEpisode()
+                override fun goPreviousEpisodeLocal(): Unit = goPreviousEpisode()
+                override fun shadowReadyNowLocal(leaveOffline: Boolean): Boolean = shadowReadyNow(leaveOffline)
+                override fun swapToShadowLocal(resumeMs: Long, leaveOffline: Boolean): Boolean = swapToShadow(resumeMs, leaveOffline)
+                override fun toggleMuteLocal(): Unit = toggleMute()
+                override fun seekByLocal(deltaMs: Long, revealControls: Boolean): Unit = seekBy(deltaMs, revealControls)
+                override fun skipToLocal(endMs: Long): Unit = skipTo(endMs)
+                override fun pickQualityLocal(index: Int): Unit = pickQuality(index)
+                override fun enterPipLocal(): Unit = enterPip()
+                override fun playOnScreenLocal(): Unit = playOnScreen()
+                override fun pauseOnScreenLocal(): Unit = pauseOnScreen()
+                override fun toggleOnScreenLocal(): Unit = toggleOnScreen()
             },
-            onDragEnd = {
-                if (dismissY > 160f) {
-                    onDismiss()
-                } else {
-                    val from = dismissY
-                    dismissScope.launch {
-                        animate(from, 0f) { value, _ -> dismissY = value }
-                    }
-                }
-            },
-            onDragCancel = {
-                val from = dismissY
-                dismissScope.launch {
-                    animate(from, 0f) { value, _ -> dismissY = value }
-                }
-            },
-        )
-    }
-    val playerPalette = KittyDarkPalette.copy(
-        accent = LookState.accent,
-        onAccent = LookState.onAccent(),
+        ),
     )
-    CompositionLocalProvider(LocalKittyPalette provides playerPalette) {
-    Box(modifier = Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                translationX = size.width * playerBackPose.translationFraction
-                alpha = playerBackPose.alpha
-                scaleX = playerBackPose.scale
-                scaleY = playerBackPose.scale
-            }
-            .offset { androidx.compose.ui.unit.IntOffset(0, dismissY.toInt()) }
-            .background(Color(0xFF080808)),
-    ) {
-        // AniFuse fullscreen chrome only — old page bar / 16:9 card / shelf gone.
-        VideoStage(modifier = Modifier.weight(1f).then(stageModifier))
-    }
-    }
-    }
 }
 
 private class LoudnessHold {
