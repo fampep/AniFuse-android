@@ -96,7 +96,9 @@ fun ScheduleFeed(
     var slots by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    // Follows the phone's 12/24-hour setting (it was fixed to AM/PM).
+    val clockContext = androidx.compose.ui.platform.LocalContext.current
+    val clock = remember(clockContext) { android.text.format.DateFormat.getTimeFormat(clockContext) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
     var audio by rememberSaveable { mutableStateOf("all") }
     var reloadTick by remember { mutableIntStateOf(0) }
