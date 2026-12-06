@@ -161,14 +161,25 @@ private fun Modifier.spacePressInternal(
     if (grabFocus) {
         chain = chain.focusRequester(requester)
     }
+    // A double tap on Back or a title card used to run the action twice (two screens
+    // popped, two pages pushed). Taps closer together than this count once.
+    val lastTap = remember { longArrayOf(0L) }
+    val tapOnce: () -> Boolean = {
+        val now = android.os.SystemClock.uptimeMillis()
+        val fresh = now - lastTap[0] >= DOUBLE_TAP_GUARD_MS
+        if (fresh) lastTap[0] = now
+        fresh
+    }
     val click = Modifier.clickable(
         interactionSource = interaction,
         indication = null,
         role = Role.Button,
         onClick = {
-            KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
-            KittyAttention.nudge(0.25f, 0f)
-            onClick()
+            if (tapOnce()) {
+                KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+                KittyAttention.nudge(0.25f, 0f)
+                onClick()
+            }
         },
     )
     chain.then(
@@ -185,14 +196,18 @@ private fun Modifier.spacePressInternal(
                     onLongClick()
                 },
                 onClick = {
-                    KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
-                    KittyAttention.nudge(0.25f, 0f)
-                    onClick()
+                    if (tapOnce()) {
+                        KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+                        KittyAttention.nudge(0.25f, 0f)
+                        onClick()
+                    }
                 },
             )
         },
     )
 }
+
+private const val DOUBLE_TAP_GUARD_MS = 250L
 
 /**
  * Floating glass page header — matches Home / Discover / Inbox grammar:
