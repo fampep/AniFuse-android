@@ -1550,7 +1550,7 @@ fun LocalFirstApp(
         Screen.Changelog -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 Box(Modifier.fillMaxSize().stageHazeSource()) {
-                    UpdateChangelogPage(onBack = { screen = Screen.Tabs })
+                    UpdatesFeedPage(onBack = { screen = Screen.Tabs })
                 }
             }
             shellHandled = true
@@ -1645,7 +1645,7 @@ fun LocalFirstApp(
                             pushFinishedEpisode(aniList, aniListSync, anime, finished)
                         }
                     },
-                    onOpenBuilds = { screen = Screen.Builds },
+                    onOpenBuilds = { screen = Screen.Changelog },
                 )
                 "discover" -> DiscoverFeed(
                     aniList = aniList,

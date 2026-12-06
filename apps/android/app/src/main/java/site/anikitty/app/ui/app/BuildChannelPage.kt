@@ -119,6 +119,12 @@ fun SideloadUpdateBanner(onOpen: () -> Unit) {
     }
     val build = offer ?: return
     val label = if (channel == BuildChannel.Dev) "dev" else "stable"
+    val headline = releaseHeadline(build.notes)
+    val meta = listOfNotNull(
+        formatBuildDate(build.publishedAt),
+        build.apkSizeBytes?.takeIf { it > 0 }?.let(::formatBuildSize),
+        "$label build",
+    ).joinToString(" · ")
     val bannerShape = RoundedCornerShape(18.dp)
     Row(
         modifier = Modifier
@@ -126,34 +132,60 @@ fun SideloadUpdateBanner(onOpen: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .kittyFloatingChrome(shape = bannerShape, elevation = 16.dp)
             .clickable(onClick = onOpen)
-            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "NEW",
+                    color = palette.onAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.accent)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    "${build.versionName} is ready",
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                "${build.versionName} is ready",
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                meta,
+                color = palette.faint,
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                "A newer $label build can be installed from App builds.",
-                color = palette.muted,
-                fontSize = 12.sp,
-                maxLines = 2,
-            )
+            if (headline != null) {
+                Text(
+                    headline,
+                    color = palette.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Text(
             "Update",
-            color = Color.White,
+            color = palette.onAccent,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(LocalKittyPalette.current.accent)
-                .border(0.5.dp, LocalKittyPalette.current.accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                .background(palette.accent)
+                .border(0.5.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
         IconButton(

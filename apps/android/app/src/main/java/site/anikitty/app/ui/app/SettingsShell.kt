@@ -2096,8 +2096,8 @@ private fun SettingsHubBody(
         HubEntry(
             group = "About",
             icon = FluentuiSystemIconsAlertOutline,
-            title = "What's new",
-            detail = "Release notes for v${BuildConfig.VERSION_NAME}",
+            title = "Updates & changelog",
+            detail = "New builds, coming changes and release notes",
             action = {
                 val open = onOpenChangelog ?: onOpenBuilds
                 if (open != null) {
@@ -2105,6 +2105,15 @@ private fun SettingsHubBody(
                 } else {
                     runCatching { uriHandler.openUri("https://anikitty.moe/changelog.html") }
                 }
+            },
+        ),
+        HubEntry(
+            group = "About",
+            icon = Icons.Outlined.Forum,
+            title = "Community chat",
+            detail = "Join the AniFuse Fluxer",
+            action = {
+                runCatching { uriHandler.openUri(ANIFUSE_FLUXER_URL) }
             },
         ),
         HubEntry(
