@@ -145,7 +145,7 @@ internal fun RoomsDirectory(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).spacePress(onBack),
+                        Modifier.size(48.dp).clip(CircleShape).spacePress(onBack),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)

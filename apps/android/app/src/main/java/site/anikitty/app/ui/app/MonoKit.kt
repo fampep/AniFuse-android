@@ -112,7 +112,7 @@ internal fun MonoOutlinePill(label: String, modifier: Modifier = Modifier, icon:
 internal fun MonoSubHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         Box(
-            Modifier.size(44.dp).clip(MonoPillShape).spacePress(onBack),
+            Modifier.size(48.dp).clip(MonoPillShape).spacePress(onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)

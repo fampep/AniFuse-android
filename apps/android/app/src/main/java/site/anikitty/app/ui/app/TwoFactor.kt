@@ -153,7 +153,7 @@ private fun GreyLink(label: String, onClick: () -> Unit) {
 private fun SubHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Box(
-            Modifier.size(44.dp).clip(PillShape).spacePress(onBack),
+            Modifier.size(48.dp).clip(PillShape).spacePress(onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)
@@ -496,7 +496,7 @@ internal fun AccountSecurityPage(
                             Text(groupSetupKey(s.secret), color = KittyMono.White, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
                         }
                         Box(
-                            Modifier.size(40.dp).clip(PillShape).spacePress {
+                            Modifier.size(48.dp).clip(PillShape).spacePress {
                                 clipboard.setText(AnnotatedString(s.secret))
                                 error = "Setup key copied"
                             },

@@ -196,7 +196,7 @@ internal fun RoomChatHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).spacePress(onBack),
+            Modifier.size(48.dp).clip(CircleShape).spacePress(onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)
@@ -300,7 +300,7 @@ internal fun PinnedBar(pinned: PinnedMessageDto, onOpen: () -> Unit, onUnpin: ((
         }
         if (onUnpin != null) {
             Box(
-                Modifier.size(36.dp).clip(CircleShape).spacePress(onUnpin),
+                Modifier.size(48.dp).clip(CircleShape).spacePress(onUnpin),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = "Unpin", tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
@@ -549,7 +549,7 @@ internal fun RoomComposer(
                 Spacer(Modifier.width(8.dp))
                 QuoteBlock(replyTo, Modifier.weight(1f))
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).spacePress(onCancelReply),
+                    Modifier.size(48.dp).clip(CircleShape).spacePress(onCancelReply),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = "Cancel reply", tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
@@ -587,11 +587,11 @@ internal fun RoomComposer(
                     )
                 }
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).spacePress { if (enabled) onMood() },
+                    Modifier.size(48.dp).clip(CircleShape).spacePress { if (enabled) onMood() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.Mood, contentDescription = "Emoji", tint = KittyMono.White, modifier = Modifier.size(22.dp)) }
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).spacePress { if (enabled) onGif() },
+                    Modifier.size(48.dp).clip(CircleShape).spacePress { if (enabled) onGif() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.Gif, contentDescription = "GIF", tint = KittyMono.White, modifier = Modifier.size(24.dp)) }
             }
