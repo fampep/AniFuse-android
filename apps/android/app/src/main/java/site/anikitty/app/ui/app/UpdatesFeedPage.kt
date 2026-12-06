@@ -13,14 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -94,6 +91,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
+    LookState.ensure(context)
     val store = remember { BuildChannelStore(context) }
     val client = remember { AppReleaseClient() }
     val scope = rememberCoroutineScope()
@@ -179,13 +177,13 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
         item {
             SpacePageHeader(
                 title = "Updates",
-                subtitle = "On this phone · $installed",
+                subtitle = "On this phone Â· $installed",
                 onBack = onBack,
                 eyebrow = "UPDATES / FEED",
                 trailing = {
                     SpaceHeaderChrome {
                         SpaceChromeAction(
-                            label = if (loading) "…" else "Refresh",
+                            label = if (loading) "â€¦" else "Refresh",
                             enabled = !loading,
                             onClick = { reload(force = true) },
                         )
@@ -199,7 +197,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "●",
+                    "â—",
                     color = when {
                         loading -> palette.faint
                         error == null -> Color.White
@@ -210,9 +208,9 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                 Spacer(Modifier.size(7.dp))
                 Text(
                     when {
-                        loading -> "Checking the release feed…"
+                        loading -> "Checking the release feedâ€¦"
                         error != null -> "Showing the last saved list"
-                        checkedAt != null -> "Live · checked ${feedClock(checkedAt!!)}"
+                        checkedAt != null -> "Live Â· checked ${feedClock(checkedAt!!)}"
                         else -> "Live release feed"
                     },
                     color = palette.muted,
@@ -259,7 +257,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                                 fontSize = 16.sp,
                             )
                             Text(
-                                "$installed · ${if (installedChannel == BuildChannel.Dev) "dev" else "stable"}",
+                                "$installed Â· ${if (installedChannel == BuildChannel.Dev) "dev" else "stable"}",
                                 color = palette.muted,
                                 fontSize = 13.sp,
                             )
@@ -317,7 +315,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                         )
                     }
                     Text(
-                        "Newer than your build · switch to Dev in App builds to install.",
+                        "Newer than your build Â· switch to Dev in App builds to install.",
                         color = palette.faint,
                         fontSize = 12.sp,
                     )
@@ -342,7 +340,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                     fontSize = 16.sp,
                 )
                 Text(
-                    "Release talk, clips and help — the AniFuse community is on Fluxer.",
+                    "Release talk, clips and help â€” the AniFuse community is on Fluxer.",
                     color = palette.muted,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
@@ -425,7 +423,7 @@ private fun UpdateOfferCard(
             listOfNotNull(
                 build.apkSizeBytes?.takeIf { it > 0 }?.let(::formatBuildSize),
                 "stable/dev feed",
-            ).joinToString(" · "),
+            ).joinToString(" Â· "),
             color = palette.muted,
             fontSize = 12.sp,
         )
