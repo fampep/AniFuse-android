@@ -63,7 +63,7 @@ class LunarxServer(
         }
 
         // Opaque tokens: let the page decode them and report its playlist.
-        val sniffed = streams.playlist(pageUrl)
+        val sniffed = streams.playlist(pageUrl, providers)
             ?: error(if (dub) DUB else MISSING)
         val name = providers.firstOrNull()?.let(::lunarProviderName)
         val source = PlayableSource(

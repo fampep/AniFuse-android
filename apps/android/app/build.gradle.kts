@@ -162,6 +162,7 @@ android {
             java.srcDir("../../../extensions/providers/anv")
             java.srcDir("../../../extensions/providers/animenexus")
             java.srcDir("../../../extensions/providers/miruro")
+            java.srcDir("../../../extensions/providers/lunarx")
         }
     }
 }

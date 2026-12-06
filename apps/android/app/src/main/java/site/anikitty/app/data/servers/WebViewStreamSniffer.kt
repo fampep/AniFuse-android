@@ -25,7 +25,7 @@ import kotlin.coroutines.resume
  * fragile, so this lets the page decode it and reports the `*.m3u8` it asks for.
  */
 fun interface WebStreamSniffer {
-    suspend fun playlist(pageUrl: String, hostHints: List<String> = emptyList()): String?
+    suspend fun playlist(pageUrl: String, hostHints: List<String>): String?
 
     object Noop : WebStreamSniffer {
         override suspend fun playlist(pageUrl: String, hostHints: List<String>): String? = null
