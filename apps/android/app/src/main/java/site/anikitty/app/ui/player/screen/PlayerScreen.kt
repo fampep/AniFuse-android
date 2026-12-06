@@ -34,6 +34,9 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -4407,6 +4410,33 @@ fun PlayerScreen(
             PipControls.onPlayPause = null
             PipControls.onSeek = null
         }
+    }
+    // Leaving the app (home, recents, another app) pauses local playback.
+    // PiP and Cast keep playing. Coming back does not auto-resume; the
+    // playhead is flushed so a killed process still restores the spot.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_STOP) return@LifecycleEventObserver
+            val pip = activity?.isInPictureInPictureMode == true
+            val castingNow = latestCasting || (castHelper?.casting == true)
+            if (!site.anikitty.app.ui.player.playback.shouldPauseWhenAppBackgrounded(
+                    inPictureInPicture = pip,
+                    casting = castingNow,
+                )
+            ) {
+                return@LifecycleEventObserver
+            }
+            val current = latestPlayer
+            runCatching {
+                current?.pause()
+                current?.playWhenReady = false
+            }
+            playing = false
+            latestOnProgress?.invoke(playhead.ms, durationMs, latestSkip)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Re-stamp PiP params when play/pause flips so the remote action glyph stays honest.
     LaunchedEffect(autoPip, activity, renderedHeight, playerViewRef, playing) {
