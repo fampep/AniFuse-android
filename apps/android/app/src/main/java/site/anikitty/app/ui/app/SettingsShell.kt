@@ -2521,7 +2521,7 @@ private fun AnifuseApiSettingsCard(
                     )
                     Text(
                         note ?: "Checks /healthz on the saved endpoint.",
-                        color = if (note != null && note!!.contains("Online")) palette.accent else palette.muted,
+                        color = if (note?.contains("Online") == true) palette.accent else palette.muted,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -3111,7 +3111,7 @@ private fun ImageCacheCard() {
         ) {
             if (!note.isNullOrBlank()) {
                 Text(
-                    note!!,
+                    note.orEmpty(),
                     color = palette.muted,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),

@@ -21,6 +21,8 @@ class FanartTv(context: Context) {
     private val app = context.applicationContext
     private val http = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
     private val memory = ConcurrentHashMap<String, FanartSet>()
+    private val missing = ConcurrentHashMap<String, Long>()
+    private val locks = ConcurrentHashMap<String, Any>()
     private val cacheDir = File(app.cacheDir, "fanart").also { it.mkdirs() }
 
     fun available(): Boolean = projectKey().isNotBlank()
@@ -54,41 +56,73 @@ class FanartTv(context: Context) {
     private fun fetch(kind: String, id: Int, movie: Boolean, url: String): FanartSet? {
         val cacheKey = "$kind:$id"
         memory[cacheKey]?.let { return it }
-        val file = File(cacheDir, "${kind}_$id.json")
-        val fresh = file.takeIf { it.isFile && System.currentTimeMillis() - it.lastModified() <= TTL_MS }
-        if (fresh != null) {
-            val parsed = runCatching { parseFanart(fresh.readText(), movie) }.getOrNull()
-            if (parsed != null) {
-                memory[cacheKey] = parsed
-                return parsed
+        if (isKnownMissing(cacheKey)) return null
+        // One request per title even when the page, player and rail ask at once.
+        val lock = locks.computeIfAbsent(cacheKey) { Any() }
+        synchronized(lock) {
+            memory[cacheKey]?.let { return it }
+            if (isKnownMissing(cacheKey)) return null
+            val file = File(cacheDir, "${kind}_$id.json")
+            val fresh = file.takeIf { it.isFile && System.currentTimeMillis() - it.lastModified() <= TTL_MS }
+            if (fresh != null) {
+                val parsed = runCatching { parseFanart(fresh.readText(), movie) }.getOrNull()
+                if (parsed != null) {
+                    memory[cacheKey] = parsed
+                    return parsed
+                }
             }
+            val key = projectKey()
+            if (key.isBlank()) return null
+            val answer = get("$url?api_key=$key")
+            if (answer.notFound) {
+                // fanart.tv simply has no art for many titles. Remember that for a
+                // while instead of asking again on every page open.
+                missing[cacheKey] = System.currentTimeMillis()
+                return null
+            }
+            val body = answer.body ?: return null
+            val parsed = runCatching { parseFanart(body, movie) }.getOrNull() ?: return null
+            memory[cacheKey] = parsed
+            runCatching {
+                val tmp = File(cacheDir, "${kind}_$id.json.tmp")
+                tmp.writeText(body)
+                if (!tmp.renameTo(file)) file.writeText(body)
+            }
+            return parsed
         }
-        val key = projectKey()
-        if (key.isBlank()) return null
-        val body = get("$url?api_key=$key") ?: return null
-        val parsed = runCatching { parseFanart(body, movie) }.getOrNull() ?: return null
-        memory[cacheKey] = parsed
-        runCatching { file.writeText(body) }
-        return parsed
     }
 
-    private fun get(url: String): String? {
+    private fun isKnownMissing(cacheKey: String): Boolean {
+        val at = missing[cacheKey] ?: return false
+        if (System.currentTimeMillis() - at <= MISSING_TTL_MS) return true
+        missing.remove(cacheKey)
+        return false
+    }
+
+    private class Answer(val body: String?, val notFound: Boolean)
+
+    private fun get(url: String): Answer {
         return try {
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
                 .build()
             http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
+                when {
+                    response.isSuccessful -> Answer(response.body?.string(), false)
+                    response.code == 404 -> Answer(null, true)
+                    else -> Answer(null, false)
+                }
             }
         } catch (_: Exception) {
-            null
+            Answer(null, false)
         }
     }
 
     companion object {
         @Volatile private var shared: FanartTv? = null
         private val TTL_MS = TimeUnit.DAYS.toMillis(14)
+        private val MISSING_TTL_MS = TimeUnit.HOURS.toMillis(6)
 
         fun projectKey(): String = BuildConfig.FANART_API_KEY.trim()
 

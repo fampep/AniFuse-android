@@ -34,6 +34,7 @@ class TmdbCatalog(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val http = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
+    private val recentMisses = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     fun load(detail: AnimeSummary): TitleArt? {
         if (detail.id <= 0) return null
@@ -41,12 +42,23 @@ class TmdbCatalog(context: Context) {
         // An airing show's art (next episode, new stills) refreshes daily; finished shows weekly.
         val maxAge = if (detail.status.equals("RELEASING", true)) DAY_MS else WEEK_MS
         cached(detail.id, maxAge)?.let { return it }
+        // A title with no TMDB or fanart art would otherwise hit the network on every
+        // page open. Remember the miss for a few minutes (a failed call is retried then).
+        val missedAt = recentMisses[detail.id]
+        if (missedAt != null) {
+            if (System.currentTimeMillis() - missedAt < MISS_COOLDOWN_MS) return null
+            recentMisses.remove(detail.id)
+        }
         val key = apiKey()
         val art = if (key.isBlank()) {
             fanartOnly(detail)
         } else {
             runCatching { fetch(detail, key) }.getOrNull()?.let { mergeFanart(it, detail.id) } ?: fanartOnly(detail)
-        } ?: return null
+        }
+        if (art == null) {
+            recentMisses[detail.id] = System.currentTimeMillis()
+            return null
+        }
         remember(detail.id, art)
         return art
     }
@@ -792,6 +804,8 @@ class TmdbCatalog(context: Context) {
     }
 
     companion object {
+        private const val MISS_COOLDOWN_MS = 10 * 60 * 1000L
+
         @Volatile private var sharedCatalog: TmdbCatalog? = null
 
         fun shared(context: Context): TmdbCatalog {
