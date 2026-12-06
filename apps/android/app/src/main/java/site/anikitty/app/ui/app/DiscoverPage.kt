@@ -160,7 +160,7 @@ fun DiscoverFeed(
     var recent by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var category by rememberSaveable { mutableStateOf("Trending") }
     var sheet by remember { mutableStateOf(false) }
-    var applied by remember { mutableStateOf(CatalogFilter()) }
+    var applied by rememberSaveable(stateSaver = CatalogFilterSaver) { mutableStateOf(CatalogFilter()) }
     val searchEngine = remember(aniList) { SearchEngine(aniList) }
     var filtered by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var filtering by remember { mutableStateOf(false) }
@@ -311,6 +311,12 @@ fun DiscoverFeed(
     }
 
     LaunchedEffect(Unit) { reload() }
+
+    // After rotation or process death the filter comes back from saved state but the
+    // matches do not, so run it again once instead of showing "No matches".
+    LaunchedEffect(Unit) {
+        if (applied.active() && filtered.isEmpty() && !filtering) apply(applied)
+    }
 
     LaunchedEffect(category, topAttempt) {
         if (category != "Top 100" || applied.active() || topHundred.isNotEmpty()) return@LaunchedEffect
