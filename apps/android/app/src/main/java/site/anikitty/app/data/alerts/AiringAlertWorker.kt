@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Local "new episode" check and alarm planner, the fallback when server push is not set
@@ -34,7 +35,7 @@ class AiringAlertWorker(
 
         val nowSec = System.currentTimeMillis() / 1000L
         val slots = withTimeoutOrNull(25_000L) {
-            runCatching {
+            runCatchingCancellable {
                 app.aniList.airingSchedule(
                     nowSec - WINDOW_SEC,
                     nowSec + SOON_SEC,
@@ -59,7 +60,7 @@ class AiringAlertWorker(
         // Plan exact alarms for the next 48 hours of followed episodes, so the
         // alerts fire at airing time with the app closed.
         val upcoming = withTimeoutOrNull(25_000L) {
-            runCatching {
+            runCatchingCancellable {
                 app.aniList.airingScheduleFor(
                     followed.keys.take(MAX_FOLLOWED),
                     nowSec,

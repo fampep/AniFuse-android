@@ -835,7 +835,7 @@ private fun TvSearch(
             searching = false
             return@LaunchedEffect
         }
-        runCatching { aniList.search(typed) }
+        runCatchingCancellable { aniList.search(typed) }
             .onSuccess { results = it }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it

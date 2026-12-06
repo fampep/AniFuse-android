@@ -56,7 +56,7 @@ object LatestSubDubLedger {
     ): Snapshot = withContext(Dispatchers.IO) {
         coroutineScope {
             val providersJob = async {
-                runCatching { api.providers() }.getOrDefault(emptyList())
+                runCatchingCancellable { api.providers() }.getOrDefault(emptyList())
             }
             val anikotoJob = async {
                 runCatching { anikotoLatest() }.getOrDefault(emptyList())
@@ -69,7 +69,7 @@ object LatestSubDubLedger {
 
             val perProvider = providerIds.map { id ->
                 async {
-                    runCatching {
+                    runCatchingCancellable {
                         api.latest(provider = id, limit = perProviderLimit)
                     }.getOrDefault(emptyList())
                 }
@@ -77,7 +77,7 @@ object LatestSubDubLedger {
             val apiItems = perProvider.awaitAll().flatten()
                 .ifEmpty {
                     // Soft fallback when every per-provider feed is empty/null.
-                    runCatching { api.latest(limit = perProviderLimit) }
+                    runCatchingCancellable { api.latest(limit = perProviderLimit) }
                         .getOrDefault(emptyList())
                 }
             val anikotoItems = anikotoJob.await()
@@ -217,7 +217,7 @@ object LatestSubDubLedger {
             val directId = hint.anilistId
             if (directId != null) {
                 val hit = known[directId]
-                    ?: runCatching { aniList.media(directId) }.getOrNull()
+                    ?: runCatchingCancellable { aniList.media(directId) }.getOrNull()
                 if (hit != null) {
                     out[hint.title] = hit
                     continue
@@ -234,7 +234,7 @@ object LatestSubDubLedger {
 
         for (id in pendingIds) {
             val knownHit = known[id]
-            val hit = knownHit ?: runCatching { aniList.media(id) }.getOrNull() ?: continue
+            val hit = knownHit ?: runCatchingCancellable { aniList.media(id) }.getOrNull() ?: continue
             for (hint in hints) {
                 if (hint.anilistId == id && !out.containsKey(hint.title)) {
                     out[hint.title] = hit

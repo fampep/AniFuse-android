@@ -21,6 +21,7 @@ import org.json.JSONObject
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Sealed vault sync — pull-first on login, debounced push on every playhead write,
@@ -67,7 +68,7 @@ class AccountSync(
     /** Cold start / gate exit: pull remote vault before Home paints Continue. */
     suspend fun pullFirst(): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to sync"
-        runCatching {
+        runCatchingCancellable {
             api.heartbeat(token)
             mergeRemote(token)
             flushOfflineLocked(token)
@@ -79,7 +80,7 @@ class AccountSync(
 
     suspend fun pushAndPull(): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to sync"
-        runCatching {
+        runCatchingCancellable {
             api.heartbeat(token)
             pushLocalLocked(token)
             mergeRemote(token)
@@ -110,7 +111,7 @@ class AccountSync(
     /** Server-kept snapshots, newest first. */
     suspend fun listRevisions(): List<VaultRevisionDto> {
         val token = account.sessionToken ?: return emptyList()
-        return runCatching { api.listVaultRevisions(token) }.getOrDefault(emptyList())
+        return runCatchingCancellable { api.listVaultRevisions(token) }.getOrDefault(emptyList())
     }
 
     /**
@@ -148,7 +149,7 @@ class AccountSync(
 
     suspend fun pushNow(): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to sync"
-        runCatching {
+        runCatchingCancellable {
             api.heartbeat(token)
             pushLocalLocked(token)
             flushOfflineLocked(token)
@@ -160,7 +161,7 @@ class AccountSync(
 
     suspend fun heartbeat(): String {
         val token = account.sessionToken ?: return "offline"
-        return runCatching {
+        return runCatchingCancellable {
             api.heartbeat(token)
             "ok"
         }.onFailure {
@@ -184,7 +185,7 @@ class AccountSync(
     suspend fun unlinkAniListNow(): String {
         val token = account.sessionToken ?: return "Sign in first"
         return mutex.withLock {
-            runCatching {
+            runCatchingCancellable {
                 api.unlinkAniList(token)
                 "AniList link removed"
             }.getOrElse { it.message ?: "Unlink failed" }
@@ -219,7 +220,7 @@ class AccountSync(
     /** Pull the saved setup from the account, or null when none was saved. */
     suspend fun loadSetup(): JSONObject? = mutex.withLock {
         val token = account.sessionToken ?: return null
-        runCatching {
+        runCatchingCancellable {
             val remote = api.getVault(token)
             settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
             settingsLoaded = true
@@ -247,7 +248,7 @@ class AccountSync(
      */
     private suspend fun ensureSettingsLoaded(token: String) {
         if (settingsLoaded) return
-        val remote = runCatching { api.getVault(token) }.getOrNull()
+        val remote = runCatchingCancellable { api.getVault(token) }.getOrNull()
         settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
         settingsLoaded = true
     }
@@ -321,7 +322,7 @@ class AccountSync(
     }
 
     private suspend fun refreshProfileLocked(token: String): AccountUser? =
-        runCatching {
+        runCatchingCancellable {
             api.me(token).also {
                 account.saveProfile(it)
                 _profile.value = it

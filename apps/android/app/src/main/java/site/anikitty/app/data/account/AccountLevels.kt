@@ -23,6 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.util.UUID
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** One claim waiting to be sent. The server decides what it is worth. */
 data class XpClaim(
@@ -256,7 +257,7 @@ object AccountLevels {
     suspend fun refresh() {
         val api = api ?: return
         val token = store?.sessionToken?.takeIf { it.isNotBlank() } ?: return
-        runCatching { api.myLevel(token) }.onSuccess { remember(it) }
+        runCatchingCancellable { api.myLevel(token) }.onSuccess { remember(it) }
     }
 
     /** On app start / foreground: send the queue, then refresh. */

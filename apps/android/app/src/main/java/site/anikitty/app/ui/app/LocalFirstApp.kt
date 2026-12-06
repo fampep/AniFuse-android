@@ -1140,7 +1140,7 @@ fun LocalFirstApp(
         val episode = pendingEpisode
         onConsumedPendingTitle()
         val detail = site.anikitty.app.data.demo.DemoLibrary.find(id)
-            ?: runCatching { aniList.media(id) }.getOrNull()
+            ?: runCatchingCancellable { aniList.media(id) }.getOrNull()
             ?: return@LaunchedEffect
         openDetail(detail, episode)
     }
@@ -1288,7 +1288,7 @@ fun LocalFirstApp(
                                 catalog.upcomingTitles(limit = 30)
                             }
                             dated.mapNotNull { item ->
-                                runCatching { aniList.media(item.anilistId) }
+                                runCatchingCancellable { aniList.media(item.anilistId) }
                                     .getOrNull()
                                     ?.let { it to item.dateLabel }
                             }
@@ -3171,7 +3171,7 @@ private fun HomeFeed(
         val loaded = coroutineScope {
             forYouSpots.map { spot ->
                 async {
-                    spot to runCatching { aniList.media(spot.anilistId) }.getOrNull()
+                    spot to runCatchingCancellable { aniList.media(spot.anilistId) }.getOrNull()
                 }
             }.awaitAll()
         }
@@ -3274,7 +3274,7 @@ private fun HomeFeed(
                 }
                 suspend fun showsFor(ids: List<Int>): List<AnimeSummary> {
                     return ids.take(8).mapNotNull { id ->
-                        shown.firstOrNull { it.id == id } ?: runCatching { aniList.media(id) }.getOrNull()
+                        shown.firstOrNull { it.id == id } ?: runCatchingCancellable { aniList.media(id) }.getOrNull()
                     }
                 }
                 val dated = runCatchingCancellable { withContext(Dispatchers.IO) { catalog.upcomingTitles() } }.getOrDefault(emptyList())
@@ -3307,7 +3307,7 @@ private fun HomeFeed(
                     val shows = group?.second.orEmpty().mapNotNull { id ->
                         shown.firstOrNull { it.id == id }
                             ?: trending.firstOrNull { it.id == id }
-                            ?: runCatching { aniList.media(id) }.getOrNull()
+                            ?: runCatchingCancellable { aniList.media(id) }.getOrNull()
                     }
                     collection = if (group != null && shows.isNotEmpty()) group.first to shows else null
                 }
@@ -4003,7 +4003,7 @@ private suspend fun pushFinishedEpisode(
 ): String? {
     if (site.anikitty.app.data.demo.DemoLibrary.find(anime.id) != null) return null
     val total = anime.episodes?.takeIf { it > 0 }
-        ?: runCatching { aniList.media(anime.id)?.episodes?.takeIf { it > 0 } }.getOrNull()
+        ?: runCatchingCancellable { aniList.media(anime.id)?.episodes?.takeIf { it > 0 } }.getOrNull()
     val saved = aniListSync.pushProgress(
         anilistId = anime.id,
         episode = finished,
@@ -4075,7 +4075,7 @@ private fun TitleDetailScreen(
     LaunchedEffect(detail.id, detail.malId, detail.tenraiMerged) {
         if (detail.tenraiMerged) return@LaunchedEffect
         val malId = detail.malId?.takeIf { it > 0 } ?: return@LaunchedEffect
-        val meta = runCatching {
+        val meta = runCatchingCancellable {
             site.anikitty.app.data.tenrai.TenraiAnimeStore.load(malId)
         }.getOrNull() ?: return@LaunchedEffect
         detail = detail.withTenrai(meta)
@@ -4165,7 +4165,7 @@ private fun TitleDetailScreen(
         if (sampleHistory != null) {
             detailLoading = false
         } else if (!anime.detailLoaded || aniListAuth.isLinked) {
-            runCatching { aniList.media(anime.id, aniListAuth.accessToken) }
+            runCatchingCancellable { aniList.media(anime.id, aniListAuth.accessToken) }
                 .onSuccess { full ->
                     if (full != null) {
                         detail = full
@@ -4304,7 +4304,7 @@ private fun TitleDetailScreen(
             // complete AniList at 1 and rewind a higher remote count.
             val known = detail.episodes?.takeIf { it > 0 }
                 ?: if (next == "COMPLETED") {
-                    runCatching {
+                    runCatchingCancellable {
                         aniList.media(detail.id)?.episodes?.takeIf { it > 0 }
                     }.getOrNull()
                 } else {

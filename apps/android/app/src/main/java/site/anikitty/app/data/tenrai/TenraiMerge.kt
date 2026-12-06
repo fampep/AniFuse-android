@@ -6,6 +6,7 @@ package site.anikitty.app.data.tenrai
 import site.anikitty.app.data.anilist.AnimeSummary
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private fun norm(text: String): String = text.lowercase().filter { it.isLetterOrDigit() }
 
@@ -101,7 +102,7 @@ internal object TenraiEnricher {
         if (targets.isEmpty()) return 0
         if (warmBudget.decrementAndGet() < 0) return 0
         warmed += targets
-        runCatching { TenraiBatch.load(targets) }
+        runCatchingCancellable { TenraiBatch.load(targets) }
         return targets.size
     }
 }

@@ -15,6 +15,7 @@ import site.anikitty.app.data.fanart.withFanart
 import site.anikitty.app.data.anilist.AnimeSummary
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Still, then backdrop and logo, for one Continue watching card. */
 data class EpisodeFrame(
@@ -685,7 +686,7 @@ class TmdbCatalog(context: Context) {
             null
         }
         val movie = mapped?.movie ?: art.movie
-        val fanart = runCatching {
+        val fanart = runCatchingCancellable {
             if (movie) client.loadMovie(mapped?.tmdbId ?: art.tmdbId) else client.loadTv(mapped?.tvdbId ?: art.tvdbId)
         }.getOrNull() ?: return art
         return art.withFanart(fanart)

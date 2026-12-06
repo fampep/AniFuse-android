@@ -147,7 +147,7 @@ internal fun TmdbPersonPage(
 
     fun openAnilist(id: Int) {
         scope.launch {
-            runCatching { aniList.media(id) }.getOrNull()?.let(onOpenAnime)
+            runCatchingCancellable { aniList.media(id) }.getOrNull()?.let(onOpenAnime)
         }
     }
 

@@ -284,7 +284,7 @@ internal fun TitleStage(
     }
     LaunchedEffect(detail.id, accountApi) {
         val api = accountApi ?: return@LaunchedEffect
-        communityRating = runCatching { api.ratingSummary(detail.id) }.getOrNull()
+        communityRating = runCatchingCancellable { api.ratingSummary(detail.id) }.getOrNull()
     }
     LaunchedEffect(detail.id, detail.streamTitleHint(), loadAudioAvailability) {
         audioAvailability = null

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.ratings.EpisodeRatings
 import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.components.KittyImage
@@ -105,7 +106,7 @@ internal fun EpisodeEndScreen(
         val api = accountApi ?: return@LaunchedEffect
         val token = signedInToken ?: return@LaunchedEffect
         val local = EpisodeRatings.get(context, anilistId, finishedEpisode)
-        val remote = runCatching { api.episodeRatings(token, anilistId) }.getOrNull()
+        val remote = runCatchingCancellable { api.episodeRatings(token, anilistId) }.getOrNull()
             ?: return@LaunchedEffect
         val server = remote[finishedEpisode] ?: 0
         when {
@@ -114,7 +115,7 @@ internal fun EpisodeEndScreen(
                 stars = server
             }
             server == 0 && local > 0 -> {
-                runCatching { api.putEpisodeRating(token, anilistId, finishedEpisode, local) }
+                runCatchingCancellable { api.putEpisodeRating(token, anilistId, finishedEpisode, local) }
             }
         }
     }
@@ -264,7 +265,7 @@ internal fun EpisodeEndScreen(
                                     signedInToken?.let { token ->
                                         accountApi?.let { api ->
                                             scope.launch {
-                                                runCatching {
+                                                runCatchingCancellable {
                                                     api.putEpisodeRating(token, anilistId, finishedEpisode, next)
                                                 }
                                             }
