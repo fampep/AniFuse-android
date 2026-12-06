@@ -118,6 +118,10 @@ class ServerCatalog(
         AnilightServer(cache = resolveCache),
         MeguanimeServer(cache = resolveCache),
         AnvServer(cache = resolveCache),
+        LunarxServer(
+            cache = resolveCache,
+            streams = WebViewStreamSniffer(context.applicationContext),
+        ),
         AnimeNexusServer(
             cache = resolveCache,
             tokenHarvester = nexusHarvester,
