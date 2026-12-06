@@ -201,6 +201,26 @@ internal fun DownloadsManager(
                 },
             )
         }
+        if (downloads.isEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "No downloads yet",
+                    style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                )
+                Text(
+                    "Save an episode from a title page and it lands here.",
+                    style = KittyType.meta,
+                    color = KittyMono.Silver,
+                )
+            }
+        }
         val sections = listOf(
             Triple("DOWNLOADING", active, false),
             Triple("READY", ready, false),
