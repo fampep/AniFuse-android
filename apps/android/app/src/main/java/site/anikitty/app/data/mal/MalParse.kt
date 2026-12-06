@@ -33,6 +33,7 @@ internal fun parseMalListPage(body: String): MalListPage {
                 status = ls?.optString("status")?.takeIf { it.isNotBlank() },
                 watched = ls?.optInt("num_episodes_watched", 0) ?: 0,
                 score = ls?.optInt("score", 0) ?: 0,
+                updatedAtMs = parseMalTime(ls?.optString("updated_at")),
             )
         }
     }

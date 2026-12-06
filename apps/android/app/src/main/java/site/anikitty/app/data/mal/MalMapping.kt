@@ -39,7 +39,15 @@ internal object MalMapping {
 }
 
 /** One row of the person's MAL list. */
-internal data class MalListEntry(val malId: Int, val title: String, val status: String?, val watched: Int, val score: Int)
+internal data class MalListEntry(
+    val malId: Int,
+    val title: String,
+    val status: String?,
+    val watched: Int,
+    val score: Int,
+    /** `list_status.updated_at` in epoch ms; 0 when MAL did not send it. */
+    val updatedAtMs: Long = 0L,
+)
 
 /**
  * Conservative import decision for one title: MAL wins only where it is ahead.
@@ -52,15 +60,48 @@ internal fun malImportChange(
     localStatus: String?,
     localScore: Int?,
     mal: MalListEntry,
+): MalImportChange? = malMergeChange(localEpisodes, localStatus, localScore, Long.MAX_VALUE, mal)
+
+/**
+ * Two-way merge rule for one title when MAL is pulled:
+ *  - progress: the higher episode count wins, never lowered;
+ *  - status and score: the side edited last (`updated_at`) wins, and MAL also
+ *    wins status when it is ahead on progress;
+ *  - nothing is cleared: a blank MAL score or status never wipes a local one.
+ * [localUpdatedAtMs] is when the local row last changed. Null when nothing changes.
+ */
+internal fun malMergeChange(
+    localEpisodes: Int,
+    localStatus: String?,
+    localScore: Int?,
+    localUpdatedAtMs: Long,
+    mal: MalListEntry,
 ): MalImportChange? {
     val malStatus = MalMapping.fromMalStatus(mal.status)
+    val malNewer = mal.updatedAtMs > 0 && mal.updatedAtMs > localUpdatedAtMs
     val episodes = maxOf(localEpisodes, mal.watched)
     val status = when {
+        malStatus == null -> localStatus
         localStatus.isNullOrBlank() -> malStatus
-        mal.watched > localEpisodes && malStatus != null -> malStatus
+        malNewer -> malStatus
+        mal.watched > localEpisodes -> malStatus
         else -> localStatus
     }
-    val score = if ((localScore ?: 0) == 0 && mal.score > 0) MalMapping.fromMalScore(mal.score) else localScore
+    val malScore = MalMapping.fromMalScore(mal.score)
+    val score = when {
+        mal.score <= 0 -> localScore
+        (localScore ?: 0) == 0 -> malScore
+        malNewer -> malScore
+        else -> localScore
+    }
     if (episodes == localEpisodes && status == localStatus && score == localScore) return null
     return MalImportChange(episodes, status, score)
+}
+
+/** MAL `updated_at` ("2017-11-11T19:51:22+00:00") to epoch ms; 0 when unreadable. */
+internal fun parseMalTime(raw: String?): Long {
+    if (raw.isNullOrBlank() || raw == "null") return 0L
+    return runCatching { java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
+        .recoverCatching { java.time.Instant.parse(raw).toEpochMilli() }
+        .getOrDefault(0L)
 }

@@ -14,6 +14,9 @@ import site.anikitty.app.data.net.await
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** A MAL answer that was not a success; [code] decides retry vs drop. */
+internal class MalHttpException(val code: Int) : IOException("MyAnimeList answered HTTP $code")
+
 /**
  * Official MyAnimeList API v2 for the signed-in person's own list. Every call
  * carries a bearer token from [gate]; a 401 refreshes once (single-flight) and
@@ -105,7 +108,7 @@ internal class MalApi(
                         response.close()
                         delay(wait)
                     }
-                    else -> throw IOException("MyAnimeList answered HTTP ${response.code}")
+                    else -> throw MalHttpException(response.code)
                 }
             }
         }

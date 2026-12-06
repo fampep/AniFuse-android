@@ -12,12 +12,16 @@ import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.local.WatchHistoryDao
@@ -88,36 +92,58 @@ internal data class MalState(
 )
 
 /**
- * Optional MyAnimeList connection. AniList stays the main list sync; when MAL is
- * connected, progress, status, score and removals are pushed to MAL too (titles
- * without a MAL id are skipped), and "Sync from MAL" imports the MAL list into
- * the local library without lowering progress or deleting anything.
+ * MyAnimeList is the app's only list sync. Every progress, status, score and
+ * removal change lands in Room first, then goes into a persisted queue
+ * ([MalQueue]) that is sent right away and retried with backoff by
+ * [MalSyncWorker] when the network comes back. The MAL list is pulled on app
+ * start and on foreground (at most every 15 minutes) and merged with
+ * [malMergeChange]: higher progress wins, the newer edit wins status and score,
+ * and nothing is removed silently.
  */
 internal object MalAccount {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val importLock = Mutex()
+    private val queueLock = Mutex()
+    private val drainLock = Mutex()
     private val _state = MutableStateFlow(MalState())
     val state: StateFlow<MalState> = _state.asStateFlow()
+    private val _pending = MutableStateFlow(0)
+    /** Changes still owed to MyAnimeList (the SYNC · N chip). */
+    val pendingCount: StateFlow<Int> = _pending.asStateFlow()
+    private val _notices = MutableStateFlow(MalNotices())
+    val notices: StateFlow<MalNotices> = _notices.asStateFlow()
 
+    private var appContext: Context? = null
     private var store: MalAuthStore? = null
     private var api: MalApi? = null
     private var historyDao: WatchHistoryDao? = null
     private var aniList: AniListClient? = null
+    private var queueFile: File? = null
+    private var queue = MalQueue()
+    @Volatile private var lastPullAtMs = 0L
 
     fun clientId(): String = BuildConfig.MAL_CLIENT_ID.trim()
 
-    /** No client id in this build: the row stays hidden. */
+    /** No client id in this build: MAL rows stay hidden. */
     fun isConfigured(): Boolean = clientId().isNotEmpty()
 
+    val isConnected: Boolean get() = _state.value.connected
+
     fun install(context: Context, historyDao: WatchHistoryDao, aniList: AniListClient) {
+        appContext = context.applicationContext
+        this.historyDao = historyDao
+        this.aniList = aniList
+        loadNotices(context.applicationContext)
         if (!isConfigured()) return
         val s = runCatching { MalAuthStore(context.applicationContext) }.getOrNull() ?: return
         store = s
-        this.historyDao = historyDao
-        this.aniList = aniList
         val gate = MalTokenGate(load = s::tokens, save = s::saveTokens, refresh = { r -> api!!.refresh(r) })
         api = MalApi(::clientId, gate)
+        queueFile = File(context.applicationContext.filesDir, QUEUE_FILE)
+        queue = MalQueue.fromJson(runCatching { queueFile?.takeIf { it.exists() }?.readText() }.getOrNull())
+        _pending.value = queue.size
         publishFromStore()
+        if (queue.size > 0) scheduleDrain(0L)
     }
 
     private fun publishFromStore(message: String? = _state.value.message, busy: Boolean = false) {
@@ -169,83 +195,206 @@ internal object MalAccount {
                         { userFailure(it, "MyAnimeList sign-in failed") },
                     ),
                 )
+                if (result.isSuccess) {
+                    updateNotices { it.copy(movedFromAniList = false) }
+                    lastPullAtMs = 0L
+                    pullNow(manual = false)
+                }
             }
         }
     }
 
     fun disconnect() {
         store?.clear()
-        publishFromStore(message = "MyAnimeList disconnected. Nothing was removed from either list.")
+        scope.launch { queueLock.withLock { saveQueue(MalQueue()) } }
+        publishFromStore(message = "MyAnimeList disconnected. Your library on this phone stays as it is.")
     }
 
-    // ----- Push (fire and forget; a failed push is not queued) -----
+    // ----- Push queue -----
 
-    private fun mirror(anilistId: Int, block: suspend (MalApi, Int) -> Unit) {
-        val a = api ?: return
-        if (store?.tokens() == null || anilistId <= 0) return
-        scope.launch {
-            val malId = runCatchingCancellable { historyDao?.get(anilistId)?.malId }.getOrNull()
-                ?.takeIf { it > 0 } ?: return@launch
-            runCatchingCancellable { block(a, malId) }.onFailure { e ->
-                if (e is MalSignedOutException) publishFromStore(message = e.message)
-            }
+    /**
+     * Queues [edit] for the title. Returns true when the change is safe on this
+     * device (it is in Room and, when MAL is connected, in the queue).
+     * Titles without a MAL id are skipped; there is nothing to send them to.
+     */
+    private suspend fun enqueue(anilistId: Int, edit: MalEdit, knownMalId: Int? = null): Boolean {
+        if (anilistId <= 0) return false
+        if (store?.tokens() == null) return true
+        val malId = knownMalId?.takeIf { it > 0 }
+            ?: runCatchingCancellable { historyDao?.get(anilistId)?.malId }.getOrNull()?.takeIf { it > 0 }
+            ?: return true
+        queueLock.withLock { saveQueue(queue.enqueue(malId, anilistId, edit, System.currentTimeMillis())) }
+        scope.launch { drain() }
+        return true
+    }
+
+    /** [listStatus] is the app status after the mark, when known; it decides the MAL status. */
+    suspend fun pushProgress(anilistId: Int, episode: Int, totalEpisodes: Int?, listStatus: String? = null): Boolean = enqueue(
+        anilistId,
+        MalEdit(
+            status = MalMapping.toMalStatus(listStatus) ?: MalMapping.statusForProgress(episode, totalEpisodes),
+            watched = episode.coerceAtLeast(0),
+        ),
+    )
+
+    suspend fun pushStatus(anilistId: Int, status: String, episode: Int): Boolean {
+        val mal = MalMapping.toMalStatus(status) ?: return false
+        return enqueue(anilistId, MalEdit(status = mal, watched = episode.takeIf { it > 0 }))
+    }
+
+    suspend fun pushScore(anilistId: Int, score100: Int): Boolean =
+        enqueue(anilistId, MalEdit(score = MalMapping.toMalScore(score100)))
+
+    suspend fun pushDelete(anilistId: Int, malId: Int? = null): Boolean = enqueue(anilistId, MalEdit(delete = true), malId)
+
+    /** Titles that still have an unsent local change (pull must not overwrite them). */
+    private fun pendingMalIds(): Set<Int> = queue.items.keys
+
+    private fun saveQueue(next: MalQueue) {
+        queue = next
+        _pending.value = next.size
+        val f = queueFile ?: return
+        runCatching {
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(next.toJson())
+            if (!tmp.renameTo(f)) { f.writeText(next.toJson()); tmp.delete() }
         }
     }
 
-    fun pushProgress(anilistId: Int, episode: Int, totalEpisodes: Int?) = mirror(anilistId) { a, malId ->
-        a.updateEntry(malId, MalMapping.statusForProgress(episode, totalEpisodes), episode.coerceAtLeast(0), null)
+    /** Sends every due change. Safe to call often; one drain runs at a time. */
+    suspend fun drain(): Int {
+        val a = api ?: return 0
+        if (store?.tokens() == null) return 0
+        if (!drainLock.tryLock()) return 0
+        var sent = 0
+        try {
+            val due = queueLock.withLock { queue.due(System.currentTimeMillis()) }
+            for (item in due) {
+                val outcome = try {
+                    val ok = if (item.delete) {
+                        a.deleteEntry(item.malId)
+                    } else {
+                        a.updateEntry(item.malId, item.status, item.watched, item.score)
+                    }
+                    if (ok) MalPushOutcome.SENT else MalPushOutcome.DROP
+                } catch (e: MalSignedOutException) {
+                    MalPushOutcome.SIGNED_OUT
+                } catch (e: MalHttpException) {
+                    malPushOutcome(e.code)
+                } catch (e: IOException) {
+                    MalPushOutcome.RETRY
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MalPushOutcome.RETRY
+                }
+                queueLock.withLock {
+                    when (outcome) {
+                        MalPushOutcome.SENT -> { saveQueue(queue.sent(item)); sent++ }
+                        MalPushOutcome.DROP -> saveQueue(queue.dropped(item))
+                        MalPushOutcome.RETRY -> saveQueue(queue.retryLater(item, System.currentTimeMillis()))
+                        MalPushOutcome.SIGNED_OUT -> Unit
+                    }
+                }
+                if (outcome == MalPushOutcome.SIGNED_OUT) {
+                    publishFromStore(message = "MyAnimeList signed you out. Connect again to keep syncing.")
+                    break
+                }
+            }
+        } finally {
+            drainLock.unlock()
+        }
+        val next = queueLock.withLock { queue.items.values.minOfOrNull { it.nextAttemptAtMs } }
+        if (next != null && store?.tokens() != null) {
+            scheduleDrain((next - System.currentTimeMillis()).coerceAtLeast(0L))
+        }
+        return sent
     }
 
-    fun pushStatus(anilistId: Int, status: String, episode: Int) = mirror(anilistId) { a, malId ->
-        a.updateEntry(malId, MalMapping.toMalStatus(status), episode.takeIf { it > 0 }, null)
+    /** The network came back: skip the backoff wait and send now. */
+    fun retryNow() {
+        if (store?.tokens() == null || queue.size == 0) return
+        scope.launch {
+            queueLock.withLock { saveQueue(queue.readyNow()) }
+            drain()
+        }
     }
 
-    fun pushScore(anilistId: Int, score100: Int) = mirror(anilistId) { a, malId ->
-        a.updateEntry(malId, null, null, MalMapping.toMalScore(score100))
+    /** Worker entry: runs the drain on this object's scope so a replaced worker cannot cut a request. */
+    suspend fun drainFromWorker(): Boolean {
+        if (api == null || store?.tokens() == null) return true
+        scope.async { drain() }.await()
+        return true
     }
 
-    fun pushDelete(anilistId: Int) = mirror(anilistId) { a, malId -> a.deleteEntry(malId) }
+    private fun scheduleDrain(delayMs: Long) {
+        val ctx = appContext ?: return
+        runCatching { MalSyncWorker.schedule(ctx, delayMs) }
+    }
 
-    // ----- Import -----
+    // ----- Pull -----
 
-    /** Merges the MAL list into the library: higher progress wins, nothing is deleted. */
-    fun importFromMal() {
+    /**
+     * Pulls the MAL list when it was not pulled in the last 15 minutes. Call on
+     * app start and whenever the app comes to the foreground.
+     */
+    fun pullIfStale() {
+        if (!isConnected) return
+        if (System.currentTimeMillis() - lastPullAtMs < PULL_EVERY_MS) return
+        pullNow(manual = false)
+    }
+
+    /** Library pull-to-refresh and the "Sync now" pill. */
+    fun pullNow(manual: Boolean = true) {
         val a = api ?: return
         val dao = historyDao ?: return
-        if (_state.value.busy) return
+        if (store?.tokens() == null) return
+        if (importLock.isLocked) return
         scope.launch {
             importLock.withLock {
-                publishFromStore(message = "Reading your MyAnimeList list…", busy = true)
-                val result = runCatchingCancellable { importInto(a, dao) }
+                if (manual) publishFromStore(message = "Syncing with MyAnimeList…", busy = true)
+                val result = runCatchingCancellable {
+                    // Send local changes first so the pull never treats MAL as newer.
+                    drain()
+                    importInto(a, dao)
+                }
+                if (result.isSuccess) lastPullAtMs = System.currentTimeMillis()
                 publishFromStore(
-                    message = result.fold(
+                    message = if (!manual && result.isSuccess) _state.value.message else result.fold(
                         { (updated, added) ->
                             when {
-                                updated == 0 && added == 0 -> "Already up to date with MyAnimeList"
+                                updated == 0 && added == 0 -> "Up to date with MyAnimeList"
                                 else -> "From MyAnimeList: $updated updated, $added added"
                             }
                         },
-                        { userFailure(it, "MyAnimeList import failed") },
+                        { userFailure(it, "MyAnimeList sync failed") },
                     ),
                 )
             }
         }
     }
 
+    /** Old name kept for the account card. */
+    fun importFromMal() = pullNow(manual = true)
+
     private suspend fun importInto(a: MalApi, dao: WatchHistoryDao): Pair<Int, Int> {
         val list = a.animeList()
         val local = dao.getAll()
         val byMal = local.filter { (it.malId ?: 0) > 0 }.associateBy { it.malId!! }
+        val skip = queueLock.withLock { pendingMalIds() }
         val now = System.currentTimeMillis()
         val writes = ArrayList<WatchHistoryEntity>()
         val missing = ArrayList<MalListEntry>()
         for (entry in list) {
+            if (entry.malId in skip) continue
             val row = byMal[entry.malId]
             if (row == null) {
                 if (MalMapping.fromMalStatus(entry.status) != null) missing += entry
                 continue
             }
-            val change = malImportChange(row.episodesFinished(), row.listStatus, row.listScore, entry) ?: continue
+            val change = malMergeChange(
+                row.episodesFinished(), row.listStatus, row.listScore, row.updatedAtEpochMs, entry,
+            ) ?: continue
             val moved = change.episodes > row.episodesFinished()
             writes += row.copy(
                 episode = if (moved) change.episodes else row.episode,
@@ -253,7 +402,7 @@ internal object MalAccount {
                 durationMs = if (moved) 0L else row.durationMs,
                 listStatus = change.status,
                 listScore = change.score,
-                updatedAtEpochMs = now,
+                updatedAtEpochMs = maxOf(row.updatedAtEpochMs, entry.updatedAtMs),
             )
         }
         var added = 0
@@ -273,7 +422,7 @@ internal object MalAccount {
                     episode = entry.watched.coerceAtLeast(0),
                     positionMs = 0L,
                     durationMs = 0L,
-                    updatedAtEpochMs = now,
+                    updatedAtEpochMs = entry.updatedAtMs.takeIf { it > 0 } ?: now,
                     listStatus = MalMapping.fromMalStatus(entry.status),
                     malId = entry.malId,
                     listScore = entry.score.takeIf { it > 0 }?.let(MalMapping::fromMalScore),
@@ -291,4 +440,81 @@ internal object MalAccount {
         if (writes.isNotEmpty()) dao.upsertAll(writes)
         return (writes.size - added) to added
     }
+
+    // ----- One-time offers -----
+
+    /**
+     * After the first connect: queue every library title that has a MAL id.
+     * Pulls first so MAL progress that is ahead is never overwritten.
+     */
+    fun sendLibrary() {
+        val dao = historyDao ?: return
+        if (store?.tokens() == null || importLock.isLocked) return
+        scope.launch {
+            publishFromStore(message = "Sending your library to MyAnimeList…", busy = true)
+            val result = runCatchingCancellable {
+                api?.let { a -> importLock.withLock { importInto(a, dao) } }
+                val rows = dao.getAll()
+                val plan = malLibraryPlan(rows.map { r ->
+                    MalLibraryRow(r.anilistId, r.malId, r.listStatus, r.episodesFinished(), r.totalEpisodes, r.listScore)
+                })
+                val now = System.currentTimeMillis()
+                queueLock.withLock {
+                    var q = queue
+                    plan.sends.forEach { (row, edit) -> q = q.enqueue(row.malId!!, row.anilistId, edit, now) }
+                    saveQueue(q)
+                }
+                plan
+            }
+            updateNotices { it.copy(libraryOffered = true) }
+            publishFromStore(
+                message = result.fold(
+                    { plan ->
+                        buildString {
+                            append("Sending ${plan.sends.size} titles to MyAnimeList")
+                            if (plan.skipped > 0) append(". ${plan.skipped} skipped (no MyAnimeList id)")
+                        }
+                    },
+                    { userFailure(it, "Could not send your library") },
+                ),
+            )
+            scope.launch { drain() }
+        }
+    }
+
+    fun dismissLibraryOffer() = updateNotices { it.copy(libraryOffered = true) }
+
+    fun dismissMovedNotice() = updateNotices { it.copy(movedFromAniList = false) }
+
+    /** Called once by the app when it cleared an old AniList sign-in. */
+    fun markMovedFromAniList() = updateNotices { it.copy(movedFromAniList = true) }
+
+    private fun loadNotices(context: Context) {
+        val p = context.getSharedPreferences(NOTICE_PREFS, Context.MODE_PRIVATE)
+        _notices.value = MalNotices(
+            movedFromAniList = p.getBoolean("moved_from_anilist", false),
+            libraryOffered = p.getBoolean("library_offered", false),
+        )
+    }
+
+    private fun updateNotices(change: (MalNotices) -> MalNotices) {
+        val next = change(_notices.value)
+        _notices.value = next
+        appContext?.getSharedPreferences(NOTICE_PREFS, Context.MODE_PRIVATE)?.edit()
+            ?.putBoolean("moved_from_anilist", next.movedFromAniList)
+            ?.putBoolean("library_offered", next.libraryOffered)
+            ?.apply()
+    }
+
+    private const val QUEUE_FILE = "mal_push_queue.json"
+    private const val NOTICE_PREFS = "anikitty_mal_notices"
+    const val PULL_EVERY_MS = 15 * 60_000L
 }
+
+/** One-time MyAnimeList notices. */
+internal data class MalNotices(
+    /** Had AniList linked before sync moved to MyAnimeList; not connected yet. */
+    val movedFromAniList: Boolean = false,
+    /** "Send my library to MyAnimeList" was used or dismissed. */
+    val libraryOffered: Boolean = false,
+)
