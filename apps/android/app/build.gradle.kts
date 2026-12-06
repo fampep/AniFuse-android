@@ -67,6 +67,10 @@ android {
         val fanartApiKey = configValue("fanartApiKey", "FANART_API_KEY")
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         buildConfigField("String", "FANART_API_KEY", "\"$fanartApiKey\"")
+        // Public MyAnimeList client id (PKCE, no secret) from the MAL_CLIENT_ID CI secret
+        // or local.properties. Blank hides the MyAnimeList account row.
+        val malClientId = configValue("malClientId", "MAL_CLIENT_ID")
+        buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
         // Crash reporting DSN: Gradle property `sentryDsn`, local.properties, or
         // the SENTRY_DSN CI secret. Never committed; blank = Sentry stays off.
         val sentryDsn = configValue("sentryDsn", "SENTRY_DSN")

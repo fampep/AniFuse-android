@@ -146,14 +146,16 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
         run: |
-          python3 -c "import os; print('FANART_API_KEY length:', len((os.environ.get('FANART_API_KEY') or '').strip())); print('TMDB_API_KEY length:', len((os.environ.get('TMDB_API_KEY') or '').strip()))"
+          python3 -c "import os; print('FANART_API_KEY length:', len((os.environ.get('FANART_API_KEY') or '').strip())); print('TMDB_API_KEY length:', len((os.environ.get('TMDB_API_KEY') or '').strip())); print('MAL_CLIENT_ID length:', len((os.environ.get('MAL_CLIENT_ID') or '').strip()))"
 
       - name: Unit tests
         working-directory: apps/android
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
         # 5 cast/subtitle tests currently fail on main (assertions drift from
         # the implementation). Keep the suite visible without blocking a release
         # until they are fixed; failures still appear in this log.
@@ -171,6 +173,7 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
           # Optional crash reporting; empty secret = Sentry off.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --build-cache --stacktrace
