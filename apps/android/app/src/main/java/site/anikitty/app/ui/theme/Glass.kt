@@ -99,7 +99,7 @@ fun Modifier.kittyGlassRail(
     .background(KittySurfaceElevated)
     .border(1.dp, KittyOutline, shape)
 
-/** Page atmosphere — one grey step at the top, or flat black in AMOLED mode. */
+/** Page atmosphere — solid #080808, in every look. */
 @Composable
 fun KittyAtmosphere(modifier: Modifier = Modifier) {
     LookState.ensure(androidx.compose.ui.platform.LocalContext.current)

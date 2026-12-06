@@ -86,23 +86,17 @@ val KittyNavPillContent = KittyMono.Ash
 
 val KittyAmbientWash = Color.Transparent
 
-/** Flat #080808 page — AMOLED / true-black mode. */
+/** Flat #080808 page. Both looks use the same solid fill — no gradient. */
 val KittyPageFlatBrush: Brush
     get() = Brush.verticalGradient(
         colors = listOf(KittyPage, KittyPage),
     )
 
-/**
- * One grey step at the top fading to the page. Still inside the palette;
- * artwork stays the only source of colour.
- */
+/** Same solid #080808 as [KittyPageFlatBrush]. Kept so older call sites compile. */
 val KittyPageGlassBrush: Brush
-    get() = Brush.verticalGradient(
-        0f to KittyMono.Coal,
-        0.35f to KittyMono.Black,
-        1f to KittyMono.Black,
-    )
+    get() = KittyPageFlatBrush
 
+/** Page fill. [glass] is ignored: both looks are solid #080808. */
 fun kittyPageBrush(glass: Boolean): Brush =
     if (glass) KittyPageGlassBrush else KittyPageFlatBrush
 
