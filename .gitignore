@@ -3,6 +3,10 @@ apps/android/local.properties
 apps/android/keystore.properties
 apps/android/**/build/
 apps/android/.gradle/
+# Throwaway Gradle homes used for isolated compile checks — never commit.
+.gradle-*/
+# Local backup of gradle.properties (contains machine-specific tweaks).
+*.myspace-bak
 
 # Desktop (Compose Multiplatform)
 apps/desktop/**/build/

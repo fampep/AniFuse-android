@@ -427,7 +427,15 @@ internal fun AniFusePlayerChrome(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier
                             .width(48.dp)
-                            .offset(x = (maxWidth * frac - 24.dp).coerceIn(56.dp, maxWidth - 104.dp), y = 2.dp),
+                            // Keep the label clear of both edges. On a very
+                            // narrow player the upper bound can fall below the
+                            // left keep-out, so clamp it before coerceIn (an
+                            // empty range would throw).
+                            .offset(
+                                x = (maxWidth * frac - 24.dp)
+                                    .coerceIn(56.dp, (maxWidth - 104.dp).coerceAtLeast(56.dp)),
+                                y = 2.dp,
+                            ),
                     )
                 }
             Row(

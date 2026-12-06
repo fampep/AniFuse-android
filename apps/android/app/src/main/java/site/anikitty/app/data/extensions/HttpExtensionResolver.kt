@@ -104,15 +104,20 @@ class HttpExtensionResolver(
         }
     }
 
-    private fun parseSources(body: String): List<PlayableSource> {
+    internal fun parseSources(body: String): List<PlayableSource> {
         val root = JSONObject(body)
         val arr = root.optJSONArray("sources") ?: JSONArray()
         val out = ArrayList<PlayableSource>()
         val priorities = HashMap<String, Int>()
         for (i in 0 until arr.length()) {
-            val s = arr.getJSONObject(i)
+            // One malformed entry (bare string, null) must not sink the whole
+            // list — skip it and keep the playable sources around it.
+            val s = arr.optJSONObject(i) ?: continue
             val url = s.optString("url", "").trim()
             if (!url.startsWith("http")) continue
+            // A DRM/encrypted stream cannot play through Media3 here; never
+            // offer it as a normal source — and skip its headers/subs work.
+            if (s.optBoolean("drm", false) || s.optBoolean("protected", false)) continue
             val headersObj = s.optJSONObject("headers")
             val headers = buildMap {
                 if (headersObj != null) {
@@ -149,9 +154,6 @@ class HttpExtensionResolver(
                     }
                 }
             }
-            // A DRM/encrypted stream cannot play through Media3 here; never
-            // offer it as a normal source.
-            if (s.optBoolean("drm", false) || s.optBoolean("protected", false)) continue
             val fields = BuiltInSourceMeta.fromExtension(
                 quality = s.optString("quality").takeIf { it.isNotBlank() },
                 audio = s.optString("audio").takeIf { it.isNotBlank() },
