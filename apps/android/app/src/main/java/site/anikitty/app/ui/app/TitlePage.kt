@@ -1901,9 +1901,7 @@ internal fun TitleStage(
                     Text(
                         "STATUS",
                         color = palette.muted,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.6.sp,
+                        style = KittyType.label,
                         modifier = Modifier.padding(end = 2.dp),
                     )
                     listOf(
@@ -3006,7 +3004,7 @@ private fun EpisodeListColumn(
                             "★ " + String.format(Locale.US, "%.1f", rating.average) +
                                 " · " + rating.count,
                             color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 11.sp,
+                            style = KittyType.meta,
                             maxLines = 1,
                         )
                     }
@@ -3139,7 +3137,7 @@ private fun ProviderRow(
                                 .clip(RoundedCornerShape(8.dp)),
                         )
                     }
-                    Text(offer.name, color = palette.muted, fontSize = 11.sp, maxLines = 1)
+                    Text(offer.name, color = palette.muted, style = KittyType.meta, maxLines = 1)
                 }
             }
         }
@@ -3178,9 +3176,7 @@ private fun KeywordRow(words: List<String>) {
             Text(
                 "TAGS",
                 color = palette.muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                letterSpacing = 1.6.sp,
+                style = KittyType.label,
                 modifier = Modifier.padding(end = 2.dp),
             )
             words.take(16).forEach { word ->
@@ -3364,8 +3360,7 @@ private fun PosterLane(title: String, cards: List<LaneCard>) {
                         Text(
                             card.title,
                             color = palette.text,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            style = KittyType.cardTitle,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
