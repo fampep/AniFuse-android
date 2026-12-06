@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -209,6 +210,9 @@ fun KittyBottomNav(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 tab.label,
+                                // The tab already announces its label; the visible text
+                                // would be read a second time by screen readers.
+                                modifier = Modifier.clearAndSetSemantics {},
                                 color = tint,
                                 fontSize = 10.sp,
                                 lineHeight = 12.sp,

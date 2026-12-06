@@ -197,7 +197,7 @@ fun SearchFeed(
     val online by ConnectivityMonitor.online.collectAsState()
 
     var query by rememberSaveable { mutableStateOf(SearchSession.query) }
-    var filter by remember { mutableStateOf(CatalogFilter()) }
+    var filter by rememberSaveable(stateSaver = CatalogFilterSaver) { mutableStateOf(SearchSession.filter) }
     var scopeName by rememberSaveable { mutableStateOf(SearchScope.ALL.name) }
     val searchScope = SearchScope.valueOf(scopeName)
     var layout by remember {
@@ -210,7 +210,7 @@ fun SearchFeed(
     var sheetOpen by remember { mutableStateOf(false) }
     var retryTick by remember { mutableIntStateOf(0) }
 
-    var titles by remember { mutableStateOf(SearchSession.restore(query)) }
+    var titles by remember { mutableStateOf(SearchSession.restore(query, filter)) }
     var titlesLoading by remember { mutableStateOf(false) }
     var titlesError by remember { mutableStateOf<String?>(null) }
     var savedOnly by remember { mutableStateOf(false) }
@@ -363,7 +363,7 @@ fun SearchFeed(
                 titlesLight = perPage != SearchEngine.PAGE
                 savedOnly = false
                 if (result.items.isNotEmpty() || !result.partial) titlesError = null
-                if (!result.partial) SearchSession.save(q, result.items)
+                if (!result.partial) SearchSession.save(q, result.items, filter)
             }
         } catch (e: CancellationException) {
             throw e
