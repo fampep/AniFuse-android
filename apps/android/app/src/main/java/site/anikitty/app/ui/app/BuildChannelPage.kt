@@ -155,8 +155,7 @@ fun SideloadUpdateBanner(onOpen: () -> Unit) {
                 Text(
                     "${build.versionName} is ready",
                     color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    style = KittyType.button,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -208,7 +207,7 @@ fun AppBuildsRow(onClick: () -> Unit) {
         Text(
             "Choose dev or stable, and read the pull requests in each.",
             color = LocalKittyPalette.current.muted,
-            fontSize = 13.sp,
+            style = KittyType.caption,
         )
     }
 }
@@ -337,8 +336,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                     "Stable builds are named like 1.2.13. This is the version for everyday watching. These pull requests are what shipped in it."
                 },
                 color = palette.muted,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = KittyType.bodySmall,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
@@ -410,8 +408,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                     "Last build ${forgeStatusWord(active.status)}"
                                 },
                                 color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
+                                style = KittyType.button,
                             )
                             Spacer(Modifier.weight(1f))
                             Text(active.sha, color = palette.muted, fontSize = 12.sp)
@@ -419,7 +416,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                         Text(
                             activeTitle.ifBlank { "Fresh commits are on the bench." },
                             color = palette.muted,
-                            fontSize = 13.sp,
+                            style = KittyType.caption,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -577,24 +574,21 @@ fun BuildChannelPage(onBack: () -> Unit) {
                             Text(
                                 "You're on the latest $channelLabel build.",
                                 color = palette.muted,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
+                                style = KittyType.caption,
                             )
                         }
                         if (channel == BuildChannel.Stable && newerDev != null) {
                             Text(
                                 "A newer dev build (${newerDev.versionName}) is on the Dev channel.",
                                 color = palette.muted,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
+                                style = KittyType.caption,
                             )
                         }
                         if (!notice.isNullOrBlank()) {
                             Text(
                                 notice ?: "",
                                 color = palette.muted,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
+                                style = KittyType.caption,
                             )
                         }
                         if (replaceUrl != null) {
@@ -670,7 +664,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                             Text(
                                 "No notes for this build.",
                                 color = palette.muted,
-                                fontSize = 13.sp,
+                                style = KittyType.caption,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
