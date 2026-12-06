@@ -109,6 +109,10 @@ class ServerCatalog(
         OnekoServer(cache = resolveCache),
         AniRexServer(cache = resolveCache),
         AnimeHeavenServer(cache = resolveCache),
+        AnimePaheServer(
+            cache = resolveCache,
+            fetch = WebViewFetchBridge(context.applicationContext, timeoutMs = 9_000L),
+        ),
         MiruroServer(
             cfClearance = AnipmWebCfBridge(context.applicationContext),
             pages = WebViewPageBridge(context.applicationContext),

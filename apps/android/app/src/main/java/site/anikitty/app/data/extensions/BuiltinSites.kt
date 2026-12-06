@@ -38,6 +38,19 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         playsOnDevice = true,
     ),
     StoreListing(
+        id = ANIMEPAHE_ID,
+        name = "AnimePahe",
+        description = "On-device animepahe.pw resolve. Their kwik HLS plays on this phone.",
+        github = ANIMEPAHE_SITE,
+        author = "animepahe.pw",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=animepahe.pw&sz=128",
+        siteUrl = ANIMEPAHE_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
+    StoreListing(
         id = ONEKO_ID,
         name = "0neko",
         description = "On-device 0neko resolve. The playlist plays on this phone.",
@@ -147,6 +160,8 @@ internal const val ANIREX_ID = "anirex"
 internal const val ANIREX_SITE = "https://anirex.to/"
 internal const val ANIMEHEAVEN_ID = "animeheaven"
 internal const val ANIMEHEAVEN_SITE = "https://animeheaven.me/"
+internal const val ANIMEPAHE_ID = "animepahe"
+internal const val ANIMEPAHE_SITE = "https://animepahe.pw/"
 internal const val ONEKO_ID = "oneko"
 internal const val ONEKO_SITE = "https://beta.0neko.cc/"
 internal const val TWODHIVE_ID = "twodhive"
