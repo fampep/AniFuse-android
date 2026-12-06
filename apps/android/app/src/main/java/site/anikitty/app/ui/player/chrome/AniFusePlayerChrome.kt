@@ -109,6 +109,7 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
 @Composable
 internal fun AniFusePlayerChrome(
     title: String,
+    titleLogoUrl: String? = null,
     episodeLine: String,
     statusPill: String,
     audioPill: String? = null,
@@ -245,6 +246,18 @@ internal fun AniFusePlayerChrome(
             FlatTopIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
+                if (!titleLogoUrl.isNullOrBlank()) {
+                    coil.compose.AsyncImage(
+                        model = titleLogoUrl,
+                        contentDescription = title,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier
+                            .height(if (wide) 32.dp else 26.dp)
+                            .then(
+                                if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
+                            ),
+                    )
+                } else {
                 Text(
                     text = title,
                     color = Color.White,
@@ -257,6 +270,7 @@ internal fun AniFusePlayerChrome(
                         if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
                     ),
                 )
+                }
                 // Spec subtitle: "S1 · EP n · episode title" (season only when
                 // the caller knows it). Speed/sleep/audio warnings append only
                 // when they are actually active.

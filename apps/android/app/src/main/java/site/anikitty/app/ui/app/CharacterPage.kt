@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.anikitty.app.data.anilist.AniListClient
+import site.anikitty.app.data.fanart.FanartTv
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.tmdb.AnimeListIndex
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
@@ -85,6 +88,8 @@ internal fun CharacterPage(
     var loading by remember(malId) { mutableStateOf(true) }
     var storyOpen by remember(malId) { mutableStateOf(false) }
     var retry by remember(malId) { mutableStateOf(0) }
+    var fanartPhoto by remember(malId) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     LaunchedEffect(malId, retry) {
         loading = true
@@ -100,6 +105,12 @@ internal fun CharacterPage(
             aniList.mediaByMalIds(loaded.animeography.map { it.animeMalId })
         }.getOrDefault(emptyList())
         animeByMal = mapped.associateBy { it.malId ?: 0 }
+        fanartPhoto = withContext(Dispatchers.IO) {
+            val titles = mapped.mapNotNull { anime ->
+                runCatching { AnimeListIndex.get(context).find(anime.id) }.getOrNull()
+            }
+            FanartTv.shared(context).characterArt(titles, loaded.name)
+        }
     }
 
     fun openTitle(id: Int) {
@@ -128,7 +139,7 @@ internal fun CharacterPage(
                     current.favorites?.let { add(PeopleTag(peopleCount(it), Icons.Outlined.FavoriteBorder)) }
                 }
                 PeopleHero(
-                    photoUrl = current.imageUrl,
+                    photoUrl = fanartPhoto ?: current.imageUrl,
                     name = personDisplayName(current.name),
                     nativeName = current.kanji,
                     secondaryName = current.nicknames.take(3).joinToString(" · ").ifBlank { null },

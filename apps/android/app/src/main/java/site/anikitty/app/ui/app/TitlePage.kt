@@ -599,8 +599,8 @@ internal fun TitleStage(
             landscape -> (maxHeight * 0.28f).coerceIn(180.dp, 240.dp)
             else -> (maxWidth * 0.56f).coerceIn(200.dp, 300.dp)
         }
-        val spineBanner = detail.bannerImageUrl?.takeIf { it.isNotBlank() }
-            ?: art?.backdrops?.firstOrNull()
+        val spineBanner = art?.backdrops?.firstOrNull()
+            ?: detail.bannerImageUrl?.takeIf { it.isNotBlank() }
             ?: tenraiExtras?.pictures?.firstOrNull()
             ?: tenraiAnime?.coverUrl?.takeIf { it != detail.coverImageUrl }
         val resumingThis = resumeEpisode == episode && resumeAtMs > 2_000L
@@ -796,8 +796,9 @@ internal fun TitleStage(
                         columnCap = columnCap,
                         posterModifier = posterModifier,
                         pills = spinePills,
-                        onPosterClick = { if (!detail.coverImageUrl.isNullOrBlank()) posterOpen = true },
+                        onPosterClick = { if (!(detail.coverImageUrl ?: art?.posters?.firstOrNull()).isNullOrBlank()) posterOpen = true },
                         logoUrl = transparentLogo(art?.logoUrl),
+                        posterUrl = detail.coverImageUrl ?: art?.posters?.firstOrNull(),
                         subtitle = spineSubtitle,
                     )
                 }
@@ -2996,6 +2997,7 @@ private fun galleryTiles(art: TitleArt?): List<GalleryTile> {
         art.backdrops.forEachIndexed { index, url ->
             add(GalleryTile(url, wide = true, backdropIndex = index))
         }
+        art.banners.forEach { url -> add(GalleryTile(url, wide = true, backdropIndex = null)) }
         art.posters.forEach { url -> add(GalleryTile(url, wide = false, backdropIndex = null)) }
         art.logoGallery.drop(1).forEach { url -> add(GalleryTile(url, wide = true, backdropIndex = null)) }
     }

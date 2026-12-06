@@ -10,6 +10,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.anilist.AnimePerson
+import site.anikitty.app.data.fanart.FanartTv
+import site.anikitty.app.data.fanart.withFanart
 import site.anikitty.app.data.anilist.AnimeSummary
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -21,11 +23,12 @@ data class EpisodeFrame(
     val season: Int?,
     val backdropUrl: String?,
     val logoUrl: String?,
+    val thumbUrl: String? = null,
 )
 
 /**
  * Extra title detail from TMDB. AniList stays the catalog. Results are cached
- * on the phone. The key is the built-in one, unless Settings overrides it.
+ * on the phone. The built-in TMDB key is used; a past Settings override is ignored.
  */
 class TmdbCatalog(context: Context) {
     private val app = context.applicationContext
@@ -39,8 +42,11 @@ class TmdbCatalog(context: Context) {
         val maxAge = if (detail.status.equals("RELEASING", true)) DAY_MS else WEEK_MS
         cached(detail.id, maxAge)?.let { return it }
         val key = apiKey()
-        if (key.isBlank()) return null
-        val art = runCatching { fetch(detail, key) }.getOrNull() ?: return null
+        val art = if (key.isBlank()) {
+            fanartOnly(detail)
+        } else {
+            runCatching { fetch(detail, key) }.getOrNull()?.let { mergeFanart(it, detail.id) } ?: fanartOnly(detail)
+        } ?: return null
         remember(detail.id, art)
         return art
     }
@@ -123,28 +129,29 @@ class TmdbCatalog(context: Context) {
      */
     fun episodeFrame(anilistId: Int, episode: Int): EpisodeFrame {
         val blank = EpisodeFrame(null, null, null, null, null)
-        val apiKey = apiKey()
-        if (apiKey.isBlank() || anilistId <= 0 || episode <= 0) return blank
-        val cacheKey = "frame3$anilistId-$episode"
+        if (anilistId <= 0 || episode <= 0) return blank
+        val cacheKey = "frame4$anilistId-$episode"
         freshString(cacheKey, WEEK_MS)?.let { raw ->
             val parts = raw.split("\t")
-            if (parts.size >= 5) {
+            if (parts.size >= 6) {
                 return EpisodeFrame(
                     stillUrl = parts[1].takeIf { it.startsWith("http") },
                     episodeTitle = parts[0].takeIf { it.isNotBlank() && it != "-" },
                     season = parts[4].toIntOrNull(),
                     backdropUrl = parts[2].takeIf { it.startsWith("http") },
                     logoUrl = parts[3].takeIf { it.startsWith("http") },
+                    thumbUrl = parts[5].takeIf { it.startsWith("http") },
                 )
             }
         }
+        val apiKey = apiKey()
         val mapped = runCatching { AnimeListIndex.get(app).find(anilistId) }.getOrNull() ?: return blank
         val art = cached(anilistId)
         val season = mapped.season ?: art?.seasonNumber
         var still: String? = null
         var title: String? = null
-        var lookedUp = mapped.movie
-        if (!mapped.movie) {
+        var lookedUp = mapped.movie || apiKey.isBlank()
+        if (!mapped.movie && apiKey.isNotBlank()) {
             val number = tmdbEpisodeNumber(episode, mapped.episodeOffset)
             val seasonNumber = season ?: 1
             val body = get(api("tv/${mapped.tmdbId}/season/$seasonNumber/episode/$number", apiKey))
@@ -157,7 +164,8 @@ class TmdbCatalog(context: Context) {
         }
         var backdrop = art?.backdrops?.firstOrNull()
         var logo = art?.logoUrl
-        if (backdrop == null || logo == null) {
+        var thumb = art?.thumbUrl
+        if ((backdrop == null || logo == null) && apiKey.isNotBlank()) {
             val kind = if (mapped.movie) "movie" else "tv"
             val body = get(
                 api(
@@ -178,6 +186,13 @@ class TmdbCatalog(context: Context) {
                 }
             }
         }
+        if (backdrop == null || logo == null || thumb == null) {
+            val fanart = runCatching { FanartTv.shared(app).load(mapped) }.getOrNull()
+            if (fanart != null) lookedUp = true
+            if (backdrop == null) backdrop = fanart?.backgrounds?.firstOrNull()
+            if (logo == null) logo = fanart?.logoUrl
+            if (thumb == null) thumb = fanart?.thumbUrl
+        }
         if (lookedUp) {
             val packed = listOf(
                 title ?: "-",
@@ -185,13 +200,14 @@ class TmdbCatalog(context: Context) {
                 backdrop.orEmpty(),
                 logo.orEmpty(),
                 season?.toString().orEmpty(),
+                thumb.orEmpty(),
             ).joinToString("\t")
             rememberTimed(cacheKey, packed)
         }
         if (still != null) {
             rememberTimed("still$anilistId-$episode", still)
         }
-        return EpisodeFrame(still, title, season, backdrop, logo)
+        return EpisodeFrame(still, title, season, backdrop, logo, thumb)
     }
 
     private fun logoPath(logos: JSONArray?): String? {
@@ -208,10 +224,9 @@ class TmdbCatalog(context: Context) {
         return pickLogo(images)
     }
 
-    /** Logo and wide backdrop for home hero pages. Empty when there is no key. */
+    /** Logo and wide backdrop for home hero pages. Cached title art wins; fanart fills gaps. */
     fun heroArt(anilistIds: List<Int>): Map<Int, Pair<String?, String?>> {
         val key = apiKey()
-        if (key.isBlank()) return emptyMap()
         val index = AnimeListIndex.get(app)
         return buildMap {
             anilistIds.distinct().take(5).forEach { anilistId ->
@@ -223,16 +238,35 @@ class TmdbCatalog(context: Context) {
                     }
                 }
                 val mapped = runCatching { index.find(anilistId) }.getOrNull() ?: return@forEach
-                val kind = if (mapped.movie) "movie" else "tv"
-                val body = this@TmdbCatalog.get(
-                    api("$kind/${mapped.tmdbId}/images", key, "include_image_language" to "en,ja,null"),
-                ) ?: return@forEach
-                val images = JSONObject(body)
-                val logo = imageUrl(pickLogo(images.logos()), "w500")
-                val backdrop = backdropUrls(images.optJSONArray("backdrops")).firstOrNull()
+                var logo: String? = null
+                var backdrop: String? = null
+                if (key.isNotBlank()) {
+                    val kind = if (mapped.movie) "movie" else "tv"
+                    val body = this@TmdbCatalog.get(
+                        api("$kind/${mapped.tmdbId}/images", key, "include_image_language" to "en,ja,null"),
+                    )
+                    if (body != null) {
+                        val images = JSONObject(body)
+                        logo = imageUrl(pickLogo(images.logos()), "w500")
+                        backdrop = backdropUrls(images.optJSONArray("backdrops")).firstOrNull()
+                    }
+                }
+                if (logo == null || backdrop == null) {
+                    val fanart = runCatching { FanartTv.shared(app).load(mapped) }.getOrNull()
+                    if (logo == null) logo = fanart?.logoUrl
+                    if (backdrop == null) backdrop = fanart?.backgrounds?.firstOrNull()
+                }
                 if (logo != null || backdrop != null) put(anilistId, logo to backdrop)
             }
         }
+    }
+
+    /** Title logo for the player chrome. Uses cached art, then a per-title fanart lookup. */
+    fun logoFor(anilistId: Int): String? {
+        if (anilistId <= 0) return null
+        cached(anilistId)?.logoUrl?.let { return it }
+        val mapped = runCatching { AnimeListIndex.get(app).find(anilistId) }.getOrNull() ?: return null
+        return runCatching { FanartTv.shared(app).load(mapped)?.logoUrl }.getOrNull()
     }
 
     fun collection(anilistId: Int): Pair<String, List<Int>>? {
@@ -628,23 +662,51 @@ class TmdbCatalog(context: Context) {
             ?.takeIf { it > 0 }
     }
 
-    private fun apiKey(): String {
-        val entered = app.getSharedPreferences("anikitty_keys", Context.MODE_PRIVATE)
-            .getString("tmdb", null)
-            ?.trim()
-            .orEmpty()
-        return entered.ifBlank { BuildConfig.TMDB_API_KEY.trim() }
+    private fun apiKey(): String = BuildConfig.TMDB_API_KEY.trim()
+
+    private fun mergeFanart(art: TitleArt, anilistId: Int = 0): TitleArt {
+        val client = FanartTv.shared(app)
+        if (!client.available()) return art
+        val mapped = if (anilistId > 0) {
+            runCatching { AnimeListIndex.get(app).find(anilistId) }.getOrNull()
+        } else {
+            null
+        }
+        val movie = mapped?.movie ?: art.movie
+        val fanart = runCatching {
+            if (movie) client.loadMovie(mapped?.tmdbId ?: art.tmdbId) else client.loadTv(mapped?.tvdbId ?: art.tvdbId)
+        }.getOrNull() ?: return art
+        return art.withFanart(fanart)
+    }
+
+    private fun fanartOnly(detail: AnimeSummary): TitleArt? {
+        val mapped = runCatching { AnimeListIndex.get(app).find(detail.id) }.getOrNull() ?: return null
+        val fanart = runCatching { FanartTv.shared(app).load(mapped) }.getOrNull() ?: return null
+        if (fanart.logoUrl == null && fanart.backgrounds.isEmpty() && fanart.posters.isEmpty()) return null
+        return TitleArt(
+            logoUrl = fanart.logoUrl,
+            backdrops = fanart.backgrounds,
+            posters = fanart.posters,
+            logoGallery = fanart.logos,
+            banners = fanart.banners,
+            thumbUrl = fanart.thumbUrl,
+            tmdbId = mapped.tmdbId,
+            movie = mapped.movie,
+            malId = mapped.malId,
+            tvdbId = mapped.tvdbId,
+            kitsuId = mapped.kitsuId,
+        ).withFanart(fanart)
     }
 
     private fun cached(anilistId: Int, maxAgeMs: Long = WEEK_MS): TitleArt? {
-        val raw = freshString("art4$anilistId", maxAgeMs) ?: return null
+        val raw = freshString("art5$anilistId", maxAgeMs) ?: return null
         return runCatching { decode(raw) }.getOrNull()
     }
 
     private fun remember(anilistId: Int, art: TitleArt) {
         prefs.edit()
-            .putString("art4$anilistId", encode(art))
-            .putLong("art4At$anilistId", System.currentTimeMillis())
+            .putString("art5$anilistId", encode(art))
+            .putLong("art5At$anilistId", System.currentTimeMillis())
             .apply()
     }
 
@@ -660,7 +722,7 @@ class TmdbCatalog(context: Context) {
     }
 
     private fun stampKey(key: String): String = when {
-        key.startsWith("art4") -> "art4At${key.removePrefix("art4")}"
+        key.startsWith("art5") -> "art5At${key.removePrefix("art5")}"
         key.startsWith("tmdb") -> "tmdbAt${key.removePrefix("tmdb")}"
         else -> "${key}At"
     }
@@ -688,9 +750,9 @@ class TmdbCatalog(context: Context) {
         val editor = prefs.edit()
         var changed = false
         prefs.all.keys.toList().forEach { key ->
-            if (key.startsWith("art4At") || key.startsWith("tmdbAt") || key.endsWith("At")) return@forEach
+            if (key.startsWith("art5At") || key.startsWith("tmdbAt") || key.endsWith("At")) return@forEach
             val maxAge = if (key.startsWith("tmdb")) TWO_WEEKS_MS else WEEK_MS
-            val tracked = key.startsWith("art4") || key.startsWith("frame3") ||
+            val tracked = key.startsWith("art5") || key.startsWith("frame4") ||
                 key.startsWith("still") || key.startsWith("tmdb")
             if (!tracked) return@forEach
             val stamp = stampKey(key)
@@ -736,6 +798,7 @@ class TmdbCatalog(context: Context) {
             sharedCatalog?.let { return it }
             return synchronized(this) {
                 sharedCatalog ?: TmdbCatalog(context.applicationContext).also {
+                    FanartTv.forgetSavedArtworkKeys(context)
                     it.pruneExpired()
                     sharedCatalog = it
                 }
@@ -1251,6 +1314,8 @@ private fun encode(art: TitleArt): String {
         .put("nextAir", art.nextAir ?: "")
         .put("posters", JSONArray(art.posters))
         .put("logoGallery", JSONArray(art.logoGallery))
+        .put("banners", JSONArray(art.banners))
+        .put("thumb", art.thumbUrl ?: "")
         .put("providerLink", art.providerLink ?: "")
         .put("collection", art.collectionName ?: "")
         .put("providers", JSONArray().apply {
@@ -1408,6 +1473,8 @@ private fun decode(raw: String): TitleArt {
         nextAir = json.optString("nextAir").takeIf { it.isNotBlank() },
         posters = stringList(json.optJSONArray("posters")),
         logoGallery = stringList(json.optJSONArray("logoGallery")),
+        banners = stringList(json.optJSONArray("banners")),
+        thumbUrl = json.optString("thumb").takeIf { it.startsWith("http") },
         providers = buildList {
             val list = json.optJSONArray("providers") ?: return@buildList
             for (i in 0 until list.length()) {

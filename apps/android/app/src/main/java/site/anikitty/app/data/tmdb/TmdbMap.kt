@@ -35,6 +35,9 @@ data class TitleArt(
     val nextAir: String? = null,
     val posters: List<String> = emptyList(),
     val logoGallery: List<String> = emptyList(),
+    /** Wide fanart.tv banners; gallery only, never the first hero backdrop. */
+    val banners: List<String> = emptyList(),
+    val thumbUrl: String? = null,
     val providers: List<WatchOffer> = emptyList(),
     val providerLink: String? = null,
     val castList: List<CastCredit> = emptyList(),

@@ -416,6 +416,12 @@ fun PlayerScreen(
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
 ) {
     val context = LocalContext.current
+    var titleLogo by remember(anilistId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(anilistId) {
+        titleLogo = if (anilistId <= 0) null else withContext(Dispatchers.IO) {
+            TmdbCatalog.shared(context).logoFor(anilistId)
+        }
+    }
     val activity = context as? Activity
     val view = LocalView.current
     val displaySlides = site.anikitty.app.ui.components.rememberEnrichedEpisodeSlides(
@@ -5939,6 +5945,7 @@ fun PlayerScreen(
                     }
                     AniFusePlayerChrome(
                         title = title,
+                        titleLogoUrl = titleLogo,
                         episodeLine = if (isMovie) {
                             "Movie"
                         } else {

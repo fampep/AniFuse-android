@@ -262,6 +262,7 @@ internal fun InfoHero(
     pills: List<InfoPill>,
     onPosterClick: () -> Unit,
     logoUrl: String? = null,
+    posterUrl: String? = null,
     subtitle: String? = null,
     /** Landscape: shorter banner, poster and title side by side in the capped column. */
     landscape: Boolean = false,
@@ -321,7 +322,7 @@ internal fun InfoHero(
             horizontalArrangement = Arrangement.spacedBy(KittySpace.md),
         ) {
             KittyImage(
-                url = detail.coverImageUrl,
+                url = posterUrl ?: detail.coverImageUrl,
                 contentDescription = "${detail.title} poster",
                 widthPx = 360,
                 heightPx = 520,

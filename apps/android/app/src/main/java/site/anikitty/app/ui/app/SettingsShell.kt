@@ -303,52 +303,6 @@ internal fun LookSettings(
         importNote?.let { note ->
             Text(note, color = palette.text, fontSize = 13.sp)
         }
-        val keyPrefs = remember { context.getSharedPreferences("anikitty_keys", 0) }
-        var tmdbKey by remember { mutableStateOf(keyPrefs.getString("tmdb", "") ?: "") }
-        var fanartKey by remember { mutableStateOf(keyPrefs.getString("fanart", "") ?: "") }
-        Text("Backdrop keys", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        Text(
-            "Optional. A key built into the app is used when a field is empty. An entry here replaces it.",
-            color = palette.muted,
-            fontSize = 12.sp,
-        )
-        OutlinedTextField(
-            value = tmdbKey,
-            onValueChange = {
-                tmdbKey = it
-                keyPrefs.edit().putString("tmdb", it.trim()).apply()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("TMDB API key") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.text,
-                unfocusedTextColor = palette.text,
-                focusedBorderColor = palette.accent,
-                unfocusedBorderColor = palette.hairline,
-                focusedLabelColor = palette.muted,
-                unfocusedLabelColor = palette.muted,
-            ),
-        )
-        OutlinedTextField(
-            value = fanartKey,
-            onValueChange = {
-                fanartKey = it
-                keyPrefs.edit().putString("fanart", it.trim()).apply()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("fanart.tv API key") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.text,
-                unfocusedTextColor = palette.text,
-                focusedBorderColor = palette.accent,
-                unfocusedBorderColor = palette.hairline,
-                focusedLabelColor = palette.muted,
-                unfocusedLabelColor = palette.muted,
-            ),
-        )
-        TmdbCredit()
     }
 }
 
@@ -1919,20 +1873,27 @@ internal fun SettingsFeed(
 @Composable
 internal fun TmdbCredit() {
     val palette = LocalKittyPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painter = androidx.compose.ui.res.painterResource(site.anikitty.app.R.drawable.tmdb_logo),
-            contentDescription = "The Movie Database",
-            modifier = Modifier
-                .height(16.dp)
-                .width(22.dp),
-        )
-        Spacer(Modifier.width(8.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(site.anikitty.app.R.drawable.tmdb_logo),
+                contentDescription = "The Movie Database",
+                modifier = Modifier
+                    .height(16.dp)
+                    .width(22.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Text(
-            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            "Some logos, banners and backgrounds come from fanart.tv.",
             color = palette.muted,
             fontSize = 12.sp,
-            modifier = Modifier.weight(1f),
         )
     }
 }

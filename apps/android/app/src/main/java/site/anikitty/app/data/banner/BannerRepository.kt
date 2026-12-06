@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import site.anikitty.app.BuildConfig
+import site.anikitty.app.data.fanart.FanartTv
 import site.anikitty.app.data.tmdb.TmdbCatalog
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -23,6 +24,10 @@ class BannerRepository(context: Context) {
         .callTimeout(6, TimeUnit.SECONDS)
         .build()
     private val memory = ConcurrentHashMap<Int, BannerChoice>()
+
+    init {
+        FanartTv.forgetSavedArtworkKeys(app)
+    }
 
     fun resolve(
         anilistId: Int,
@@ -66,8 +71,8 @@ class BannerRepository(context: Context) {
         year: Int?,
         movie: Boolean,
     ): BannerChoice? {
-        val tmdbKey = key("tmdb", BuildConfig.TMDB_API_KEY)
-        val fanartKey = key("fanart", BuildConfig.FANART_API_KEY)
+        val tmdbKey = BuildConfig.TMDB_API_KEY.trim()
+        val fanartKey = FanartTv.projectKey()
         val mapped = if (tmdbKey.isNotBlank() || fanartKey.isNotBlank()) {
             runCatching { site.anikitty.app.data.tmdb.AnimeListIndex.get(app).find(id) }.getOrNull()
         } else {
@@ -84,7 +89,11 @@ class BannerRepository(context: Context) {
         }
         val tmdbId = ids?.tmdb ?: TmdbCatalog.shared(app).findId(id, title, year, movie)?.toString()
         val tmdbPath = tmdbId?.let { tmdbBackdrop(it, tmdbKey) }
-        val fanart = ids?.tvdb?.let { fanartBackground(it, fanartKey) }
+        val fanart = if (movie) {
+            tmdbId?.toIntOrNull()?.let { fanartBackgroundMovie(it) }
+        } else {
+            ids?.tvdb?.toIntOrNull()?.let { fanartBackground(it) }
+        }
         val kitsu = ids?.kitsu?.let { kitsuLarge(it) }
         return bannerChoices(
             tmdbKeyPresent = tmdbKey.isNotBlank(),
@@ -106,14 +115,6 @@ class BannerRepository(context: Context) {
         anilistBanner = banner,
         coverExtraLarge = cover,
     ).firstOrNull()
-
-    private fun key(name: String, builtIn: String): String {
-        val entered = app.getSharedPreferences("anikitty_keys", Context.MODE_PRIVATE)
-            .getString(name, null)
-            ?.trim()
-            .orEmpty()
-        return entered.ifBlank { builtIn.trim() }
-    }
 
     private data class Ids(val tmdb: String?, val tvdb: String?, val kitsu: String?)
 
@@ -148,29 +149,11 @@ class BannerRepository(context: Context) {
         return pickTmdbPath(parsed)
     }
 
-    private fun fanartBackground(tvdbId: String, apiKey: String): String? {
-        if (apiKey.isBlank()) return null
-        val body = get("https://webservice.fanart.tv/v3/tv/$tvdbId?api_key=$apiKey") ?: return null
-        val json = JSONObject(body)
-        return firstUrl(json, "show4kbackground") ?: firstUrl(json, "showbackground")
-    }
+    private fun fanartBackground(tvdbId: Int): String? =
+        runCatching { FanartTv.shared(app).loadTv(tvdbId)?.backgrounds?.firstOrNull() }.getOrNull()
 
-    private fun firstUrl(json: JSONObject, name: String): String? {
-        val list = json.optJSONArray(name) ?: return null
-        var best: String? = null
-        var likes = -1
-        for (i in 0 until list.length()) {
-            val item = list.optJSONObject(i) ?: continue
-            val url = item.optString("url")
-            if (url.isBlank()) continue
-            val score = item.optString("likes").toIntOrNull() ?: 0
-            if (score >= likes) {
-                likes = score
-                best = url
-            }
-        }
-        return best
-    }
+    private fun fanartBackgroundMovie(tmdbId: Int): String? =
+        runCatching { FanartTv.shared(app).loadMovie(tmdbId)?.backgrounds?.firstOrNull() }.getOrNull()
 
     private fun kitsuLarge(kitsuId: String): String? {
         val body = get("https://kitsu.app/api/edge/anime/$kitsuId?fields%5Banime%5D=coverImage") ?: return null

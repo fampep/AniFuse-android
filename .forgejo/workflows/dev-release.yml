@@ -142,6 +142,13 @@ jobs:
           EOF
           fi
 
+      - name: Confirm artwork keys
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+        run: |
+          python3 -c "import os; print('FANART_API_KEY length:', len((os.environ.get('FANART_API_KEY') or '').strip())); print('TMDB_API_KEY length:', len((os.environ.get('TMDB_API_KEY') or '').strip()))"
+
       - name: Unit tests
         working-directory: apps/android
         env:

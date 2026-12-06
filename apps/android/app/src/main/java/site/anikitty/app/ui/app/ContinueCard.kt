@@ -445,7 +445,7 @@ fun ContinueWatchCard(
             TmdbCatalog.shared(context).episodeFrame(entry.anilistId, shown.episode)
         }
     }
-    val image = frame?.stillUrl ?: frame?.backdropUrl ?: entry.coverImageUrl
+    val image = frame?.stillUrl ?: frame?.thumbUrl ?: frame?.backdropUrl ?: entry.coverImageUrl
     val season = frame?.season
     val percent = if (shown.progress > 0f) (shown.progress * 100).toInt() else null
     val epLabel = season?.takeIf { it > 0 }?.let { "S$it · Episode ${shown.episode}" }
