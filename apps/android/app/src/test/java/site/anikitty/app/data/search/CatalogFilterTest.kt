@@ -75,4 +75,23 @@ class CatalogFilterTest {
         assertFalse(s, s.contains("start_date"))
         assertFalse(s, s.contains("q="))
     }
+
+    @Test
+    fun savedListRoundTripsEveryField() {
+        val f = CatalogFilter(
+            format = "TV", status = "RELEASING", country = "JP", season = "FALL",
+            yearFrom = 2019, yearTo = 2026, episodesFrom = 1, episodesTo = 24, durationFrom = 20, durationTo = 30,
+            minScore = 70, genres = setOf("Fantasy", "Drama"), tags = setOf("Isekai"), sort = "SCORE_DESC",
+            studioId = 7, studioName = "Bones", rating = "pg13", source = "manga", dub = "english",
+        )
+        assertEquals(f, CatalogFilter.fromSavedList(f.toSavedList()))
+        assertEquals(CatalogFilter(), CatalogFilter.fromSavedList(CatalogFilter().toSavedList()))
+    }
+
+    @Test
+    fun savedListFromAnotherShapeIsIgnored() {
+        assertNull(CatalogFilter.fromSavedList(listOf("TV")))
+        assertNull(CatalogFilter.fromSavedList("nope"))
+        assertNull(CatalogFilter.fromSavedList(null))
+    }
 }

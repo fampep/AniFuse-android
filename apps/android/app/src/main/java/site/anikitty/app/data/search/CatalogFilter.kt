@@ -42,6 +42,14 @@ internal data class CatalogFilter(
     val source: String? = null,
     val dub: String? = null,
 ) {
+    /** Flat list of plain values, so a filter can ride through saved instance state. */
+    fun toSavedList(): ArrayList<Any?> = arrayListOf(
+        format, status, country, season,
+        yearFrom, yearTo, episodesFrom, episodesTo, durationFrom, durationTo,
+        minScore, ArrayList(genres), ArrayList(tags), sort, studioId, studioName,
+        rating, source, dub,
+    )
+
     fun malOnly(): Boolean = studioId != null || rating != null || source != null || dub != null
 
     /** AniList-only fields that are on but ignored while a MAL filter is on. */
@@ -133,6 +141,35 @@ internal data class CatalogFilter(
 
     companion object {
         const val DEFAULT_SORT = "POPULARITY_DESC"
+
+        /** Inverse of [toSavedList]. A list from another shape returns null, never throws. */
+        @Suppress("UNCHECKED_CAST")
+        fun fromSavedList(raw: Any?): CatalogFilter? = try {
+            val v = raw as List<Any?>
+            CatalogFilter(
+                format = v[0] as String?,
+                status = v[1] as String?,
+                country = v[2] as String?,
+                season = v[3] as String?,
+                yearFrom = v[4] as Int?,
+                yearTo = v[5] as Int?,
+                episodesFrom = v[6] as Int?,
+                episodesTo = v[7] as Int?,
+                durationFrom = v[8] as Int?,
+                durationTo = v[9] as Int?,
+                minScore = v[10] as Int?,
+                genres = (v[11] as List<String>).toSet(),
+                tags = (v[12] as List<String>).toSet(),
+                sort = v[13] as String,
+                studioId = v[14] as Int?,
+                studioName = v[15] as String?,
+                rating = v[16] as String?,
+                source = v[17] as String?,
+                dub = v[18] as String?,
+            )
+        } catch (_: Exception) {
+            null
+        }
 
         val COUNTRIES = linkedMapOf("JP" to "Japan", "KR" to "S. Korea", "CN" to "China", "TW" to "Taiwan")
 
