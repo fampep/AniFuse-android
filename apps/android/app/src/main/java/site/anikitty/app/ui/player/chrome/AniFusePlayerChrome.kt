@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.outlined.MoreVert
@@ -166,6 +167,8 @@ internal fun AniFusePlayerChrome(
     onSkip: (() -> Unit)? = null,
 ) {
     val reduced = prefersReducedMotion()
+    // Tap the clock to swap total duration for time remaining.
+    var showRemaining by rememberSaveable { mutableStateOf(false) }
     val barAlpha by animateFloatAsState(
         targetValue = if (scrubbing) 0.92f else 1f,
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
@@ -279,6 +282,9 @@ internal fun AniFusePlayerChrome(
                 val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
                 val meta = listOfNotNull(
                     episodeLine.trim().takeIf { it.isNotEmpty() },
+                    // Which source is playing (Nero, Lunar, …). The cast pill
+                    // carries a longer sentence, so only a short name fits here.
+                    statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
                     speedPart,
                     sleepPart,
                     audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
@@ -450,12 +456,27 @@ internal fun AniFusePlayerChrome(
                     currentOnly = true,
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    formatPlayerClock(durationMs),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                // Tap the clock to swap total duration for time remaining.
+                if (showRemaining) {
+                    LiveClockText(
+                        player = player,
+                        scrubbing = scrubbing,
+                        scrubValue = scrubValue,
+                        durationMs = durationMs,
+                        remainingOnly = true,
+                        modifier = Modifier.spacePress { showRemaining = false },
+                    )
+                } else {
+                    Text(
+                        formatPlayerClock(durationMs),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .spacePress { showRemaining = true }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
             }
             }
             Spacer(Modifier.height(4.dp))
@@ -634,7 +655,14 @@ internal fun PortraitStageDock(
         0f
     }
     val hairline = site.anikitty.app.ui.theme.KittyMono.Line
-    val clock = "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}"
+    // Tap the clock to swap the total for time remaining, same as fullscreen.
+    var showRemaining by rememberSaveable { mutableStateOf(false) }
+    val remaining = (durationMs - positionMs).coerceAtLeast(0L)
+    val clock = if (showRemaining) {
+        "${formatPlayerClock(positionMs)} / -${formatPlayerClock(remaining)}"
+    } else {
+        "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}"
+    }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
     val inlineClock = dockClockInline(compact, maxWidth.value)
     Column(
@@ -657,7 +685,9 @@ internal fun PortraitStageDock(
                 color = site.anikitty.app.ui.theme.KittyMono.Silver,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 10.dp),
+                modifier = Modifier
+                    .spacePress { showRemaining = !showRemaining }
+                    .padding(start = 14.dp, top = 6.dp, bottom = 10.dp),
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
@@ -692,6 +722,7 @@ internal fun PortraitStageDock(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    modifier = Modifier.spacePress { showRemaining = !showRemaining },
                 )
             }
             // Same marks as fullscreen: cast, outlined quality pill, fullscreen.
