@@ -114,6 +114,7 @@ import site.anikitty.app.data.search.CatalogFilter
 import site.anikitty.app.data.search.LocalOrigin
 import site.anikitty.app.data.search.LocalSearchIndex
 import site.anikitty.app.data.search.LocalSearchMemory
+import site.anikitty.app.data.search.PagedFeed
 import site.anikitty.app.data.search.didYouMean
 import site.anikitty.app.data.tenrai.TenraiScheduleStore
 import site.anikitty.app.ui.components.KittyEmptyState
@@ -220,6 +221,15 @@ fun SearchFeed(
     var loadingMore by remember { mutableStateOf(false) }
     var titlesLight by remember { mutableStateOf(false) }
     var moreJob by remember { mutableStateOf<Job?>(null) }
+    // A failed next page pauses paging until the user taps retry (no request spam).
+    var moreError by remember { mutableStateOf<String?>(null) }
+
+    // Nothing typed and no filter: the page is an endless browse feed (popular first)
+    // under the quick chips and rails, so scrolling never runs dry.
+    var feed by remember { mutableStateOf(PagedFeed<AnimeSummary>()) }
+    var feedLoading by remember { mutableStateOf(false) }
+    var feedJob by remember { mutableStateOf<Job?>(null) }
+    var feedTick by remember { mutableIntStateOf(0) }
 
     var entities by remember { mutableStateOf(EntityResults()) }
     var entitiesLoading by remember { mutableStateOf(false) }
@@ -276,7 +286,7 @@ fun SearchFeed(
     }
 
     fun loadMore() {
-        if (demo || loadingMore || end || titles.isEmpty() || titlesLoading || !online) return
+        if (demo || loadingMore || end || moreError != null || titles.isEmpty() || titlesLoading || !online) return
         val q0 = q
         val f0 = filter
         moreJob?.cancel()
@@ -298,15 +308,16 @@ fun SearchFeed(
                     val next = page + 1
                     val more = engine.titles(q0, f0, next)
                     if (q0 == query.trim() && f0 == filter) {
-                        titles = (titles + more.items).distinctBy { it.id }
+                        val grown = PagedFeed(titles, page, end).append(more.items, next) { it.id }
+                        titles = grown.items
                         page = next
-                        end = more.end || more.items.isEmpty()
+                        end = more.end || grown.end
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                end = true
+            } catch (e: Exception) {
+                if (q0 == query.trim() && f0 == filter) moreError = searchFailure(e)
             } finally {
                 loadingMore = false
             }
@@ -321,6 +332,7 @@ fun SearchFeed(
     LaunchedEffect(q, filter, retryTick, online, perPage) {
         moreJob?.cancel()
         loadingMore = false
+        moreError = null
         if (emptyState) {
             titles = emptyList()
             titlesError = null
@@ -384,6 +396,44 @@ fun SearchFeed(
             if (titles.isEmpty()) titlesError = searchFailure(e)
         } finally {
             if (isActive) titlesLoading = false
+        }
+    }
+
+    fun loadFeedMore() {
+        if (demo || feedLoading || !online || feed.items.isEmpty() || feed.end || feed.error != null) return
+        val start = feed
+        feedJob?.cancel()
+        feedJob = scope.launch {
+            feedLoading = true
+            try {
+                val next = start.nextPage
+                val more = engine.titles("", CatalogFilter(), next)
+                feed = start.append(more.items, next) { it.id }.let { if (more.end) it.copy(end = true) else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                feed = start.failed(searchFailure(e))
+            } finally {
+                feedLoading = false
+            }
+        }
+    }
+
+    // Browse feed, first page: only while the empty state shows, after the rails have
+    // had their turn (AniList starts are spaced), and kept when the user comes back.
+    LaunchedEffect(emptyState, online, feedTick) {
+        if (demo || !emptyState || !online || feed.items.isNotEmpty() || feed.end) return@LaunchedEffect
+        feedLoading = true
+        try {
+            delay(1300)
+            val first = engine.titles("", CatalogFilter(), 1)
+            feed = PagedFeed<AnimeSummary>().append(first.items, 1) { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            feed = feed.failed(searchFailure(e))
+        } finally {
+            if (isActive) feedLoading = false
         }
     }
 
@@ -484,7 +534,7 @@ fun SearchFeed(
     val nearEnd by remember {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
-            last.index >= gridState.layoutInfo.totalItemsCount - 6
+            last.index >= gridState.layoutInfo.totalItemsCount - PagedFeed.LOAD_AHEAD
         }
     }
     // MAL card data is read from cache only while typing; the batch fetch waits for settled results.
@@ -493,6 +543,9 @@ fun SearchFeed(
     val animeListShown = searching && !suggesting && (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
     val scrolling by remember {
         derivedStateOf { gridState.isScrollInProgress }
+    }
+    LaunchedEffect(nearEnd, feed.items.size, emptyState, feed.error) {
+        if (nearEnd && emptyState) loadFeedMore()
     }
     LaunchedEffect(nearEnd, titles.size, animeListShown, suggesting, scrolling) {
         // Grow the suggestion panel on real scrolling only: the full results
@@ -561,6 +614,11 @@ fun SearchFeed(
                         titles = shownTitles,
                         titlesLoading = titlesLoading,
                         loadingMore = loadingMore,
+                        moreError = moreError,
+                        onRetryMore = {
+                            moreError = null
+                            loadMore()
+                        },
                         entities = entities,
                         marks = listMarks,
                         onOpen = ::open,
@@ -587,6 +645,15 @@ fun SearchFeed(
                         onCharts = onOpenCharts,
                         onRetryTrending = { trendingTick++ },
                         onRetryAiring = { airingTick++ },
+                        feed = feed.items,
+                        feedLoading = feedLoading,
+                        feedError = feed.error,
+                        feedEnd = feed.end,
+                        marks = listMarks,
+                        onRetryFeed = {
+                            feed = feed.retry()
+                            if (feed.items.isEmpty()) feedTick++ else loadFeedMore()
+                        },
                     )
                     searchScope == SearchScope.CHARACTERS || searchScope == SearchScope.PEOPLE || searchScope == SearchScope.STUDIOS ->
                         entityTabItems(
@@ -631,6 +698,11 @@ fun SearchFeed(
                             savedOnly = savedOnly,
                             end = end,
                             loadingMore = loadingMore,
+                            moreError = moreError,
+                            onRetryMore = {
+                                moreError = null
+                                loadMore()
+                            },
                             duplicates = duplicates,
                             layout = layout,
                             marks = listMarks,
@@ -699,6 +771,8 @@ private fun LazyGridScope.suggestionItems(
     titles: List<AnimeSummary>,
     titlesLoading: Boolean,
     loadingMore: Boolean,
+    moreError: String?,
+    onRetryMore: () -> Unit,
     entities: EntityResults,
     marks: Map<Int, String>,
     onOpen: (AnimeSummary) -> Unit,
@@ -725,7 +799,9 @@ private fun LazyGridScope.suggestionItems(
             full("s-t-${anime.id}") { SearchResultLine(anime, query, marks[anime.id]) { onOpen(anime) } }
         }
     }
-    if (loadingMore) {
+    if (moreError != null) {
+        full("s-more-error") { MoreErrorRow(moreError, onRetryMore) }
+    } else if (loadingMore) {
         full("s-more") {
             Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                 LinearProgressIndicator(
@@ -781,6 +857,12 @@ private fun LazyGridScope.emptyStateItems(
     onCharts: () -> Unit,
     onRetryTrending: () -> Unit,
     onRetryAiring: () -> Unit,
+    feed: List<AnimeSummary>,
+    feedLoading: Boolean,
+    feedError: String?,
+    feedEnd: Boolean,
+    marks: Map<Int, String>,
+    onRetryFeed: () -> Unit,
 ) {
     full("e-quick") {
         val (season, year) = remember { currentSeason() }
@@ -845,6 +927,61 @@ private fun LazyGridScope.emptyStateItems(
                 else -> RailSkeleton()
             }
         }
+    }
+    if (feed.isNotEmpty() || feedLoading || feedError != null) {
+        sectionLabel("e-feed-h", "Browse everything")
+        feed.distinctBy { it.id }.forEach { anime ->
+            full("e-feed-${anime.id}") { SearchResultRow(anime, "", marks[anime.id]) { onOpen(anime) } }
+        }
+        loadMoreFooter("e-feed-foot", loading = feedLoading, error = feedError, onRetry = onRetryFeed)
+        if (feedEnd && feed.size > 6) endFooter("e-feed-end")
+    }
+}
+
+/** Thin white progress line while the next page loads; a hairline retry row when it failed. */
+private fun LazyGridScope.loadMoreFooter(key: String, loading: Boolean, error: String?, onRetry: () -> Unit) {
+    if (error != null) {
+        full(key) { MoreErrorRow(error, onRetry) }
+    } else if (loading) {
+        full(key) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                LinearProgressIndicator(
+                    modifier = Modifier.width(96.dp).height(2.dp),
+                    color = KittyMono.White,
+                    trackColor = KittyMono.Line,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.endFooter(key: String) {
+    full(key) {
+        Text(
+            "That's everything",
+            style = KittyType.meta,
+            color = KittyMono.Ash,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun MoreErrorRow(message: String, onRetry: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp)
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp))
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Couldn't load more", style = KittyType.cardTitle, color = KittyMono.White)
+            Text(message, style = KittyType.label, color = KittyMono.Ash, maxLines = 2)
+        }
+        Spacer(Modifier.width(8.dp))
+        LinePill("Try again", Icons.Outlined.Refresh, onRetry, height = 32.dp)
     }
 }
 
@@ -1052,6 +1189,8 @@ private fun LazyGridScope.animeResultItems(
     savedOnly: Boolean,
     end: Boolean,
     loadingMore: Boolean,
+    moreError: String?,
+    onRetryMore: () -> Unit,
     duplicates: Int,
     layout: SearchLayout,
     marks: Map<Int, String>,
@@ -1125,25 +1264,12 @@ private fun LazyGridScope.animeResultItems(
                     else full("r-interim-$i") { SearchSkeleton(layout) }
                 }
             }
-            if (loadingMore) {
-                full("r-more") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                        LinearProgressIndicator(
-                            modifier = Modifier.width(96.dp).height(2.dp),
-                            color = KittyMono.White,
-                            trackColor = KittyMono.Line,
-                        )
-                    }
-                }
+            if (moreError != null) {
+                full("r-more-error") { MoreErrorRow(moreError, onRetryMore) }
+            } else if (loadingMore) {
+                loadMoreFooter("r-more", loading = true, error = null, onRetry = onRetryMore)
             } else if (end && titles.size > 6) {
-                full("r-end") {
-                    Text(
-                        "That's everything",
-                        style = KittyType.meta,
-                        color = KittyMono.Ash,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                    )
-                }
+                endFooter("r-end")
             }
         }
     }
