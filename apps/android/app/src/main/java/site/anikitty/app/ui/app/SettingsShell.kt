@@ -132,6 +132,7 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySurfaces
+import site.anikitty.app.ui.theme.KittyType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -202,7 +203,7 @@ internal fun LookSettings(
         Text(
             "AniFuse stays black and white. Artwork is the only colour. Glass is only on the dock and cards.",
             color = palette.muted,
-            fontSize = 13.sp,
+            style = KittyType.caption,
         )
         Text("Surface", color = palette.muted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -229,7 +230,7 @@ internal fun LookSettings(
             Text(
                 "Remind me about shows I left",
                 color = palette.text,
-                fontSize = 14.sp,
+                style = KittyType.bodySmall,
                 modifier = Modifier.weight(1f),
             )
             KittySwitch(
@@ -245,7 +246,7 @@ internal fun LookSettings(
             Text(
                 "Weekly goal · ${LookState.weekGoalMinutes} min",
                 color = palette.text,
-                fontSize = 14.sp,
+                style = KittyType.bodySmall,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -303,7 +304,7 @@ internal fun LookSettings(
             fontSize = 12.sp,
         )
         importNote?.let { note ->
-            Text(note, color = palette.text, fontSize = 13.sp)
+            Text(note, color = palette.text, style = KittyType.caption)
         }
     }
 }
@@ -1755,7 +1756,7 @@ internal fun SettingsFeed(
                             Text(
                                 "Copyright 2026 fampep. Apache License 2.0.",
                                 color = palette.text.copy(alpha = 0.45f),
-                                fontSize = 13.sp,
+                                style = KittyType.caption,
                             )
                             TmdbCredit()
                         }
@@ -2110,7 +2111,7 @@ private fun SettingsHubBody(
                 Text(
                     text = "No settings match “$trimmed”.",
                     color = palette.muted,
-                    fontSize = 13.sp,
+                    style = KittyType.caption,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
@@ -2735,8 +2736,7 @@ private fun PlayerSettingsCard() {
                     Text(
                         speedLabel(value),
                         color = if (selected) palette.page else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        style = KittyType.pill,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) palette.text else Color.Transparent)
@@ -2772,8 +2772,7 @@ private fun PlayerSettingsCard() {
                     Text(
                         "${value}s",
                         color = if (selected) palette.page else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        style = KittyType.pill,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) palette.text else Color.Transparent)
@@ -2817,8 +2816,7 @@ private fun PlayerSettingsCard() {
                     Text(
                         label,
                         color = if (selected) palette.page else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        style = KittyType.pill,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) palette.text else Color.Transparent)
@@ -2911,8 +2909,7 @@ private fun PlayerSettingsCard() {
                     Text(
                         boostLabel(level),
                         color = if (selected) palette.page else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        style = KittyType.pill,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) palette.text else Color.Transparent)
