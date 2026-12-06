@@ -87,4 +87,38 @@ class LunarxPlaybackTest {
             lunarWatchUrl(154587, 3, "dub"),
         )
     }
+
+    private val thirdParty = """
+        {"anilist_id":21,"episode":1,"data":[
+          {"access_id":"a1","server":"sv-2","audio":"dual","player_url":"https://flixcloud.cc/e/a1?v=2"},
+          {"access_id":"a2","server":"sv-3","audio":"sub","player_url":"https://flixcloud.cc/e/a2?v=2"},
+          {"access_id":"a3","server":"sv-4","audio":"dub","player_url":"https://flixcloud.cc/e/a3?v=2"}
+        ]}
+    """.trimIndent()
+
+    @Test
+    fun theThirdPartyMirrorIsListedForTheRequestedAudio() {
+        assertEquals(
+            listOf("https://flixcloud.cc/e/a1?v=2", "https://flixcloud.cc/e/a2?v=2"),
+            lunarThirdPartyEmbeds(thirdParty, "sub").map { it.playerUrl },
+        )
+        assertEquals(
+            listOf("https://flixcloud.cc/e/a1?v=2", "https://flixcloud.cc/e/a3?v=2"),
+            lunarThirdPartyEmbeds(thirdParty, "dub").map { it.playerUrl },
+        )
+        assertEquals("sv-2", lunarThirdPartyEmbeds(thirdParty, "sub").first().server)
+        assertTrue(lunarThirdPartyEmbeds("""{"data":[]}""", "sub").isEmpty())
+        assertTrue(lunarThirdPartyEmbeds("not json", "sub").isEmpty())
+    }
+
+    @Test
+    fun dualEmbedsPlayOnBothAudiosButOneLanguageDoesNot() {
+        assertTrue(lunarAudioMatches("dual", dub = false))
+        assertTrue(lunarAudioMatches("dual", dub = true))
+        assertTrue(lunarAudioMatches("", dub = true))
+        assertTrue(lunarAudioMatches("sub", dub = false))
+        assertTrue(!lunarAudioMatches("sub", dub = true))
+        assertTrue(lunarAudioMatches("dub", dub = true))
+        assertTrue(!lunarAudioMatches("dub", dub = false))
+    }
 }
