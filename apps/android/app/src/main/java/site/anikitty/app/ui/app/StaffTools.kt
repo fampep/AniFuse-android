@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -728,10 +729,10 @@ internal fun AdminPage(accountApi: AccountApi, token: String, myRole: String?, o
         add("Reports")
         if (admin) add("Audit")
     }
-    var tab by remember { mutableStateOf(tabs.first()) }
+    var tab by rememberSaveable { mutableStateOf(tabs.first()) }
     var error by remember { mutableStateOf<String?>(null) }
     var overview by remember { mutableStateOf<AdminOverviewDto?>(null) }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var users by remember { mutableStateOf<List<AdminUserDto>>(emptyList()) }
     var openUser by remember { mutableStateOf<Long?>(null) }
     var detail by remember { mutableStateOf<AdminUserDetail?>(null) }
@@ -806,7 +807,17 @@ internal fun AdminPage(accountApi: AccountApi, token: String, myRole: String?, o
                     UserDetail(d, myRole, accountApi, token, onChanged = { tick++ }, onBack = { openUser = null; detail = null })
                 } else {
                     StaffField(query, { query = it }, "Username, #id or exact email")
-                    if (users.isEmpty()) Text("No users found.", style = KittyType.meta, color = KittyMono.Silver)
+                    if (users.isEmpty()) {
+                        Text(
+                            if (query.isBlank()) {
+                                "No users found."
+                            } else {
+                                "No users match \"${query.trim()}\"."
+                            },
+                            style = KittyType.meta,
+                            color = KittyMono.Silver,
+                        )
+                    }
                     users.forEach { u -> UserRow(u) { openUser = u.id } }
                 }
             }

@@ -163,31 +163,55 @@ internal fun EpisodeEndScreen(
             }
             Spacer(Modifier.height(96.dp))
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-                UpNextCard(
-                    nextEpisode = nextEpisode,
-                    slide = nextSlide,
-                    art = art,
-                    secondsLeft = secondsLeft,
-                    totalSeconds = totalSeconds,
-                    busy = busy,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    EndPill(
-                        label = if (busy) "Loading…" else "Play now",
-                        icon = Icons.Outlined.PlayArrow,
-                        filled = true,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = onPlayNow,
+                if (nextEpisode > 0) {
+                    UpNextCard(
+                        nextEpisode = nextEpisode,
+                        slide = nextSlide,
+                        art = art,
+                        secondsLeft = secondsLeft,
+                        totalSeconds = totalSeconds,
+                        busy = busy,
                     )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EndPill(
+                            label = if (busy) "Loading…" else "Play now",
+                            icon = Icons.Outlined.PlayArrow,
+                            filled = true,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = onPlayNow,
+                        )
+                        EndPill(
+                            label = "Stay",
+                            icon = Icons.Outlined.Pause,
+                            filled = false,
+                            enabled = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = onStay,
+                        )
+                    }
+                } else {
+                    Text(
+                        "That was the last episode.",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "The series is finished. Your rating is kept on this device.",
+                        color = KittyMono.Silver,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
                     EndPill(
-                        label = "Stay",
-                        icon = Icons.Outlined.Pause,
-                        filled = false,
+                        label = "Back to title",
+                        icon = Icons.Outlined.Close,
+                        filled = true,
                         enabled = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = onStay,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onClose,
                     )
                 }
                 Spacer(Modifier.height(24.dp))

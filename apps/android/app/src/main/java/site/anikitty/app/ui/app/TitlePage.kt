@@ -869,6 +869,16 @@ internal fun TitleStage(
                             }
                         } else if (!synopsis.isNullOrBlank()) {
                             InfoStoryline(synopsis, maxLines = 4) { infoTab = TitleInfoTab.Details }
+                        } else {
+                            Text(
+                                "No synopsis yet.",
+                                style = KittyType.body,
+                                color = palette.muted,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(vertical = KittySpace.sm),
+                            )
                         }
                     }
                     val tagline = art?.tagline?.trim()?.takeIf { it.isNotEmpty() }

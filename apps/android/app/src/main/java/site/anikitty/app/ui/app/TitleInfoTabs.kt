@@ -973,6 +973,26 @@ internal fun EpisodeThumbRows(
             color = palette.muted,
             modifier = Modifier.padding(bottom = 6.dp),
         )
+        if (slides.isEmpty() && upcoming.isEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "No episodes yet",
+                    style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
+                    color = palette.text,
+                )
+                Text(
+                    "Episodes show up here once they air.",
+                    style = KittyType.meta,
+                    color = palette.muted,
+                )
+            }
+        }
         slides.take(shown).forEach { slide ->
             val isCurrent = slide.number == current
             val watched = watchedThrough > 0 && slide.number <= watchedThrough
