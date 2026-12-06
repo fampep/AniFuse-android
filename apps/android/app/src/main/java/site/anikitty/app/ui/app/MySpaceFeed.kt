@@ -157,29 +157,17 @@ internal fun HistoryFeed(
             localById = localById,
         )
     }
-    fun List<WatchHistoryEntity>.forLibrary(): List<WatchHistoryEntity> {
-        val q = libraryQuery.trim()
-        val matched = if (q.length < 2) {
-            this
-        } else {
-            filter { it.title.contains(q, ignoreCase = true) }
-        }
-        return when (librarySort) {
-            "title" -> matched.sortedBy { it.title.lowercase() }
-            "episode" -> matched.sortedByDescending { it.episode }
-            else -> matched.sortedByDescending { it.updatedAtEpochMs }
-        }
+    // Bucketing sorts and filters the whole library, so it only re-runs when the
+    // history, the search text or the sort changes, not on every recomposition.
+    val buckets = remember(history, libraryQuery, librarySort) {
+        libraryBuckets(history, libraryQuery, librarySort)
     }
-    val watching = history.filter {
-        val s = it.listStatus?.uppercase()
-        s == null || s == "CURRENT" || s == "REPEATING"
-    }.forLibrary()
-    val completed = history.filter { it.listStatus.equals("COMPLETED", ignoreCase = true) }.forLibrary()
-    val planning = history.filter { it.listStatus.equals("PLANNING", ignoreCase = true) }.forLibrary()
-    val paused = history.filter { it.listStatus.equals("PAUSED", ignoreCase = true) }.forLibrary()
-    val dropped = history.filter { it.listStatus.equals("DROPPED", ignoreCase = true) }.forLibrary()
-    val grouped = watching + completed + planning + paused + dropped
-    val other = history.filter { entry -> grouped.none { it.anilistId == entry.anilistId } }.forLibrary()
+    val watching = buckets.watching
+    val completed = buckets.completed
+    val planning = buckets.planning
+    val paused = buckets.paused
+    val dropped = buckets.dropped
+    val other = buckets.other
     val selectableIds = when (libraryFilter) {
         "watching" -> watching
         "plan" -> planning
@@ -557,4 +545,41 @@ internal fun HistoryRow(
             scope.launch { historyDao.markEpisode(summaryFrom(entry), episode) }
         },
     )
+}
+
+private class LibraryBuckets(
+    val watching: List<WatchHistoryEntity>,
+    val completed: List<WatchHistoryEntity>,
+    val planning: List<WatchHistoryEntity>,
+    val paused: List<WatchHistoryEntity>,
+    val dropped: List<WatchHistoryEntity>,
+    val other: List<WatchHistoryEntity>,
+)
+
+private fun libraryBuckets(
+    history: List<WatchHistoryEntity>,
+    query: String,
+    sort: String,
+): LibraryBuckets {
+    val q = query.trim()
+    fun List<WatchHistoryEntity>.ordered(): List<WatchHistoryEntity> {
+        val matched = if (q.length < 2) this else filter { it.title.contains(q, ignoreCase = true) }
+        return when (sort) {
+            "title" -> matched.sortedBy { it.title.lowercase() }
+            "episode" -> matched.sortedByDescending { it.episode }
+            else -> matched.sortedByDescending { it.updatedAtEpochMs }
+        }
+    }
+    val watching = history.filter {
+        val s = it.listStatus?.uppercase()
+        s == null || s == "CURRENT" || s == "REPEATING"
+    }.ordered()
+    val completed = history.filter { it.listStatus.equals("COMPLETED", ignoreCase = true) }.ordered()
+    val planning = history.filter { it.listStatus.equals("PLANNING", ignoreCase = true) }.ordered()
+    val paused = history.filter { it.listStatus.equals("PAUSED", ignoreCase = true) }.ordered()
+    val dropped = history.filter { it.listStatus.equals("DROPPED", ignoreCase = true) }.ordered()
+    val groupedIds = HashSet<Int>()
+    for (list in listOf(watching, completed, planning, paused, dropped)) list.forEach { groupedIds.add(it.anilistId) }
+    val other = history.filter { it.anilistId !in groupedIds }.ordered()
+    return LibraryBuckets(watching, completed, planning, paused, dropped, other)
 }

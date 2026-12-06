@@ -304,7 +304,7 @@ private fun WatchHistoryLog(
         )
         return
     }
-    val grouped = rows.groupBy { historyDayLabel(it.second.watchedAtEpochMs) }
+    val grouped = remember(rows) { rows.groupBy { historyDayLabel(it.second.watchedAtEpochMs) } }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
