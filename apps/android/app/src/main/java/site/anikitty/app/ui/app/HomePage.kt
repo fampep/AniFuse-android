@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import site.anikitty.app.ui.theme.KittyType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 
@@ -239,7 +240,7 @@ private fun HomeQuickLink(
             Text(
                 text = detail,
                 color = palette.muted,
-                fontSize = 11.sp,
+                style = KittyType.meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
@@ -390,8 +391,7 @@ internal fun HomeFeatured(
                         Text(
                             if (watchEp != null) "Watch EP $watchEp" else "Watch now",
                             color = Color.Black,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            style = KittyType.cardTitle,
                         )
                     }
                     Row(
@@ -414,8 +414,7 @@ internal fun HomeFeatured(
                         Text(
                             if (saved) "On your list" else "Add to list",
                             color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            style = KittyType.cardTitle,
                         )
                     }
                 }
@@ -469,9 +468,7 @@ internal fun HomeTrendingReels(
             Text(
                 "Trending reels",
                 color = palette.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                letterSpacing = (-0.3).sp,
+                style = KittyType.section,
                 modifier = Modifier.weight(1f),
             )
             if (onViewAll != null) {
@@ -525,8 +522,7 @@ internal fun HomeTrendingReels(
                     Text(
                         anime.title,
                         color = palette.text,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = KittyType.meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -957,7 +953,7 @@ private fun HomeSeasonalPoster(
                 Text(
                     episodeCountLabel(total),
                     color = palette.faint,
-                    fontSize = 11.sp,
+                    style = KittyType.meta,
                     maxLines = 1,
                 )
             }
@@ -965,9 +961,7 @@ private fun HomeSeasonalPoster(
         Text(
             anime.title,
             color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            style = KittyType.cardTitle,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp),
@@ -1049,9 +1043,7 @@ private fun HomePosterCell(
         Text(
             anime.title,
             color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            style = KittyType.cardTitle,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
@@ -1070,7 +1062,7 @@ private fun HomePosterCell(
                     Text(
                         meta,
                         color = palette.muted,
-                        fontSize = 11.sp,
+                        style = KittyType.meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -1251,8 +1243,7 @@ internal fun HomeGenreRow(
             Text(
                 name,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                style = KittyType.cardTitle,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 6.dp)
