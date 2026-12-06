@@ -5563,38 +5563,46 @@ fun PlayerScreen(
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp),
                         )
-                        Text(
-                            playerBufferingGlassLabel(
-                                PlayerBufferingGlassInput(
-                                    recoveryNote = recoveryNote,
-                                    isCasting = isCasting,
-                                    castPending = castPending,
-                                    castSeekArmedAt = castSeekArmedAt,
-                                    phoneSeekArmedAt = phoneSeekArmedAt,
-                                    nowMs = System.currentTimeMillis(),
+                        val stallMs = if (isCasting) castTrickleStallAgeMs else phoneTrickleStallAgeMs
+                        val note = playerBufferingGlassLabel(
+                            PlayerBufferingGlassInput(
+                                recoveryNote = recoveryNote,
+                                isCasting = isCasting,
+                                castPending = castPending,
+                                castSeekArmedAt = castSeekArmedAt,
+                                phoneSeekArmedAt = phoneSeekArmedAt,
+                                nowMs = System.currentTimeMillis(),
+                                playingOffline = playingOffline,
+                                offlineRetried = offlineRetried,
+                                shadowLeaveReady = shadowReadyNow(leaveOffline = true),
+                                shadowStandbyReady = shadowReadyNow(),
+                                phoneTrickleStallAgeMs = phoneTrickleStallAgeMs,
+                                castTrickleStallAgeMs = castTrickleStallAgeMs,
+                                sourceIndex = sourceIndex,
+                                playlistSize = playlist.size,
+                                refreshingSources = refreshingSources,
+                                settleAfterResolve = settleAfterResolve,
+                                failoverHostHint = failoverGlass?.hostHint
+                                    ?: playbackHost(source?.url.orEmpty())
+                                        .takeIf { it.isNotEmpty() }
+                                    ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
+                                failoverMode = failoverGlass?.mode,
+                                progressiveStandbyArming = offlineProgressiveStandbyArming(
+                                    playbackLocal = playbackLocal,
                                     playingOffline = playingOffline,
-                                    offlineRetried = offlineRetried,
+                                    playbackReady = ready,
                                     shadowLeaveReady = shadowReadyNow(leaveOffline = true),
-                                    shadowStandbyReady = shadowReadyNow(),
-                                    phoneTrickleStallAgeMs = phoneTrickleStallAgeMs,
-                                    castTrickleStallAgeMs = castTrickleStallAgeMs,
-                                    sourceIndex = sourceIndex,
-                                    playlistSize = playlist.size,
-                                    refreshingSources = refreshingSources,
-                                    settleAfterResolve = settleAfterResolve,
-                                    failoverHostHint = failoverGlass?.hostHint
-                                        ?: playbackHost(source?.url.orEmpty())
-                                            .takeIf { it.isNotEmpty() }
-                                        ?: deadHosts.lastOrNull()?.takeIf { it.isNotBlank() },
-                                    failoverMode = failoverGlass?.mode,
-                                    progressiveStandbyArming = offlineProgressiveStandbyArming(
-                                        playbackLocal = playbackLocal,
-                                        playingOffline = playingOffline,
-                                        playbackReady = ready,
-                                        shadowLeaveReady = shadowReadyNow(leaveOffline = true),
-                                    ),
                                 ),
                             ),
+                        )
+                        Text(
+                            // A stall that keeps going tells the user how long it
+                            // has been: "Buffering · 8s" instead of a static label.
+                            if (note.startsWith("Buffering") && stallMs >= 2_000L) {
+                                "$note · ${stallMs / 1000}s"
+                            } else {
+                                note
+                            },
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
@@ -6086,6 +6094,7 @@ fun PlayerScreen(
                             panel = PlayerMenuPage.Speed
                             controlsVisible = true
                         },
+                        onSpeedReset = { playbackSpeed = 1f },
                         skipLabel = activeSkip?.first?.let { skipActionDescription(it) },
                         onSkip = activeSkip?.second?.let { iv -> { skipTo(iv.endMs) } },
                         onNext = { goNextEpisode() },

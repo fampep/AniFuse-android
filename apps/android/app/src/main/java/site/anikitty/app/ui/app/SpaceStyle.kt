@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -106,9 +107,20 @@ private val SpaceShape = RoundedCornerShape(22.dp)
  * [grabFocus] is for the first action on a television screen, such as Play.
  */
 fun Modifier.spacePress(onClick: () -> Unit): Modifier =
-    spacePress(onClick = onClick, grabFocus = false)
+    spacePressInternal(onClick = onClick, grabFocus = false, onLongClick = null)
 
-fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = composed {
+fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier =
+    spacePressInternal(onClick = onClick, grabFocus = grabFocus, onLongClick = null)
+
+/** Same control with a long-press shortcut (null keeps the plain click). */
+fun Modifier.spacePress(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
+    spacePressInternal(onClick = onClick, grabFocus = false, onLongClick = onLongClick)
+
+private fun Modifier.spacePressInternal(
+    onClick: () -> Unit,
+    grabFocus: Boolean,
+    onLongClick: (() -> Unit)?,
+): Modifier = composed {
     val reduced = prefersReducedMotion()
     val television = isTelevision()
     val interaction = remember { MutableInteractionSource() }
@@ -147,7 +159,7 @@ fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = com
     if (grabFocus) {
         chain = chain.focusRequester(requester)
     }
-    chain.clickable(
+    val click = Modifier.clickable(
         interactionSource = interaction,
         indication = null,
         role = Role.Button,
@@ -155,6 +167,27 @@ fun Modifier.spacePress(onClick: () -> Unit, grabFocus: Boolean): Modifier = com
             KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
             KittyAttention.nudge(0.25f, 0f)
             onClick()
+        },
+    )
+    chain.then(
+        if (onLongClick == null) {
+            click
+        } else {
+            Modifier.combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onLongClick = {
+                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                    KittyAttention.nudge(0.25f, 0f)
+                    onLongClick()
+                },
+                onClick = {
+                    KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
+                    KittyAttention.nudge(0.25f, 0f)
+                    onClick()
+                },
+            )
         },
     )
 }

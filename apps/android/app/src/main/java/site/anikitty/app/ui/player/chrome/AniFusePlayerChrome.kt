@@ -151,6 +151,8 @@ internal fun AniFusePlayerChrome(
     onQuality: () -> Unit,
     onSubtitles: () -> Unit,
     onSpeed: () -> Unit,
+    /** Long-press the speed pill: back to 1×. */
+    onSpeedReset: (() -> Unit)? = null,
     onNext: () -> Unit,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
@@ -494,6 +496,7 @@ internal fun AniFusePlayerChrome(
                     speedLabel.trim().ifBlank { "1×" },
                     onClick = onSpeed,
                     icon = Icons.Outlined.Speed,
+                    onLongClick = onSpeedReset,
                 )
                 DockPill(
                     qualityLabel.trim().ifBlank { "Auto" },
@@ -570,11 +573,12 @@ private fun DockPill(
     icon: ImageVector? = null,
     /** "Next episode" is the one green pill. */
     accent: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val tint = if (accent) site.anikitty.app.ui.theme.KittyGreen else Color.White
     Row(
         modifier = Modifier
-            .spacePress(onClick = onClick)
+            .spacePress(onClick = onClick, onLongClick = onLongClick)
             .clip(RoundedCornerShape(999.dp))
             .border(
                 1.dp,
