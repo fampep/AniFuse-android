@@ -117,7 +117,7 @@ internal fun MonoSubHeader(title: String, onBack: () -> Unit, modifier: Modifier
         ) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)
         }
-        Text(title, style = KittyType.heading, color = KittyMono.White)
+        Text(title, style = KittyType.heading, color = KittyMono.White, modifier = Modifier.sectionHeading())
     }
 }
 

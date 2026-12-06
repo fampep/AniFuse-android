@@ -106,6 +106,7 @@ import site.anikitty.app.ui.theme.KittyOutlineSoft
 import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
+import site.anikitty.app.ui.app.sectionHeading
 
 @Composable
 fun KittyPageHeader(
@@ -124,6 +125,7 @@ fun KittyPageHeader(
                 title,
                 style = site.anikitty.app.ui.theme.KittyType.title,
                 color = palette.text,
+                modifier = Modifier.sectionHeading(),
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))

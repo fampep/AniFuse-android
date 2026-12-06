@@ -218,6 +218,7 @@ fun SpacePageHeader(
                 text = title,
                 style = site.anikitty.app.ui.theme.KittyType.title,
                 color = palette.text,
+                modifier = Modifier.sectionHeading(),
             )
             if (subtitle.isNotBlank()) {
                 Text(
