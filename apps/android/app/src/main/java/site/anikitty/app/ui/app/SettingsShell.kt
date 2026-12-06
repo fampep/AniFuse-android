@@ -992,6 +992,18 @@ internal fun SettingsFeed(
                                     onClick = { go("anilistprofile") },
                                 )
                             }
+                            if (!demo && site.anikitty.app.data.mal.MalAccount.isConfigured()) {
+                                val mal by site.anikitty.app.data.mal.MalAccount.state.collectAsStateWithLifecycle()
+                                SettingsDivider()
+                                SettingsHubRow(
+                                    icon = Icons.Outlined.Person,
+                                    title = "MyAnimeList",
+                                    detail = if (mal.connected) "@${mal.name ?: "connected"} · list sync" else "Connect to sync your list",
+                                    onClick = { go("mal") },
+                                    avatarUrl = mal.picture,
+                                    useAvatar = mal.connected && mal.picture != null,
+                                )
+                            }
                             if (accountStore != null && accountApi != null) {
                                 SettingsDivider()
                                 SettingsHubRow(
@@ -1050,6 +1062,17 @@ internal fun SettingsFeed(
                             )
                         }
                     }
+                }
+                "mal" -> {
+                    item(key = "mal-header") {
+                        SpacePageHeader(
+                            title = "MyAnimeList",
+                            subtitle = "Connect your MAL account to keep its list in step with AniFuse.",
+                            onBack = { back() },
+                            eyebrow = "PROFILE",
+                        )
+                    }
+                    item(key = "mal-card") { MalAccountCard() }
                 }
                 "community" -> {
                     item(key = "community-header") {
