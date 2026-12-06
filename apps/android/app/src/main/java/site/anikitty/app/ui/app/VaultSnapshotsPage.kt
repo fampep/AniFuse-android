@@ -133,7 +133,7 @@ fun VaultSnapshotsPage(
                         body = "Play an episode while signed in and the first snapshot appears here.",
                     )
                 }
-                else -> items(revisions!!, key = { it.id }) { revision ->
+                else -> items(revisions!!.distinctBy { it.id }, key = { it.id }) { revision ->
                     SnapshotRow(
                         revision = revision,
                         busy = busyId == revision.id,

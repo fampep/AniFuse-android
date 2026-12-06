@@ -280,7 +280,7 @@ internal fun SpineCastRow(people: List<AnimePerson>, onOpen: (AnimePerson) -> Un
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            items(people, key = { "cast-${it.id}-${it.name}" }, contentType = { "cast" }) { person ->
+            items(people.distinctBy { "cast-${it.id}-${it.name}" }, key = { "cast-${it.id}-${it.name}" }, contentType = { "cast" }) { person ->
                 Column(
                     modifier = Modifier
                         .width(112.dp)

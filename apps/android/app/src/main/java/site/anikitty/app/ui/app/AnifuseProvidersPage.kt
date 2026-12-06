@@ -277,7 +277,7 @@ fun AnifuseProvidersPage(
                         )
                     }
                 }
-                items(shown, key = { it.id }, contentType = { "provider" }) { provider ->
+                items(shown.distinctBy { it.id }, key = { it.id }, contentType = { "provider" }) { provider ->
                     ProviderRow(provider)
                 }
             }

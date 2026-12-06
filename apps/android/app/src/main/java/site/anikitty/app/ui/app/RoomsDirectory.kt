@@ -251,7 +251,7 @@ internal fun RoomsDirectory(
             if (seasonShown.isEmpty()) {
                 item("season-empty") { LobbyNote("No title rooms for this season yet.") }
             } else {
-                items(seasonShown, key = { "season-${it.id}" }) { r -> LobbyRoomRow(r, artworkUrl) { onOpenRoom(r) } }
+                items(seasonShown.distinctBy { it.id }, key = { "season-${it.id}" }) { r -> LobbyRoomRow(r, artworkUrl) { onOpenRoom(r) } }
             }
         } else {
             item("yours-h") { LobbySection(if (activeTab == RoomsTab.Live) "LIVE NOW" else "YOUR ROOMS") }
@@ -266,17 +266,17 @@ internal fun RoomsDirectory(
                     )
                 }
             } else {
-                items(listRooms, key = { "room-${it.id}" }) { r -> LobbyRoomRow(r, artworkUrl) { onOpenRoom(r) } }
+                items(listRooms.distinctBy { it.id }, key = { "room-${it.id}" }) { r -> LobbyRoomRow(r, artworkUrl) { onOpenRoom(r) } }
             }
             if (discover.isNotEmpty()) {
                 item("discover-h") { LobbySection("DISCOVER") }
-                items(discover, key = { "discover-${it.id}" }) { r -> LobbyRoomRow(r, artworkUrl) { onOpenRoom(r) } }
+                items(discover.distinctBy { it.id }, key = { "discover-${it.id}" }) { r -> LobbyRoomRow(r, artworkUrl) { onOpenRoom(r) } }
             }
             if (seasonShown.isNotEmpty() && activeTab == RoomsTab.Yours) {
                 item("season-h") { LobbySection("THIS SEASON") }
                 item("season") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(seasonShown, key = { "strip-${it.id}" }) { r -> SeasonCard(r) { onOpenRoom(r) } }
+                        items(seasonShown.distinctBy { it.id }, key = { "strip-${it.id}" }) { r -> SeasonCard(r) { onOpenRoom(r) } }
                     }
                 }
             }

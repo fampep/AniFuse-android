@@ -287,7 +287,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
 
         if (inDevelopment.isNotEmpty()) {
             item { FeedLabel("IN DEVELOPMENT") }
-            items(inDevelopment, key = { "dev-${it.tag}" }) { dev ->
+            items(inDevelopment.distinctBy { it.tag }, key = { "dev-${it.tag}" }) { dev ->
                 FeedCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -325,7 +325,7 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
 
         if (changelog.isNotEmpty()) {
             item { FeedLabel("CHANGELOG") }
-            items(changelog, key = { "log-${it.tag}" }) { release ->
+            items(changelog.distinctBy { it.tag }, key = { "log-${it.tag}" }) { release ->
                 ChangelogCard(release)
             }
         }

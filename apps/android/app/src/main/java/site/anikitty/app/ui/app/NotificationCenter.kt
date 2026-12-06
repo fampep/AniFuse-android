@@ -347,7 +347,7 @@ internal fun NotificationCenter(
                                 unread = notes.count { it.id !in read },
                             )
                         }
-                        items(notes, key = { it.id }) { note ->
+                        items(notes.distinctBy { it.id }, key = { it.id }) { note ->
                             val unread = note.id !in read
                             Row(
                             modifier = Modifier

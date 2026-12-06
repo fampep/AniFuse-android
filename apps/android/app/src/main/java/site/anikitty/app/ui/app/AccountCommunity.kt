@@ -286,7 +286,7 @@ internal fun LiveChatPanel(
                 .heightIn(min = 120.dp, max = 240.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(messages, key = { it.id }) { msg ->
+            items(messages.distinctBy { it.id }, key = { it.id }) { msg ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

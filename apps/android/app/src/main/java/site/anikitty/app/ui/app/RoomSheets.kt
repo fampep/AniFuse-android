@@ -281,7 +281,7 @@ internal fun RoomMembersSheet(
             fun section(label: String, list: List<RoomMember>, line: (RoomMember) -> String) {
                 if (list.isEmpty()) return
                 item("h-$label") { SheetSection(label) }
-                items(list, key = { "$label-${it.username}" }) { m ->
+                items(list.distinctBy { it.username }, key = { "$label-${it.username}" }) { m ->
                     MemberRow(m, line(m), own = myName != null && m.username.equals(myName, ignoreCase = true)) { onPick(m) }
                 }
             }

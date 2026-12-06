@@ -275,7 +275,7 @@ internal fun CastVoicesSection(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(bottom = KittySpace.smd),
             ) {
-                items(languages, key = { it }) { lang ->
+                items(languages.distinct(), key = { it }) { lang ->
                     SpaceChip(label = lang, selected = lang == language, onClick = { language = lang })
                 }
             }
