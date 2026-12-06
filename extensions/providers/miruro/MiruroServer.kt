@@ -363,10 +363,11 @@ internal fun miruroPlayableSources(page: String, audio: String): List<PlayableSo
         val fields = BuiltInSourceMeta.miruro("", mode)
         val captions = miruroCaptions(block)
         return ranked.map { mirror ->
+            val name = miruroServerLabel(mirror)
             PlayableSource(
                 url = mirror.url,
                 headers = miruroPlaybackHeaders(mirror.referer, mirror.origin),
-                label = fields.quality ?: "Miruro",
+                label = fields.quality ?: name,
                 stripBytes = 0,
                 subtitles = captions,
                 quality = fields.quality,
@@ -374,6 +375,7 @@ internal fun miruroPlayableSources(page: String, audio: String): List<PlayableSo
                 audioLanguage = requestedAudioLanguage(mode),
                 // Ultracloud names the master /m/<token>, not master.m3u8.
                 hls = true,
+                serverName = name,
             )
         }
     }
@@ -413,7 +415,7 @@ internal fun miruroMirrors(block: String): List<MiruroMirror> {
         if (!url.startsWith("http") || !seen.add(url)) return
         out += MiruroMirror(
             url = url,
-            server = server.ifBlank { "Miruro" },
+            server = server.trim(),
             referer = miruroHeader(headers, "Referer"),
             origin = miruroHeader(headers, "Origin").ifBlank { null },
         )
@@ -517,6 +519,14 @@ private fun miruroUnescape(raw: String): String = raw
     .replace("\\u002F", "/")
     .replace("\\/", "/")
     .replace("&amp;", "&")
+
+/** The name Miruro printed for the mirror, not the provider name. */
+internal fun miruroServerLabel(mirror: MiruroMirror): String {
+    val stated = mirror.server.trim()
+    if (stated.isNotBlank() && !stated.equals("Miruro", ignoreCase = true)) return stated
+    val host = miruroHost(mirror.url).substringBefore('.').ifBlank { return "Miruro" }
+    return host.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+}
 
 private fun miruroHost(url: String): String = url
     .substringAfter("://", "")

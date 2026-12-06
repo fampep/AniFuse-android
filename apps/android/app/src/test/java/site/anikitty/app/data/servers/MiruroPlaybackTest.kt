@@ -49,6 +49,8 @@ class MiruroPlaybackTest {
         """.trimIndent()
         val sub = miruroPlayableSources(page, "sub")
         assertEquals("https://cove.reefwintercloud.top/a/master.m3u8?token=1", sub.first().url)
+        assertEquals("icarus-3-1", sub.first().serverName)
+        assertEquals("HD-1", sub[1].serverName)
         assertEquals("https://ultracloud.cc/", sub.first().headers["Referer"])
         assertEquals("https://ultracloud.cc", sub.first().headers["Origin"])
         assertNull(sub[1].headers["Origin"])
@@ -61,6 +63,7 @@ class MiruroPlaybackTest {
 
         val dub = miruroPlayableSources(page, "dub")
         assertEquals("https://hls.krussdomi.com/manifest/x/master.m3u8", dub.single().url)
+        assertEquals("Vid", dub.single().serverName)
         assertEquals("https://krussdomi.com/", dub.single().headers["Referer"])
         assertEquals("en", dub.single().audioLanguage)
         assertTrue(MiruroServer.MISSING.contains("Miruro"))
