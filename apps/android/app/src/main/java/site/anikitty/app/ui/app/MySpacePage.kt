@@ -217,7 +217,7 @@ fun MySpaceFeed(
             delay(2_400L)
         }
     }
-    var selectedTab by remember(libraryFilter) {
+    var selectedTab by rememberSaveable(libraryFilter) {
         mutableStateOf(tabForLibraryFilter(libraryFilter))
     }
     var selecting by remember { mutableStateOf(false) }

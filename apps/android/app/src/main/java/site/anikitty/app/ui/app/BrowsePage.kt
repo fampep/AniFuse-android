@@ -95,8 +95,8 @@ internal fun BrowsePage(
             else -> "fall"
         }
     }
-    var seasonKey by remember { mutableStateOf(thisSeason) }
-    var seasonYear by remember { mutableIntStateOf(thisYear) }
+    var seasonKey by rememberSaveable { mutableStateOf(thisSeason) }
+    var seasonYear by rememberSaveable { mutableIntStateOf(thisYear) }
     var seasonLabel by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(1) }
 
