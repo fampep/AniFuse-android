@@ -14,12 +14,16 @@ import java.io.File
  * posters before AniList answers.
  */
 internal object HomeShelfMemory {
+    @Volatile
     var trending: List<AnimeSummary> = emptyList()
         private set
+    @Volatile
     var seasonal: List<AnimeSummary> = emptyList()
         private set
+    @Volatile
     var popular: List<AnimeSummary> = emptyList()
         private set
+    @Volatile
     var topTen: List<AnimeSummary> = emptyList()
         private set
     private var savedAt: Long = 0L
@@ -32,18 +36,24 @@ internal object HomeShelfMemory {
         directory = dir
     }
 
-    /** Reads the last snapshot once per process. A missing file is a cold install. */
+    /**
+     * Reads the last snapshot once per process. A missing file is a cold install.
+     * Runs on a background thread at start and again from Home, so it is
+     * synchronised, and `trending` (the "is hydrated" signal) is assigned last:
+     * Home never sees trending without the other shelves.
+     */
+    @Synchronized
     fun hydrate(dir: File) {
         directory = dir
         if (trending.isNotEmpty()) return
         val file = File(dir, FILE)
         if (!file.isFile) return
         val root = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return
-        trending = decode(root.optJSONArray("trending"))
         seasonal = decode(root.optJSONArray("seasonal"))
         popular = decode(root.optJSONArray("popular"))
         topTen = decode(root.optJSONArray("topTen"))
         savedAt = root.optLong("savedAt")
+        trending = decode(root.optJSONArray("trending"))
     }
 
     fun save(

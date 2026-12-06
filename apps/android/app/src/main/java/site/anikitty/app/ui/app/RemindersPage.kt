@@ -314,7 +314,7 @@ internal fun RemindersPage(
                 )
             }
         }
-        items(list, key = { "rem-${it.anilistId}-${it.episode}" }) { row ->
+        items(list.distinctBy { "rem-${it.anilistId}-${it.episode}" }, key = { "rem-${it.anilistId}-${it.episode}" }) { row ->
             val isMuted = row.anilistId in muted
             val first = row == list.firstOrNull()
             ReminderShowRow(

@@ -798,7 +798,7 @@ private fun DiscoverRelatedRail(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
     ) {
-        items(items, key = { it.id }) { anime ->
+        items(items.distinctBy { it.id }, key = { it.id }) { anime ->
             KittyImage(
                 url = anime.coverImageUrl,
                 contentDescription = null,
@@ -867,7 +867,7 @@ private fun TenraiSeasonRail(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(items, key = { it.id }) { anime ->
+            items(items.distinctBy { it.id }, key = { it.id }) { anime ->
                 Column(
                     modifier = Modifier
                         .width(112.dp)
@@ -1143,7 +1143,7 @@ private fun AiringWeekSection(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(rows, key = { it.first.item.malId }) { (row, anime) ->
+                items(rows.distinctBy { it.first.item.malId }, key = { it.first.item.malId }) { (row, anime) ->
                     Column(
                         modifier = Modifier
                             .width(112.dp)

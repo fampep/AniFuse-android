@@ -899,7 +899,7 @@ private fun TvSearch(
                     contentPadding = PaddingValues(bottom = 36.dp, top = 8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    gridItems(results, key = { it.id }) { anime ->
+                    gridItems(results.distinctBy { it.id }, key = { it.id }) { anime ->
                         TvPoster(card = anime.toCard(onOpen), requester = null)
                     }
                 }

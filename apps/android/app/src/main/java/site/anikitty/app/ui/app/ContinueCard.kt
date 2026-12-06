@@ -112,7 +112,7 @@ fun ContinueWatchRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(entries, key = { it.anilistId }, contentType = { "continue" }) { entry ->
+        items(entries.distinctBy { it.anilistId }, key = { it.anilistId }, contentType = { "continue" }) { entry ->
             ContinueWatchCard(
                 entry = entry,
                 cardWidth = homeAdaptive.continueWidth,
@@ -267,7 +267,7 @@ fun ContinueAllPage(
                         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
                         verticalArrangement = Arrangement.spacedBy(KittySpace.md),
                     ) {
-                        items(queue, key = { it.anilistId }) { entry ->
+                        items(queue.distinctBy { it.anilistId }, key = { it.anilistId }) { entry ->
                             ContinueWatchCard(
                                 entry = entry,
                                 fillWidth = true,
@@ -320,7 +320,7 @@ private fun WatchHistoryLog(
                     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                 )
             }
-            items(dayRows, key = { "event-${it.second.id}" }) { (entry, event) ->
+            items(dayRows.distinctBy { "event-${it.second.id}" }, key = { "event-${it.second.id}" }) { (entry, event) ->
                 HistoryRow(
                     entry = entry,
                     event = event,

@@ -265,7 +265,7 @@ internal fun BrowsePage(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(items, key = { it.id }) { anime ->
+                items(items.distinctBy { it.id }, key = { it.id }) { anime ->
                     SearchPoster(anime, null) { onOpen(anime) }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {

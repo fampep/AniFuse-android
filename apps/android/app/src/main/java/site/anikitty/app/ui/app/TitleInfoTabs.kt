@@ -730,7 +730,7 @@ internal fun FranchiseLane(entries: List<FranchiseEntry>, onOpen: (AnimeRelation
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "franchise" }) { index, entry ->
+            itemsIndexed(entries.distinctBy { entry -> entry.id }, key = { _, entry -> entry.id }, contentType = { _, _ -> "franchise" }) { index, entry ->
                 Row(
                     modifier = Modifier
                         .width(248.dp)

@@ -505,7 +505,7 @@ internal fun HomeTrendingReels(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(ring, key = { it.id }) { anime ->
+            items(ring.distinctBy { it.id }, key = { it.id }) { anime ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -707,7 +707,7 @@ internal fun HomePosterRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(shownItems, key = { it.id }, contentType = { "poster" }) { anime ->
+        items(shownItems.distinctBy { it.id }, key = { it.id }, contentType = { "poster" }) { anime ->
             val openAnime = remember(anime.id) { { clicked: AnimeSummary -> open(clicked) } }
             if (showCounts) {
                 HomeSeasonalPoster(
@@ -859,7 +859,7 @@ internal fun HomeSeasonalSection(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(items, key = { it.id }, contentType = { "seasonal" }) { anime ->
+                    items(items.distinctBy { it.id }, key = { it.id }, contentType = { "seasonal" }) { anime ->
                         HomeSeasonalPoster(
                             anime = anime,
                             subCount = seasonalSubCount(
@@ -1112,7 +1112,7 @@ internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
         contentPadding = PaddingValues(horizontal = KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
-        items(cards, key = { it.id }, contentType = { "still" }) { card ->
+        items(cards.distinctBy { it.id }, key = { it.id }, contentType = { "still" }) { card ->
             Column(
                 modifier = Modifier
                     .width(176.dp)
@@ -1452,7 +1452,7 @@ internal fun HomeLatestEpisodes(
                 contentPadding = if (inset) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(active, key = { "${it.anime.id}:${it.episode}:${audio}" }, contentType = { "latest" }) { slot ->
+                items(active.distinctBy { "${it.anime.id}:${it.episode}:${audio}" }, key = { "${it.anime.id}:${it.episode}:${audio}" }, contentType = { "latest" }) { slot ->
                     HomeLatestCell(
                         slot = slot.forAudio(audio),
                         audio = audio,
@@ -1740,7 +1740,7 @@ internal fun HomeRail(
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(entries, key = { it.id }, contentType = { "rail" }) { entry ->
+                items(entries.distinctBy { it.id }, key = { it.id }, contentType = { "rail" }) { entry ->
                     HomeRailPoster(entry)
                 }
             }

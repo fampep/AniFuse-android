@@ -382,7 +382,7 @@ internal fun HistoryFeed(
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    lazyItems(shownFavourites, key = { "fav-${it.id}" }) { anime ->
+                    lazyItems(shownFavourites.distinctBy { "fav-${it.id}" }, key = { "fav-${it.id}" }) { anime ->
                         Column(
                             modifier = Modifier
                                 .width(112.dp)
@@ -501,7 +501,7 @@ internal fun HistoryFeed(
                         padded = false,
                     )
                 }
-                lazyItems(rows, key = { "$prefix-${it.anilistId}" }) { entry ->
+                lazyItems(rows.distinctBy { "$prefix-${it.anilistId}" }, key = { "$prefix-${it.anilistId}" }) { entry ->
                     HistoryRow(
                         entry = entry,
                         aniList = aniList,

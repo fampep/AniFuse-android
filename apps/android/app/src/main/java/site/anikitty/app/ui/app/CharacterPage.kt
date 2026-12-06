@@ -176,7 +176,7 @@ internal fun CharacterPage(
             }
             if (titles.isNotEmpty()) {
                 item(key = "appears-head") { InfoSectionHead("Appears in", if (inLibrary > 0) "$inLibrary in your library" else null, null) }
-                items(titles, key = { "a-${it.animeMalId}" }) { role ->
+                items(titles.distinctBy { "a-${it.animeMalId}" }, key = { "a-${it.animeMalId}" }) { role ->
                     val anime = animeByMal[role.animeMalId]
                     val row = history[role.animeMalId]
                     AppearsRow(

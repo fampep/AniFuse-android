@@ -115,7 +115,7 @@ internal fun StartPartyDialog(
                 color = KittyMono.Silver,
             )
             else -> LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(list, key = { it.anilistId }) { show ->
+                items(list.distinctBy { it.anilistId }, key = { it.anilistId }) { show ->
                     val next = (show.episodesFinished() + 1).let { ep ->
                         show.totalEpisodes?.takeIf { it > 0 }?.let { ep.coerceAtMost(it) } ?: ep
                     }

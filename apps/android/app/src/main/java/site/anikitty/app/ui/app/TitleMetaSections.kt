@@ -284,7 +284,7 @@ internal fun CastVoicesSection(
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            items(shown, key = { "${it.malId}-${it.name}" }, contentType = { "character" }) { character ->
+            items(shown.distinctBy { "${it.malId}-${it.name}" }, key = { "${it.malId}-${it.name}" }, contentType = { "character" }) { character ->
                 val voice = character.voiceIn(language)
                 val open = onOpenPerson
                 Column(
@@ -527,7 +527,7 @@ internal fun StacksSection(stacks: List<TenraiStack>, onOpenUrl: (String) -> Uni
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            items(stacks, key = { it.url }, contentType = { "stack" }) { stack ->
+            items(stacks.distinctBy { it.url }, key = { it.url }, contentType = { "stack" }) { stack ->
                 Column(
                     modifier = Modifier
                         .width(188.dp)

@@ -165,7 +165,7 @@ fun UpcomingPage(
                 item(key = "month-$month") {
                     UpcomingMonthHeader(month, rows.size)
                 }
-                items(rows, key = { it.first.id }) { entry ->
+                items(rows.distinctBy { it.first.id }, key = { it.first.id }) { entry ->
                     UpcomingRow(
                         anime = entry.first,
                         date = entry.second,

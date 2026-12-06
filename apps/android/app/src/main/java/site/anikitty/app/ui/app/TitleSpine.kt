@@ -381,7 +381,7 @@ internal fun SpinePosterRow(title: String, cards: List<SpinePoster>) {
             contentPadding = PaddingValues(horizontal = KittySpace.md),
             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
         ) {
-            items(cards, key = { "${title}-${it.id}" }, contentType = { "poster" }) { card ->
+            items(cards.distinctBy { "${title}-${it.id}" }, key = { "${title}-${it.id}" }, contentType = { "poster" }) { card ->
                 Column(
                     modifier = Modifier
                         .width(112.dp)

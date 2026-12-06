@@ -160,6 +160,8 @@ fun EpisodeCarousel(
         if (visible && state.firstVisibleItemIndex == index) return@LaunchedEffect
         if (reduced) state.scrollToItem(index) else state.animateScrollToItem(index)
     }
+    // A repeated episode number would crash the row ("key already used").
+    val uniqueSlides = remember(slides) { slides.distinctBy { it.number } }
     LazyRow(
         state = state,
         flingBehavior = fling,
@@ -168,7 +170,7 @@ fun EpisodeCarousel(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         itemsIndexed(
-            slides,
+            uniqueSlides,
             key = { _, slide -> slide.number },
             contentType = { _, _ -> "episode" },
         ) { index, slide ->
@@ -500,12 +502,13 @@ fun EpisodeCardRow(
         val index = slides.indexOfFirst { it.number == current }
         if (index > 0) state.scrollToItem(index)
     }
+    val uniqueSlides = remember(slides) { slides.distinctBy { it.number } }
     LazyRow(
         state = state,
         contentPadding = PaddingValues(horizontal = site.anikitty.app.ui.theme.KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(site.anikitty.app.ui.theme.KittySpace.sm),
     ) {
-        itemsIndexed(slides, key = { _, slide -> slide.number }, contentType = { _, _ -> "episode" }) { _, slide ->
+        itemsIndexed(uniqueSlides, key = { _, slide -> slide.number }, contentType = { _, _ -> "episode" }) { _, slide ->
             val watched = watchedThrough > 0 && slide.number < current && slide.number <= watchedThrough
             val progress = when {
                 slide.number == current -> currentProgress.coerceIn(0f, 1f)

@@ -597,7 +597,7 @@ fun KittyTopTenRow(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            itemsIndexed(ranked, key = { _, anime -> anime.id }, contentType = { _, _ -> "rank" }) { index, anime ->
+            itemsIndexed(ranked.distinctBy { anime -> anime.id }, key = { _, anime -> anime.id }, contentType = { _, _ -> "rank" }) { index, anime ->
                 val openAnime = remember(anime.id) { { open(anime) } }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -836,7 +836,7 @@ fun KittyPosterRow(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(items, key = { it.id }, contentType = { "poster" }) { anime ->
+            items(items.distinctBy { it.id }, key = { it.id }, contentType = { "poster" }) { anime ->
                 val openAnime = remember(anime.id) { { open(anime) } }
                 KittyPosterCard(
                     anime = anime,

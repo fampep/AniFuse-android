@@ -1204,7 +1204,7 @@ private fun LazyListScope.staffTab(
         }
         return
     }
-    items(shown, key = { "w-${it.animeMalId}" }) { work ->
+    items(shown.distinctBy { "w-${it.animeMalId}" }, key = { "w-${it.animeMalId}" }) { work ->
         val palette = LocalKittyPalette.current
         val id = work.animeMalId
         val meta = listOfNotNull(

@@ -1221,7 +1221,7 @@ private fun ContinueBlock(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(rows, key = { "cw-${it.anilistId}" }, contentType = { "continue" }) { watch ->
+                items(rows.distinctBy { "cw-${it.anilistId}" }, key = { "cw-${it.anilistId}" }, contentType = { "continue" }) { watch ->
                     SpacePoster(
                         title = watch.title,
                         imageUrl = watch.coverImageUrl,
