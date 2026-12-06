@@ -110,6 +110,10 @@ internal object MalAccount {
     private val _pending = MutableStateFlow(0)
     /** Changes still owed to MyAnimeList (the SYNC · N chip). */
     val pendingCount: StateFlow<Int> = _pending.asStateFlow()
+    private val _overwriteAsk = MutableStateFlow<MalOverwriteAsk?>(null)
+    /** Set while "Use MyAnimeList as-is" waits for the person to confirm. */
+    val overwriteAsk: StateFlow<MalOverwriteAsk?> = _overwriteAsk.asStateFlow()
+    private var overwriteMal: List<MalListEntry> = emptyList()
     private val _notices = MutableStateFlow(MalNotices())
     val notices: StateFlow<MalNotices> = _notices.asStateFlow()
 
@@ -341,8 +345,140 @@ internal object MalAccount {
     fun pullIfStale() {
         if (!isConnected) return
         if (System.currentTimeMillis() - lastPullAtMs < PULL_EVERY_MS) return
-        pullNow(manual = false)
+        if (_notices.value.autoMode == MalSyncMode.OVERWRITE) autoOverwrite() else pullNow(manual = false)
     }
+
+    /** The mode automatic pulls use. Merge unless the person picked MyAnimeList as-is. */
+    fun setAutoMode(mode: MalSyncMode) = updateNotices { it.copy(autoMode = mode) }
+
+    // ----- Overwrite ("Use MyAnimeList as-is") -----
+
+    /**
+     * Step 1: read MAL and work out what would change. Nothing is written; the
+     * UI shows [overwriteAsk] and calls [confirmOverwrite] or [cancelOverwrite].
+     */
+    fun startOverwrite() {
+        val a = api ?: return
+        val dao = historyDao ?: return
+        if (store?.tokens() == null || importLock.isLocked) return
+        scope.launch {
+            importLock.withLock {
+                publishFromStore(message = "Reading your MyAnimeList list…", busy = true)
+                val result = runCatchingCancellable {
+                    val list = a.animeList()
+                    val plan = malOverwritePlan(dao.getAll().map { it.toMalLocal() }, list)
+                    overwriteMal = list
+                    MalOverwriteAsk(
+                        updated = plan.updates.size,
+                        lowered = plan.lowered,
+                        added = plan.missing.size,
+                        localOnly = plan.localOnly.size,
+                        unsent = queueLock.withLock { queue.size },
+                    )
+                }
+                result.onSuccess { _overwriteAsk.value = it }
+                publishFromStore(message = result.exceptionOrNull()?.let { userFailure(it, "MyAnimeList sync failed") })
+            }
+        }
+    }
+
+    fun cancelOverwrite() {
+        _overwriteAsk.value = null
+        overwriteMal = emptyList()
+    }
+
+    /**
+     * Step 2: make the library match MAL. Unsent changes on this phone are
+     * dropped (MAL is the truth now). [removeLocalOnly] also takes titles that
+     * are only on the AniFuse list off the list (watch history stays).
+     */
+    fun confirmOverwrite(removeLocalOnly: Boolean) {
+        val a = api ?: return
+        val dao = historyDao ?: return
+        val list = overwriteMal
+        _overwriteAsk.value = null
+        overwriteMal = emptyList()
+        if (list.isEmpty() && !removeLocalOnly) return
+        scope.launch {
+            importLock.withLock {
+                publishFromStore(message = "Matching MyAnimeList…", busy = true)
+                val result = runCatchingCancellable {
+                    queueLock.withLock { saveQueue(MalQueue()) }
+                    applyOverwrite(a, dao, list, removeLocalOnly)
+                }
+                if (result.isSuccess) lastPullAtMs = System.currentTimeMillis()
+                publishFromStore(
+                    message = result.fold(
+                        { r ->
+                            buildString {
+                                append("Library now matches MyAnimeList: ${r.updated} updated, ${r.added} added")
+                                if (r.removed > 0) append(", ${r.removed} taken off your list")
+                            }
+                        },
+                        { userFailure(it, "MyAnimeList sync failed") },
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Automatic pull in overwrite mode: send local changes first, never remove anything. */
+    private fun autoOverwrite() {
+        val a = api ?: return
+        val dao = historyDao ?: return
+        if (importLock.isLocked) return
+        scope.launch {
+            importLock.withLock {
+                val result = runCatchingCancellable {
+                    drain()
+                    applyOverwrite(a, dao, a.animeList(), removeLocalOnly = false)
+                }
+                if (result.isSuccess) lastPullAtMs = System.currentTimeMillis()
+            }
+        }
+    }
+
+    private data class OverwriteResult(val updated: Int, val added: Int, val removed: Int)
+
+    private suspend fun applyOverwrite(
+        a: MalApi,
+        dao: WatchHistoryDao,
+        list: List<MalListEntry>,
+        removeLocalOnly: Boolean,
+    ): OverwriteResult {
+        val local = dao.getAll()
+        val skip = queueLock.withLock { pendingMalIds() }
+        val plan = malOverwritePlan(local.map { it.toMalLocal() }, list.filter { it.malId !in skip })
+        val byId = local.associateBy { it.anilistId }
+        val now = System.currentTimeMillis()
+        val writes = ArrayList<WatchHistoryEntity>()
+        for ((id, change) in plan.updates) {
+            val row = byId[id] ?: continue
+            val moved = change.episodes != row.episodesFinished()
+            writes += row.copy(
+                episode = if (moved) change.episodes else row.episode,
+                positionMs = if (moved) 0L else row.positionMs,
+                durationMs = if (moved) 0L else row.durationMs,
+                listStatus = change.status,
+                listScore = change.score,
+                updatedAtEpochMs = now,
+            )
+        }
+        var removed = 0
+        if (removeLocalOnly) {
+            for (id in plan.localOnly) {
+                val row = byId[id] ?: continue
+                writes += row.copy(listStatus = null, listScore = null, updatedAtEpochMs = now)
+                removed++
+            }
+        }
+        if (writes.isNotEmpty()) dao.upsertAll(writes)
+        val added = addMissing(dao, local, plan.missing, now)
+        return OverwriteResult(plan.updates.size, added, removed)
+    }
+
+    private fun WatchHistoryEntity.toMalLocal() =
+        MalLocalRow(anilistId, malId, episodesFinished(), listStatus, listScore)
 
     /** Library pull-to-refresh and the "Sync now" pill. */
     fun pullNow(manual: Boolean = true) {
@@ -405,6 +541,19 @@ internal object MalAccount {
                 updatedAtEpochMs = maxOf(row.updatedAtEpochMs, entry.updatedAtMs),
             )
         }
+        if (writes.isNotEmpty()) dao.upsertAll(writes)
+        val added = addMissing(dao, local, missing, now)
+        return writes.size to added
+    }
+
+    /** Adds MAL-only titles to the library (AniList ids come from the MAL id mapping). */
+    private suspend fun addMissing(
+        dao: WatchHistoryDao,
+        local: List<WatchHistoryEntity>,
+        missing: List<MalListEntry>,
+        now: Long,
+    ): Int {
+        val writes = ArrayList<WatchHistoryEntity>()
         var added = 0
         val client = aniList
         if (client != null && missing.isNotEmpty()) {
@@ -438,7 +587,7 @@ internal object MalAccount {
             }
         }
         if (writes.isNotEmpty()) dao.upsertAll(writes)
-        return (writes.size - added) to added
+        return added
     }
 
     // ----- One-time offers -----
@@ -484,6 +633,12 @@ internal object MalAccount {
 
     fun dismissLibraryOffer() = updateNotices { it.copy(libraryOffered = true) }
 
+    /** First-connect choice: make this phone match the MAL list (asks to confirm first). */
+    fun replaceWithMal() {
+        updateNotices { it.copy(libraryOffered = true) }
+        startOverwrite()
+    }
+
     fun dismissMovedNotice() = updateNotices { it.copy(movedFromAniList = false) }
 
     /** Called once by the app when it cleared an old AniList sign-in. */
@@ -494,6 +649,7 @@ internal object MalAccount {
         _notices.value = MalNotices(
             movedFromAniList = p.getBoolean("moved_from_anilist", false),
             libraryOffered = p.getBoolean("library_offered", false),
+            autoMode = MalSyncMode.parse(p.getString("auto_mode", null)),
         )
     }
 
@@ -503,6 +659,7 @@ internal object MalAccount {
         appContext?.getSharedPreferences(NOTICE_PREFS, Context.MODE_PRIVATE)?.edit()
             ?.putBoolean("moved_from_anilist", next.movedFromAniList)
             ?.putBoolean("library_offered", next.libraryOffered)
+            ?.putString("auto_mode", next.autoMode.name)
             ?.apply()
     }
 
@@ -517,4 +674,15 @@ internal data class MalNotices(
     val movedFromAniList: Boolean = false,
     /** "Send my library to MyAnimeList" was used or dismissed. */
     val libraryOffered: Boolean = false,
+    /** What automatic pulls do. Explicit actions pick their own mode. */
+    val autoMode: MalSyncMode = MalSyncMode.MERGE,
+)
+
+/** Counts for the "Use MyAnimeList as-is" confirm dialog. */
+internal data class MalOverwriteAsk(
+    val updated: Int,
+    val lowered: Int,
+    val added: Int,
+    val localOnly: Int,
+    val unsent: Int,
 )

@@ -105,3 +105,69 @@ internal fun parseMalTime(raw: String?): Long {
         .recoverCatching { java.time.Instant.parse(raw).toEpochMilli() }
         .getOrDefault(0L)
 }
+
+/** How a pull from MyAnimeList treats the library on this phone. */
+internal enum class MalSyncMode {
+    /** Conservative: higher progress wins, newer edit wins status/score, nothing removed. */
+    MERGE,
+
+    /** MyAnimeList as-is: progress, status and score become exactly MAL's, even lower. */
+    OVERWRITE,
+    ;
+
+    companion object {
+        fun parse(raw: String?): MalSyncMode = entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MERGE
+    }
+}
+
+/** The local fields overwrite mode touches. */
+internal data class MalLocalRow(
+    val anilistId: Int,
+    val malId: Int?,
+    val episodes: Int,
+    val listStatus: String?,
+    val score: Int?,
+)
+
+/** What "Use MyAnimeList as-is" will do; nothing has been written yet. */
+internal data class MalOverwritePlan(
+    /** Existing rows to set exactly to MAL (anilistId to the MAL values). */
+    val updates: List<Pair<Int, MalImportChange>>,
+    /** How many of [updates] lower the local progress. */
+    val lowered: Int,
+    /** MAL entries with no local row yet (added like a merge pull). */
+    val missing: List<MalListEntry>,
+    /** On the AniFuse list but not on MAL; removed only after a confirm. */
+    val localOnly: List<Int>,
+)
+
+/**
+ * Overwrite rule, pure: every MAL entry wins outright (a MAL score of 0
+ * clears the local score, an unknown MAL status keeps the local one). Local
+ * list titles that MAL does not have are listed in [MalOverwritePlan.localOnly]
+ * and never touched here; plain watch history (no list status) is ignored.
+ */
+internal fun malOverwritePlan(local: List<MalLocalRow>, mal: List<MalListEntry>): MalOverwritePlan {
+    val byMal = local.filter { (it.malId ?: 0) > 0 }.associateBy { it.malId!! }
+    val onMal = mal.map { it.malId }.toSet()
+    val updates = ArrayList<Pair<Int, MalImportChange>>()
+    val missing = ArrayList<MalListEntry>()
+    var lowered = 0
+    for (entry in mal) {
+        val row = byMal[entry.malId]
+        if (row == null) {
+            if (MalMapping.fromMalStatus(entry.status) != null) missing += entry
+            continue
+        }
+        val status = MalMapping.fromMalStatus(entry.status) ?: row.listStatus
+        val score = entry.score.takeIf { it > 0 }?.let(MalMapping::fromMalScore)
+        val episodes = entry.watched.coerceAtLeast(0)
+        if (episodes == row.episodes && status == row.listStatus && score == (row.score?.takeIf { it > 0 })) continue
+        if (episodes < row.episodes) lowered++
+        updates += row.anilistId to MalImportChange(episodes, status, score)
+    }
+    val localOnly = local
+        .filter { !it.listStatus.isNullOrBlank() && ((it.malId ?: 0) <= 0 || it.malId !in onMal) }
+        .map { it.anilistId }
+    return MalOverwritePlan(updates, lowered, missing, localOnly)
+}

@@ -680,6 +680,7 @@ fun MySpaceFeed(
                         add(KittyMenuEntry("Airing reminders", onOpenReminders))
                         if (!demo && site.anikitty.app.data.mal.MalAccount.isConnected) {
                             add(KittyMenuEntry("Sync MyAnimeList") { site.anikitty.app.data.mal.MalAccount.pullNow() })
+                            add(KittyMenuEntry("Use MyAnimeList as-is…") { site.anikitty.app.data.mal.MalAccount.startOverwrite() })
                         }
                     },
                 )
@@ -696,6 +697,7 @@ fun MySpaceFeed(
             }
         }
         }
+        if (!demo) MalOverwriteDialog()
         if (selecting) {
             WatchSelectBar(
                 count = selectedIds.size,
