@@ -5472,11 +5472,7 @@ fun PlayerScreen(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .fillMaxHeight(shown.level.coerceIn(0f, 1f))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.White.copy(alpha = 0.72f), Color.White),
-                                    ),
-                                ),
+                                .background(Color.White),
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))

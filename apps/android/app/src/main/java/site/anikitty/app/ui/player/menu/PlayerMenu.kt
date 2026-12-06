@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -248,15 +247,7 @@ internal fun PlayerMenuFrame(
                             .align(Alignment.CenterHorizontally)
                             .size(width = 44.dp, height = 4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color.White.copy(alpha = 0.38f),
-                                        Color.White.copy(alpha = 0.12f),
-                                    ),
-                                ),
-                            ),
+                            .background(Color.White.copy(alpha = 0.28f)),
                     )
                 }
                 if (page != PlayerMenuPage.None) {
@@ -367,21 +358,7 @@ internal fun PlayerMenuRow(
                     selected -> Color.White.copy(alpha = 0.14f)
                     else -> Color.White.copy(alpha = 0.05f)
                 },
-            )
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(
-                            alpha = when {
-                                focused || selected -> 0.10f
-                                else -> 0.04f
-                            },
-                        ),
-                        Color.Transparent,
-                    ),
-                ),
-            )
-            .border(
+            )            .border(
                 0.5.dp,
                 Color.White.copy(
                     alpha = when {

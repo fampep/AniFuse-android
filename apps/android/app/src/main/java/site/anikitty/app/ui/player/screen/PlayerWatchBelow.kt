@@ -441,7 +441,7 @@ private fun WatchActionRow(
                         (1..5).forEach { n ->
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .spacePress {
                                         val next = if (stars == n) 0 else n
@@ -596,7 +596,7 @@ private fun WatchInfoTab(
                 if (reminder != null) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .border(1.dp, KittyMono.Line, CircleShape)
                             .spacePress { reminder.toggle() }

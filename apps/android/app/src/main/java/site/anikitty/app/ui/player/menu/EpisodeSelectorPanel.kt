@@ -1016,17 +1016,22 @@ private fun PlayerEpisodeRow(
         }
         when {
             playing -> Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White),
+                modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.PlayArrow, contentDescription = "Playing", tint = Color.Black, modifier = Modifier.size(20.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = "Playing", tint = Color.Black, modifier = Modifier.size(20.dp))
+                }
             }
             onToggleWatched != null -> Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable(role = Role.Checkbox) { onToggleWatched(number) },
                 contentAlignment = Alignment.Center,

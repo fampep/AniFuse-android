@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
@@ -170,15 +170,7 @@ internal fun SeekPreview(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(cardHeight)
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(
-                                                        Color.White.copy(alpha = 0.05f),
-                                                        Color.White.copy(alpha = 0.12f),
-                                                        Color.White.copy(alpha = 0.05f),
-                                                    ),
-                                                ),
-                                            ),
+                                            .background(KittyMono.Carbon),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -192,20 +184,6 @@ internal fun SeekPreview(
                                     }
                                 }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(cardHeight)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = seekChapterGlassSheen(chapterKind)),
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = 0.28f),
-                                            ),
-                                        ),
-                                    ),
-                            )
                         }
                         Text(
                             footer,
@@ -227,14 +205,7 @@ internal fun SeekPreview(
                         .width(3.dp)
                         .height(stemHeight)
                         .clip(RoundedCornerShape(1.5.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.55f),
-                                    Color.White.copy(alpha = 0.08f),
-                                ),
-                            ),
-                        ),
+                        .background(Color.White.copy(alpha = 0.4f)),
                 )
             }
         }

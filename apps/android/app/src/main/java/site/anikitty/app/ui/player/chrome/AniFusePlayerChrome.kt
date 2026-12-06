@@ -317,7 +317,7 @@ internal fun AniFusePlayerChrome(
             CastRouteButton(
                 unavailable = castUnavailable,
                 onUnavailable = onCastUnavailable,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
             )
             FlatTopIcon(Icons.Outlined.ClosedCaption, "Subtitles", onSubtitles)
             PlayerOverflowButton(
@@ -527,7 +527,7 @@ internal fun AniFusePlayerChrome(
 private fun FlatTopIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

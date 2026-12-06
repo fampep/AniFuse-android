@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -301,28 +300,13 @@ fun GlassScrubber(
 
             val bufferedW = size.width * buffered.coerceIn(0f, 1f)
             if (bufferedW > 0f) {
-                if (vjs || thin) {
-                    // Flat grey buffered rail (spec: grey buffered, no glass).
-                    drawRoundRect(
-                        color = bufferedColor,
-                        topLeft = Offset(0f, cy - trackH / 2f),
-                        size = Size(bufferedW, trackH),
-                        cornerRadius = radius,
-                    )
-                } else {
-                    // Soft glass rail ahead of the playhead — buffer reads as depth, not chalk.
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                bufferedColor.copy(alpha = 0.55f),
-                                bufferedColor.copy(alpha = 0.88f),
-                            ),
-                        ),
-                        topLeft = Offset(0f, cy - trackH / 2f),
-                        size = Size(bufferedW, trackH),
-                        cornerRadius = radius,
-                    )
-                }
+                // Flat grey buffered rail on every surface.
+                drawRoundRect(
+                    color = bufferedColor,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(bufferedW, trackH),
+                    cornerRadius = radius,
+                )
             }
 
             val progressW = size.width * animatedProgress
@@ -410,46 +394,17 @@ fun GlassScrubber(
                     center = thumbCenter,
                 )
             } else {
-                // Soft ground shadow under the glass thumb.
+                // Flat white thumb with a soft black halo so it holds on bright art.
                 drawCircle(
-                    color = Color.Black.copy(alpha = if (scrubbing) 0.48f else 0.35f),
-                    radius = thumbR + 3.5.dp.toPx(),
-                    center = thumbCenter,
-                )
-                // Specular rim — reads as floating glass, not a flat white disc.
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.18f),
-                            Color.Transparent,
-                        ),
-                        center = thumbCenter,
-                        radius = thumbR + 2.4.dp.toPx(),
-                    ),
-                    radius = thumbR + 2.4.dp.toPx(),
+                    color = Color.Black.copy(alpha = if (scrubbing) 0.40f else 0.28f),
+                    radius = thumbR + 2.dp.toPx(),
                     center = thumbCenter,
                 )
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White,
-                            Color(0xFFFFFFFF),
-                            Color(0xFFFFFFFF),
-                        ),
-                        center = Offset(thumbX - thumbR * 0.28f, cy - thumbR * 0.32f),
-                        radius = thumbR * 1.35f,
-                    ),
+                    color = Color.White,
                     radius = thumbR,
                     center = thumbCenter,
                 )
-                if (scrubbing) {
-                    drawCircle(
-                        color = Color.Black.copy(alpha = 0.14f),
-                        radius = thumbR * 0.28f,
-                        center = thumbCenter,
-                    )
-                }
             }
         }
     }

@@ -256,7 +256,7 @@ internal fun EpisodeEndScreen(
                         val on = i <= stars
                         Box(
                             Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button) {
                                     val next = if (stars == i) 0 else i
@@ -408,7 +408,7 @@ private fun EndCircleButton(
 ) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.56f))
             .border(1.dp, KittyMono.Line, CircleShape)
