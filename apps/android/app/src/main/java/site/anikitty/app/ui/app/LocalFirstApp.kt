@@ -973,35 +973,11 @@ fun LocalFirstApp(
         }
     }
 
-    // Apply OAuth callbacks at app-root (not only Account). Custom Tabs / singleTop
-    // often resume on Home — keep the token until this effect consumes it.
+    // AniList sign-in was retired (list sync is MyAnimeList only). A stale
+    // AniList OAuth callback is consumed and ignored.
     LaunchedEffect(pendingAniListToken, pendingAniListError) {
-        when {
-            !pendingAniListError.isNullOrBlank() -> {
-                aniLinkStatus = "AniList: $pendingAniListError"
-                screen = Screen.Tabs
-                tab = "profile"
-                openAccountTick++
-                onConsumedAniListToken()
-            }
-            !pendingAniListToken.isNullOrBlank() -> {
-                screen = Screen.Tabs
-                tab = "profile"
-                openAccountTick++
-                aniLinkStatus = "Linking AniList…"
-                aniLinkStatus = runCatchingCancellable {
-                    val viewer = aniList.viewer(pendingAniListToken)
-                        ?: error("AniList did not accept that sign-in")
-                    aniListAuth.saveViewer(pendingAniListToken, viewer)
-                    onAniListReady()
-                    accountSync?.linkAniListNow()
-                    // The linked-account effect pulls once. A second pull here
-                    // used to sit in front of Home on the same AniList lane.
-                    aniLinkTick++
-                    "AniList linked as @${viewer.name}"
-                }.getOrElse { e -> friendlyFailure(e.message) }
-                onConsumedAniListToken()
-            }
+        if (!pendingAniListToken.isNullOrBlank() || !pendingAniListError.isNullOrBlank()) {
+            onConsumedAniListToken()
         }
     }
 
@@ -1017,32 +993,12 @@ fun LocalFirstApp(
         }
     }
 
-    // Pull AniList list on enter + every few minutes while the app is open.
-    LaunchedEffect(aniListAuth.isLinked, aniLinkTick, aniListAutoSync) {
-        if (!aniListAuth.isLinked || !aniListAutoSync) return@LaunchedEffect
+    // MyAnimeList: pull on start and on every return to the foreground, at most
+    // every 15 minutes (MalAccount throttles); the loop only runs while visible.
+    WhileStarted {
         while (true) {
-            runCatchingCancellable {
-                val result = aniListSync.pull()
-                syncLabel = aniListSyncResultLabel(result)
-                if (result.frontierWarms.isNotEmpty()) {
-                    val audio = context.getSharedPreferences(
-                        "anikitty_watch",
-                        android.content.Context.MODE_PRIVATE,
-                    ).getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub"
-                    site.anikitty.app.data.servers.launchWarmFrontierContinues(
-                        catalog = streamServers,
-                        targets = result.frontierWarms,
-                        audio = audio,
-                        appContext = context.applicationContext,
-                    )
-                }
-            }.onFailure { e ->
-                // Superseded by interactive Sync — leave the force phase chip.
-                if (anilistShouldStampSyncFailure(e)) {
-                    syncLabel = friendlyFailure(e.message)
-                }
-            }
-            delay(5 * 60_000L)
+            if (!demo) site.anikitty.app.data.mal.MalAccount.pullIfStale()
+            delay(60_000L)
         }
     }
 
@@ -1073,21 +1029,20 @@ fun LocalFirstApp(
         }
     }
 
-    // A failed progress push stays queued. Coming back online sends it
-    // before the next list pull can treat the cloud copy as newer.
-    DisposableEffect(aniListAuth.isLinked) {
-        if (!aniListAuth.isLinked) return@DisposableEffect onDispose {}
+    // A change made offline stays queued. Coming back online sends it now
+    // (WorkManager also sends it if the app is closed by then).
+    DisposableEffect(Unit) {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
             ?: return@DisposableEffect onDispose {}
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                scope.launch { runCatchingCancellable { aniListSync.drainPendingPushes() } }
+                site.anikitty.app.data.mal.MalAccount.retryNow()
             }
         }
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
-        connectivity.registerNetworkCallback(request, callback)
+        runCatching { connectivity.registerNetworkCallback(request, callback) }
         onDispose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }
 
@@ -1312,7 +1267,7 @@ fun LocalFirstApp(
                                             malId = anime.malId ?: existing?.malId,
                                         ),
                                     )
-                                    if (aniListAuth.accessToken != null && !demo) {
+                                    if (!demo) {
                                         aniListSync.pushListStatus(
                                             anilistId = anime.id,
                                             status = "PLANNING",
@@ -1512,7 +1467,7 @@ fun LocalFirstApp(
                         scope.launch {
                             val anime = summaryFrom(entry)
                             val finished = historyDao.markEpisode(anime, episode) ?: return@launch
-                            if (aniListAuth.isLinked && !demo) {
+                            if (!demo) {
                                 pushFinishedEpisode(aniList, aniListSync, anime, finished)
                             }
                         }
@@ -1642,7 +1597,7 @@ fun LocalFirstApp(
                         scope.launch { openHistory(entry, null) }
                     },
                     onFinishedEpisode = { anime, finished ->
-                        if (aniListAuth.isLinked && !demo) {
+                        if (!demo) {
                             pushFinishedEpisode(aniList, aniListSync, anime, finished)
                         }
                     },
@@ -1710,41 +1665,15 @@ fun LocalFirstApp(
                     historyDao = historyDao,
                     aniList = aniList,
                     demo = demo,
-                    aniListLinked = aniListAuth.isLinked && !demo,
-                    accessToken = if (demo) null else aniListAuth.accessToken,
-                    storedUserId = if (demo) 0 else aniListAuth.userId,
+                    // AniList list mode is retired; the library is Room, synced with MyAnimeList.
+                    aniListLinked = false,
+                    accessToken = null,
+                    storedUserId = 0,
                     accountLabel = accountLabel,
                     syncLabel = syncLabel,
                     pendingPushCount = pendingPushCount,
                     libraryFilter = libraryFilter,
-                    onSync = {
-                        scope.launch {
-                            syncLabel = cloudSyncPhaseLabel(AniListSyncPhase.Pushing)
-                            runCatchingCancellable {
-                                val result = aniListSync.pull(
-                                    forceRefresh = true,
-                                    onPhase = { syncLabel = cloudSyncPhaseLabel(it) },
-                                )
-                                if (result.frontierWarms.isNotEmpty()) {
-                                    val audio = context.getSharedPreferences(
-                                        "anikitty_watch",
-                                        android.content.Context.MODE_PRIVATE,
-                                    ).getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub"
-                                    site.anikitty.app.data.servers.launchWarmFrontierContinues(
-                                        catalog = streamServers,
-                                        targets = result.frontierWarms,
-                                        audio = audio,
-                                        appContext = context.applicationContext,
-                                    )
-                                }
-                                syncLabel = aniListSyncResultLabel(result)
-                            }.onFailure { e ->
-                                if (anilistShouldStampSyncFailure(e)) {
-                                    syncLabel = friendlyFailure(e.message)
-                                }
-                            }
-                        }
-                    },
+                    onSync = { site.anikitty.app.data.mal.MalAccount.pullNow() },
                     onOpen = { openDetail(it) },
                     onOpenDownload = { id, episode, title ->
                         openDetail(
@@ -1766,7 +1695,7 @@ fun LocalFirstApp(
                     onSignOut = onSignOut,
                     avatarUrl = profileAvatarUrl,
                     onFinishedEpisode = { anime, finished ->
-                        if (aniListAuth.isLinked && !demo) {
+                        if (!demo) {
                             pushFinishedEpisode(aniList, aniListSync, anime, finished)
                         }
                     },
@@ -2321,7 +2250,7 @@ fun LocalFirstApp(
                             current.anime.listState?.progress ?: 0,
                             finished,
                         )
-                        if (aniListAuth.isLinked && !demo) {
+                        if (!demo) {
                             aniListSync.pushProgress(
                                 anilistId = current.anime.id,
                                 episode = finished,
@@ -2398,7 +2327,7 @@ fun LocalFirstApp(
                                 if (completed != null) localMarked = true
                                 when {
                                     completed == null -> false
-                                    aniListAuth.isLinked && !demo -> aniListSync.pushProgress(
+                                    !demo -> aniListSync.pushProgress(
                                         anilistId = current.anime.id,
                                         episode = completed,
                                         totalEpisodes = current.anime.episodes,
@@ -2768,7 +2697,7 @@ fun LocalFirstApp(
                     demo = demo,
                     history = history,
                     accountLabel = accountLabel,
-                    signedIn = aniListAuth.isLinked && !demo,
+                    signedIn = site.anikitty.app.data.mal.MalAccount.isConnected && !demo,
                     onOpen = { anime -> openDetail(anime, null) },
                     onPlay = { anime, episode -> openDetail(anime, episode, autoPlay = true) },
                     onResume = { entry, episode ->
@@ -3437,7 +3366,7 @@ private fun HomeFeed(
                                 malId = anime.malId ?: existing?.malId,
                             ),
                         )
-                        if (aniListAuth.accessToken != null) {
+                        if (!demo) {
                             aniListSync.pushListStatus(
                                 anilistId = anime.id,
                                 status = "PLANNING",
@@ -3515,6 +3444,8 @@ private fun HomeFeed(
                                 level = rememberLevel(),
                                 onLevel = onOpenAccount,
                             )
+                            // One-time: AniList sync ended, connect MyAnimeList.
+                            MalMovedNotice(Modifier.padding(top = 6.dp, bottom = 6.dp))
                             if (showHero) {
                                 HomeFeatured(
                                     items = heroItems,
@@ -4010,8 +3941,9 @@ private suspend fun pushFinishedEpisode(
         totalEpisodes = total,
     )
     if (!saved) return null
-    val completed = total != null && finished >= total
-    return if (completed) "COMPLETED" else "CURRENT"
+    // Room already holds the status the mark implied (COMPLETED, CURRENT, or a kept REPEATING).
+    return aniListSync.localListStatus(anime.id)
+        ?: if (total != null && finished >= total) "COMPLETED" else "CURRENT"
 }
 
 internal fun summaryFrom(entry: WatchHistoryEntity) = AnimeSummary(
@@ -4254,10 +4186,6 @@ private fun TitleDetailScreen(
             listBadge = null
             return
         }
-        if (aniListAuth.accessToken.isNullOrBlank()) {
-            status = "Sign in to edit your list"
-            return
-        }
         if (listBusy) return
         listBusy = true
         listStatus = null
@@ -4288,10 +4216,6 @@ private fun TitleDetailScreen(
                 listStatus = next
                 listBadge = listStatusBadge(next)
             }
-            return
-        }
-        if (aniListAuth.accessToken.isNullOrBlank()) {
-            status = "Sign in to save this to a list"
             return
         }
         if (listBusy) return
@@ -4375,10 +4299,6 @@ private fun TitleDetailScreen(
     fun applyScore(point: Int) {
         if (site.anikitty.app.data.demo.DemoLibrary.find(detail.id) != null) {
             listScore = site.anikitty.app.data.anilist.titleScoreToggle(listScore, point)
-            return
-        }
-        if (aniListAuth.accessToken.isNullOrBlank()) {
-            status = "Sign in to save a score"
             return
         }
         if (listBusy) return
@@ -4584,7 +4504,8 @@ private fun TitleDetailScreen(
         listStatus = listStatus,
         listScore = listScore,
         favourite = favourite,
-        canEditList = sampleTitle || aniListAuth.isLinked,
+        // Local-first: the list lives on this phone and syncs to MyAnimeList when connected.
+        canEditList = true,
         activeServer = activeServer,
         episodeSlides = episodeSlides,
         rangeCount = rangeCount,
@@ -4613,7 +4534,7 @@ private fun TitleDetailScreen(
                 scope.launch {
                     val finished = historyDao.markEpisode(detail, number)
                     lastWatchedEp = historyDao.get(detail.id)?.episode ?: lastWatchedEp
-                    if (finished != null && aniListAuth.isLinked) {
+                    if (finished != null) {
                         val savedStatus = pushFinishedEpisode(aniList, aniListSync, detail, finished)
                         if (savedStatus != null) {
                             listStatus = savedStatus
@@ -4635,7 +4556,8 @@ private fun TitleDetailScreen(
         onListStatus = { applyListStatus(it) },
         onRemoveFromList = { removeFromList() },
         onScore = { applyScore(it) },
-        onFavourite = { toggleFavourite() },
+        // Favourites were AniList-only; MyAnimeList has no API for them. Sample titles keep the demo heart.
+        onFavourite = if (sampleTitle) ({ toggleFavourite() }) else null,
         onShare = { shareTitle(context, detail) },
         onTrailer = when {
             detail.trailer?.watchUrl() != null -> {

@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +104,7 @@ import site.anikitty.app.ui.theme.LocalDemoMode
 import site.anikitty.app.ui.theme.kittyGlass
 
 /**
- * AniFuse cloud account is mandatory. AniList remains the optional linked list provider.
+ * AniFuse cloud account is mandatory. MyAnimeList is the optional (and only) list sync.
  */
 @Composable
 fun AppRoot(
@@ -162,6 +163,7 @@ fun AppRoot(
     }
 
     val context = LocalContext.current
+    val malAccount by site.anikitty.app.data.mal.MalAccount.state.collectAsState()
     LookState.ensure(context)
     val television = isTelevision()
     val pairing = remember { TvPairingState() }
@@ -196,10 +198,8 @@ fun AppRoot(
             state = pairing,
         )
     }
-    val loginStatus = pendingAniListError ?: pairRequest?.let {
-        // Only the optional LAN AniList handoff needs AniList; account pairing (Pair TV) never does.
-        if (!signedIn) "Link AniList on this phone to also hand your AniList session to the TV. Pair TV works without it." else null
-    }
+    // AniList sign-in is retired; pairing works with the AniFuse account alone.
+    val loginStatus: String? = null
     CompositionLocalProvider(
         LocalDemoMode provides demo,
         LocalTvPairing provides if (television) pairing else null,
@@ -230,10 +230,11 @@ fun AppRoot(
             streamServers = streamServers,
             anifuseApi = anifuseApi,
             anifuseStore = anifuseStore,
-            // AniList is optional: an AniFuse account alone names the library.
+            // MyAnimeList is the list sync; an AniFuse account alone still names the library.
             accountLabel = when {
-                demo && !signedIn -> "Demo library"
-                signedIn -> aniListAuth.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "@anilist"
+                demo -> "Demo library"
+                malAccount.connected -> malAccount.name?.takeIf { it.isNotBlank() }?.let { "@$it · MyAnimeList" }
+                    ?: "MyAnimeList"
                 else -> accountStore.username?.takeIf { it.isNotBlank() }?.let { "@$it · AniFuse account" }
                     ?: "AniFuse account"
             },
@@ -289,7 +290,7 @@ fun AppRoot(
         if (request != null && demo) {
             PairNotice(
                 title = "Leave the demo to pair the TV",
-                body = "The demo library is not your AniList account.",
+                body = "The demo library is not your MyAnimeList account.",
                 confirm = "Leave demo",
                 onConfirm = { demo = false },
                 onDismiss = {
@@ -301,7 +302,7 @@ fun AppRoot(
             PairConfirm(
                 offer = request,
                 token = aniListAuth.accessToken.orEmpty(),
-                accountLabel = aniListAuth.username?.let { "@$it" } ?: "your AniList account",
+                accountLabel = aniListAuth.username?.let { "@$it" } ?: "your MyAnimeList account",
                 historyDao = historyDao,
                 onDismiss = {
                     pairRequest = null
@@ -370,11 +371,11 @@ private fun PairConfirm(
     var error by remember { mutableStateOf<String?>(null) }
     PairNotice(
         title = "Sign this TV in as $accountLabel?",
-        body = error ?: "Lists, favourites, and watch progress sync through AniList. The code is ${offer.code}.",
+        body = error ?: "Wi-Fi handoff carried an AniList sign-in and is retired. Use Settings → Devices → Pair TV. The code is ${offer.code}.",
         confirm = if (sending) "Pairing…" else "Pair",
         onConfirm = {
             if (sending || token.isBlank()) {
-                error = "This copies your AniList session, so link AniList first. To just sign the TV in, use Settings → Devices → Pair TV."
+                error = "To just sign the TV in, use Settings → Devices → Pair TV."
             } else {
             sending = true
             error = null
@@ -451,7 +452,7 @@ private fun LoginScreen(
                     .padding(18.dp),
             ) {
                 Text(
-                    "Sign in with AniList",
+                    "Sign in",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = KittyText,
@@ -478,7 +479,7 @@ private fun LoginScreen(
                     ),
                 ) {
                     ButtonLeadingIcon(Icons.AutoMirrored.Outlined.Login)
-                    Text("Sign in with AniList", fontWeight = FontWeight.Bold)
+                    Text("Sign in", fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
@@ -495,7 +496,7 @@ private fun LoginScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Sample library. Not your AniList account. Nothing is saved to your lists.",
+                    "Sample library. Not your MyAnimeList account. Nothing is saved to your lists.",
                     style = MaterialTheme.typography.bodySmall,
                     color = KittyMuted,
                 )

@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import site.anikitty.app.cast.CastHardwareVolume
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import site.anikitty.app.data.anilist.AniListCodeExchange
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.account.ACCOUNT_PAIR_HOST
 import site.anikitty.app.data.account.parseAccountPairCode
@@ -195,36 +194,11 @@ class MainActivity : AppCompatActivity() {
         intent.data = null
     }
 
+    /** AniList sign-in was retired; list sync is MyAnimeList only. Old callbacks are dropped. */
     private fun consumeOAuthIntent(intent: Intent?) {
         if (!AniListOAuth.matchesCallback(intent)) return
-        // Only honor callbacks after Account → Link AniList (short-lived expectation + state).
-        val expectedState = AniListOAuth.consumeLinkStarted(this)
-        if (expectedState.isNullOrBlank()) {
-            oauthToken = null
-            oauthError = "Unexpected AniList callback — tap Sign in with AniList first"
-            intent?.data = null
-            return
-        }
-        runCatching {
-            val code = AniListOAuth.parseRedirect(intent?.data, expectedState)
-                ?: error("No authorization code in AniList redirect")
-            oauthToken = null
-            oauthError = null
-            lifecycleScope.launch {
-                runCatching { AniListCodeExchange.exchange(code) }
-                    .onSuccess { token ->
-                        oauthToken = token
-                        oauthError = null
-                    }
-                    .onFailure { e ->
-                        oauthToken = null
-                        oauthError = e.message ?: "AniList exchange failed"
-                    }
-            }
-        }.onFailure { e ->
-            oauthToken = null
-            oauthError = e.message ?: "AniList link failed"
-        }
+        oauthToken = null
+        oauthError = null
         intent?.data = null
     }
 

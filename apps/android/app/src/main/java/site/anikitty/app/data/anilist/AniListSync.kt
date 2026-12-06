@@ -516,131 +516,61 @@ class AniListSync(
         }
     }
 
-    /** Live glass chip — offline list marks + favourite toggles still owing AniList. */
-    fun observePendingCount(): Flow<Int> = combine(
-        pendingPushes.observeCount(),
-        pendingFavourites.observeCount(),
-    ) { listCount, favCount -> listCount + favCount }
+    /** Live SYNC · N chip: list changes still owed to MyAnimeList. */
+    fun observePendingCount(): Flow<Int> = MalAccount.pendingCount
 
     /**
-     * Queue first, then drain in a multi-alias batch. Offline binge marks never
-     * wait on a lone saveProgress that can time out before Room records them,
-     * and a cluster of marks shares one paced HTTP call with any other pending
-     * rows. Returns true when this title left the pending queue.
+     * Episode mark. Room already has the progress; this sets the implied list
+     * status locally and queues the change for MyAnimeList (the only list
+     * sync). Returns true when the mark is safe on this device.
      */
     suspend fun pushProgress(anilistId: Int, episode: Int, totalEpisodes: Int?): Boolean {
-        MalAccount.pushProgress(anilistId, episode, totalEpisodes)
-        if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0 || episode < 0) return false
-        val existing = pendingPushes.get(anilistId)
-        // Re-list clears a pending unlist so SaveMediaListEntry can land.
-        val keepScore = existing?.takeUnless { it.deleteOnly }?.score
-        pendingPushes.upsert(
-            PendingAniListPush(
-                anilistId = anilistId,
-                episode = episode,
-                totalEpisodes = totalEpisodes?.takeIf { it > 0 },
-                updatedAtEpochMs = System.currentTimeMillis(),
-                // Episode marks own CURRENT/COMPLETED via aniListPushPlan.
-                status = null,
-                score = keepScore,
-                scoreOnly = false,
-                deleteOnly = false,
-            ),
-        )
-        // Interactive drain — coalesce this mark with anything already queued.
-        drainPendingPushes(interactive = true)
-        return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
+        val status = runCatchingCancellable {
+            val row = historyDao.get(anilistId) ?: return@runCatchingCancellable null
+            val next = listStatusAfterMark(row.listStatus, episode, totalEpisodes)
+            if (next != row.listStatus) historyDao.upsert(row.copy(listStatus = next))
+            next
+        }.getOrNull()
+        return MalAccount.pushProgress(anilistId, episode, totalEpisodes, status)
     }
 
-    /**
-     * Queue a My List status (PAUSED / DROPPED / PLANNING / airing COMPLETED)
-     * offline-first. Room already owns the chip; Sync · N drains this row.
-     */
+    /** The list status Room holds for this title. */
+    suspend fun localListStatus(anilistId: Int): String? =
+        runCatchingCancellable { historyDao.get(anilistId)?.listStatus }.getOrNull()
+
+    /** My List status (CURRENT, PAUSED, DROPPED, PLANNING, COMPLETED). Room already owns the chip. */
     suspend fun pushListStatus(
         anilistId: Int,
         status: String,
         episode: Int,
         totalEpisodes: Int? = null,
     ): Boolean {
-        MalAccount.pushStatus(anilistId, status, episode)
-        if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0) return false
         val normalized = status.trim().uppercase()
         if (normalized.isBlank()) return false
-        val existing = pendingPushes.get(anilistId)
-        val keepScore = existing?.takeUnless { it.deleteOnly }?.score
-        pendingPushes.upsert(
-            PendingAniListPush(
-                anilistId = anilistId,
-                episode = episode.coerceAtLeast(existing?.episode ?: 0).coerceAtLeast(0),
-                totalEpisodes = totalEpisodes?.takeIf { it > 0 } ?: existing?.totalEpisodes,
-                updatedAtEpochMs = System.currentTimeMillis(),
-                status = normalized,
-                score = keepScore,
-                scoreOnly = false,
-                deleteOnly = false,
-            ),
-        )
-        drainPendingPushes(interactive = true)
-        return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
+        return MalAccount.pushStatus(anilistId, normalized, episode)
     }
 
-    /**
-     * Queue a title score (0–100) offline-first. Room already owns the stars;
-     * Sync · N / interactive drain lands it. Coalesces onto an existing
-     * progress or status row without inventing AniList progress.
-     */
+    /** Title score (0-100). Room already owns the stars. */
     suspend fun pushScore(anilistId: Int, score: Int): Boolean {
-        MalAccount.pushScore(anilistId, score)
-        if (auth.accessToken.isNullOrBlank()) return false
         if (anilistId <= 0) return false
-        val clamped = score.coerceIn(0, 100)
-        val existing = pendingPushes.get(anilistId)
-        // Score after unlist re-lists via score-only SaveMediaListEntry.
-        val prior = existing?.takeUnless { it.deleteOnly }
-        val scoreOnly = prior == null ||
-            (prior.scoreOnly && prior.status.isNullOrBlank())
-        pendingPushes.upsert(
-            PendingAniListPush(
-                anilistId = anilistId,
-                episode = prior?.episode ?: 0,
-                totalEpisodes = prior?.totalEpisodes,
-                updatedAtEpochMs = System.currentTimeMillis(),
-                status = prior?.status,
-                score = clamped,
-                scoreOnly = scoreOnly,
-                deleteOnly = false,
-            ),
-        )
-        drainPendingPushes(interactive = true)
-        return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
+        return MalAccount.pushScore(anilistId, score.coerceIn(0, 100))
     }
 
     /**
-     * Queue a Remove-from-list offline-first. Glass already cleared the chip /
-     * MySpace shelf; Sync · N drains DeleteMediaListEntry. Replaces any
-     * pending progress/status/score for this title.
+     * Remove from list. Room already cleared the chip. Pass [malId] when the
+     * Room row was deleted outright, so the MAL id can no longer be looked up.
      */
-    suspend fun pushDelete(anilistId: Int): Boolean {
-        MalAccount.pushDelete(anilistId)
-        if (auth.accessToken.isNullOrBlank()) return false
+    suspend fun pushDelete(anilistId: Int, malId: Int? = null): Boolean {
         if (anilistId <= 0) return false
-        val existing = pendingPushes.get(anilistId)
-        pendingPushes.upsert(
-            PendingAniListPush(
-                anilistId = anilistId,
-                episode = existing?.episode ?: 0,
-                totalEpisodes = existing?.totalEpisodes,
-                updatedAtEpochMs = System.currentTimeMillis(),
-                status = null,
-                score = null,
-                scoreOnly = false,
-                deleteOnly = true,
-            ),
-        )
-        drainPendingPushes(interactive = true)
-        return pushProgressLanded(stillPending = pendingPushes.get(anilistId) != null)
+        return MalAccount.pushDelete(anilistId, malId)
+    }
+
+    /** Drops anything left in the old AniList queues (sync moved to MyAnimeList). */
+    suspend fun clearAniListQueues() {
+        pendingPushes.all().forEach { pendingPushes.delete(it.anilistId) }
+        pendingFavourites.all().forEach { pendingFavourites.delete(it.anilistId) }
     }
 
     /** Pending score still owed to AniList for this title, if any. */
@@ -704,6 +634,22 @@ class AniListSync(
     /** Anilist ids with a pending unlist — MySpace overlays these as removed. */
     suspend fun pendingDeleteIds(): Set<Int> =
         aniListPendingDeleteIds(pendingPushes.all())
+}
+
+/**
+ * List status implied by marking [episode]: the last episode completes the
+ * show, any other mark puts a planned, paused or dropped show back to
+ * watching. Repeating and watching stay as they are. Pure.
+ */
+internal fun listStatusAfterMark(current: String?, episode: Int, totalEpisodes: Int?): String? {
+    val now = current?.trim()?.uppercase()
+    if (episode <= 0) return current
+    val done = totalEpisodes != null && totalEpisodes > 0 && episode >= totalEpisodes
+    return when {
+        done && now != "REPEATING" -> "COMPLETED"
+        now == null || now == "" || now == "PLANNING" || now == "PAUSED" || now == "DROPPED" -> "CURRENT"
+        else -> current
+    }
 }
 
 /**

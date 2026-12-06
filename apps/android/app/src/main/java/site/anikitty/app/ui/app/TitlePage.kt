@@ -224,7 +224,8 @@ internal fun TitleStage(
     onListStatus: (String) -> Unit,
     onRemoveFromList: () -> Unit = {},
     onScore: (Int) -> Unit,
-    onFavourite: () -> Unit = {},
+    /** Null hides the heart (MyAnimeList has no favourites for apps to write). */
+    onFavourite: (() -> Unit)? = null,
     onShare: () -> Unit,
     onTrailer: (() -> Unit)?,
     onSources: () -> Unit,
@@ -1160,11 +1161,13 @@ internal fun TitleStage(
                                     onClick = onPlay,
                                     compact = true,
                                 )
-                                TvTitleIcon(
-                                    icon = if (favourite) FluentuiSystemIconsHeartFilled else FluentuiSystemIconsHeartOutline,
-                                    label = "Favourite",
-                                    onClick = onFavourite,
-                                )
+                                if (onFavourite != null) {
+                                    TvTitleIcon(
+                                        icon = if (favourite) FluentuiSystemIconsHeartFilled else FluentuiSystemIconsHeartOutline,
+                                        label = "Favourite",
+                                        onClick = onFavourite,
+                                    )
+                                }
                                 TvTitleIcon(
                                     icon = if (listStatus != null) {
                                         FluentuiSystemIconsBookmarkFilled
@@ -1857,6 +1860,7 @@ internal fun TitleStage(
 
     if (listSheet) {
         KittyBottomSheet(title = "Your list", onDismiss = { listSheet = false }) {
+            if (onFavourite != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1878,6 +1882,7 @@ internal fun TitleStage(
                 )
             }
             Spacer(Modifier.height(KittySpace.md))
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -4316,11 +4321,7 @@ private fun LinkRow(
                 letterSpacing = 1.6.sp,
                 modifier = Modifier.padding(end = 2.dp),
             )
-            SpaceChip(
-                label = "AniList",
-                selected = false,
-                onClick = { onOpenUrl("https://anilist.co/anime/${detail.id}") },
-            )
+            // MyAnimeList first; AniList stays as a secondary link.
             mal?.let { id ->
                 SpaceChip(
                     label = "MyAnimeList",
@@ -4328,6 +4329,11 @@ private fun LinkRow(
                     onClick = { onOpenUrl("https://myanimelist.net/anime/$id") },
                 )
             }
+            SpaceChip(
+                label = "AniList",
+                selected = false,
+                onClick = { onOpenUrl("https://anilist.co/anime/${detail.id}") },
+            )
             external.forEach { link ->
                 SpaceChip(
                     label = link.name.take(22),
@@ -4652,10 +4658,14 @@ private fun MediaRank.line(): String {
     return "#$rank $kind · $where"
 }
 
+/** Share link: the MyAnimeList page when the title has a MAL id, else AniList. */
+internal fun titleShareLink(anilistId: Int, malId: Int?): String =
+    malId?.takeIf { it > 0 }?.let { "https://myanimelist.net/anime/$it" } ?: "https://anilist.co/anime/$anilistId"
+
 internal fun shareTitle(context: android.content.Context, detail: AnimeSummary) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "${detail.title}\nhttps://anilist.co/anime/${detail.id}")
+        putExtra(Intent.EXTRA_TEXT, "${detail.title}\n${titleShareLink(detail.id, detail.malId)}")
     }
     context.startActivity(Intent.createChooser(send, detail.title))
 }

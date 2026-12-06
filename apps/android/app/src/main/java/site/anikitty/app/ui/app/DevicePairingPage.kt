@@ -85,9 +85,9 @@ internal fun DevicePairingPage(
     ) {
         Text(
             when {
-                demo -> "The demo library is not an AniList account."
-                linked -> "AniList linked as $accountLabel."
-                else -> "AniList (optional)"
+                demo -> "The demo library is not a MyAnimeList account."
+                linked -> "MyAnimeList connected as $accountLabel."
+                else -> "MyAnimeList (optional)"
             },
             color = palette.text,
             fontWeight = FontWeight.SemiBold,
@@ -96,9 +96,9 @@ internal fun DevicePairingPage(
         )
         Text(
             if (linked || demo) {
-                "Lists, favourites and scores also sync to AniList. Your AniFuse account keeps the library and progress either way."
+                "Progress, status and scores sync to MyAnimeList. Your AniFuse account keeps the library and progress either way."
             } else {
-                "Your AniFuse account already keeps your library and progress, and signs TVs in. Link AniList only if you want your AniList lists and scores too."
+                "Your AniFuse account already keeps your library and progress, and signs TVs in. Connect MyAnimeList if you want your MAL list kept in sync too."
             },
             color = palette.muted,
             fontSize = 13.sp,
@@ -110,9 +110,9 @@ internal fun DevicePairingPage(
             }
         } else if (linked) {
             SpaceCard(onClick = onSignOut, grabFocus = television, modifier = Modifier.fillMaxWidth()) {
-                Text("Unlink AniList", color = palette.text, fontWeight = FontWeight.SemiBold)
+                Text("Disconnect MyAnimeList", color = palette.text, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Removes the AniList token from this phone. Your AniFuse account, profile and devices stay signed in.",
+                    "Removes the MyAnimeList sign-in from this phone. Your library here, your AniFuse account and devices stay.",
                     color = palette.muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp),
@@ -120,7 +120,7 @@ internal fun DevicePairingPage(
             }
         } else {
             SpaceCard(onClick = onSignIn, grabFocus = television, modifier = Modifier.fillMaxWidth()) {
-                Text("Link AniList (optional)", color = palette.text, fontWeight = FontWeight.SemiBold)
+                Text("Connect MyAnimeList (optional)", color = palette.text, fontWeight = FontWeight.SemiBold)
             }
         }
         if (television) {
@@ -187,14 +187,14 @@ internal fun DevicePairingPage(
                 Text("Approve TV", color = palette.text, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                "AniList on the TV",
+                "Wi-Fi handoff",
                 color = palette.text,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
             )
             Text(
-                "Optional, same Wi-Fi: hands your AniList link to the TV. Or find the TV here and type its LAN code.",
+                "This used to hand an AniList sign-in to the TV. AniList sync has ended, so use Approve TV above to sign a TV in.",
                 color = palette.muted,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -253,8 +253,8 @@ internal fun DevicePairingPage(
                 found.forEach { tv ->
                     SpaceCard(
                         onClick = {
-                            if (!linked || demo) {
-                                note = "Link AniList on this phone first."
+                            if (true) {
+                                note = "Wi-Fi handoff is retired. Use Approve TV above."
                                 return@SpaceCard
                             }
                             if (!isPairCode(code)) {

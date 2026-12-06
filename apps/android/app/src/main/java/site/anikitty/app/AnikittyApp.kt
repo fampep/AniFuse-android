@@ -161,6 +161,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         )
         SubtitleLibrary.install(this)
         site.anikitty.app.data.mal.MalAccount.install(this, database.watchHistoryDao(), aniList)
+        retireAniListSync()
         serverConfig = ServerConfig(this)
         session = SessionStore(this)
         savedPassphrase = SavedPassphraseStore(this)
@@ -178,6 +179,23 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         // Home widgets read local history; refresh them once per start.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             site.anikitty.app.ui.widget.HomeWidgets.refresh(this@AnikittyApp)
+        }
+    }
+
+    /**
+     * List sync moved to MyAnimeList. An old AniList sign-in is cleared once
+     * (the local library stays), its unsent queue is dropped, and the person
+     * gets a one-time "sync moved" notice with a Connect pill.
+     */
+    private fun retireAniListSync() {
+        val prefs = getSharedPreferences("anikitty_mal_notices", MODE_PRIVATE)
+        if (prefs.getBoolean("anilist_retired", false)) return
+        val wasLinked = runCatching { aniListAuth.isLinked }.getOrDefault(false)
+        runCatching { aniListAuth.clear() }
+        if (wasLinked) site.anikitty.app.data.mal.MalAccount.markMovedFromAniList()
+        prefs.edit().putBoolean("anilist_retired", true).apply()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { aniListSync.clearAniListQueues() }
         }
     }
 }

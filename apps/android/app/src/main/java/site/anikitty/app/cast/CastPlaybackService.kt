@@ -273,7 +273,7 @@ class CastPlaybackService : Service() {
                     // prepare would otherwise skip GraphQL forever (row already
                     // past watched episode when settle arrives).
                     val report = castProgressToReport(before, next, target.episode)
-                    if (report != null && helper.reportedThrough < report && app.aniListAuth.isLinked) {
+                    if (report != null && helper.reportedThrough < report) {
                         val pushed = app.aniListSync.pushProgress(
                             anilistId = target.anilistId,
                             episode = report,

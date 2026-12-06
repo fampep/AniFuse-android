@@ -128,7 +128,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AniListMediaListEntry
-import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.anilist.AniListViewer
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.favouritesLookupUserId
@@ -254,7 +253,7 @@ fun MySpaceFeed(
         bulkBusy = true
         bulkNote = null
         scope.launch {
-            val token = accessToken?.takeIf { aniListLinked && it.isNotBlank() }
+            // List changes go to MyAnimeList through the offline queue (when connected).
             val sync = (context.applicationContext as AnikittyApp).aniListSync
             var remoteFailed = 0
             val updated = cloudLists.toMutableList()
@@ -327,20 +326,17 @@ fun MySpaceFeed(
                     )
                     val index = updated.indexOfFirst { it.media.id == id }
                     if (index >= 0) updated[index] = completed else updated += completed
-                    if (token != null) {
-                        val plan = mySpaceCompletedPushPlan(progress, knownEpisodes)
-                        // Pending after drain is offline success — SYNC · N owns it.
-                        sync.pushProgress(id, plan.episode, plan.totalEpisodes)
-                    }
+                    val plan = mySpaceCompletedPushPlan(progress, knownEpisodes)
+                    // Queued is offline success — SYNC · N owns it.
+                    sync.pushProgress(id, plan.episode, plan.totalEpisodes)
                 } else {
-                    // Local-first — shelves + Room commit before AniList delete.
+                    // Local-first — shelves + Room commit before the MyAnimeList delete.
+                    // The row is gone after this, so hand the MAL id over directly.
+                    val malId = fromHistory?.malId ?: anime?.malId
                     historyDao.delete(id)
                     updated.removeAll { it.media.id == id }
                     removed += id
-                    if (token != null) {
-                        // Pending after drain is offline success — SYNC · N owns it.
-                        sync.pushDelete(id)
-                    }
+                    sync.pushDelete(id, malId)
                 }
             }
             cloudLists = updated
@@ -352,12 +348,12 @@ fun MySpaceFeed(
             } else {
                 // Keep the select bar mounted so the AniList error stays visible.
                 selectedIds = emptySet()
-                bulkNote = "Could not update $remoteFailed on AniList"
+                bulkNote = "Could not update $remoteFailed on MyAnimeList"
             }
         }
     }
 
-    /** Select bar "Move to": local rows first, then AniList through the offline queue. */
+    /** Select bar "Move to": local rows first, then MyAnimeList through the offline queue. */
     fun moveSelected(status: String) {
         if (demo) return
         val ids = selectedIds.toList()
@@ -365,7 +361,6 @@ fun MySpaceFeed(
         bulkBusy = true
         bulkNote = null
         scope.launch {
-            val token = accessToken?.takeIf { aniListLinked && it.isNotBlank() }
             val sync = (context.applicationContext as AnikittyApp).aniListSync
             val updated = cloudLists.toMutableList()
             // What each title was before, so Undo can put it back.
@@ -396,9 +391,7 @@ fun MySpaceFeed(
                     }
                     if (anime != null) updated += AniListMediaListEntry(status = status, progress = progress, media = anime)
                 }
-                if (token != null) {
-                    sync.pushListStatus(id, status, progress, fromList?.media?.episodes)
-                }
+                sync.pushListStatus(id, status, progress, fromList?.media?.episodes)
             }
             cloudLists = updated
             bulkBusy = false
@@ -409,16 +402,16 @@ fun MySpaceFeed(
                     for ((id, listStatus, localStatus) in before) {
                         historyDao.get(id)?.let { historyDao.upsert(it.copy(listStatus = localStatus)) }
                         val index = restored.indexOfFirst { it.media.id == id }
-                        if (listStatus != null) {
-                            if (index >= 0) restored[index] = restored[index].copy(status = listStatus)
-                            if (token != null) {
-                                val row = restored.getOrNull(index)
-                                sync.pushListStatus(id, listStatus, row?.progress ?: 0, row?.media?.episodes)
-                            }
+                        val prior = listStatus ?: localStatus
+                        if (prior != null) {
+                            if (listStatus != null && index >= 0) restored[index] = restored[index].copy(status = listStatus)
+                            val row = restored.getOrNull(index)
+                            val episodes = row?.progress ?: historyDao.get(id)?.episodesFinished() ?: 0
+                            sync.pushListStatus(id, prior, episodes, row?.media?.episodes)
                         } else {
                             // It was not on the list before the move: take it back off.
                             if (index >= 0) restored.removeAt(index)
-                            if (token != null) sync.pushDelete(id)
+                            sync.pushDelete(id)
                         }
                     }
                     cloudLists = restored
@@ -558,6 +551,14 @@ fun MySpaceFeed(
             .fillMaxSize()
             .background(LocalKittyPalette.current.page),
     ) {
+        val malSync by site.anikitty.app.data.mal.MalAccount.state.collectAsState()
+        // Pull down to sync with MyAnimeList (sends queued changes first).
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = malSync.busy,
+            onRefresh = { if (!demo) site.anikitty.app.data.mal.MalAccount.pullNow() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxHeight()
@@ -593,6 +594,9 @@ fun MySpaceFeed(
                 }
             }
 
+            if (!demo) {
+                item(key = "mal-moved") { MalMovedNotice() }
+            }
             item {
                 CloudSyncBlock(
                     demo = demo,
@@ -612,7 +616,7 @@ fun MySpaceFeed(
                     query = libraryQuery,
                     onSelectTab = { selectedTab = it },
                     onSync = onSync,
-                    onConnect = { AniListOAuth.openAuthorize(context) },
+                    onConnect = { site.anikitty.app.data.mal.MalAccount.connect(context) },
                     onSignOut = onSignOut,
                     onOpen = onOpen,
                     onOpenDownload = onOpenDownload,
@@ -674,9 +678,8 @@ fun MySpaceFeed(
                         add(KittyMenuEntry("Watch history", onOpenHistory))
                         add(KittyMenuEntry("Watch stats", onOpenStats))
                         add(KittyMenuEntry("Airing reminders", onOpenReminders))
-                        if (aniListLinked && !accessToken.isNullOrBlank()) {
-                            add(KittyMenuEntry(if (syncing) "Syncing AniList…" else "Sync AniList") { if (!syncing) onSync() })
-                            add(KittyMenuEntry("Sign out of AniList", onSignOut))
+                        if (!demo && site.anikitty.app.data.mal.MalAccount.isConnected) {
+                            add(KittyMenuEntry("Sync MyAnimeList") { site.anikitty.app.data.mal.MalAccount.pullNow() })
                         }
                     },
                 )
@@ -691,6 +694,7 @@ fun MySpaceFeed(
                     selection = selection,
                 )
             }
+        }
         }
         if (selecting) {
             WatchSelectBar(
@@ -768,10 +772,13 @@ private fun CloudSyncBlock(
     tools: List<KittyMenuEntry> = emptyList(),
 ) {
     val palette = LocalKittyPalette.current
+    val mal by site.anikitty.app.data.mal.MalAccount.state.collectAsState()
+    val malPending by site.anikitty.app.data.mal.MalAccount.pendingCount.collectAsState()
+    val malReady = site.anikitty.app.data.mal.MalAccount.isConfigured()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!linked) {
-            // Honest state: local shelf until AniList is connected. Flat card,
-            // 8dp radius, #292929 hairline like the rest of library.jpg.
+        if (!linked && (demo || malReady)) {
+            // Honest state: MyAnimeList sync status, or local shelf until it is
+            // connected. Flat card, 8dp radius, #292929 hairline like library.jpg.
             val cardShape = RoundedCornerShape(8.dp)
             Row(
                 modifier = Modifier
@@ -780,12 +787,24 @@ private fun CloudSyncBlock(
                     .clip(cardShape)
                     .background(Color(0xFF101010))
                     .border(1.dp, Color(0xFF292929), cardShape)
-                    .then(if (demo) Modifier else Modifier.spacePress(onConnect))
+                    .then(
+                        when {
+                            demo -> Modifier
+                            mal.connected -> Modifier.spacePress { if (!mal.busy) site.anikitty.app.data.mal.MalAccount.pullNow() }
+                            else -> Modifier.spacePress(onConnect)
+                        },
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (demo) "Demo library. Not your AniList account." else "Local shelf · Connect AniList to sync",
+                    text = when {
+                        demo -> "Demo library. Not your MyAnimeList account."
+                        mal.connected && mal.busy -> "Syncing with MyAnimeList…"
+                        mal.connected && malPending > 0 -> "MyAnimeList · $malPending to send"
+                        mal.connected -> "Synced with MyAnimeList" + (mal.name?.let { " · @$it" } ?: "")
+                        else -> "Local shelf · Connect MyAnimeList to sync"
+                    },
                     color = palette.text,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -1287,9 +1306,9 @@ private fun FavoritesBlock(
             KittyEmptyState(
                 title = "Your favorites will gather here",
                 body = if (linked) {
-                    "Favourite a show on AniList and it will show up in this row."
+                    "Favourites came from AniList, and MyAnimeList has none for apps."
                 } else {
-                    "Sign in and your AniList favorites will land here."
+                    "Favourites came from AniList, and MyAnimeList has none for apps."
                 },
                 actionLabel = "Browse",
                 onAction = onBrowse,
