@@ -35,6 +35,7 @@ import site.anikitty.app.data.extensions.StoreIndex
 import site.anikitty.app.data.extensions.StoreInstall
 import site.anikitty.app.data.extensions.StoreListing
 import site.anikitty.app.data.extensions.prepareStoreInstall
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Stream sources = live on-device site scrapers (Anikoto, Gotaku, …) plus
@@ -452,7 +453,7 @@ class ServerCatalog(
             } catch (err: Exception) {
                 if (err is CancellationException) throw err
                 val retried = if (err !is IllegalStateException) {
-                    runCatching {
+                    runCatchingCancellable {
                         delay(220)
                         resolver.resolve(anilistId, episode, audio, titleHint)
                     }.getOrNull()

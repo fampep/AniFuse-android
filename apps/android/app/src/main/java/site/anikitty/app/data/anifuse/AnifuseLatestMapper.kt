@@ -10,6 +10,7 @@ import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.servers.ProviderLatestMapper
 import java.util.concurrent.ConcurrentHashMap
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Maps the resolver API's aggregated `/v1/latest` rows onto AniList titles so
@@ -36,7 +37,7 @@ object AnifuseLatestMapper {
             if (cached != null) resolved[item.title] = cached else pending += item
         }
         if (pending.isNotEmpty()) {
-            val hits = runCatching {
+            val hits = runCatchingCancellable {
                 aniList.searchMany(pending.map { it.title }.distinct())
             }.getOrDefault(emptyMap())
             for (item in pending) {

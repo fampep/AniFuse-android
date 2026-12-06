@@ -25,6 +25,7 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.servers.PlayableWarmCache
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Pulls AniList MediaList into on-device history and pushes local episode progress back.
@@ -396,7 +397,7 @@ class AniListSync(
         val drainStartedAt = System.currentTimeMillis()
         val rows = pendingPushesForDrain(pendingFavourites.all()) { it.updatedAtEpochMs }
         if (rows.isEmpty()) return 0
-        val remotes = runCatching {
+        val remotes = runCatchingCancellable {
             aniList.isFavourites(token, rows.map { it.anilistId })
         }.getOrDefault(emptyMap())
         if (remotes.isEmpty()) return 0
@@ -410,7 +411,7 @@ class AniListSync(
                     sent++
                 }
                 AniListFavouriteDrainAction.Toggle -> {
-                    val ok = runCatching { aniList.toggleFavourite(token, row.anilistId) }.isSuccess
+                    val ok = runCatchingCancellable { aniList.toggleFavourite(token, row.anilistId) }.isSuccess
                     if (!ok) continue
                     clearFavouriteIfUnchanged(row, drainStartedAt)
                     sent++

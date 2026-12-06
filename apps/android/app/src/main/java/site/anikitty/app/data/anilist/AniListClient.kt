@@ -28,6 +28,8 @@ class AniListClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // A response that trickles in forever would otherwise hold a pacer slot and a spinner.
+        .callTimeout(75, TimeUnit.SECONDS)
         .build(),
 ) {
     private val cache = context?.let { AniListCache(it) }

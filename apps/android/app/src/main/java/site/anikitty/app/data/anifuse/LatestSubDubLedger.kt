@@ -13,6 +13,7 @@ import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.servers.AnikotoLatestItem
 import site.anikitty.app.data.servers.ProviderLatestMapper
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Parallel Sub/Dub episode ledger for Home.
@@ -243,7 +244,7 @@ object LatestSubDubLedger {
 
         val needSearch = pending.distinct().filter { title -> !out.containsKey(title) }
         if (needSearch.isNotEmpty()) {
-            val hits = runCatching { aniList.searchMany(needSearch) }.getOrDefault(emptyMap())
+            val hits = runCatchingCancellable { aniList.searchMany(needSearch) }.getOrDefault(emptyMap())
             for (title in needSearch) {
                 val match = ProviderLatestMapper.pickMatch(title, hits[title].orEmpty())
                 if (match != null) out[title] = match

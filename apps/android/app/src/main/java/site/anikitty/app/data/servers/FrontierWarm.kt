@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import site.anikitty.app.data.anilist.FrontierWarmTarget
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Cap parallel frontier warms so a big Sync does not stampede resolvers. */
 internal const val FRONTIER_WARM_PARALLEL = 2
@@ -115,7 +116,7 @@ internal suspend fun warmFrontierContinues(
         targets.map { target ->
             async {
                 gate.withPermit {
-                    runCatching {
+                    runCatchingCancellable {
                         warmFrontierContinue(catalog, target, audio, appContext)
                     }
                 }

@@ -4,6 +4,7 @@
 package site.anikitty.app.data.servers
 
 import kotlinx.coroutines.CancellationException
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * How many different hosts to probe before giving up on a live shadow.
@@ -163,7 +164,7 @@ private suspend fun probeFirstAlive(
         val latency = (nowMs() - started).coerceAtLeast(0L)
         if (host.isNotEmpty()) PlaybackHostHealth.note(host, ok = alive, latencyMs = latency, nowMs = nowMs())
         if (!alive) continue
-        runCatching { prefetch(candidate) }
+        runCatchingCancellable { prefetch(candidate) }
         val rest = ranked.filter { it.url != candidate.url }
         return listOf(candidate) + rest
     }

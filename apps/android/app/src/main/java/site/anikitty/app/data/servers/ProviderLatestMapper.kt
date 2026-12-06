@@ -14,6 +14,7 @@ import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
 import java.util.concurrent.ConcurrentHashMap
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Maps Anikoto latest-update cards onto AniList titles so home can open the
@@ -63,7 +64,7 @@ object ProviderLatestMapper {
             // Stale or wrong cache (same-named film / recap) — search again.
             tipCache.remove(item.siteId)
         }
-        val hits = runCatching { aniList.search(item.title, perPage = 8) }.getOrDefault(emptyList())
+        val hits = runCatchingCancellable { aniList.search(item.title, perPage = 8) }.getOrDefault(emptyList())
         val match = pickMatch(item.title, hits) ?: return null
         tipMutex.withLock { tipCache[item.siteId] = match.id }
         return match
