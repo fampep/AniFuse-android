@@ -34,9 +34,15 @@ object ProviderStats {
         synchronized(lock) {
             val row = stats.getOrPut(key) { Mutable() }
             row.attempts += 1
-            if (win) row.wins += 1
             row.totalMs += ms.coerceAtLeast(0L)
-            if (!win) row.lastError = error
+            if (win) {
+                row.wins += 1
+                // A recovery clears the old miss. Leaving it under a healthy
+                // row made Diagnostics show a failure the provider no longer has.
+                row.lastError = null
+            } else {
+                row.lastError = error
+            }
         }
     }
 
