@@ -97,6 +97,35 @@ object KittyType {
         letterSpacing = 0.2.sp,
     )
 
+    /** Secondary copy under titles and in lists: 13sp, regular weight. */
+    val caption = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Normal,
+    )
+
+    /** Compact body copy: synopses, bios and notes at 14sp. */
+    val bodySmall = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+    )
+
+    /** Button and dock-pill labels at 14sp. */
+    val button = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp,
+    )
+
+    /** Filter chips, tabs and small pills at 12sp; [chip] is the bolder EP n form. */
+    val pill = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+
     /** Times, counts, sizes — pair with tabular figures. */
     val mono = TextStyle(
         fontSize = 12.sp,
