@@ -32,6 +32,23 @@ fun interface WebStreamSniffer {
     }
 }
 
+/**
+ * Picks the playlist to play from the URLs a page fetched: a host that belongs
+ * to the site's listed servers wins, otherwise the first `m3u8`.
+ */
+internal fun webStreamPick(urls: List<String>, hostHints: List<String>): String? {
+    val playlists = urls.map { it.trim() }
+        .filter { it.startsWith("http") && it.lowercase().contains("m3u8") }
+    if (playlists.isEmpty()) return null
+    if (hostHints.isNotEmpty()) {
+        playlists.firstOrNull { url ->
+            val lowered = url.lowercase()
+            hostHints.any { lowered.contains(it.lowercase()) }
+        }?.let { return it }
+    }
+    return playlists.first()
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 class WebViewStreamSniffer(
     context: Context,
@@ -67,14 +84,12 @@ class WebViewStreamSniffer(
                 }
 
                 fun accept(url: String) {
-                    if (done || url.isBlank() || !url.startsWith("http")) return
-                    val lowered = url.lowercase()
-                    if (!lowered.contains(".m3u8") && !lowered.contains("m3u8")) return
-                    val hinted = hostHints.any { lowered.contains(it.lowercase()) }
-                    if (hinted) {
-                        finish(url)
+                    if (done) return
+                    val picked = webStreamPick(listOf(url), hostHints) ?: return
+                    if (hostHints.any { picked.lowercase().contains(it.lowercase()) }) {
+                        finish(picked)
                     } else if (best.isBlank()) {
-                        best = url
+                        best = picked
                     }
                 }
 
@@ -86,7 +101,9 @@ class WebViewStreamSniffer(
                         if (text.isEmpty() || text == "null") return@evaluateJavascript
                         runCatching {
                             val rows = JSONArray(text)
-                            for (i in 0 until rows.length()) accept(rows.optString(i))
+                            val urls = ArrayList<String>(rows.length())
+                            for (i in 0 until rows.length()) urls += rows.optString(i)
+                            webStreamPick(urls, hostHints)?.let { finish(it) }
                         }
                     }
                 }, PROBE_DELAY_MS)

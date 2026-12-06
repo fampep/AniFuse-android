@@ -52,10 +52,14 @@ class LunarxServer(
         if (providers.isEmpty()) error(if (dub) DUB else MISSING)
 
         val direct = ArrayList<PlayableSource>()
+        val seen = HashSet<String>()
         for (host in providers) {
             val body = get("$API/api/animes/vermillion/sources?id=$anilistId&host=$host&epNum=$episode&type=$lane")
                 ?: continue
-            direct += lunarParseSources(body, host, lane)
+            for (source in lunarParseSources(body, host, lane)) {
+                if (!seen.add(source.url)) continue
+                direct += source
+            }
         }
         if (direct.isNotEmpty()) {
             cache?.putShow(ID, anilistId, "$anilistId:$episode", pageUrl)
@@ -64,7 +68,10 @@ class LunarxServer(
 
         // Opaque tokens: let the page decode them and report its playlist.
         val sniffed = streams.playlist(pageUrl, providers)
-            ?: error(if (dub) DUB else MISSING)
+            ?: error(
+                "Lunar server ${providers.firstOrNull()?.let(::lunarProviderName) ?: "Lunar"} " +
+                    "returned no playlist for this episode.",
+            )
         val name = providers.firstOrNull()?.let(::lunarProviderName)
         val source = PlayableSource(
             url = sniffed,
@@ -80,10 +87,16 @@ class LunarxServer(
         namedByServer(listOf(source), server.name)
     }
 
-    /** Server ids the episode actually lists, in Lunar's own order. */
+    /** Server ids the episode lists, Lunar's default server first. Cached briefly. */
     private fun lunarProviders(anilistId: Int, episode: Int, lane: String): List<String> {
+        val key = "$anilistId|$episode|$lane"
+        val cached = providerCache[key]
+        val now = System.currentTimeMillis()
+        if (cached != null && now - cached.first < PROVIDER_TTL_MS) return cached.second
         val body = get("$API/api/animes/v2/episodes?id=$anilistId") ?: return emptyList()
-        return lunarPickProviders(body, episode, lane)
+        val providers = lunarPickProviders(body, episode, lane)
+        if (providers.isNotEmpty()) providerCache[key] = now to providers
+        return providers
     }
 
     private fun get(url: String): String? {
@@ -106,6 +119,10 @@ class LunarxServer(
     }
 
     companion object {
+        private const val PROVIDER_TTL_MS = 10 * 60 * 1000L
+        private val providerCache =
+            java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
+
         const val ID = "lunarx"
         const val SITE = "https://lunarx.lol"
         const val API = "https://api.lunarx.lol"
@@ -159,14 +176,15 @@ internal fun lunarPickProviders(payload: String, episode: Int, lane: String): Li
     val match = row ?: return emptyList()
     val key = if (lane.equals("dub", ignoreCase = true)) "dubProviders" else "subProviders"
     val list = match.optJSONArray(key) ?: match.optJSONArray("subProviders") ?: return emptyList()
-    val out = LinkedHashSet<String>()
+    val preferred = LinkedHashSet<String>()
+    val rest = LinkedHashSet<String>()
     for (i in 0 until list.length()) {
         val entry = list.optJSONObject(i) ?: continue
         val id = entry.optString("id").trim()
         if (id.isBlank() || id.equals("zen", ignoreCase = true) || id.equals("3rdprovider", ignoreCase = true)) continue
-        out += id
+        if (entry.optBoolean("default", false)) preferred += id else rest += id
     }
-    return out.toList()
+    return (preferred + rest).toList()
 }
 
 /**
@@ -180,7 +198,7 @@ internal fun lunarParseSources(payload: String, host: String, lane: String): Lis
     val data = root.optJSONObject("data") ?: root
     val sources = data.optJSONArray("sources") ?: return emptyList()
     if (sources.length() == 0) return emptyList()
-    val headers = lunarHeaders(data.optJSONObject("headers"), lane)
+    val headers = lunarPlaybackHeaders(data.optJSONObject("headers"), lane)
     val captions = lunarCaptions(data.optJSONArray("subtitles"))
     val name = lunarProviderName(host)
     val out = ArrayList<PlayableSource>()

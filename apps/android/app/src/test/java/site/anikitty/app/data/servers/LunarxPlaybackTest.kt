@@ -61,6 +61,21 @@ class LunarxPlaybackTest {
     }
 
     @Test
+    fun theSnifferPrefersTheListedServerAndIgnoresNoise() {
+        val urls = listOf(
+            "https://cdn.example/poster.jpg",
+            "https://other.example/master.m3u8",
+            "https://hls.krussdomi.com/manifest/x/master.m3u8",
+        )
+        assertEquals(
+            "https://hls.krussdomi.com/manifest/x/master.m3u8",
+            webStreamPick(urls, listOf("krussdomi")),
+        )
+        assertEquals("https://other.example/master.m3u8", webStreamPick(urls, emptyList()))
+        assertNull(webStreamPick(listOf("https://cdn.example/poster.jpg"), emptyList()))
+    }
+
+    @Test
     fun namesAndQualityStayReal() {
         assertEquals("Nero", lunarProviderName("nero"))
         assertEquals("SV-2", lunarProviderName("sv-2"))

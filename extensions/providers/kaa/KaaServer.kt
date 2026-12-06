@@ -221,6 +221,7 @@ internal fun kaaHintTitles(titleHint: String?): List<String> {
     if (titleHint.isNullOrBlank()) return emptyList()
     val out = LinkedHashSet<String>()
     for (part in titleHint.split("||")) {
+        if (part.trim().matches(Regex("""(?i)mal:\d+"""))) continue
         val name = kaaNormalizeTitle(part)
         if (name.isNotEmpty()) out += name
     }
