@@ -92,12 +92,12 @@ fun ScheduleFeed(
     subDubLoader: (suspend () -> ScheduleAvailability)? = null,
 ) {
     val days = remember { upcomingDays(7) }
-    var selected by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
     var slots by remember { mutableStateOf<List<AiringSlot>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    var onlyMine by remember { mutableStateOf(false) }
+    var onlyMine by rememberSaveable { mutableStateOf(false) }
     var audio by rememberSaveable { mutableStateOf("all") }
     var reloadTick by remember { mutableIntStateOf(0) }
     var availability by remember { mutableStateOf(ScheduleAvailability()) }
