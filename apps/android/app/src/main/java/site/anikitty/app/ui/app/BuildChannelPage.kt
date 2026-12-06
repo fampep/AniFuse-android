@@ -92,6 +92,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.ui.components.KittyErrorState
+import site.anikitty.app.ui.components.KittyEmptyState
 
 /**
  * Home notice when the user's channel has a newer sideload build.
@@ -438,31 +440,17 @@ fun BuildChannelPage(onBack: () -> Unit) {
                 }
             }
             error != null -> item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(error ?: "Couldn't load releases", color = palette.text, fontSize = 14.sp)
-                    GlassRailAction(
-                        label = "Try again",
-                        onClick = { reload(force = true) },
-                        selected = false,
-                    )
-                }
+                KittyErrorState(
+                    title = "Couldn't load releases",
+                    body = error ?: "Check your connection and try again.",
+                    onRetry = { reload(force = true) },
+                )
             }
             selectedBuild == null -> item {
-                Text(
-                    if (channel == BuildChannel.Dev) "No dev build has been published yet."
+                KittyEmptyState(
+                    title = "No build yet",
+                    body = if (channel == BuildChannel.Dev) "No dev build has been published yet."
                     else "No stable build has been published yet.",
-                    color = palette.text,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
-                        .padding(16.dp),
                 )
             }
             else -> {

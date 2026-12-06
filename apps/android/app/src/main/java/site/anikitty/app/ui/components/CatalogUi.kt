@@ -191,7 +191,7 @@ private fun KittyStateCard(
     error: Boolean,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.sheet)
+    val shape = RoundedCornerShape(site.anikitty.app.ui.theme.KittyRadius.xs)
     Column(
         modifier = modifier
             .fillMaxWidth()

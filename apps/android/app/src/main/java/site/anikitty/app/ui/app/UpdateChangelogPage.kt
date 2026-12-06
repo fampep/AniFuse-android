@@ -81,6 +81,8 @@ import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.KittySurfaces
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.components.KittyErrorState
+import site.anikitty.app.ui.components.KittyEmptyState
 
 private const val RELEASES_URL = "https://git.anikitty.moe/anifuse/anifuse-android/releases"
 
@@ -219,14 +221,14 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
             when {
                 loading && entries.isEmpty() -> item { ReleaseSkeleton() }
                 error != null && entries.isEmpty() -> item {
-                    Notice(
-                        text = error.orEmpty(),
-                        action = "Try again",
-                        onAction = { reload(force = true) },
+                    KittyErrorState(
+                        title = "Couldn't load releases",
+                        body = error.orEmpty().ifBlank { "Check your connection and try again." },
+                        onRetry = { reload(force = true) },
                     )
                 }
                 entries.isEmpty() -> item {
-                    Notice(text = "No releases have been published yet.")
+                    KittyEmptyState(title = "No releases yet", body = "No releases have been published yet.")
                 }
                 else -> {
                     items(entries, key = { it.tag }) { entry ->
@@ -450,17 +452,6 @@ private fun AllReleasesRow() {
     val uriHandler = LocalUriHandler.current
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         OutlinedPill("All releases on Forgejo", onClick = { runCatching { uriHandler.openUri(RELEASES_URL) } })
-    }
-}
-
-@Composable
-private fun Notice(text: String, action: String? = null, onAction: () -> Unit = {}) {
-    Column(
-        modifier = Modifier.fillMaxWidth().hairlineCard().padding(KittySpace.md),
-        verticalArrangement = Arrangement.spacedBy(KittySpace.smd),
-    ) {
-        Text(text, style = KittyType.body, color = KittyMono.Silver)
-        if (action != null) OutlinedPill(action, onClick = onAction)
     }
 }
 

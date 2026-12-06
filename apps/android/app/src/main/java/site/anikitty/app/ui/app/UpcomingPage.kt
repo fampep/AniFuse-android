@@ -51,6 +51,8 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.components.KittyEmptyState
+import site.anikitty.app.ui.components.KittyErrorState
 
 /**
  * Everything announced but not aired yet. Lives outside Home so the home
@@ -142,23 +144,25 @@ fun UpcomingPage(
             }
 
             groups.isEmpty() -> item(key = "upcoming-empty") {
-                UpcomingNote(
-                    text = when {
-                        failed -> "Could not reach the catalog. Check your connection."
-                        formatFilter != "all" -> "Nothing announced in this format yet."
-                        else -> "Nothing announced yet. New seasons appear here first."
-                    },
-                    action = when {
-                        failed -> {
-                            { reloadKey++ }
-                        }
-                        formatFilter != "all" -> {
-                            { formatFilter = "all" }
-                        }
-                        else -> null
-                    },
-                    actionLabel = if (failed) "Try again" else "Show all",
-                )
+                if (failed) {
+                    KittyErrorState(
+                        title = "Couldn't reach the catalog",
+                        body = "Check your connection and try again.",
+                        onRetry = { reloadKey++ },
+                    )
+                } else if (formatFilter != "all") {
+                    KittyEmptyState(
+                        title = "Nothing in this format",
+                        body = "Nothing announced in this format yet.",
+                        actionLabel = "Show all",
+                        onAction = { formatFilter = "all" },
+                    )
+                } else {
+                    KittyEmptyState(
+                        title = "Nothing announced yet",
+                        body = "New seasons appear here first.",
+                    )
+                }
             }
 
             else -> groups.forEach { (month, rows) ->

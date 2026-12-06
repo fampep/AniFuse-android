@@ -67,6 +67,7 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.ui.components.KittyErrorState
 
 /**
  * AniFuse resolver health board.
@@ -189,13 +190,11 @@ fun AnifuseProvidersPage(
                 items(4) { ShimmerBox(modifier = Modifier.fillMaxWidth().height(96.dp)) }
             }
             error != null && providers.isEmpty() -> item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(error ?: "Couldn't reach the API", color = palette.text, fontSize = 14.sp)
-                    OutlinedButton(onClick = { reload(force = true) }) {
-                        ButtonLeadingIcon(Icons.Outlined.Refresh)
-                        Text("Try again", color = palette.text)
-                    }
-                }
+                KittyErrorState(
+                    title = "Couldn't reach the API",
+                    body = error ?: "Check your connection and try again.",
+                    onRetry = { reload(force = true) },
+                )
             }
             else -> {
                 val shown = providers.filter { provider ->
