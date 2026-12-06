@@ -2362,14 +2362,6 @@ private fun PlayButton(
             .fillMaxWidth()
             .clip(playShape)
             .background(fill)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (light) 0f else 0.22f),
-                        Color.Transparent,
-                    ),
-                ),
-            )
             .border(
                 0.5.dp,
                 if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.35f),

@@ -206,15 +206,7 @@ private fun HomeQuickLink(
     Row(
         modifier = modifier
             .clip(shape)
-            .background(palette.surface.copy(alpha = 0.55f))
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(
-                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.05f),
-                        androidx.compose.ui.graphics.Color.Transparent,
-                    ),
-                ),
-            )
+            .background(palette.surface)
             .border(0.8.dp, palette.hairline, shape)
             .spacePress(onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1048,7 +1040,7 @@ private fun HomePosterCell(
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             if (score >= 75) site.anikitty.app.ui.theme.KittyGreen.copy(alpha = 0.82f)
-                            else Color(0xE6292929),
+                            else site.anikitty.app.ui.theme.KittyMono.Line,
                         )
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 )

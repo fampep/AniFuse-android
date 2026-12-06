@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -69,15 +68,7 @@ fun PrismMark(
 
         if (glow) {
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.12f + bloom * 0.10f),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(cx, cy),
-                    radius = s * 0.52f,
-                ),
+                color = Color.White.copy(alpha = 0.03f + bloom * 0.03f),
                 radius = s * 0.52f,
                 center = Offset(cx, cy),
             )

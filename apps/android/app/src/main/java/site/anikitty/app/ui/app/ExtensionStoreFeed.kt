@@ -75,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -552,17 +551,7 @@ fun ExtensionStoreFeed(
                                         modifier = Modifier
                                             .clip(pulseShape)
                                             .background(
-                                                if (selected) Color(0xE6101010) else Color(0xCC151515),
-                                            )
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(
-                                                        Color.White.copy(
-                                                            alpha = if (selected) 0.18f else 0.10f,
-                                                        ),
-                                                        Color.Transparent,
-                                                    ),
-                                                ),
+                                                if (selected) site.anikitty.app.ui.theme.KittyMono.Coal else site.anikitty.app.ui.theme.KittyMono.Carbon,
                                             )
                                             .border(
                                                 1.dp,
