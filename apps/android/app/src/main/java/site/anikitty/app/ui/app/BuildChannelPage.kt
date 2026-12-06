@@ -257,7 +257,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
         // the app was open appears without waiting for the reuse window.
         reload(force = true)
     }
-    LaunchedEffect(Unit) {
+    WhileStarted {
         while (true) {
             runCatchingCancellable { client.loadForgePulse() }.getOrNull()?.let { forge = it }
             delay(60_000L)

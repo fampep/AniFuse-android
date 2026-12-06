@@ -837,7 +837,7 @@ internal fun SettingsFeed(
     val apiEndpoint by anifuseStore.baseUrl.collectAsStateWithLifecycle()
     val disabledExtIds by catalog.extensions.disabled.collectAsStateWithLifecycle()
     var healthTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    WhileStarted {
         while (true) {
             delay(2_400)
             healthTick++

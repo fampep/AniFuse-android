@@ -77,7 +77,7 @@ fun DiagnosticsPage(
     val clipboard = LocalClipboardManager.current
     var entries by remember { mutableStateOf(AppLog.snapshot()) }
     var filter by rememberSaveable { mutableStateOf("All") }
-    LaunchedEffect(Unit) {
+    WhileStarted {
         while (true) {
             delay(1_500)
             entries = AppLog.snapshot()
