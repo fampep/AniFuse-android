@@ -109,9 +109,9 @@ class ServerCatalog(
         OnekoServer(cache = resolveCache),
         AniRexServer(cache = resolveCache),
         AnimeHeavenServer(cache = resolveCache),
-        AnimePaheServer(
+        ZanixServer(
             cache = resolveCache,
-            fetch = WebViewFetchBridge(context.applicationContext, timeoutMs = 9_000L),
+            streams = WebViewStreamSniffer(context.applicationContext),
         ),
         MiruroServer(
             cfClearance = AnipmWebCfBridge(context.applicationContext),

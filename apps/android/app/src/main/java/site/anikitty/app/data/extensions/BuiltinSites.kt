@@ -1,4 +1,4 @@
-// Copyright 2026 fampep
+﻿// Copyright 2026 fampep
 // Licensed under the Apache License, Version 2.0. See the LICENSE file.
 
 package site.anikitty.app.data.extensions
@@ -33,19 +33,6 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         featured = true,
         iconUrl = "https://www.google.com/s2/favicons?domain=animeheaven.me&sz=128",
         siteUrl = ANIMEHEAVEN_SITE,
-        version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
-        playsOnDevice = true,
-    ),
-    StoreListing(
-        id = ANIMEPAHE_ID,
-        name = "AnimePahe",
-        description = "On-device animepahe.pw resolve. Their kwik HLS plays on this phone.",
-        github = ANIMEPAHE_SITE,
-        author = "animepahe.pw",
-        featured = true,
-        iconUrl = "https://www.google.com/s2/favicons?domain=animepahe.pw&sz=128",
-        siteUrl = ANIMEPAHE_SITE,
         version = BuildConfig.VERSION_NAME,
         protocol = "1.1",
         playsOnDevice = true,
@@ -154,14 +141,27 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         protocol = "1.1",
         playsOnDevice = true,
     ),
+    StoreListing(
+        id = ZANIX_ID,
+        name = "Zanix",
+        description = "On-device zanix.tr resolve. Their own player loads the playlist.",
+        github = ZANIX_SITE,
+        author = "zanix.tr",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=zanix.tr&sz=128",
+        siteUrl = ZANIX_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
 )
 
 internal const val ANIREX_ID = "anirex"
 internal const val ANIREX_SITE = "https://anirex.to/"
 internal const val ANIMEHEAVEN_ID = "animeheaven"
 internal const val ANIMEHEAVEN_SITE = "https://animeheaven.me/"
-internal const val ANIMEPAHE_ID = "animepahe"
-internal const val ANIMEPAHE_SITE = "https://animepahe.pw/"
+internal const val ZANIX_ID = "zanix"
+internal const val ZANIX_SITE = "https://zanix.tr/"
 internal const val ONEKO_ID = "oneko"
 internal const val ONEKO_SITE = "https://beta.0neko.cc/"
 internal const val TWODHIVE_ID = "twodhive"
