@@ -167,8 +167,11 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             baseUrlProvider = { serverConfig.baseUrl },
             tokenProvider = { session.token },
         )
-        // Re-arm the six-hour new-episode check when the user has it on.
-        site.anikitty.app.data.alerts.AiringAlerts.ensureScheduled(this)
+        // Re-arm the six-hour new-episode check when the user has it on. The preference
+        // read and WorkManager start-up are disk work, so they stay off the main thread.
+        kotlin.concurrent.thread(name = "airing-alerts-arm", isDaemon = true) {
+            runCatching { site.anikitty.app.data.alerts.AiringAlerts.ensureScheduled(this@AnikittyApp) }
+        }
         // Optional UnifiedPush: refresh the followed list on the server.
         site.anikitty.app.data.alerts.ServerPush.syncAsync(this)
         // Home widgets read local history; refresh them once per start.

@@ -2999,6 +2999,8 @@ private fun galleryTiles(art: TitleArt?): List<GalleryTile> {
             add(GalleryTile(url, wide = true, backdropIndex = index))
         }
         art.banners.forEach { url -> add(GalleryTile(url, wide = true, backdropIndex = null)) }
+        art.thumbUrl?.takeIf { it.isNotBlank() && it !in art.banners && it !in art.backdrops }
+            ?.let { add(GalleryTile(it, wide = true, backdropIndex = null)) }
         art.posters.forEach { url -> add(GalleryTile(url, wide = false, backdropIndex = null)) }
         art.logoGallery.drop(1).forEach { url -> add(GalleryTile(url, wide = true, backdropIndex = null)) }
     }

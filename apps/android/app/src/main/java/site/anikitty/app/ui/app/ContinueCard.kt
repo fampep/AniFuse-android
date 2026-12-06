@@ -442,9 +442,11 @@ fun ContinueWatchCard(
     var frame by remember(entry.anilistId, shown.episode) { mutableStateOf<EpisodeFrame?>(null) }
     var menu by remember(entry.anilistId) { mutableStateOf(false) }
     LaunchedEffect(entry.anilistId, shown.episode) {
-        frame = withContext(Dispatchers.IO) {
-            TmdbCatalog.shared(context).episodeFrame(entry.anilistId, shown.episode)
-        }
+        frame = runCatchingCancellable {
+            withContext(Dispatchers.IO) {
+                TmdbCatalog.shared(context).episodeFrame(entry.anilistId, shown.episode)
+            }
+        }.getOrNull()
     }
     val image = frame?.stillUrl ?: frame?.thumbUrl ?: frame?.backdropUrl ?: entry.coverImageUrl
     val season = frame?.season

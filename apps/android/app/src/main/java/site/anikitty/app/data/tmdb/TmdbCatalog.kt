@@ -796,7 +796,13 @@ class TmdbCatalog(context: Context) {
         return try {
             val request = Request.Builder().url(url).header("Accept", "application/json").build()
             http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
+                if (!response.isSuccessful) {
+                    null
+                } else {
+                    // A captive portal or proxy can answer 200 with a web page. Callers parse
+                    // this as JSON straight away, so anything else counts as no answer.
+                    response.body?.string()?.takeIf { it.trimStart().let { s -> s.startsWith("{") || s.startsWith("[") } }
+                }
             }
         } catch (_: Exception) {
             null
