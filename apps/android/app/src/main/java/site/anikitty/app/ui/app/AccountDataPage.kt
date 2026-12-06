@@ -48,6 +48,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Settings > Account & data: the server's nightly backups (kept on the
@@ -69,7 +70,7 @@ internal fun AccountDataPage(
     var snapshots by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(reload) {
         failed = false
-        runCatching { accountApi.backupStatus() }
+        runCatchingCancellable { accountApi.backupStatus() }
             .onSuccess { status = it }
             .onFailure { failed = true }
     }

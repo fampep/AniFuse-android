@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.StandingDto
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Above a composer: why posting is paused (ban, timeout) and any new
@@ -42,7 +43,7 @@ internal fun StandingNotice(accountApi: AccountApi?, token: String?, modifier: M
     val scope = rememberCoroutineScope()
     var standing by remember(token) { mutableStateOf<StandingDto?>(null) }
     LaunchedEffect(token) {
-        standing = runCatching { accountApi.standing(token) }.getOrNull()
+        standing = runCatchingCancellable { accountApi.standing(token) }.getOrNull()
     }
     val s = standing ?: return
     val lines = standingLines(s)
@@ -62,7 +63,7 @@ internal fun StandingNotice(accountApi: AccountApi?, token: String?, modifier: M
         if (s.warnings.any { !it.seen }) {
             MonoOutlinePill("Got it", icon = Icons.Outlined.Check) {
                 scope.launch {
-                    runCatching { accountApi.markWarningsSeen(token) }
+                    runCatchingCancellable { accountApi.markWarningsSeen(token) }
                     standing = s.copy(warnings = s.warnings.map { it.copy(seen = true) })
                 }
             }

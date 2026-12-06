@@ -52,6 +52,7 @@ import site.anikitty.app.data.account.LeaderboardDto
 import site.anikitty.app.data.account.xpToPass
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.data.net.runCatchingCancellable
 
 // The XP leaderboard: this week or all time. A podium for the top three,
 // a card with your own place, then one hairline list. Tags match comments
@@ -76,7 +77,7 @@ internal fun LeaderboardPage(
     var cardUser by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(period, reload) {
         failed = false
-        val got = runCatching { accountApi.leaderboard(period, token) }.getOrNull()
+        val got = runCatchingCancellable { accountApi.leaderboard(period, token) }.getOrNull()
         failed = got == null
         if (got != null) {
             board = got

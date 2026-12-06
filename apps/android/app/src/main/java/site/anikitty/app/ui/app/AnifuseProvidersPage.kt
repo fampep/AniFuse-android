@@ -66,6 +66,7 @@ import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * AniFuse resolver health board.
@@ -97,7 +98,7 @@ fun AnifuseProvidersPage(
         if (force) refreshing = true else loading = true
         error = null
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val h = api.health()
                 val p = api.providers(forceRefresh = force)
                 health to p

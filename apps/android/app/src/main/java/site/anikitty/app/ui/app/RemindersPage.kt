@@ -76,6 +76,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Bell state for one show: on when alerts are on and the show is not muted. */
 @Stable
@@ -167,7 +168,7 @@ internal fun RemindersPage(
             return@LaunchedEffect
         }
         val now = System.currentTimeMillis() / 1000L
-        slots = runCatching {
+        slots = runCatchingCancellable {
             aniList.airingScheduleFor(followedIds.take(200), now, now + WEEK_SEC)
         }.getOrDefault(emptyList())
     }

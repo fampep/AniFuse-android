@@ -114,6 +114,7 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Extension Store — black glass panels, white selection.
@@ -146,10 +147,10 @@ fun ExtensionStoreFeed(
         scope.launch {
             busy = true
             status = null
-            runCatching { catalog.fetchStore() }
+            runCatchingCancellable { catalog.fetchStore() }
                 .onSuccess {
                     listings = it.extensions
-                    updates = runCatching { catalog.extensionUpdates() }.getOrDefault(emptyMap())
+                    updates = runCatchingCancellable { catalog.extensionUpdates() }.getOrDefault(emptyMap())
                     val from = when {
                         it.sourceUrls.any { url -> url.contains("anikitty-extensions") } ->
                             "anikitty-extensions"
@@ -179,7 +180,7 @@ fun ExtensionStoreFeed(
             var done = 0
             var failed = 0
             for (id in pending) {
-                runCatching { catalog.updateExtension(id) }
+                runCatchingCancellable { catalog.updateExtension(id) }
                     .onSuccess { manifest ->
                         updates = updates - manifest.id
                         done++
@@ -211,7 +212,7 @@ fun ExtensionStoreFeed(
     LaunchedEffect(Unit) {
         // Re-probe remembered + affinity CDN hosts so Race dock is hot on
         // cold open, then refresh the chip labels on a short UI cadence.
-        runCatching {
+        runCatchingCancellable {
             site.anikitty.app.data.servers.HostHealthProbe.refreshRemembered(
                 seedHosts = catalog.affinitySeedHosts(),
                 seedProviders = catalog.affinitySeedProviders(),
@@ -253,7 +254,7 @@ fun ExtensionStoreFeed(
                 }
             } else if (healthTick % 12 == 0) {
                 // ~30s — refresh latency without hammering edges.
-                runCatching {
+                runCatchingCancellable {
                     site.anikitty.app.data.servers.HostHealthProbe.refreshRemembered(
                         seedHosts = catalog.affinitySeedHosts(),
                         seedProviders = catalog.affinitySeedProviders(),
@@ -906,7 +907,7 @@ fun ExtensionStoreFeed(
                                     busy = true
                                     busyId = listing.id
                                     try {
-                                        status = runCatching {
+                                        status = runCatchingCancellable {
                                             val m = catalog.updateExtension(listing.id)
                                             updates = updates - m.id
                                             "Updated ${m.name} to ${m.version}"
@@ -993,7 +994,7 @@ fun ExtensionStoreFeed(
                                         busy = true
                                         busyId = listing.id
                                         try {
-                                            status = runCatching {
+                                            status = runCatchingCancellable {
                                                 val m = catalog.installStoreListing(listing)
                                                 catalog.select(m.id)
                                                 "Installed ${m.name}"
@@ -1138,7 +1139,7 @@ fun ExtensionStoreFeed(
                                     busy = true
                                     busyId = "github"
                                     try {
-                                        status = runCatching {
+                                        status = runCatchingCancellable {
                                             val m = catalog.installFromGithub(url)
                                             catalog.select(m.id)
                                             githubUrl = ""

@@ -147,6 +147,7 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.data.net.runCatchingCancellable
 
 @Composable
 fun MySpaceFeed(
@@ -477,13 +478,13 @@ fun MySpaceFeed(
             // blank the wall waiting on an uncached profile GraphQL.
             val offlineId = favouritesLookupUserId(liveUserId = 0, storedUserId = storedUserId)
             if (offlineId > 0) {
-                favourites = runCatching { aniList.favourites(token, userId = offlineId) }
+                favourites = runCatchingCancellable { aniList.favourites(token, userId = offlineId) }
                     .getOrDefault(favourites)
             }
-            val profile = runCatching { aniList.viewer(token) }.getOrNull()
+            val profile = runCatchingCancellable { aniList.viewer(token) }.getOrNull()
                 ?: return@LaunchedEffect
             viewer = profile
-            val remoteFavs = runCatching { aniList.favourites(token, userId = profile.id) }
+            val remoteFavs = runCatchingCancellable { aniList.favourites(token, userId = profile.id) }
                 .getOrDefault(favourites)
             val remote = aniList.mediaListEntries(
                 accessToken = token,

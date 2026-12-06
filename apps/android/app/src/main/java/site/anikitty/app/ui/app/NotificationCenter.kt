@@ -71,6 +71,7 @@ import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.LookState
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private val inboxHttp: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -153,7 +154,7 @@ internal suspend fun remoteInboxNotes(
         } else {
             withTimeoutOrNull(6_000) {
                 val now = System.currentTimeMillis() / 1000L
-                runCatching {
+                runCatchingCancellable {
                     aniList.airingSchedule(
                         now - 3L * 24 * 60 * 60,
                         now + 2L * 24 * 60 * 60,
@@ -182,7 +183,7 @@ internal suspend fun remoteInboxNotes(
     }
     val build = async {
         withTimeoutOrNull(4_000) {
-            runCatching {
+            runCatchingCancellable {
                 val releases = AppReleaseClient(inboxHttp).load()
                 val installed = BuildConfig.VERSION_NAME
                 val channel = selectedBuildChannel(BuildChannelStore(context).get(), installed)
@@ -226,7 +227,7 @@ internal fun NotificationCenter(
     LaunchedEffect(historyKey) {
         val local = localInboxNotes(context)
         notes = local
-        val remote = runCatching { remoteInboxNotes(context, aniList, history) }.getOrDefault(emptyList())
+        val remote = runCatchingCancellable { remoteInboxNotes(context, aniList, history) }.getOrDefault(emptyList())
         notes = local + remote
     }
 

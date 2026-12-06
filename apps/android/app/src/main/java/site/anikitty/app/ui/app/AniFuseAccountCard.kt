@@ -46,6 +46,7 @@ import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * AniFuse cloud account — Argon2id register/login, sealed vault sync,
@@ -204,7 +205,7 @@ internal fun AniFuseAccountCard(
                                 if (busy) return@spacePress
                                 busy = true
                                 scope.launch {
-                                    status = runCatching { accountSync.pushAndPull() }
+                                    status = runCatchingCancellable { accountSync.pushAndPull() }
                                         .getOrElse { it.message ?: "Sync failed" }
                                     busy = false
                                 }
@@ -313,7 +314,7 @@ internal fun AniFuseAccountCard(
                                 if (busy) return@spacePress
                                 busy = true
                                 scope.launch {
-                                    status = runCatching {
+                                    status = runCatchingCancellable {
                                         val (token, user) = accountApi.register(email, username, password)
                                         accountStore.saveSession(token, user)
                                         accountSync.adoptProfile(user)
@@ -335,7 +336,7 @@ internal fun AniFuseAccountCard(
                                 if (busy) return@spacePress
                                 busy = true
                                 scope.launch {
-                                    status = runCatching {
+                                    status = runCatchingCancellable {
                                         val (token, user) = accountApi.login(email, password)
                                         accountStore.saveSession(token, user)
                                         accountSync.adoptProfile(user)

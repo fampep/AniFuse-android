@@ -62,6 +62,7 @@ import site.anikitty.app.data.account.announcementBody
 import site.anikitty.app.data.account.shortAge
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.data.net.runCatchingCancellable
 
 // Team news: posts from the AniFuse team with an optional poll and likes.
 // Opening the list marks everything read. The admin can post, pin and
@@ -116,12 +117,12 @@ internal fun AnnouncementsFeed(
     val signedIn = !token.isNullOrBlank()
     LaunchedEffect(reload, token) {
         failed = false
-        val got = runCatching { accountApi.announcements(token) }.getOrNull()
+        val got = runCatchingCancellable { accountApi.announcements(token) }.getOrNull()
         failed = got == null
         if (got != null) {
             items = got.items
             if (signedIn && got.unread > 0 && token != null) {
-                if (runCatching { accountApi.markAnnouncementsRead(token) }.isSuccess) onUnreadCleared()
+                if (runCatchingCancellable { accountApi.markAnnouncementsRead(token) }.isSuccess) onUnreadCleared()
             }
         }
     }
@@ -132,7 +133,7 @@ internal fun AnnouncementsFeed(
         if (isAdmin && signedIn && limit == null && token != null) {
             NewsComposer(onPost = { title, body, pinned, question, options ->
                 scope.launch {
-                    val ok = runCatching {
+                    val ok = runCatchingCancellable {
                         accountApi.staffPost(token, "/v1/admin/announcements", announcementBody(title, body, pinned, question, options))
                     }.isSuccess
                     notice = if (ok) "Posted." else "Could not post. Check the title, text and poll options."
@@ -166,7 +167,7 @@ internal fun AnnouncementsFeed(
                     onLike = {
                         val t = token ?: return@AnnouncementCard
                         scope.launch {
-                            runCatching { accountApi.likeAnnouncement(t, a.id) }.getOrNull()?.let { (liked, likes) ->
+                            runCatchingCancellable { accountApi.likeAnnouncement(t, a.id) }.getOrNull()?.let { (liked, likes) ->
                                 replace(a.copy(liked = liked, likes = likes))
                             }
                         }
@@ -174,7 +175,7 @@ internal fun AnnouncementsFeed(
                     onVote = { optionId ->
                         val t = token ?: return@AnnouncementCard
                         scope.launch {
-                            runCatching { accountApi.voteAnnouncement(t, a.id, optionId) }.getOrNull()?.let { poll ->
+                            runCatchingCancellable { accountApi.voteAnnouncement(t, a.id, optionId) }.getOrNull()?.let { poll ->
                                 replace(a.copy(poll = poll))
                             }
                         }
@@ -182,7 +183,7 @@ internal fun AnnouncementsFeed(
                     onPin = {
                         val t = token ?: return@AnnouncementCard
                         scope.launch {
-                            val ok = runCatching {
+                            val ok = runCatchingCancellable {
                                 accountApi.staffPost(t, "/v1/admin/announcements/${a.id}/pin", org.json.JSONObject().put("pinned", !a.pinned))
                             }.isSuccess
                             if (ok) reload++
@@ -204,7 +205,7 @@ internal fun AnnouncementsFeed(
                     confirmDelete = null
                     val t = token ?: return@TextButton
                     scope.launch {
-                        val ok = runCatching { accountApi.staffDelete(t, "/v1/admin/announcements/${a.id}") }.isSuccess
+                        val ok = runCatchingCancellable { accountApi.staffDelete(t, "/v1/admin/announcements/${a.id}") }.isSuccess
                         if (ok) items = items?.filterNot { it.id == a.id }
                     }
                 }) { ButtonLeadingIcon(Icons.Outlined.Delete); Text("Delete", color = KittyMono.White) }

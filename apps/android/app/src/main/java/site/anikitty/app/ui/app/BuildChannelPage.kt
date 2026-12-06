@@ -91,6 +91,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Home notice when the user's channel has a newer sideload build.
@@ -223,7 +224,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) {
         while (true) {
-            runCatching { client.loadForgePulse() }.getOrNull()?.let { forge = it }
+            runCatchingCancellable { client.loadForgePulse() }.getOrNull()?.let { forge = it }
             delay(60_000L)
         }
     }
@@ -506,7 +507,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                 notice = null
                                 replaceUrl = null
                                 scope.launch {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         val dest = File(context.cacheDir, "updates/${build.versionName}.apk")
                                         client.download(build.apkUrl, dest) { progress = it }
                                         decideInstall(context, dest, build.versionName)

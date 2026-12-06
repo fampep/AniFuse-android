@@ -83,6 +83,7 @@ import site.anikitty.app.ui.components.EpisodeSlide
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Watch page tabs, in order. */
 internal const val WATCH_TAB_EPISODES = "episodes"
@@ -145,7 +146,7 @@ internal fun PlayerWatchBelow(
     LaunchedEffect(anilistId, episode, accountApi) {
         val api = accountApi ?: return@LaunchedEffect
         if (commentCount >= 0) return@LaunchedEffect
-        val loaded = runCatching {
+        val loaded = runCatchingCancellable {
             api.listComments(
                 anilistId = anilistId.toLong(),
                 episode = episode.takeIf { !isMovie },
@@ -307,7 +308,7 @@ internal fun WatchSplitTitle(
 private fun rememberMalMeta(malId: Int): TenraiAnime? {
     val meta by produceState<TenraiAnime?>(null, malId) {
         if (malId <= 0) return@produceState
-        value = runCatching { TenraiAnimeStore.cached(malId) ?: TenraiAnimeStore.load(malId) }.getOrNull()
+        value = runCatchingCancellable { TenraiAnimeStore.cached(malId) ?: TenraiAnimeStore.load(malId) }.getOrNull()
     }
     return meta
 }

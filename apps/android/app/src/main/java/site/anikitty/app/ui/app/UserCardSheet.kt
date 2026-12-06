@@ -58,6 +58,7 @@ import site.anikitty.app.data.account.PublicProfileDto
 import site.anikitty.app.data.account.profileShareText
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.data.net.runCatchingCancellable
 
 // Tap a name in comments or chat: a sheet with that person's public card
 // (banner, avatar, role tags, bio, counts, genres, recent public activity).
@@ -80,12 +81,12 @@ internal fun UserCardSheet(
     var failed by remember(username) { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(username) {
-        val p = runCatching { accountApi.publicProfile(username) }.getOrNull()
+        val p = runCatchingCancellable { accountApi.publicProfile(username) }.getOrNull()
         profile = p
         failed = p == null
-        level = runCatching { accountApi.userLevel(username) }.getOrNull()
+        level = runCatchingCancellable { accountApi.userLevel(username) }.getOrNull()
         if (p?.activityPublic == true) {
-            activity = runCatching { accountApi.activity(username, token, limit = 5) }.getOrElse { emptyList() }
+            activity = runCatchingCancellable { accountApi.activity(username, token, limit = 5) }.getOrElse { emptyList() }
         }
     }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)

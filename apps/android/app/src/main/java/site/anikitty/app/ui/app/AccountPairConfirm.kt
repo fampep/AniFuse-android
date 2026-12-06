@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.spacedAccountPairCode
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Settings → Devices → Pair TV and the QR deep link both open the same confirm. */
 val LocalAccountPairRequest = compositionLocalOf<(String) -> Unit> { {} }
@@ -74,7 +75,7 @@ internal fun AccountPairConfirm(
         busy = true
         error = null
         scope.launch {
-            runCatching { accountApi.approvePair(token, code, approve) }
+            runCatchingCancellable { accountApi.approvePair(token, code, approve) }
                 .onSuccess { name ->
                     result = if (approve) "$name is signed in as $accountLabel." else "Denied. $name stops waiting."
                 }

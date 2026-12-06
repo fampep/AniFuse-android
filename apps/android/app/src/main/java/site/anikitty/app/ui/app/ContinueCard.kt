@@ -93,6 +93,7 @@ import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.ui.platform.LocalView
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private val ContinueCardWidthPhone = 196.dp
 
@@ -183,7 +184,7 @@ fun ContinueAllPage(
     LaunchedEffect(tab, history.size) {
         if (tab != "history") return@LaunchedEffect
         eventsLoading = true
-        events = runCatching { historyDao?.recentEvents(400) }.getOrNull().orEmpty()
+        events = runCatchingCancellable { historyDao?.recentEvents(400) }.getOrNull().orEmpty()
         eventsLoading = false
     }
     val showingHistory = tab == "history"

@@ -182,6 +182,7 @@ import site.anikitty.app.ui.tv.isTelevision
 import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import java.util.Locale
+import site.anikitty.app.data.net.runCatchingCancellable
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -334,18 +335,18 @@ internal fun TitleStage(
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
         val finished = detail.status.equals("FINISHED", ignoreCase = true)
-        tenrai = runCatching { TenraiEpisodes.load(malId, finished = finished) }.getOrNull()
+        tenrai = runCatchingCancellable { TenraiEpisodes.load(malId, finished = finished) }.getOrNull()
     }
     LaunchedEffect(detail.id, detail.malId) {
         val malId = detail.malId ?: return@LaunchedEffect
-        tenraiAnime = runCatching { TenraiAnimeStore.load(malId) }.getOrNull()
+        tenraiAnime = runCatchingCancellable { TenraiAnimeStore.load(malId) }.getOrNull()
     }
     var tenraiExtras by remember(detail.id) { mutableStateOf<TenraiExtras?>(null) }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
         if (detailTab != "info") return@LaunchedEffect
         if (tenraiExtras != null) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
-        tenraiExtras = runCatching { TenraiExtrasStore.load(malId) }.getOrNull()
+        tenraiExtras = runCatchingCancellable { TenraiExtrasStore.load(malId) }.getOrNull()
     }
     // Community extras (public Tenrai): 30-day trend on Details, stacks and
     // news on More. Each loads once when its tab opens and hides when empty.
@@ -359,14 +360,14 @@ internal fun TitleStage(
         if (detailTab != "info" || themeTried) return@LaunchedEffect
         val malId = detail.malId ?: return@LaunchedEffect
         themeTried = true
-        themeClips = runCatching { AnimeThemesClient.themes(malId) }.getOrDefault(emptyList())
+        themeClips = runCatchingCancellable { AnimeThemesClient.themes(malId) }.getOrDefault(emptyList())
     }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
         if (detailTab != "info" || tenraiCharacters.isNotEmpty()) {
             return@LaunchedEffect
         }
         val malId = detail.malId ?: return@LaunchedEffect
-        tenraiCharacters = runCatching { TenraiCharacters.load(malId) }
+        tenraiCharacters = runCatchingCancellable { TenraiCharacters.load(malId) }
             .getOrDefault(emptyList())
     }
     LaunchedEffect(detail.id, detailTab, detail.malId) {
@@ -375,7 +376,7 @@ internal fun TitleStage(
         }
         val malId = detail.malId ?: return@LaunchedEffect
         reviewsLoading = true
-        tenraiReviews = runCatching { TenraiReviews.load(malId) }
+        tenraiReviews = runCatchingCancellable { TenraiReviews.load(malId) }
             .getOrDefault(emptyList())
         reviewsLoading = false
     }
@@ -384,7 +385,7 @@ internal fun TitleStage(
         mutableStateOf<AnipmEpisodeAvailability?>(null)
     }
     LaunchedEffect(detail.id) {
-        anipmAudio = runCatching { AnipmAvailability.load(detail.id) }.getOrNull()
+        anipmAudio = runCatchingCancellable { AnipmAvailability.load(detail.id) }.getOrNull()
     }
     val metaSlides = remember(slides, tenrai, art) {
         val meta = tenrai?.byNumber.orEmpty()
@@ -658,13 +659,13 @@ internal fun TitleStage(
         LaunchedEffect(detail.id, factsOn, detail.malId) {
             if (!factsOn || tenraiTrend != null) return@LaunchedEffect
             val malId = detail.malId ?: return@LaunchedEffect
-            tenraiTrend = runCatching { TenraiCommunityStore.trend(malId) }.getOrNull()
+            tenraiTrend = runCatchingCancellable { TenraiCommunityStore.trend(malId) }.getOrNull()
         }
         LaunchedEffect(detail.id, mediaOn, detail.malId) {
             if (!mediaOn || tenraiStacks.isNotEmpty() || tenraiNews.isNotEmpty()) return@LaunchedEffect
             val malId = detail.malId ?: return@LaunchedEffect
-            tenraiStacks = runCatching { TenraiCommunityStore.stacks(malId) }.getOrDefault(emptyList())
-            tenraiNews = runCatching { TenraiCommunityStore.news(malId) }.getOrDefault(emptyList())
+            tenraiStacks = runCatchingCancellable { TenraiCommunityStore.stacks(malId) }.getOrDefault(emptyList())
+            tenraiNews = runCatchingCancellable { TenraiCommunityStore.news(malId) }.getOrDefault(emptyList())
         }
         var shownTab by remember(detail.id) { mutableStateOf(infoTab) }
         LaunchedEffect(infoTab, spine) {
@@ -778,7 +779,7 @@ internal fun TitleStage(
             if (detail.characters.isEmpty()) return@LaunchedEffect
             if (detail.characters.any { !it.voiceActor.isNullOrBlank() }) return@LaunchedEffect
             val malId = detail.malId ?: return@LaunchedEffect
-            tenraiCharacters = runCatching { TenraiCharacters.load(malId) }.getOrDefault(emptyList())
+            tenraiCharacters = runCatchingCancellable { TenraiCharacters.load(malId) }.getOrDefault(emptyList())
         }
         LazyColumn(
             state = listState,
@@ -4069,7 +4070,7 @@ private fun CharacterMalSheet(
     val palette = LocalKittyPalette.current
     var info by remember(malId) { mutableStateOf<TenraiCharacterFull?>(null) }
     LaunchedEffect(malId) {
-        info = runCatching { TenraiCharacters.full(malId) }.getOrNull()
+        info = runCatchingCancellable { TenraiCharacters.full(malId) }.getOrNull()
     }
     val current = info
     if (current == null) {

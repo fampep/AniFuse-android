@@ -47,6 +47,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Devices & sessions: every phone/TV signed into the AniFuse account, with the
@@ -76,7 +77,7 @@ internal fun AccountDevicesCard(
         }
         val token = accountStore.sessionToken ?: return@LaunchedEffect
         loading = true
-        runCatching { accountApi.listSessions(token) }
+        runCatchingCancellable { accountApi.listSessions(token) }
             .onSuccess {
                 sessions = it
                 note = null
@@ -92,7 +93,7 @@ internal fun AccountDevicesCard(
         busy = true
         scope.launch {
             if (currentId != null) {
-                runCatching { accountApi.revokeSession(token, currentId) }
+                runCatchingCancellable { accountApi.revokeSession(token, currentId) }
             }
             accountSync.clearProfile()
             accountStore.clear()
@@ -106,7 +107,7 @@ internal fun AccountDevicesCard(
         val token = accountStore.sessionToken ?: return
         busy = true
         scope.launch {
-            val result = runCatching { accountApi.revokeSession(token, session.id) }
+            val result = runCatchingCancellable { accountApi.revokeSession(token, session.id) }
             if (result.isSuccess) {
                 if (session.current || result.getOrDefault(false)) {
                     accountSync.clearProfile()
@@ -128,7 +129,7 @@ internal fun AccountDevicesCard(
         val token = accountStore.sessionToken ?: return
         busy = true
         scope.launch {
-            val result = runCatching { accountApi.revokeOtherSessions(token) }
+            val result = runCatchingCancellable { accountApi.revokeOtherSessions(token) }
             if (result.isSuccess) {
                 val n = result.getOrDefault(0L)
                 note = if (n == 0L) "No other devices were signed in." else "Signed out $n other device${if (n == 1L) "" else "s"}."

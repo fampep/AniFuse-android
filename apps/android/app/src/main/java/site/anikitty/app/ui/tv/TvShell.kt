@@ -83,6 +83,7 @@ import site.anikitty.app.ui.components.KittyImage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private data class TvDestination(
     val id: String,
@@ -312,14 +313,14 @@ private fun TvHome(
             loading = false
             return@LaunchedEffect
         }
-        runCatching {
+        runCatchingCancellable {
             coroutineScope {
                 val now = System.currentTimeMillis() / 1000L
                 val trend = async { aniList.trending(perPage = 18) }
                 val season = async { aniList.seasonal(perPage = 18) }
                 val pop = async { aniList.popular(perPage = 18) }
                 val latest = async {
-                    runCatching {
+                    runCatchingCancellable {
                         aniList.airingSchedule(now - 36 * 60 * 60, now, newestFirst = true)
                     }.getOrDefault(emptyList())
                 }
@@ -931,7 +932,7 @@ private fun TvSchedule(
             loading = false
             return@LaunchedEffect
         }
-        runCatching {
+        runCatchingCancellable {
             aniList.airingSchedule(now - 6 * 60 * 60, now + 36 * 60 * 60)
         }.onSuccess { slots = it.take(40) }
             .onFailure {

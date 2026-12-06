@@ -68,6 +68,7 @@ import site.anikitty.app.data.report.exportSettingsJson
 import site.anikitty.app.data.report.importSettingsJson
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Data report — one screen that shows everything the app actually stores
@@ -98,7 +99,7 @@ internal fun DataReportSettings(
         if (database == null) return@LaunchedEffect
         busy = true
         report = withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 collectAppDataReport(
                     context = context,
                     catalog = catalog,
@@ -372,7 +373,7 @@ internal fun DataReportSettings(
                                 if (payload == null) {
                                     "Couldn't build the settings export."
                                 } else {
-                                    runCatching { sync.saveSetup(JSONObject(payload)) }
+                                    runCatchingCancellable { sync.saveSetup(JSONObject(payload)) }
                                         .getOrElse { it.message ?: "Save failed" }
                                 }
                             }
@@ -395,7 +396,7 @@ internal fun DataReportSettings(
                                 return@launch
                             }
                             note = withContext(Dispatchers.IO) {
-                                val saved = runCatching { sync.loadSetup() }.getOrNull()
+                                val saved = runCatchingCancellable { sync.loadSetup() }.getOrNull()
                                 if (saved == null) {
                                     "No setup saved on this account yet."
                                 } else {

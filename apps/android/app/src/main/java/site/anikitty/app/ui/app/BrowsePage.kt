@@ -54,6 +54,7 @@ import site.anikitty.app.data.tenrai.TenraiTopStore
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.data.net.runCatchingCancellable
 
 internal data class MalChartOption(
     val key: String,
@@ -102,10 +103,10 @@ internal fun BrowsePage(
     LaunchedEffect(selected, reload, seasonKey, seasonYear, page) {
         loading = true
         error = null
-        val fresh = runCatching {
+        val fresh = runCatchingCancellable {
             val malIds = if (selected == "season") {
                 val season = TenraiSeasonStore.load(seasonYear, seasonKey, page)
-                    ?: return@runCatching emptyList()
+                    ?: return@runCatchingCancellable emptyList()
                 if (page == 1) seasonLabel = season.label
                 season.items.map { it.malId }
             } else {

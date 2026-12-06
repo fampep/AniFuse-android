@@ -229,6 +229,7 @@ import site.anikitty.app.ui.theme.KittySurface
 import site.anikitty.app.ui.theme.KittySurfaceElevated
 import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.kittyPageBrush
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private fun screenDepth(screen: Screen): Int = when (screen) {
     Screen.Tabs -> 0
@@ -386,7 +387,7 @@ fun LocalFirstApp(
     fun openMalTitle(malId: Int) {
         if (malId <= 0) return
         scope.launch {
-            val anime = runCatching { aniList.mediaByMalIds(listOf(malId)) }
+            val anime = runCatchingCancellable { aniList.mediaByMalIds(listOf(malId)) }
                 .getOrDefault(emptyList())
                 .firstOrNull() ?: return@launch
             openDetail(anime)
@@ -558,7 +559,7 @@ fun LocalFirstApp(
                         val mal = route.anime.malId
                             ?: malIdFromTitleHint(route.anime.streamTitleHint())
                         val stamps = if (mal > 0) {
-                            runCatching {
+                            runCatchingCancellable {
                                 streamServers.aniSkipStamps(mal, episode)
                             }.getOrDefault(emptyList())
                         } else {
@@ -812,7 +813,7 @@ fun LocalFirstApp(
                     accountSync?.schedulePush(800L)
                 }
                 val hasMore = released <= 0 || nextEp < released
-                runCatching { SubtitleLibrary.prefetch(route.anilistId, nextEp) }
+                runCatchingCancellable { SubtitleLibrary.prefetch(route.anilistId, nextEp) }
                 val order = castAwayQueueLoadOrder(
                     sources = sources,
                     scoreOf = { PlaybackHostHealth.score(it) },
@@ -884,7 +885,7 @@ fun LocalFirstApp(
         CastAwayBinge.onWarmNext = warm@{
             if (demo || DemoLibrary.find(route.anilistId) != null) return@warm
             scope.launch {
-                runCatching {
+                runCatchingCancellable {
                     SubtitleLibrary.prefetch(
                         route.anilistId,
                         route.episode + 1,
@@ -901,7 +902,7 @@ fun LocalFirstApp(
         CastAwayBinge.onArmCredits = arm@{ playingHost ->
             if (demo || DemoLibrary.find(route.anilistId) != null) return@arm
             scope.launch {
-                runCatching {
+                runCatchingCancellable {
                     if (hasNext) {
                         streamServers.resolveWithFailover(
                             anilistId = route.anilistId,
@@ -986,7 +987,7 @@ fun LocalFirstApp(
                 tab = "profile"
                 openAccountTick++
                 aniLinkStatus = "Linking AniList…"
-                aniLinkStatus = runCatching {
+                aniLinkStatus = runCatchingCancellable {
                     val viewer = aniList.viewer(pendingAniListToken)
                         ?: error("AniList did not accept that sign-in")
                     aniListAuth.saveViewer(pendingAniListToken, viewer)
@@ -1005,11 +1006,11 @@ fun LocalFirstApp(
     // Vault: pull-first once, then heartbeat + push every few minutes while open.
     LaunchedEffect(accountStore?.sessionToken) {
         if (accountStore?.signedIn != true || accountSync == null) return@LaunchedEffect
-        runCatching { accountSync.pullFirst() }
+        runCatchingCancellable { accountSync.pullFirst() }
         site.anikitty.app.data.account.AccountLevels.syncNow()
         while (true) {
             delay(3 * 60_000L)
-            runCatching { accountSync.pushAndPull() }
+            runCatchingCancellable { accountSync.pushAndPull() }
             site.anikitty.app.data.account.AccountLevels.scheduleFlush()
         }
     }
@@ -1018,7 +1019,7 @@ fun LocalFirstApp(
     LaunchedEffect(aniListAuth.isLinked, aniLinkTick, aniListAutoSync) {
         if (!aniListAuth.isLinked || !aniListAutoSync) return@LaunchedEffect
         while (true) {
-            runCatching {
+            runCatchingCancellable {
                 val result = aniListSync.pull()
                 syncLabel = aniListSyncResultLabel(result)
                 if (result.frontierWarms.isNotEmpty()) {
@@ -1049,7 +1050,7 @@ fun LocalFirstApp(
     LaunchedEffect(Unit) {
         delay(400)
         while (true) {
-            runCatching {
+            runCatchingCancellable {
                 val selected = streamServers.selectedId.value
                 val seedHosts = streamServers.affinitySeedHosts()
                 val seedProviders = streamServers.affinitySeedProviders()
@@ -1078,7 +1079,7 @@ fun LocalFirstApp(
             ?: return@DisposableEffect onDispose {}
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                scope.launch { runCatching { aniListSync.drainPendingPushes() } }
+                scope.launch { runCatchingCancellable { aniListSync.drainPendingPushes() } }
             }
         }
         val request = NetworkRequest.Builder()
@@ -1154,7 +1155,7 @@ fun LocalFirstApp(
         }
         val missing = history.map { it.anilistId }.distinct().filter { it !in releasedById }.take(50)
         if (missing.isEmpty()) return@LaunchedEffect
-        val found = runCatching { aniList.mediaBrief(missing) }.getOrDefault(emptyMap())
+        val found = runCatchingCancellable { aniList.mediaBrief(missing) }.getOrDefault(emptyMap())
         if (found.isNotEmpty()) releasedById = releasedById + found
     }
     val shellBackEnabled = screen is Screen.Detail ||
@@ -1717,7 +1718,7 @@ fun LocalFirstApp(
                     onSync = {
                         scope.launch {
                             syncLabel = cloudSyncPhaseLabel(AniListSyncPhase.Pushing)
-                            runCatching {
+                            runCatchingCancellable {
                                 val result = aniListSync.pull(
                                     forceRefresh = true,
                                     onPhase = { syncLabel = cloudSyncPhaseLabel(it) },
@@ -2989,8 +2990,8 @@ private fun HomeFeed(
     var tenraiTopItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
-        runCatching {
-            val season = TenraiSeasonStore.current() ?: return@runCatching
+        runCatchingCancellable {
+            val season = TenraiSeasonStore.current() ?: return@runCatchingCancellable
             val mapped = aniList.mediaByMalIds(season.items.map { it.malId })
             val byMal = mapped.associateBy { it.malId }
             val list = season.items.mapNotNull { byMal[it.malId] }
@@ -3002,7 +3003,7 @@ private fun HomeFeed(
     }
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
-        runCatching {
+        runCatchingCancellable {
             val top = TenraiTopStore.airing(12)
             val mapped = aniList.mediaByMalIds(top.map { it.malId })
             val byMal = mapped.associateBy { it.malId }
@@ -3041,7 +3042,7 @@ private fun HomeFeed(
         // Sub/Dub per AniList id so Seasonal pills show the true hosted counts.
         latestLoading = airingToday.isEmpty() && latestDub.isEmpty()
         latestFailed = false
-        val snapshot = runCatching {
+        val snapshot = runCatchingCancellable {
             site.anikitty.app.data.anifuse.LatestSubDubLedger.collect(
                 api = anifuseApi,
                 aniList = aniList,
@@ -3057,7 +3058,7 @@ private fun HomeFeed(
             latestFailed = false
         } else {
             val now = System.currentTimeMillis() / 1000L
-            val fallback = runCatching {
+            val fallback = runCatchingCancellable {
                 aniList.airingSchedule(now - 36 * 60 * 60, now, newestFirst = true)
             }
             val rows = fallback.getOrDefault(emptyList())
@@ -3114,7 +3115,7 @@ private fun HomeFeed(
             return@LaunchedEffect
         }
         seasonRailLoading = true
-        val loaded = runCatching {
+        val loaded = runCatchingCancellable {
             aniList.seasonal(
                 season = selectedSeason.season,
                 seasonYear = selectedSeason.year,
@@ -3216,7 +3217,7 @@ private fun HomeFeed(
         catalogJob = scope.launch {
             if (fromPull) refreshing = true else if (!silent) loading = true
             error = null
-            runCatching {
+            runCatchingCancellable {
                 if (fromPull) aniList.invalidateCache()
                 coroutineScope {
                     val t = async { aniList.trending(forceRefresh = fromPull) }
@@ -3230,7 +3231,7 @@ private fun HomeFeed(
                             in 6..8 -> "SUMMER"
                             else -> "FALL"
                         }
-                        runCatching {
+                        runCatchingCancellable {
                             aniList.browse(
                                 season = season,
                                 seasonYear = now.get(java.util.Calendar.YEAR),
@@ -3254,11 +3255,11 @@ private fun HomeFeed(
             loading = false
             refreshing = false
             if (error != null && trending.isEmpty()) return@launch
-            runCatching {
+            runCatchingCancellable {
                 val shown = trending + seasonal + topTen
                 val catalog = TmdbCatalog.shared(context)
                 val heroes = trending.take(5).map { it.id }
-                val art = runCatching { withContext(Dispatchers.IO) { catalog.heroArt(heroes) } }.getOrDefault(emptyMap())
+                val art = runCatchingCancellable { withContext(Dispatchers.IO) { catalog.heroArt(heroes) } }.getOrDefault(emptyMap())
                 if (art.isNotEmpty()) {
                     heroLogos = art.mapNotNull { (id, pair) -> pair.first?.let { id to it } }.toMap()
                     trending = trending.map { anime ->
@@ -3271,25 +3272,25 @@ private fun HomeFeed(
                         shown.firstOrNull { it.id == id } ?: runCatching { aniList.media(id) }.getOrNull()
                     }
                 }
-                val dated = runCatching { withContext(Dispatchers.IO) { catalog.upcomingTitles() } }.getOrDefault(emptyList())
+                val dated = runCatchingCancellable { withContext(Dispatchers.IO) { catalog.upcomingTitles() } }.getOrDefault(emptyList())
                 val upcomingShows = dated.mapNotNull { item ->
                     showsFor(listOf(item.anilistId)).firstOrNull()?.let { it to item.dateLabel }
                 }
                 upcoming = upcomingShows.map { it.first }
                 upcomingDates = upcomingShows.associate { it.first.id to it.second }
-                topRated = showsFor(runCatching { withContext(Dispatchers.IO) { catalog.topRatedIds() } }.getOrDefault(emptyList()))
-                hiddenGems = runCatching { hiddenGemTitles(aniList) }.getOrDefault(emptyList())
-                recentlyAdded = runCatching { aniList.browse(sort = "ID_DESC", perPage = 12) }.getOrDefault(emptyList())
+                topRated = showsFor(runCatchingCancellable { withContext(Dispatchers.IO) { catalog.topRatedIds() } }.getOrDefault(emptyList()))
+                hiddenGems = runCatchingCancellable { hiddenGemTitles(aniList) }.getOrDefault(emptyList())
+                recentlyAdded = runCatchingCancellable { aniList.browse(sort = "ID_DESC", perPage = 12) }.getOrDefault(emptyList())
                 val watched = continueWatching.firstOrNull()
                 if (watched != null) {
                     val related = showsFor(
-                        runCatching { withContext(Dispatchers.IO) { catalog.becauseYouWatched(watched.anilistId) } }
+                        runCatchingCancellable { withContext(Dispatchers.IO) { catalog.becauseYouWatched(watched.anilistId) } }
                             .getOrDefault(emptyList()),
                     )
                     because = if (related.isNotEmpty()) watched.title to related else null
                 }
                 val shelf = trending.firstOrNull()?.let { anime ->
-                    runCatching { withContext(Dispatchers.IO) { catalog.networkShelf(anime.id) } }.getOrNull()
+                    runCatchingCancellable { withContext(Dispatchers.IO) { catalog.networkShelf(anime.id) } }.getOrNull()
                 }
                 if (shelf != null) {
                     val onNetwork = showsFor(shelf.anilistIds)
@@ -3297,7 +3298,7 @@ private fun HomeFeed(
                 }
                 val seed = continueWatching.firstOrNull()?.anilistId ?: trending.firstOrNull()?.id
                 if (seed != null) {
-                    val group = runCatching { withContext(Dispatchers.IO) { catalog.collection(seed) } }.getOrNull()
+                    val group = runCatchingCancellable { withContext(Dispatchers.IO) { catalog.collection(seed) } }.getOrNull()
                     val shows = group?.second.orEmpty().mapNotNull { id ->
                         shown.firstOrNull { it.id == id }
                             ?: trending.firstOrNull { it.id == id }
@@ -4456,7 +4457,7 @@ private fun TitleDetailScreen(
                 resolving = false
                 return@launch
             }
-            runCatching {
+            runCatchingCancellable {
                 historyDao.touchFromCatalog(detail)
                 val warmed = streamServers.takeProbedLive(
                     anilistId = detail.id,

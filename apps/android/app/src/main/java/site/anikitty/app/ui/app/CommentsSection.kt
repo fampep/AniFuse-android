@@ -82,6 +82,7 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import java.time.Duration
 import java.time.OffsetDateTime
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Title / episode comments — spoiler blur, report, offline queue via [AccountSync].
@@ -148,7 +149,7 @@ internal fun CommentsSection(
         status = null
         loading = true
         loadFailed = false
-        comments = runCatching {
+        comments = runCatchingCancellable {
             accountApi.listComments(
                 anilistId = anilistId,
                 episode = filterEpisode,
@@ -174,7 +175,7 @@ internal fun CommentsSection(
         val postEpisode = filterEpisode
         busy = true
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 if (token.isNullOrBlank()) error("Sign in required")
                 val created = api.postComment(
                     token = token,
@@ -288,7 +289,7 @@ internal fun CommentsSection(
                             val token = accountStore?.sessionToken ?: return@spacePress
                             if (roomJoined) return@spacePress
                             scope.launch {
-                                runCatching {
+                                runCatchingCancellable {
                                     accountApi.openAnimeRoom(token, anilistId, roomTitle, roomCoverUrl)
                                 }.onSuccess {
                                     roomJoined = true
@@ -570,7 +571,7 @@ internal fun CommentsSection(
                     val token = accountStore?.sessionToken
                     scope.launch {
                         if (token.isNullOrBlank()) return@launch
-                        runCatching {
+                        runCatchingCancellable {
                             val (likes, liked) = api.likeComment(token, comment.id)
                             comments = comments.map {
                                 if (it.id == comment.id) it.copy(likes = likes, liked = liked) else it
@@ -586,7 +587,7 @@ internal fun CommentsSection(
                     val token = accountStore?.sessionToken
                     scope.launch {
                         if (token.isNullOrBlank()) return@launch
-                        runCatching {
+                        runCatchingCancellable {
                             api.reportComment(token, comment.id, "spam")
                             status = "Reported"
                         }.onFailure {
@@ -610,7 +611,7 @@ internal fun CommentsSection(
                     val api = accountApi ?: return@CommentCard
                     val token = accountStore?.sessionToken ?: return@CommentCard
                     scope.launch {
-                        runCatching {
+                        runCatchingCancellable {
                             api.deleteComment(token, comment.id)
                             comments = comments.filterNot { it.id == comment.id }
                         }.onFailure {

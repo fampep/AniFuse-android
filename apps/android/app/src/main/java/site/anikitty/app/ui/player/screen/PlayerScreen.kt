@@ -349,6 +349,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Soft “next episode?” offer when this much remains. */
 internal const val NEAR_END_THRESHOLD_MS = 90_000L
@@ -1411,8 +1412,8 @@ fun PlayerScreen(
                 if (anilistId <= 0) return@LaunchedEffect
                 downloadScope.launch {
                     // Next + next+1 so a binge autoplay is never caption-dark twice.
-                    runCatching { SubtitleLibrary.prefetch(anilistId, episode + 1) }
-                    runCatching { SubtitleLibrary.prefetch(anilistId, episode + 2) }
+                    runCatchingCancellable { SubtitleLibrary.prefetch(anilistId, episode + 1) }
+                    runCatchingCancellable { SubtitleLibrary.prefetch(anilistId, episode + 2) }
                 }
             }
             StreamWarmAction.ResolveNext -> {

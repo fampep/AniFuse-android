@@ -50,6 +50,7 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import java.util.concurrent.TimeUnit
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Live metrics strip — same pulse as anikitty.moe community block. */
 @Composable
@@ -61,7 +62,7 @@ internal fun AccountPulseCard(
     val palette = LocalKittyPalette.current
     var stats by remember { mutableStateOf<AccountStats?>(null) }
     LaunchedEffect(Unit) {
-        stats = runCatching { accountApi.stats() }.getOrNull()
+        stats = runCatchingCancellable { accountApi.stats() }.getOrNull()
     }
     val syncAge = accountSync?.lastSyncLabel
     Column(
@@ -120,7 +121,7 @@ internal fun LiveChatEntry(
     val palette = LocalKittyPalette.current
     var last by remember { mutableStateOf<ChatMessageDto?>(null) }
     LaunchedEffect(Unit) {
-        last = runCatching { accountApi.chatHistory().lastOrNull() }.getOrNull()
+        last = runCatchingCancellable { accountApi.chatHistory().lastOrNull() }.getOrNull()
     }
     Row(
         modifier = modifier
@@ -186,7 +187,7 @@ internal fun LiveChatPanel(
     }
 
     LaunchedEffect(Unit) {
-        messages = runCatching { accountApi.chatHistory() }.getOrElse { emptyList() }
+        messages = runCatchingCancellable { accountApi.chatHistory() }.getOrElse { emptyList() }
     }
 
     DisposableEffect(accountStore.sessionToken) {

@@ -81,6 +81,7 @@ import site.anikitty.app.data.account.groupSetupKey
 import site.anikitty.app.data.account.otpDigits
 import site.anikitty.app.ui.components.KittySwitch
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.data.net.runCatchingCancellable
 
 // Two-factor screens: strict black and white on #080808, #292929 hairlines
 // with 6dp corners, white pills. The QR code is drawn on the phone from the
@@ -294,7 +295,7 @@ internal fun TwoFactorLoginDialog(
         busy = true
         error = null
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val (token, user) = accountApi.loginTwoFactor(challengeToken, value, backup = backupMode)
                 onSignedIn(token, user)
             }.onFailure {
@@ -389,7 +390,7 @@ internal fun AccountSecurityPage(
     val token = accountStore.sessionToken
     LaunchedEffect(token, reload) {
         if (token.isNullOrBlank()) return@LaunchedEffect
-        status = runCatching { accountApi.twoFactorStatus(token) }.getOrNull()
+        status = runCatchingCancellable { accountApi.twoFactorStatus(token) }.getOrNull()
     }
 
     Column(
@@ -445,7 +446,7 @@ internal fun AccountSecurityPage(
                                 note = null
                                 if (on) {
                                     scope.launch {
-                                        runCatching { accountApi.setupTwoFactor(t) }
+                                        runCatchingCancellable { accountApi.setupTwoFactor(t) }
                                             .onSuccess { setup = it; flow = SecurityFlow.Setup }
                                             .onFailure { note = it.message ?: "Could not start setup" }
                                     }
@@ -510,7 +511,7 @@ internal fun AccountSecurityPage(
                         val t = token ?: return@WhitePill
                         busy = true
                         scope.launch {
-                            runCatching { accountApi.confirmTwoFactor(t, code) }
+                            runCatchingCancellable { accountApi.confirmTwoFactor(t, code) }
                                 .onSuccess { codes = it; setup = null; flow = SecurityFlow.Backup }
                                 .onFailure { error = it.message ?: "That code did not match"; code = "" }
                             busy = false
@@ -551,7 +552,7 @@ internal fun AccountSecurityPage(
                     val t = token ?: return@WhitePill
                     busy = true
                     scope.launch {
-                        runCatching {
+                        runCatchingCancellable {
                             if (disabling) {
                                 accountApi.disableTwoFactor(t, password, code)
                                 flow = SecurityFlow.Home
@@ -584,7 +585,7 @@ internal fun AccountSecurityPage(
                     val t = token ?: return@WhitePill
                     busy = true
                     scope.launch {
-                        runCatching {
+                        runCatchingCancellable {
                             val (fresh, user) = accountApi.changePassword(t, current, next)
                             // The server rotated the session; keep this device signed in.
                             accountStore.saveSession(fresh, user)

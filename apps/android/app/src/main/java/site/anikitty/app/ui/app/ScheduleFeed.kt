@@ -70,6 +70,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Per-title hosted counts merged from every provider's latest feed. */
 data class ScheduleAvailability(
@@ -110,7 +111,7 @@ fun ScheduleFeed(
         }
         loading = true
         error = null
-        runCatching {
+        runCatchingCancellable {
             aniList.airingSchedule(
                 fromSec = days.first().timeInMillis / 1000L,
                 toSec = days.last().clone().let { end ->

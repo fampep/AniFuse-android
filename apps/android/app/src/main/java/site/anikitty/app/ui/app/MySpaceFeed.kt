@@ -89,6 +89,7 @@ import site.anikitty.app.data.demo.DemoLibrary
 import site.anikitty.app.ui.theme.KittyOnAccent
 import site.anikitty.app.ui.theme.KittyOutlineSoft
 import site.anikitty.app.ui.theme.KittyText
+import site.anikitty.app.data.net.runCatchingCancellable
 
 @Composable
 internal fun HistoryFeed(
@@ -140,11 +141,11 @@ internal fun HistoryFeed(
             )
         }
         // Stored user id paints last-good offline. A live viewer id revalidates.
-        val remoteFavs = runCatching {
+        val remoteFavs = runCatchingCancellable {
             val offlineId = favouritesLookupUserId(liveUserId = 0, storedUserId = storedUserId)
             var shelf = aniList.favourites(token, userId = offlineId)
-            runCatching {
-                val userId = aniList.viewer(token)?.id?.takeIf { it > 0 } ?: return@runCatching
+            runCatchingCancellable {
+                val userId = aniList.viewer(token)?.id?.takeIf { it > 0 } ?: return@runCatchingCancellable
                 shelf = aniList.favourites(token, userId = userId)
             }
             shelf

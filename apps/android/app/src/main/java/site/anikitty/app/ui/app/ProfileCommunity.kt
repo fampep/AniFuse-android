@@ -36,6 +36,7 @@ import site.anikitty.app.data.account.GenreCountDto
 import site.anikitty.app.ui.theme.KittyMono
 import java.time.Duration
 import java.time.OffsetDateTime
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private const val PROFILE_PREFS = "anifuse_profile"
 private const val KEY_SHARE_GENRES = "share_genres"
@@ -71,14 +72,14 @@ internal fun ProfileCommunityCard(
     LaunchedEffect(username, loadGenres != null) {
         val local = loadGenres?.let { load -> runCatching { load() }.getOrNull() }
             ?.map { (name, count) -> GenreCountDto(name, count) }
-        val profile = runCatching { accountApi.publicProfile(username) }.getOrNull()
+        val profile = runCatchingCancellable { accountApi.publicProfile(username) }.getOrNull()
         activityPublic = profile?.activityPublic
         genres = local ?: profile?.topGenres.orEmpty()
         val token = accountStore.sessionToken
         if (share && !token.isNullOrBlank() && !local.isNullOrEmpty() && local != profile?.topGenres) {
-            runCatching { accountApi.putProfileSummary(token, local) }
+            runCatchingCancellable { accountApi.putProfileSummary(token, local) }
         }
-        activity = runCatching { accountApi.activity(username, token, limit = 8) }.getOrElse { emptyList() }
+        activity = runCatchingCancellable { accountApi.activity(username, token, limit = 8) }.getOrElse { emptyList() }
     }
 
     Column(
@@ -104,7 +105,7 @@ internal fun ProfileCommunityCard(
                 val token = accountStore.sessionToken ?: return@HairlinePill
                 val next = !share
                 scope.launch {
-                    runCatching {
+                    runCatchingCancellable {
                         accountApi.putProfileSummary(token, if (next) genres else emptyList())
                     }.onSuccess {
                         share = next
@@ -143,7 +144,7 @@ internal fun ProfileCommunityCard(
                 HairlinePill(if (isPublic) "Public" else "Only you", selected = isPublic) {
                     val token = accountStore.sessionToken ?: return@HairlinePill
                     scope.launch {
-                        runCatching { accountApi.putProfileSummary(token, null, activityPublic = !isPublic) }
+                        runCatchingCancellable { accountApi.putProfileSummary(token, null, activityPublic = !isPublic) }
                             .onSuccess { activityPublic = !isPublic }
                             .onFailure { note = it.message ?: "Could not update" }
                     }

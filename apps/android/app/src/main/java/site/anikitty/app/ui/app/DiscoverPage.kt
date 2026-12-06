@@ -105,6 +105,7 @@ import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /** Genres worth a one-tap entry on Discover. Matches the Search genre set. */
 private val DISCOVER_GENRES = listOf(
@@ -178,7 +179,7 @@ fun DiscoverFeed(
     LaunchedEffect(airingDay, demo) {
         if (demo) return@LaunchedEffect
         val day = java.time.DayOfWeek.of(airingDay)
-        airingRows = runCatching {
+        airingRows = runCatchingCancellable {
             val rows = TenraiScheduleStore.localDay(day)
             if (rows.isEmpty()) {
                 emptyList()
@@ -214,7 +215,7 @@ fun DiscoverFeed(
         }
         error = null
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 coroutineScope {
                     val now = java.util.Calendar.getInstance()
                     val season = when (now.get(java.util.Calendar.MONTH)) {
@@ -240,15 +241,15 @@ fun DiscoverFeed(
                     }
                     val n = async { aniList.browse(sort = "ID_DESC", perPage = 18) }
                     val ten = async {
-                        runCatching {
-                            val seasonRow = TenraiSeasonStore.current() ?: return@runCatching null
+                        runCatchingCancellable {
+                            val seasonRow = TenraiSeasonStore.current() ?: return@runCatchingCancellable null
                             val mapped = aniList.mediaByMalIds(seasonRow.items.map { it.malId })
                             val byMal = mapped.associateBy { it.malId }
                             seasonRow.label to seasonRow.items.mapNotNull { byMal[it.malId] }
                         }.getOrNull()
                     }
                     val tenUpcoming = async {
-                        runCatching {
+                        runCatchingCancellable {
                             val rows = TenraiTopStore.upcoming(12)
                             val mapped = aniList.mediaByMalIds(rows.map { it.malId })
                             val byMal = mapped.associateBy { it.malId }
@@ -319,7 +320,7 @@ fun DiscoverFeed(
         }
         topLoading = true
         topError = null
-        topHundred = runCatching {
+        topHundred = runCatchingCancellable {
             coroutineScope {
                 val first = async { aniList.browse(sort = "SCORE_DESC", perPage = 50, page = 1) }
                 val second = async { aniList.browse(sort = "SCORE_DESC", perPage = 50, page = 2) }

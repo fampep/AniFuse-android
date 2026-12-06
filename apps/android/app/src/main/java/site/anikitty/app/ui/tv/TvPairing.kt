@@ -61,6 +61,7 @@ import site.anikitty.app.data.pair.PairedDeviceStore
 import site.anikitty.app.data.pair.newPairSecret
 import site.anikitty.app.data.pair.pairUri
 import site.anikitty.app.data.pair.thisDeviceName
+import site.anikitty.app.data.net.runCatchingCancellable
 
 class TvPairingState {
     var offer by mutableStateOf<PairOffer?>(null)
@@ -199,8 +200,8 @@ private fun acceptPairOnTv(
 ): PairReply {
     val viewer = runBlocking { aniList.viewer(handoff.token) }
         ?: return PairReply(false, null, null, "AniList did not accept that sign-in")
-    runCatching {
-        val file = handoff.historyJson?.let { readWatchProgressBackup(it) } ?: return@runCatching
+    runCatchingCancellable {
+        val file = handoff.historyJson?.let { readWatchProgressBackup(it) } ?: return@runCatchingCancellable
         val app = context.applicationContext as AnikittyApp
         runBlocking {
             app.database.withTransaction {

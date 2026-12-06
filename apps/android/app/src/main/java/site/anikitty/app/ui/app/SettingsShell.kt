@@ -183,6 +183,7 @@ import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyOnAccent
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
+import site.anikitty.app.data.net.runCatchingCancellable
 
 @Composable
 internal fun LookSettings(
@@ -711,7 +712,7 @@ internal fun SettingsFeed(
         scope.launch {
             onSyncLabel(cloudSyncPhaseLabel(AniListSyncPhase.Pushing))
             withContext(NonCancellable) {
-                runCatching {
+                runCatchingCancellable {
                     val result = aniListSync.pull(
                         forceRefresh = true,
                         onPhase = { onSyncLabel(cloudSyncPhaseLabel(it)) },
@@ -753,7 +754,7 @@ internal fun SettingsFeed(
         scope.launch {
             onLinkStatus("Linking AniList…")
             onLinkStatus(
-                runCatching {
+                runCatchingCancellable {
                     // The field accepts either a real access token (JWT) or the
                     // short authorization code / pasted anikitty:// redirect.
                     val looksLikeToken = value.startsWith("eyJ") ||
@@ -819,10 +820,10 @@ internal fun SettingsFeed(
         val token = accountStore?.takeIf { it.signedIn }?.sessionToken
         if (page != "hub" && page != "profile") return@LaunchedEffect
         if (token != null) {
-            weekRank = runCatching { api.leaderboard("week", token, limit = 1) }.getOrNull()
+            weekRank = runCatchingCancellable { api.leaderboard("week", token, limit = 1) }.getOrNull()
                 ?.myRank?.takeIf { it > 0 }?.let { "#$it" }
         }
-        newsUnread = runCatching { api.announcements(token, limit = 1) }.getOrNull()?.unread ?: 0
+        newsUnread = runCatchingCancellable { api.announcements(token, limit = 1) }.getOrNull()?.unread ?: 0
     }
     LaunchedEffect(openAccountTick) {
         if (openAccountTick > 0) go("account")
@@ -2431,7 +2432,7 @@ private fun AnifuseApiSettingsCard(
         testing = true
         note = null
         scope.launch {
-            note = runCatching {
+            note = runCatchingCancellable {
                 val health: AnifuseHealth = api.health()
                 if (health.ok) {
                     "Online · ${health.providers} providers · up ${uptimeShort(health.uptimeSeconds)}"

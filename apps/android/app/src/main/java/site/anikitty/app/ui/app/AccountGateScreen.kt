@@ -65,6 +65,7 @@ import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Mandatory AniFuse cloud account gate — no Home / player until signed in.
@@ -121,8 +122,8 @@ internal fun AccountGateScreen(
         accountStore.saveSession(token, user)
         accountSync.adoptProfile(user)
         // Pull vault before Home paints Continue Watching.
-        runCatching { accountSync.pullFirst() }
-        runCatching { accountSync.pushAndPull() }
+        runCatchingCancellable { accountSync.pullFirst() }
+        runCatchingCancellable { accountSync.pushAndPull() }
         onSignedIn()
         return "Welcome, ${user.username}"
     }
@@ -130,7 +131,7 @@ internal fun AccountGateScreen(
         if (busy) return
         busy = true
         scope.launch {
-            status = runCatching {
+            status = runCatchingCancellable {
                 val (token, user) = if (modeCreate) {
                     accountApi.register(email, username, password)
                 } else {

@@ -84,6 +84,7 @@ import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyMono
 import java.util.concurrent.TimeUnit
+import site.anikitty.app.data.net.runCatchingCancellable
 
 private enum class ChatState { SignedOut, Connecting, Live, Offline }
 
@@ -182,8 +183,8 @@ internal fun LiveChatPage(
         roomTools = listed?.roomTools ?: false
         reactions = emptyMap()
         typingUsers = emptySet()
-        messages = runCatching { accountApi.chatHistory(roomId) }.getOrElse { emptyList() }
-        val fetched = runCatching { accountApi.getRoom(accountStore?.sessionToken, roomId) }.getOrNull()
+        messages = runCatchingCancellable { accountApi.chatHistory(roomId) }.getOrElse { emptyList() }
+        val fetched = runCatchingCancellable { accountApi.getRoom(accountStore?.sessionToken, roomId) }.getOrNull()
         if (fetched != null) {
             currentRoom = fetched
             pinned = fetched.pinned
@@ -196,7 +197,7 @@ internal fun LiveChatPage(
     // lobby shows again so badges drop after reading.
     LaunchedEffect(accountApi, accountStore?.sessionToken, retryTick, inRoom) {
         if (accountApi == null || inRoom) return@LaunchedEffect
-        rooms = runCatching { accountApi.listRooms(accountStore?.sessionToken) }.getOrElse { rooms }
+        rooms = runCatchingCancellable { accountApi.listRooms(accountStore?.sessionToken) }.getOrElse { rooms }
     }
 
     // This season's title rooms. Any failure (old server) hides the chip.
@@ -209,7 +210,7 @@ internal fun LiveChatPage(
                 HomeShelfMemory.seasonal.map { it.id }
             }.getOrDefault(emptyList())
         }
-        seasonal = runCatching { accountApi.seasonalRooms(accountStore?.sessionToken, ids) }.getOrNull()
+        seasonal = runCatchingCancellable { accountApi.seasonalRooms(accountStore?.sessionToken, ids) }.getOrNull()
     }
 
     // While a room is open, keep its read marker on the newest message.
@@ -410,7 +411,7 @@ internal fun LiveChatPage(
 
     LaunchedEffect(gifOpen) {
         if (!gifOpen || gifs.isNotEmpty()) return@LaunchedEffect
-        gifs = runCatching { accountApi?.searchGifs("").orEmpty() }.getOrDefault(emptyList())
+        gifs = runCatchingCancellable { accountApi?.searchGifs("").orEmpty() }.getOrDefault(emptyList())
     }
 
     fun send() {
@@ -526,7 +527,7 @@ internal fun LiveChatPage(
                     inRoom = true
                     val token = accountStore?.sessionToken
                     if (accountApi != null && !token.isNullOrBlank()) {
-                        scope.launch { runCatching { accountApi.markRoomRead(token, picked.id) } }
+                        scope.launch { runCatchingCancellable { accountApi.markRoomRead(token, picked.id) } }
                     }
                 },
                 onSignIn = onOpenAccount,
@@ -548,7 +549,7 @@ internal fun LiveChatPage(
                     val token = accountStore?.sessionToken
                     if (accountApi != null && !token.isNullOrBlank()) {
                         scope.launch {
-                            runCatching { accountApi.createParty(token, anilistId.toLong(), episode, title, cover) }
+                            runCatchingCancellable { accountApi.createParty(token, anilistId.toLong(), episode, title, cover) }
                                 .onSuccess { created ->
                                     partyDialog = null
                                     rooms = listOf(created) + rooms
@@ -565,7 +566,7 @@ internal fun LiveChatPage(
                 onJoin = { id, onError ->
                     if (accountApi != null) {
                         scope.launch {
-                            runCatching { accountApi.getRoom(accountStore?.sessionToken, id) }
+                            runCatchingCancellable { accountApi.getRoom(accountStore?.sessionToken, id) }
                                 .onSuccess {
                                     partyDialog = null
                                     roomId = id
