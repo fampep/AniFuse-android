@@ -959,6 +959,7 @@ internal fun EpisodeThumbRows(
     upcoming: List<UpcomingEpisode> = emptyList(),
     showId: Int = 0,
     totalEpisodes: Int = 0,
+    communityRatings: Map<Int, site.anikitty.app.data.account.EpisodeRatingSummary> = emptyMap(),
 ) {
     val palette = LocalKittyPalette.current
     var shown by remember(slides.firstOrNull()?.number, slides.size) {
@@ -1089,6 +1090,16 @@ internal fun EpisodeThumbRows(
                         )
                     }
                     EpisodeRowFlags(slide)
+                    communityRatings[slide.number]?.takeIf { it.count > 0 }?.let { rating ->
+                        Text(
+                            "★ " + String.format(java.util.Locale.US, "%.1f", rating.average) +
+                                " · " + rating.count +
+                                if (rating.count == 1) " rating" else " ratings",
+                            style = KittyType.meta,
+                            color = palette.muted,
+                            maxLines = 1,
+                        )
+                    }
                     val overview = slide.overview?.trim()?.takeIf { it.isNotEmpty() }
                     if (overview != null && !active) {
                         Text(

@@ -56,9 +56,22 @@ data class AccountSessionDto(
 )
 
 /** One KLIPY result from the account API's GIF proxy. */
-data class GifDto(
-    val preview: String,
+data class GifDto(    val preview: String,
     val url: String,
+)
+
+/** Community star average for one episode, from `/v1/ratings/summary`. */
+data class EpisodeRatingSummary(
+    val episode: Int,
+    val average: Double,
+    val count: Int,
+)
+
+/** Community rating of a title: overall average plus per-episode averages. */
+data class TitleRatingSummary(
+    val average: Double,
+    val count: Int,
+    val episodes: Map<Int, EpisodeRatingSummary>,
 )
 
 data class ChatMessageDto(
@@ -899,6 +912,32 @@ class AccountApi(
             token,
         )
         true
+    }
+
+    /** Community average for a title and each episode; null on failure. */
+    suspend fun ratingSummary(anilistId: Int): TitleRatingSummary? = withContext(Dispatchers.IO) {
+        val json = runCatching {
+            getJson("/v1/ratings/summary?anilist_id=$anilistId", null)
+        }.getOrNull() ?: return@withContext null
+        val summary = json.optJSONObject("summary") ?: return@withContext null
+        val rows = json.optJSONArray("episodes") ?: JSONArray()
+        val episodes = LinkedHashMap<Int, EpisodeRatingSummary>(rows.length())
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val episode = row.optInt("episode", 0)
+            val count = row.optInt("count", 0)
+            if (episode <= 0 || count <= 0) continue
+            episodes[episode] = EpisodeRatingSummary(
+                episode = episode,
+                average = row.optDouble("average", 0.0),
+                count = count,
+            )
+        }
+        TitleRatingSummary(
+            average = summary.optDouble("average", 0.0),
+            count = summary.optInt("count", 0),
+            episodes = episodes,
+        )
     }
 
     suspend fun staffGet(token: String, path: String): JSONObject = withContext(Dispatchers.IO) {

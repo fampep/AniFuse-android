@@ -278,6 +278,14 @@ internal fun TitleStage(
     var audioAvailability by remember(detail.id) {
         mutableStateOf<site.anikitty.app.data.servers.AnikotoAudioAvailability?>(null)
     }
+    // Community stars from the account API, shown next to the AniList/MAL facts.
+    var communityRating by remember(detail.id) {
+        mutableStateOf<site.anikitty.app.data.account.TitleRatingSummary?>(null)
+    }
+    LaunchedEffect(detail.id, accountApi) {
+        val api = accountApi ?: return@LaunchedEffect
+        communityRating = runCatching { api.ratingSummary(detail.id) }.getOrNull()
+    }
     LaunchedEffect(detail.id, detail.streamTitleHint(), loadAudioAvailability) {
         audioAvailability = null
         val loader = loadAudioAvailability ?: return@LaunchedEffect
@@ -903,6 +911,27 @@ internal fun TitleStage(
                             InfoChipFlow("Genres", genres, onOpenGenre)
                         }
                     }
+                    communityRating?.takeIf { it.count > 0 }?.let { rating ->
+                        titleItem(spine, key = "spine-community", contentType = "copy") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(top = KittySpace.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text("★", style = KittyType.body, color = palette.text)
+                                Text(
+                                    String.format(Locale.US, "%.1f", rating.average) +
+                                        " AniFuse community · " + rating.count +
+                                        if (rating.count == 1) " episode rating" else " episode ratings",
+                                    style = KittyType.meta,
+                                    color = palette.muted,
+                                )
+                            }
+                        }
+                    }
                     val keywords = art?.keywords.orEmpty().filter { it.isNotBlank() }.take(12)
                     if (keywords.isNotEmpty()) {
                         titleItem(spine, key = "spine-keywords", contentType = "tags") {
@@ -1220,6 +1249,7 @@ internal fun TitleStage(
                         onSelectArc = { selectedArc = it },
                         audioAvailability = anipmAudio,
                         thumbRows = spine,
+                        communityRatings = communityRating?.episodes.orEmpty(),
                         onEpisodeComments = { number ->
                             commentEpisode = number
                             pendingTabJump = "comments"
@@ -2540,6 +2570,7 @@ private fun EpisodeBlock(
     onSelectArc: (String?) -> Unit = {},
     audioAvailability: AnipmEpisodeAvailability? = null,
     thumbRows: Boolean = false,
+    communityRatings: Map<Int, site.anikitty.app.data.account.EpisodeRatingSummary> = emptyMap(),
     onEpisodeComments: ((Int) -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
@@ -2803,6 +2834,7 @@ private fun EpisodeBlock(
                     },
                     showId = detail.id,
                     totalEpisodes = detail.episodes ?: 0,
+                    communityRatings = communityRatings,
                 )
             } else if (episodeView == "list") {
                 EpisodeListColumn(
