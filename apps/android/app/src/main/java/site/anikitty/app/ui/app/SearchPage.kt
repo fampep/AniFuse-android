@@ -599,6 +599,10 @@ fun SearchFeed(
         onRequestedGenreConsumed()
     }
 
+    // A new search, filter or tab starts at the top; with endless scrolling the old
+    // position can be hundreds of rows down, which looked like an empty page.
+    LaunchedEffect(q, filter, searchScope) { gridState.scrollToItem(0) }
+
     val nearEnd by remember {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
