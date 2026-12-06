@@ -234,6 +234,11 @@ fun SearchFeed(
     var entities by remember { mutableStateOf(EntityResults()) }
     var entitiesLoading by remember { mutableStateOf(false) }
     var entitiesError by remember { mutableStateOf<String?>(null) }
+    var entityPage by remember { mutableIntStateOf(1) }
+    var entityEnd by remember { mutableStateOf(false) }
+    var entityMoreLoading by remember { mutableStateOf(false) }
+    var entityMoreError by remember { mutableStateOf<String?>(null) }
+    var entityMoreJob by remember { mutableStateOf<Job?>(null) }
 
     var trending by remember { mutableStateOf(HomeShelfMemory.trending.take(12)) }
     var trendingError by remember { mutableStateOf<String?>(null) }
@@ -447,6 +452,11 @@ fun SearchFeed(
     }
     val entityLimit = if (searchScope == SearchScope.ALL) 4 else 25
     LaunchedEffect(q, searchScope, retryTick, online) {
+        entityMoreJob?.cancel()
+        entityPage = 1
+        entityEnd = false
+        entityMoreLoading = false
+        entityMoreError = null
         val minLength = if (searchScope == SearchScope.ALL) 3 else 2
         if (demo || entityKinds.isEmpty() || q.length < minLength) {
             entities = EntityResults()
@@ -480,6 +490,64 @@ fun SearchFeed(
             entitiesError = searchFailure(e)
         } finally {
             if (isActive) entitiesLoading = false
+        }
+    }
+
+    // Characters, People and Studios tabs page too: the next 25 (studios 12) when the list nears its end.
+    fun loadMoreEntities() {
+        val kind = when (searchScope) {
+            SearchScope.CHARACTERS -> EntityKind.CHARACTERS
+            SearchScope.PEOPLE -> EntityKind.PEOPLE
+            SearchScope.STUDIOS -> EntityKind.STUDIOS
+            else -> return
+        }
+        if (demo || entityMoreLoading || entityEnd || entityMoreError != null || entitiesLoading || !online || q.length < 2) return
+        val have = when (kind) {
+            EntityKind.CHARACTERS -> entities.characters.size
+            EntityKind.PEOPLE -> entities.people.size
+            EntityKind.STUDIOS -> entities.studios.size
+        }
+        val size = SearchEngine.entityPageSize(kind, entityLimit)
+        // A short page is the last one: no extra request to learn that.
+        if (have == 0 || have < size * entityPage) {
+            entityEnd = true
+            return
+        }
+        val q0 = q
+        val scope0 = searchScope
+        val next = entityPage + 1
+        entityMoreJob?.cancel()
+        entityMoreJob = scope.launch {
+            entityMoreLoading = true
+            try {
+                val more = engine.moreEntities(q0, kind, next, entityLimit)
+                if (q0 == query.trim() && searchScope == scope0) {
+                    when (kind) {
+                        EntityKind.CHARACTERS -> {
+                            val grown = PagedFeed(entities.characters, entityPage, false).append(more.characters, next) { it.malId }
+                            entities = entities.copy(characters = grown.items)
+                            entityEnd = grown.end || more.characters.size < size
+                        }
+                        EntityKind.PEOPLE -> {
+                            val grown = PagedFeed(entities.people, entityPage, false).append(more.people, next) { it.malId }
+                            entities = entities.copy(people = grown.items)
+                            entityEnd = grown.end || more.people.size < size
+                        }
+                        EntityKind.STUDIOS -> {
+                            val grown = PagedFeed(entities.studios, entityPage, false).append(more.studios, next) { it.malId }
+                            entities = entities.copy(studios = grown.items)
+                            entityEnd = grown.end || more.studios.size < size
+                        }
+                    }
+                    entityPage = next
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (q0 == query.trim()) entityMoreError = searchFailure(e)
+            } finally {
+                entityMoreLoading = false
+            }
         }
     }
 
@@ -543,6 +611,11 @@ fun SearchFeed(
     val animeListShown = searching && !suggesting && (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
     val scrolling by remember {
         derivedStateOf { gridState.isScrollInProgress }
+    }
+    val onEntityTab = searching && !suggesting &&
+        (searchScope == SearchScope.CHARACTERS || searchScope == SearchScope.PEOPLE || searchScope == SearchScope.STUDIOS)
+    LaunchedEffect(nearEnd, entities, onEntityTab, entityMoreError, entitiesLoading) {
+        if (nearEnd && onEntityTab) loadMoreEntities()
     }
     LaunchedEffect(nearEnd, feed.items.size, emptyState, feed.error) {
         if (nearEnd && emptyState) loadFeedMore()
@@ -662,6 +735,13 @@ fun SearchFeed(
                             entities = entities,
                             loading = entitiesLoading,
                             error = entitiesError,
+                            moreLoading = entityMoreLoading,
+                            moreError = entityMoreError,
+                            end = entityEnd,
+                            onRetryMore = {
+                                entityMoreError = null
+                                loadMoreEntities()
+                            },
                             online = online,
                             onRetry = { retryTick++ },
                             onPerson = { rememberQuery(q); onOpenPerson(it) },
@@ -1119,6 +1199,10 @@ private fun LazyGridScope.entityTabItems(
     entities: EntityResults,
     loading: Boolean,
     error: String?,
+    moreLoading: Boolean,
+    moreError: String?,
+    end: Boolean,
+    onRetryMore: () -> Unit,
     online: Boolean,
     onRetry: () -> Unit,
     onPerson: (Int) -> Unit,
@@ -1171,6 +1255,8 @@ private fun LazyGridScope.entityTabItems(
                     full("x-s-$i-${hit.malId}") { StudioResultRow(hit, query) { onStudio(hit) } }
                 }
             }
+            loadMoreFooter("x-more", loading = moreLoading, error = moreError, onRetry = onRetryMore)
+            if (end && moreError == null && !moreLoading && count > 6) endFooter("x-end")
         }
     }
 }

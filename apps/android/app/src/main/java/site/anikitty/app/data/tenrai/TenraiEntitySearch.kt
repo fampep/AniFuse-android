@@ -56,6 +56,9 @@ internal data class TenraiTitleHit(
 internal object TenraiEntitySearch {
     private fun enc(q: String) = URLEncoder.encode(q.trim(), Charsets.UTF_8.name())
 
+    /** Page 1 is the default, so it adds nothing to the URL (and keeps cached responses valid). */
+    private fun pageParam(page: Int) = if (page > 1) "&page=$page" else ""
+
     suspend fun titles(query: String, limit: Int = 12): List<TenraiTitleHit> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
@@ -64,29 +67,29 @@ internal object TenraiEntitySearch {
         return parseTenraiTitleHits(body)
     }
 
-    suspend fun characters(query: String, limit: Int = 5): List<TenraiCharacterHit> {
+    suspend fun characters(query: String, limit: Int = 5, page: Int = 1): List<TenraiCharacterHit> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
         val body = TenraiHttp.getStringAwait(
-            "$TENRAI_BASE/characters?q=${enc(q)}&limit=${limit.coerceIn(1, 25)}&order_by=favorites&sort=desc",
+            "$TENRAI_BASE/characters?q=${enc(q)}&limit=${limit.coerceIn(1, 25)}&order_by=favorites&sort=desc${pageParam(page)}",
         ) ?: return emptyList()
         return parseTenraiCharacterHits(body)
     }
 
-    suspend fun people(query: String, limit: Int = 5): List<TenraiPersonHit> {
+    suspend fun people(query: String, limit: Int = 5, page: Int = 1): List<TenraiPersonHit> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
         val body = TenraiHttp.getStringAwait(
-            "$TENRAI_BASE/people?q=${enc(q)}&limit=${limit.coerceIn(1, 25)}&order_by=favorites&sort=desc",
+            "$TENRAI_BASE/people?q=${enc(q)}&limit=${limit.coerceIn(1, 25)}&order_by=favorites&sort=desc${pageParam(page)}",
         ) ?: return emptyList()
         return parseTenraiPersonHits(body)
     }
 
-    suspend fun studios(query: String, limit: Int = 3): List<TenraiStudioHit> {
+    suspend fun studios(query: String, limit: Int = 3, page: Int = 1): List<TenraiStudioHit> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
         val body = TenraiHttp.getStringAwait(
-            "$TENRAI_BASE/producers?q=${enc(q)}&limit=${limit.coerceIn(1, 25)}&order_by=favorites&sort=desc",
+            "$TENRAI_BASE/producers?q=${enc(q)}&limit=${limit.coerceIn(1, 25)}&order_by=favorites&sort=desc${pageParam(page)}",
         ) ?: return emptyList()
         return parseTenraiStudioHits(body)
     }

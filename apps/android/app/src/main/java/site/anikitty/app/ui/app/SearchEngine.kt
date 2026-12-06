@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import site.anikitty.app.data.anilist.AniListClient
@@ -265,6 +266,25 @@ internal class SearchEngine(private val aniList: AniListClient) {
         }
     }.flowOn(Dispatchers.Default)
 
+    /**
+     * One further page (2+) of a single entity list, for the Characters, People and
+     * Studios tabs. Costs one Tenrai call from the search budget. Throws when the
+     * budget is spent or the source fails, so the screen can show a retry row.
+     */
+    suspend fun moreEntities(query: String, kind: EntityKind, page: Int, limit: Int): EntityResults {
+        val q = query.trim()
+        if (!budget.tryTake()) throw IllegalStateException("Searching a lot right now. Try again in a moment.")
+        return withContext(Dispatchers.Default) {
+            guardedSource(TENRAI_MS) {
+                when (kind) {
+                    EntityKind.CHARACTERS -> EntityResults(characters = TenraiEntitySearch.characters(q, limit, page))
+                    EntityKind.PEOPLE -> EntityResults(people = TenraiEntitySearch.people(q, limit, page))
+                    EntityKind.STUDIOS -> EntityResults(studios = TenraiEntitySearch.studios(q, entityPageSize(kind, limit), page))
+                }
+            }.getOrThrow()
+        }
+    }
+
     /** Non-streaming form of [entitiesFlow]. */
     suspend fun entities(query: String, kinds: Set<EntityKind>, limit: Int): EntityResults =
         entitiesFlow(query, kinds, limit).last()
@@ -306,6 +326,10 @@ internal class SearchEngine(private val aniList: AniListClient) {
         const val SUGGEST_PAGE = 8
         const val MAL_PAGE = 24
         /** Per-source limits. A source over its limit is dropped for this search, not waited for. */
+        /** Rows per page of one entity list: studios run at half the limit (see [entitiesFlow]). */
+        fun entityPageSize(kind: EntityKind, limit: Int): Int =
+            if (kind == EntityKind.STUDIOS) (limit / 2).coerceAtLeast(3) else limit.coerceIn(1, 25)
+
         const val ANILIST_MS = 5_000L
         const val TENRAI_MS = 4_000L
         const val RESOLVE_MS = 4_000L
