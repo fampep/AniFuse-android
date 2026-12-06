@@ -233,9 +233,7 @@ private fun HomeQuickLink(
             Text(
                 text = label,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                letterSpacing = (-0.1).sp,
+                style = KittyType.button,
             )
             Text(
                 text = detail,
@@ -836,7 +834,7 @@ internal fun HomeSeasonalSection(
                 Text(
                     "No titles for ${selected.label()} yet.",
                     color = palette.muted,
-                    fontSize = 13.sp,
+                    style = KittyType.caption,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
@@ -1122,10 +1120,7 @@ internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
                     Text(
                         card.title,
                         color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        letterSpacing = (-0.1).sp,
+                        style = KittyType.button,
                         maxLines = 2,
                         minLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1209,9 +1204,7 @@ internal fun HomeAiringRow(cards: List<HomeAiringCard>) {
                     Text(
                         card.title,
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.1).sp,
+                        style = KittyType.button,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1390,7 +1383,7 @@ internal fun HomeLatestEpisodes(
             Text(
                 "Checking what just aired…",
                 color = palette.muted,
-                fontSize = 13.sp,
+                style = KittyType.caption,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else if (failed && active.isEmpty()) {
@@ -1402,7 +1395,7 @@ internal fun HomeLatestEpisodes(
                 Text(
                     "Couldn't load the latest episodes.",
                     color = palette.muted,
-                    fontSize = 13.sp,
+                    style = KittyType.caption,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (onRetry != null) {
@@ -1427,7 +1420,7 @@ internal fun HomeLatestEpisodes(
                 if (audio == "dub") "No dubbed episodes yet."
                 else "No recent episodes yet.",
                 color = palette.muted,
-                fontSize = 13.sp,
+                style = KittyType.caption,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
