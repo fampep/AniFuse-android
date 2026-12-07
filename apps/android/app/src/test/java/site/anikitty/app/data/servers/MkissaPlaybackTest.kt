@@ -185,6 +185,14 @@ class MkissaPlaybackTest {
     }
 
     @Test
+    fun theSiteBuildIdComesFromItsVersionFile() {
+        assertEquals("194", mkissaBuildId("""{"version":"194"}"""))
+        assertEquals("2f9ac1", mkissaBuildId("""{"version":" 2f9ac1 "}"""))
+        assertNull(mkissaBuildId("""{"version":""}"""))
+        assertNull(mkissaBuildId("not json"))
+    }
+
+    @Test
     fun clockSubtitlesKeepEnglishFirst() {
         val rows = JSONArray(
             """[

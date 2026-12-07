@@ -30,8 +30,9 @@ import java.util.concurrent.TimeUnit
  * the file host requires.
  *
  * Everything here is plain HTTP: one bootstrap, one sealed episode query, one
- * clock fetch per row. No WebView, no page load, no extra round-trip on the
- * happy path.
+ * clock fetch per row. The build id is not baked in on its own — the site
+ * publishes it at `/_app/version.json`, so the session is opened against the
+ * build the site is actually serving. No WebView, no page load.
  */
 class MkissaServer(
     private val cache: ResolveCache? = null,
@@ -53,6 +54,7 @@ class MkissaServer(
     )
 
     @Volatile private var session: Session? = null
+    @Volatile private var buildStamp: BuildStamp? = null
     private val sessionLock = Mutex()
 
     override suspend fun resolve(
@@ -226,26 +228,46 @@ class MkissaServer(
         opened
     }
 
-    /** Try the current boot epoch first, then the one the grace window still allows. */
+    /**
+     * Boot with the build the site is on right now, then with the one we ship.
+     *
+     * `/_app/version.json` is the site's own build id and costs one small GET
+     * per session, so a new build does not need an APK as long as the mask
+     * fragments stayed put. The baked id stays as the fallback.
+     */
     private suspend fun bootstrapFirst(clock: Long): Session? {
-        for (epoch in MkissaCrypto.epochCandidates(clock)) {
-            bootstrap(epoch)?.let { return it }
+        val builds = ArrayList<String>(2)
+        liveBuildId(clock)?.let { builds += it }
+        if (MkissaCrypto.BUILD_ID !in builds) builds += MkissaCrypto.BUILD_ID
+        for (buildId in builds) {
+            for (epoch in MkissaCrypto.epochCandidates(clock)) {
+                bootstrap(buildId, epoch)?.let { return it }
+            }
         }
         return null
     }
 
-    /** Opens a client-crypto session, or null when the epoch token is not accepted. */
-    private fun bootstrap(epoch: Long): Session? {
+    /** The site's current build id, cached briefly. Null when it cannot be read. */
+    private suspend fun liveBuildId(clock: Long): String? {
+        buildStamp?.takeIf { clock < it.untilMs }?.let { return it.buildId }
+        val body = getJson(BUILD_VERSION_URL) ?: return null
+        val buildId = mkissaBuildId(body) ?: return null
+        buildStamp = BuildStamp(buildId, clock + BUILD_TTL_MS)
+        return buildId
+    }
+
+    /** Opens a client-crypto session, or null when this build/epoch is not accepted. */
+    private fun bootstrap(buildId: String, epoch: Long): Session? {
         if (epoch < 0) return null
-        val boot = MkissaCrypto.bootToken(epoch, HOST, GROUP)
-        val url = "$API_ORIGIN/client-crypto/v1/bootstrap?buildId=${MkissaCrypto.BUILD_ID}&k=${MkissaCrypto.LANE}"
+        val boot = MkissaCrypto.bootToken(epoch, HOST, GROUP, buildId = buildId)
+        val url = "$API_ORIGIN/client-crypto/v1/bootstrap?buildId=$buildId&k=${MkissaCrypto.LANE}"
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("Origin", ORIGIN)
             .header("Referer", "$ORIGIN/")
             .header("User-Agent", USER_AGENT)
-            .header("x-build-id", MkissaCrypto.BUILD_ID)
+            .header("x-build-id", buildId)
             .header("x-aa-boot", boot)
             .get()
             .build()
@@ -253,19 +275,20 @@ class MkissaServer(
         response.use { httpResponse ->
             val text = httpResponse.body?.string().orEmpty()
             if (httpResponse.code == 403 && text.contains("invalid_boot_token")) return null
-            if (httpResponse.code !in 200..299) error(BLOCKED)
-            val json = runCatching { JSONObject(text) }.getOrElse { error(BLOCKED) }
-            return sessionFrom(json, epoch)
+            // Any other refusal just moves on to the next build/epoch.
+            if (httpResponse.code !in 200..299) return null
+            val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+            return runCatching { sessionFrom(json, epoch, buildId) }.getOrNull()
         }
     }
 
-    private fun sessionFrom(json: JSONObject, epoch: Long): Session {
+    private fun sessionFrom(json: JSONObject, epoch: Long, buildId: String): Session {
         val partB = json.optString("partB")
         if (partB.isBlank() || json.optString("k") != MkissaCrypto.LANE) error(BLOCKED)
         val until = json.optLong("switchAt", now() + MkissaCrypto.EPOCH_MS)
         return Session(
             epoch = json.optLong("epoch", epoch),
-            key = MkissaCrypto.aesKey(partB),
+            key = MkissaCrypto.aesKey(partB, buildId),
             untilMs = until,
         )
     }
@@ -289,6 +312,7 @@ class MkissaServer(
 
     private data class Session(val epoch: Long, val key: ByteArray, val untilMs: Long)
     private data class HttpText(val code: Int, val text: String)
+    private data class BuildStamp(val buildId: String, val untilMs: Long)
 
     companion object {
         const val ID = "mkissa"
@@ -301,6 +325,9 @@ class MkissaServer(
         private const val API_ORIGIN = "https://api.mkissa.net"
         private const val API = "$API_ORIGIN/api"
         const val ORIGIN_OF_ALLANIME = "https://allanime.day"
+        /** The site publishes its own build id here; one small GET per session. */
+        const val BUILD_VERSION_URL = "$ORIGIN/_app/version.json"
+        const val BUILD_TTL_MS = 600_000L
         private val JSON_MEDIA = "application/json".toMediaType()
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -330,6 +357,14 @@ class MkissaServer(
 }
 
 internal data class ShowHit(val id: String, val episodeString: String)
+
+/** The build id from the site's `/_app/version.json`, or null when it is not one. */
+internal fun mkissaBuildId(payload: String): String? {
+    val id = runCatching { JSONObject(payload).optString("version") }.getOrNull().orEmpty().trim()
+    if (id.isEmpty() || id.length > 32) return null
+    if (id.any { it.isWhitespace() }) return null
+    return id
+}
 
 /**
  * Pick the show row for [anilistId], else the row whose name matches [titleHint].
