@@ -1,5 +1,8 @@
-# CI moved to Forgejo
+# CI on GitHub Actions
 
-Workflows now live in [`.forgejo/workflows`](../../.forgejo/workflows).
+Releases now build here (`.github/workflows/release.yml`): every push to `main`
+cuts a numbered dev APK, updates the rolling `dev` tag, and publishes the APK as
+a GitHub release asset. The VirusTotal scan runs when `VIRUSTOTAL_API_KEY` is set.
 
-GitHub Actions is not used. Do not add `.github/workflows/*.yml` — Forgejo would pick them up and ignore Authorized Integrations / runner settings meant for this host.
+Forgejo (`../.forgejo/workflows`) is kept for reference only; push triggers run on
+GitHub.
