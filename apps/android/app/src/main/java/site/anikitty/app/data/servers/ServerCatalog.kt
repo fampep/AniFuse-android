@@ -123,6 +123,7 @@ class ServerCatalog(
             cache = resolveCache,
             streams = WebViewStreamSniffer(context.applicationContext),
         ),
+        UniqueStreamServer(cache = resolveCache),
         AnimeNexusServer(
             cache = resolveCache,
             tokenHarvester = nexusHarvester,
