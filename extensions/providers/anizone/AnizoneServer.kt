@@ -36,7 +36,7 @@ class AnizoneServer(
     override val server = StreamServer(
         id = ID,
         name = "anizone",
-        description = "On-device anizone.to resolve. The playlist plays on this phone.",
+        description = "On-device anizone.to resolve. Japanese audio with English softsubs (sub only).",
         iconUrl = "https://www.google.com/s2/favicons?domain=anizone.to&sz=128",
         siteUrl = ORIGIN,
     )
@@ -52,7 +52,8 @@ class AnizoneServer(
         val dub = audio.equals("dub", ignoreCase = true)
         val show = findShow(anilistId, titleHint)
         val page = openPage(anizoneEpisodeUrls(show.slug, episode))
-        val offer = anizoneChoose(anizoneOffers(page.text), dub) ?: error(MISSING)
+        val offer = anizoneChoose(anizoneOffers(page.text), dub)
+            ?: error(if (dub) NO_DUB else MISSING)
         val playlist = read(offer.url, mediaHeaders()) ?: error(BLOCKED)
         if (anizoneBlocked(playlist.code, playlist.text)) error(BLOCKED)
         if (playlist.code !in 200..299) error(MISSING)
@@ -146,6 +147,7 @@ class AnizoneServer(
     companion object {
         const val ID = "anizone"
         const val MISSING = "anizone does not have this episode."
+        const val NO_DUB = "anizone has no English dub — it serves Japanese audio with softsubs only."
         const val BLOCKED = "anizone could not be reached."
         const val ORIGIN = "https://anizone.to"
         const val USER_AGENT =
