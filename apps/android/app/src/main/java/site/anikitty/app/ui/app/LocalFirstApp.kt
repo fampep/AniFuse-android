@@ -122,9 +122,7 @@ import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.anilist.AniListClient
-import site.anikitty.app.data.tenrai.TenraiSeasonStore
 import site.anikitty.app.data.tenrai.withTenrai
-import site.anikitty.app.data.tenrai.TenraiTopStore
 import site.anikitty.app.data.episodeCountLabel
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.mediaFormatLabel
@@ -2921,36 +2919,6 @@ private fun HomeFeed(
     }
     var seasonRail by remember { mutableStateOf(if (demo) emptyList() else HomeShelfMemory.seasonal) }
     var seasonRailLoading by remember { mutableStateOf(false) }
-    var tenraiSeasonLabel by remember { mutableStateOf("") }
-    var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
-    var tenraiTopLabel by remember { mutableStateOf("") }
-    var tenraiTopItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
-    LaunchedEffect(demo) {
-        if (demo) return@LaunchedEffect
-        runCatchingCancellable {
-            val season = TenraiSeasonStore.current() ?: return@runCatchingCancellable
-            val mapped = aniList.mediaByMalIds(season.items.map { it.malId })
-            val byMal = mapped.associateBy { it.malId }
-            val list = season.items.mapNotNull { byMal[it.malId] }
-            if (list.isNotEmpty()) {
-                tenraiSeasonLabel = season.label
-                tenraiSeasonItems = list
-            }
-        }
-    }
-    LaunchedEffect(demo) {
-        if (demo) return@LaunchedEffect
-        runCatchingCancellable {
-            val top = TenraiTopStore.airing(12)
-            val mapped = aniList.mediaByMalIds(top.map { it.malId })
-            val byMal = mapped.associateBy { it.malId }
-            val list = top.mapNotNull { byMal[it.malId] }
-            if (list.isNotEmpty()) {
-                tenraiTopLabel = "Top airing"
-                tenraiTopItems = list
-            }
-        }
-    }
     // Warm remote/provider-down cache so the next Watch Now race skips dead CDNs.
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
@@ -3471,40 +3439,6 @@ private fun HomeFeed(
                     if (!demo) {
                         item(key = "update", contentType = "update") {
                             SideloadUpdateBanner(onOpen = onOpenBuilds)
-                        }
-                    }
-                    if (tenraiSeasonItems.isNotEmpty()) {
-                        item(key = "tenrai-season", contentType = "posters") {
-                            HomeBlock(
-                                title = tenraiSeasonLabel.ifBlank { "This season" },
-                                subtitle = "MAL seasonal",
-                                note = "Tenrai",
-                                onMore = {
-                                    onOpenChart("season")
-                                },
-                            ) {
-                                HomePosterRow(
-                                    items = tenraiSeasonItems,
-                                    onOpen = { openAt(it, null) },
-                                )
-                            }
-                        }
-                    }
-                    if (tenraiTopItems.isNotEmpty()) {
-                        item(key = "tenrai-top", contentType = "posters") {
-                            HomeBlock(
-                                title = tenraiTopLabel.ifBlank { "Top airing" },
-                                subtitle = "MAL top charts",
-                                note = "Tenrai",
-                                onMore = {
-                                    onOpenChart("airing")
-                                },
-                            ) {
-                                HomePosterRow(
-                                    items = tenraiTopItems,
-                                    onOpen = { openAt(it, null) },
-                                )
-                            }
                         }
                     }
                     enabledSections.forEach { section ->
