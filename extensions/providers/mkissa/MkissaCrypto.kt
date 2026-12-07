@@ -40,7 +40,8 @@ internal object MkissaCrypto {
         require(id.isNotEmpty())
         val mixed = ByteArray(32)
         for (i in mixed.indices) {
-            val salt = (i * 175 + 202) and 0xFF
+            // saltMul / saltAdd come from the site's current Of{} config.
+            val salt = (i * 178 + 186) and 0xFF
             mixed[i] = (id[i % id.size].toInt() xor salt).toByte()
         }
         val out = ByteArray(32)
@@ -48,7 +49,8 @@ internal object MkissaCrypto {
             val frag = Base64.getDecoder().decode(encoded)
             for (g in frag.indices) {
                 val i = piece * 8 + g
-                val salt = (piece * 129 + g * 61) and 0xFF
+                // fragMul / fragAdd come from the site's current Of{} config.
+                val salt = (piece * 102 + g * 196) and 0xFF
                 out[i] = (frag[g].toInt() xor mixed[i].toInt() xor salt).toByte()
             }
         }
@@ -63,7 +65,8 @@ internal object MkissaCrypto {
         buildId: String = BUILD_ID,
     ): String {
         val first = hmac(maskKey(buildId), (BOOT_PREFIX + buildId).toByteArray(Charsets.UTF_8))
-        val message = listOf(epoch.toString(), lane, group, host, buildId).joinToString("|")
+        // The site's current config joins the parts with "/" (was "|").
+        val message = listOf(epoch.toString(), lane, group, host, buildId).joinToString("/")
         return hmac(first, message.toByteArray(Charsets.UTF_8)).toHex()
     }
 
