@@ -26,7 +26,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_BASE || "https://anikitty.moe").replace(
 const FORGEJO_API = (
   process.env.FORGEJO_API || "https://api.github.com"
 ).replace(/\/$/, "");
-const REPO = process.env.FORGEJO_REPO || "fampep/AniFuse-android";
+const REPO = process.env.FORGEJO_REPO || "fampep/anifuse-releases";
 const TOKEN = process.env.FORGEJO_TOKEN || "";
 const LIMIT = Number(process.env.RELEASE_LIMIT || 40);
 const buildsDir = join(SITE_ROOT, "builds");
