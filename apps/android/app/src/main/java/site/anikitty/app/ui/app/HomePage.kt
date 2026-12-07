@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -149,6 +150,46 @@ internal fun HomeBar(
             modifier = Modifier
                 .spacePress(onOpenAccount)
                 .border(1.dp, Color(0xFF707070), CircleShape),
+        )
+    }
+}
+
+/** Every release APK is scanned on VirusTotal before it is published. */
+internal const val ANIFUSE_VIRUSTOTAL_URL = "https://www.virustotal.com/gui/home/upload"
+
+/** Quiet trust line at the bottom of the Home feed, links to the VirusTotal scan. */
+@Composable
+internal fun HomeSecurityNote(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .spacePress {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(ANIFUSE_VIRUSTOTAL_URL),
+                        ),
+                    )
+                }
+            }
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Outlined.VerifiedUser,
+            contentDescription = null,
+            tint = palette.muted,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            "Every build is scanned on VirusTotal",
+            color = palette.muted,
+            fontSize = 12.sp,
         )
     }
 }

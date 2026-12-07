@@ -16,7 +16,7 @@
  */
 
 import { createWriteStream } from "node:fs";
-import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -71,8 +71,13 @@ async function main() {
   if (!Array.isArray(releases)) throw new Error("Forgejo releases payload is not an array");
 
   const mirrored = [];
+  let newestNumberedSeen = false;
   for (const rel of releases) {
     if (rel.draft) continue;
+    const isDev = rel.tag_name === "dev";
+    const isNewestNumbered =
+      !isDev && !newestNumberedSeen && /^\d+\.\d+\.\d+/.test(rel.tag_name || "");
+    if (isNewestNumbered) newestNumberedSeen = true;
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
     const nextAssets = [];
     for (const asset of assets) {
@@ -86,6 +91,11 @@ async function main() {
         });
         continue;
       }
+      // Store only the current build: the rolling `dev` aliases and the newest
+      // numbered release. Older numbered APKs are not mirrored (and any left on
+      // disk from before are pruned below), so builds/ holds one build, not a
+      // growing history of APKs.
+      if (!isDev && !isNewestNumbered) continue;
       const src =
         asset.browser_download_url ||
         `${FORGEJO_API.replace(/\/api\/v1$/, "")}/${REPO}/releases/download/${rel.tag_name}/${name}`;
@@ -117,6 +127,24 @@ async function main() {
   await writeFile(out, `${JSON.stringify(mirrored, null, 2)}\n`, "utf8");
   await chmod(out, 0o644);
   process.stdout.write(`wrote ${out} (${mirrored.length} releases)\n`);
+
+  // Only one build lives on disk: the newest numbered APK plus the rolling dev
+  // aliases. Delete every older APK that a previous sync left behind.
+  const keep = new Set(["AniFuse_dev.apk", "anikitty-dev.apk"]);
+  for (const rel of mirrored) {
+    if (/^\d+\.\d+\.\d+/.test(rel.tag_name || "")) {
+      for (const asset of rel.assets || []) {
+        if (/\.apk$/i.test(asset.name)) keep.add(asset.name);
+      }
+      break;
+    }
+  }
+  for (const name of await readdir(buildsDir)) {
+    if (/\.apk$/i.test(name) && !keep.has(name)) {
+      await unlink(join(buildsDir, name));
+      process.stdout.write(`pruned ${name}\n`);
+    }
+  }
 
   // The site lives in its own repo (anifuse/anikitty-site) and deploys from
   // there. This script only mirrors APKs and the release feed.

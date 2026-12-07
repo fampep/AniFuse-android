@@ -3822,6 +3822,9 @@ private fun HomeFeed(
                             )
                         }
                     }
+                    item(key = "security-note", contentType = "note") {
+                        HomeSecurityNote()
+                    }
                 }
                 }
                 }
