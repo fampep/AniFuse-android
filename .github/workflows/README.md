@@ -16,9 +16,12 @@ Everything else — feature commits, fixes, docs — is pushed without a build.
 ## What a release does
 
 - Builds and signs the release APK.
-- Scans it on VirusTotal and links the results in the release notes.
 - Bumps `VERSION` and pushes a `Cut <version> [skip ci]` commit (which never loops).
 - Publishes the APK to the public [`fampep/anifuse-releases`](https://github.com/fampep/anifuse-releases) repo.
+
+VirusTotal scanning is **not** part of the automated build — the maintainer scans
+the APK manually before releasing if desired, and can paste the results link into
+the release notes by hand.
 
 Forgejo (`../.forgejo/workflows`) is kept for reference only; this repo builds on
 GitHub.
