@@ -107,19 +107,18 @@ internal object FlixCrypto {
     }
 
     /**
-     * The media playlist says `URI="key.bin"`, which a normal player resolves
-     * next to the playlist. The key is actually beside the segments, on the
-     * CDN that 403s a request to the playlist host.
+     * The media playlist says `URI="key.bin"`. The AES key now lives next to the
+     * playlist on the FlixCloud host (not beside the disguised segments), and it
+     * only serves when the master's `?token=` is sent along, so resolve the URI
+     * against the playlist's own URL and re-attach that token.
      */
-    fun placeEncryptionKey(playlist: String): String {
+    fun placeEncryptionKey(playlist: String, baseUri: String, token: String): String {
         if (!playlist.contains("#EXT-X-KEY")) return playlist
-        val segment = playlist.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-            ?: return playlist
-        val slash = segment.lastIndexOf('/')
+        val bare = baseUri.substringBefore('?')
+        val slash = bare.lastIndexOf('/')
         if (slash < 0) return playlist
-        val directory = segment.substring(0, slash + 1)
+        val directory = bare.substring(0, slash + 1)
+        val query = token.takeIf { it.isNotBlank() }?.let { "?token=$it" } ?: ""
         return playlist.lineSequence().joinToString("\n") { line ->
             if (!line.startsWith("#EXT-X-KEY") || "URI=\"" !in line) {
                 line
@@ -129,7 +128,7 @@ internal object FlixCrypto {
                     val absolute = if (uri.startsWith("https://") || uri.startsWith("http://")) {
                         uri
                     } else {
-                        directory + uri.substringAfterLast('/')
+                        directory + uri.substringAfterLast('/') + query
                     }
                     "URI=\"$absolute\""
                 }

@@ -87,10 +87,20 @@ class FlixUnwrapDataSource(
         val mask = runCatching { Base64.getDecoder().decode(params.segmentMask) }.getOrNull()
             ?: FlixCrypto.fallbackSegmentMask
         if (path.endsWith(".m3u8") || path.contains(".m3u8")) {
+            // The master playlist carries the auth token; remember it so the
+            // child playlists (fetched without it) can still reach key.bin.
+            uri.queryParameter("token")?.takeIf { it.isNotBlank() }?.let { t ->
+                val current = flix.get()
+                if (current != null && current.token != t) flix.set(current.copy(token = t))
+            }
             val text = raw.toString(Charsets.UTF_8)
             val clear = runCatching { FlixCrypto.decryptPlaylist(text, key) }.getOrDefault(text)
             val playlist = if (clear.startsWith("#EXTM3U")) {
-                FlixCrypto.placeEncryptionKey(FlixCrypto.preferAudio(clear, params.englishAudio))
+                FlixCrypto.placeEncryptionKey(
+                    FlixCrypto.preferAudio(clear, params.englishAudio),
+                    baseUri = uri.toString(),
+                    token = params.token.ifBlank { uri.queryParameter("token").orEmpty() },
+                )
             } else {
                 clear
             }
