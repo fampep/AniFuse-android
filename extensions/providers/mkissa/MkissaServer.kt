@@ -4,6 +4,7 @@
 package site.anikitty.app.data.servers
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -52,7 +53,11 @@ class MkissaServer(
         require(anilistId > 0) { "anilistId required" }
         require(episode > 0) { "episode required" }
         val mode = audioMode(audio)
+        // Warm the crypto session while the show search runs — the two are
+        // independent, so a cold resolve drops one network round-trip.
+        val sessionWarm = async { session() }
         val show = findShow(anilistId, episode, mode, titleHint)
+        sessionWarm.await()
         val opened = openEpisode(show, mode)
         val source = mkissaDirectSource(opened, mode) ?: error(MISSING)
         listOf(source)
@@ -77,17 +82,11 @@ class MkissaServer(
         return hit
     }
 
-    private suspend fun openEpisode(show: ShowHit, mode: String): JSONObject {
-        var opened = requestEpisode(show, mode, fresh = false)
-        if (opened == null) {
-            session = null
-            opened = requestEpisode(show, mode, fresh = true)
-        }
-        return opened ?: error(MISSING)
-    }
+    private suspend fun openEpisode(show: ShowHit, mode: String): JSONObject =
+        requestEpisode(show, mode) ?: error(MISSING)
 
-    private suspend fun requestEpisode(show: ShowHit, mode: String, fresh: Boolean): JSONObject? {
-        val lane = session(fresh)
+    private suspend fun requestEpisode(show: ShowHit, mode: String): JSONObject? {
+        val lane = session()
         val variables = JSONObject()
             .put("showId", show.id)
             .put("translationType", mode)
@@ -122,11 +121,9 @@ class MkissaServer(
         response.use { return HttpText(it.code, it.body?.string().orEmpty()) }
     }
 
-    private suspend fun session(force: Boolean): Session {
+    private suspend fun session(): Session {
         val clock = now()
-        if (!force) {
-            session?.takeIf { clock < it.untilMs - 60_000L }?.let { return it }
-        }
+        session?.takeIf { clock < it.untilMs - 60_000L }?.let { return it }
         val epoch = MkissaCrypto.epoch(clock)
         val opened = bootstrap(epoch) ?: bootstrap(epoch - 1) ?: error(BLOCKED)
         session = opened
