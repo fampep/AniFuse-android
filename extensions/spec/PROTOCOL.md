@@ -1,8 +1,15 @@
-# AniFuse extension protocol — 1.2
+# AniFuse extension protocol — 1.3
 
-Manifest `apiVersion` stays **1**. Protocol 1.2 only adds optional source fields. Clients that speak 1.0 or 1.1 ignore unknown JSON keys. Servers that omit the new fields keep working.
+Manifest `apiVersion` stays **1**. Protocol 1.2 and 1.3 only add optional fields. Clients that speak 1.0 or 1.1 ignore unknown JSON keys. Servers that omit the new fields keep working.
 
 ## Changelog
+
+### 1.3
+
+- Optional `GET {baseUrl}/v1/health` readiness probe: `200 {"ok": true}`.
+- Optional manifest `healthPath` (default `/v1/health`) and `capabilities` (`"health"`, `"batch"`, `"search"`).
+- Optional per-source `expiresAtMs` (epoch ms) and top-level `ttlMs` so a client may cache a resolved URL only while it is still valid.
+- The client sends `X-AniFuse-Protocol: 1.3` and accepts gzip for request and response bodies.
 
 ### 1.2
 
@@ -33,12 +40,27 @@ Manifest `apiVersion` stays **1**. Protocol 1.2 only adds optional source fields
 Primary file: `anikitty-extension.json` (repo root).
 
 Required fields: `apiVersion`, `id`, `name`, `version`, `baseUrl`, `iconUrl`.  
-Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`.
+Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`, `healthPath`, `capabilities`.
 
 - `iconUrl` — HTTPS brand/favicon of the **site you scrape or front** (shown in the Extension Store).
 - `siteUrl` — recommended public origin of that site.
+- `healthPath` — GET path for a cheap readiness probe. Defaults to `/v1/health`.
+- `capabilities` — string array of optional endpoints this server implements. Recognized values: `"health"`, `"batch"`, `"search"`. Unknown values are ignored by older clients.
 
 `resolvePath` defaults to `/v1/resolve`.
+
+## Health (1.3)
+
+`GET {baseUrl}{healthPath}` — no auth, no body.
+
+```ts
+200 { "ok": true, "latencyMs": 0, "version": "1.2.3" }
+```
+
+- `ok` is required; `latencyMs` and `version` are optional.
+- Any non-2xx, or `{"ok": false}`, marks the extension down so the app can
+  cheaply probe it before spending a full resolve timeout.
+- Declare `"health"` in `capabilities` when you implement it.
 
 ## Resolve
 
@@ -88,7 +110,9 @@ Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`.
       url: string;
       headers?: Record<string, string>;
     };
+    expiresAtMs?: number;                  // epoch ms the URL stays valid; omit = unknown
   }>;
+  ttlMs?: number;                          // suggested cache lifetime for this whole result
 }
 ```
 
@@ -104,6 +128,8 @@ Constraints:
 - `quality`, `audio`, and `qualityRating` are optional strings. Trimmed blank values are treated as omitted.
 - `skip` is optional and belongs to this source, not the whole episode. Times are seconds. Each side may be `{ "start", "end" }` or `[start, end]`. `op` / `ed` are accepted as aliases of intro and credits. A window that is inverted, shorter than 5 seconds, longer than 180 seconds, or outside the playing duration is dropped. Leave `skip` out when the site did not send times.
 - `thumbnails` is an optional WebVTT URL. A string uses the source headers, so Referer and Origin still go out with the sprite sheets. An object can add its own headers. The app parses `#xywh` crops and does not require a thumbnail track.
+- `expiresAtMs` is the epoch ms after which this `url` must not be replayed from cache. `ttlMs` at the top level is the suggested lifetime for the whole result. Omit both when links do not expire; the client falls back to its own short cache.
+- The client sends `Accept-Encoding: gzip` and decompresses transparently. Compress response bodies when the server can.
 - There is no enum. Examples that the app will show as-is: `quality` `"480p"` `"720p"` `"1080p"` `"4K"`; `audio` `"SUB"` `"DUB"` `"AAC 2.0 · SUB"` `"AC3 5.1 · DUB"`; `qualityRating` `"SD"` `"HD"` `"FHD"` `"UHD"`.
 - Do not send a grade you did not read from the stream or the site. The app will not fill one in.
 - `label` is still the sheet name. It is not copied into `quality`.
@@ -162,8 +188,8 @@ Typical AniFuse client budgets:
 
 ## Versioning
 
-- Manifest `apiVersion` stays the integer **1**. Clients reject a manifest whose `apiVersion` they do not know. Protocol 1.1 and 1.2 do not change it, so a 1.0 client still installs a current extension.
-- This document’s version is **1.2**. Additive optional response fields bump the document minor version and are listed in the changelog. A breaking request or response change bumps `apiVersion` and the document major version together.
+- Manifest `apiVersion` stays the integer **1**. Clients reject a manifest whose `apiVersion` they do not know. Protocol 1.1, 1.2 and 1.3 do not change it, so a 1.0 client still installs a current extension.
+- This document’s version is **1.3**. Additive optional response fields bump the document minor version and are listed in the changelog. A breaking request or response change bumps `apiVersion` and the document major version together.
 - `version` in the manifest is the extension’s own semver, shown in the store. It is not the protocol version.
 
 ## Field reference
@@ -187,5 +213,7 @@ Typical AniFuse client budgets:
 | `sources[].stripBytes` | number | `0` or a positive byte count | `0` |
 | `sources[].subtitles` | array | `{ url, label, language?, mimeType? }` | none |
 | `sources[].thumbnails` | string or `{ url, headers? }` | absolute WebVTT URL for seek sprites | none |
+| `sources[].expiresAtMs` | number | epoch ms the URL stays valid | no expiry (client uses its own cache) |
+| `ttlMs` | number | suggested cache lifetime for the whole result | client's own short cache |
 
 Backward compatibility: a 1.0 body with only `url` and `label` is valid. Unknown keys are ignored. Blank strings are treated as omitted. The app never copies `label` into `quality` and never invents `qualityRating` from height.

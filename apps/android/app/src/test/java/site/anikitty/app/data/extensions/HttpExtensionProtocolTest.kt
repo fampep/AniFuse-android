@@ -4,6 +4,7 @@
 package site.anikitty.app.data.extensions
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,5 +67,35 @@ class HttpExtensionProtocolTest {
         val sources = resolver().parseSources(body)
         assertEquals(1, sources.size)
         assertEquals("https://cdn.example/good.m3u8", sources.single().url)
+    }
+
+    @Test
+    fun healthPathAndCapabilitiesParseAndRoundTrip() {
+        val raw = """
+            {"apiVersion":1,"id":"com.example.x","name":"X","version":"1.0.0",
+             "baseUrl":"https://x.test","iconUrl":"https://x.test/i.png",
+             "healthPath":"/healthz","capabilities":["health","batch"]}
+        """.trimIndent()
+        val m = ExtensionManifestParser.parse(raw)
+        assertEquals("/healthz", m.healthPath)
+        assertEquals(setOf("health", "batch"), m.capabilities)
+        assertTrue(m.supportsHealth())
+        assertEquals("https://x.test/healthz", m.healthEndpoint())
+        val round = ExtensionManifestParser.parse(ExtensionManifestParser.toJson(m))
+        assertEquals("/healthz", round.healthPath)
+        assertEquals(setOf("health", "batch"), round.capabilities)
+        assertTrue(round.supportsHealth())
+    }
+
+    @Test
+    fun healthDefaultsToOffWhenCapabilitiesAbsent() {
+        val m = ExtensionManifestParser.parse(
+            """{"apiVersion":1,"id":"com.example.y","name":"Y","version":"1.0.0",
+                "baseUrl":"https://y.test","iconUrl":"https://y.test/i.png"}""",
+        )
+        assertEquals(ExtensionManifest.DEFAULT_HEALTH_PATH, m.healthPath)
+        assertTrue(m.capabilities.isEmpty())
+        assertFalse(m.supportsHealth())
+        assertEquals("https://y.test/v1/health", m.healthEndpoint())
     }
 }

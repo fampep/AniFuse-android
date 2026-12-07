@@ -55,7 +55,20 @@ object ExtensionManifestParser {
             nsfw = o.optBoolean("nsfw", false),
             sourceGithub = sourceGithub ?: o.optionalString("sourceGithub"),
             manifestUrl = manifestUrl ?: o.optionalString("manifestUrl"),
+            healthPath = o.optString("healthPath", ExtensionManifest.DEFAULT_HEALTH_PATH)
+                .ifBlank { ExtensionManifest.DEFAULT_HEALTH_PATH },
+            capabilities = parseCapabilities(o.optJSONArray("capabilities")),
         )
+    }
+
+    private fun parseCapabilities(arr: org.json.JSONArray?): Set<String> {
+        if (arr == null || arr.length() == 0) return emptySet()
+        val out = linkedSetOf<String>()
+        for (i in 0 until arr.length()) {
+            val cap = arr.optString(i).trim().lowercase()
+            if (cap.isNotEmpty()) out += cap
+        }
+        return out
     }
 
     private fun JSONObject.optionalString(key: String): String? {
@@ -79,6 +92,12 @@ object ExtensionManifestParser {
         o.put("nsfw", m.nsfw)
         if (m.sourceGithub != null) o.put("sourceGithub", m.sourceGithub)
         if (m.manifestUrl != null) o.put("manifestUrl", m.manifestUrl)
+        o.put("healthPath", m.healthPath)
+        if (m.capabilities.isNotEmpty()) {
+            val caps = org.json.JSONArray()
+            m.capabilities.sorted().forEach { caps.put(it) }
+            o.put("capabilities", caps)
+        }
         return o.toString()
     }
 }

@@ -26,12 +26,22 @@ data class ExtensionManifest(
     val sourceGithub: String? = null,
     /** Raw manifest URL used for updates. */
     val manifestUrl: String? = null,
+    /** GET health path for a cheap readiness probe (protocol 1.3). */
+    val healthPath: String = DEFAULT_HEALTH_PATH,
+    /** Capabilities this server advertises: `health`, `batch`, `search`, … */
+    val capabilities: Set<String> = emptySet(),
 ) {
     fun resolveEndpoint(): String = baseUrl.trimEnd('/') + "/" + resolvePath.trimStart('/')
+
+    fun healthEndpoint(): String = baseUrl.trimEnd('/') + "/" + healthPath.trimStart('/')
+
+    /** A 1.3 server that declares `"health"` can be probed cheaply before a resolve. */
+    fun supportsHealth(): Boolean = "health" in capabilities
 
     companion object {
         const val SUPPORTED_API = 1
         const val DEFAULT_RESOLVE_PATH = "/v1/resolve"
+        const val DEFAULT_HEALTH_PATH = "/v1/health"
     }
 }
 

@@ -427,10 +427,13 @@ class ServerCatalog(
         val preferredCold = preferred.server.id.lowercase() in down ||
             preferred.server.name.trim().lowercase() in down
         // A selected provider is a pin, not just a suggestion: let it finish
-        // before the next extension starts. Shadow/credits races stay parallel.
+        // before the next extension starts. A provider already marked down is
+        // the one exception — it still leads the order, but it no longer holds
+        // the episode for a full timeout; the parallel window opens around it.
         val pinnedToSelection = avoidHost.isNullOrBlank() &&
             preferredId.isNotBlank() &&
-            preferred.server.id.equals(preferredId, ignoreCase = true)
+            preferred.server.id.equals(preferredId, ignoreCase = true) &&
+            !preferredCold
         // Warm next-ep leads open the full pack with no head-start delay.
         val headStartMs = resolveHeadStartMs(
             anyDown = down.isNotEmpty(),

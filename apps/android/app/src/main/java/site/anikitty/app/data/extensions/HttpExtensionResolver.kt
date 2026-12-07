@@ -6,6 +6,7 @@ package site.anikitty.app.data.extensions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -13,12 +14,14 @@ import org.json.JSONObject
 import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.servers.BuiltInSourceMeta
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.data.servers.ProviderHttp
 import site.anikitty.app.data.servers.StreamResolver
 import site.anikitty.app.data.servers.StreamServer
 import site.anikitty.app.data.servers.SubtitleTrack
 import site.anikitty.app.data.servers.thumbnailTrackFromJson
 import site.anikitty.app.data.skip.skipTimesFromJson
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * Stream resolver that calls a user-hosted HTTP extension (apiVersion 1).
@@ -26,6 +29,24 @@ import java.io.IOException
 class HttpExtensionResolver(
     private val manifest: ExtensionManifest,
 ) : StreamResolver {
+    /**
+     * Shares DNS, TLS and HTTP/2 sessions with the bundled resolvers
+     * ([ProviderHttp]) instead of building them per extension, so a race across
+     * many installed extensions reuses warm connections.
+     */
+    private val resolveClient: OkHttpClient = ProviderHttp.base.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    /** Short-lived client for the protocol 1.3 readiness probe. */
+    private val healthClient: OkHttpClient = ProviderHttp.base.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
+        .build()
+
     override val server = StreamServer(
         id = manifest.id,
         name = manifest.name,
@@ -86,10 +107,32 @@ class HttpExtensionResolver(
         }
     }
 
+    /**
+     * Protocol 1.3 readiness probe. True when the server answers 2xx and does
+     * not say `ok: false`. Callers probe a previously-down extension before
+     * spending a full resolve timeout on it.
+     */
+    suspend fun health(): Boolean = withContext(Dispatchers.IO) {
+        if (!manifest.supportsHealth()) return@withContext false
+        val req = Request.Builder()
+            .url(manifest.healthEndpoint())
+            .header("Accept", "application/json")
+            .header("User-Agent", "AniFuse-ExtensionClient/$PROTOCOL")
+            .get()
+            .build()
+        runCatching {
+            healthClient.newCall(req).execute().use { resp ->
+                if (resp.code !in 200..299) return@use false
+                val body = resp.body?.string().orEmpty()
+                runCatching { JSONObject(body).optBoolean("ok", true) }.getOrDefault(true)
+            }
+        }.getOrDefault(false)
+    }
+
     /** One retry when the connection drops. HTTP errors are returned as-is. */
     private fun postOnce(req: Request): Pair<Int, String> {
         fun call(): Pair<Int, String> {
-            ExtensionHttp.client.newCall(req).execute().use { resp ->
+            resolveClient.newCall(req).execute().use { resp ->
                 return resp.code to resp.body?.string().orEmpty()
             }
         }
@@ -212,7 +255,7 @@ class HttpExtensionResolver(
 
     private companion object {
         /** Resolve protocol document version; apiVersion stays 1. */
-        const val PROTOCOL = "1.1"
+        const val PROTOCOL = "1.3"
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }
