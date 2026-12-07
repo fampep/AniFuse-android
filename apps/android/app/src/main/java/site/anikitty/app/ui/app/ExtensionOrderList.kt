@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -76,6 +77,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import site.anikitty.app.ui.components.ExtensionIcon
+import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySpring
@@ -365,9 +367,8 @@ internal fun ExtensionOrderRow(
                         IconTextAction(
                             Icons.Outlined.Delete,
                             modifier = Modifier
-                                .padding(top = 2.dp)
-                                .spacePress(onUninstall)
-                                .padding(vertical = 4.dp),
+                                .defaultMinSize(minHeight = 48.dp)
+                                .spacePress(onUninstall),
                             tint = KittyMono.Ash,
                         ) {
                             Text(
@@ -429,7 +430,8 @@ private fun StatusDot(filled: Boolean) {
             .clip(CircleShape)
             .then(
                 if (filled) {
-                    Modifier.background(KittyMono.White)
+                    // Healthy is an active state: the one muted green, per spec-v2 extensions.
+                    Modifier.background(KittyGreen)
                 } else {
                     Modifier.border(1.5.dp, KittyMono.Silver, CircleShape)
                 },
@@ -437,7 +439,7 @@ private fun StatusDot(filled: Boolean) {
     )
 }
 
-/** Monochrome toggle: white track and black knob when on, #292929 track and grey knob when off. */
+/** Extension toggle: green track and white knob when on (spec-v2 extensions), #292929 track and grey knob when off. */
 @Composable
 private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val reduced = prefersReducedMotion()
@@ -448,12 +450,12 @@ private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         label = "monoKnob",
     )
     val track by animateColorAsState(
-        targetValue = if (checked) KittyMono.White else KittyMono.Line,
+        targetValue = if (checked) KittyGreen else KittyMono.Line,
         animationSpec = if (reduced) snap() else tween(160),
         label = "monoTrack",
     )
     val knob by animateColorAsState(
-        targetValue = if (checked) KittyMono.Black else KittyMono.Silver,
+        targetValue = if (checked) KittyMono.White else KittyMono.Silver,
         animationSpec = if (reduced) snap() else tween(160),
         label = "monoKnobColor",
     )
@@ -552,8 +554,9 @@ internal fun AddExtensionPill(onClick: () -> Unit, modifier: Modifier = Modifier
 internal fun ExtensionTextAction(label: String, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
             .spacePress(onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {

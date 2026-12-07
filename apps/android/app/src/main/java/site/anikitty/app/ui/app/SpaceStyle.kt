@@ -101,7 +101,8 @@ fun ProfileMark(
         }
     }
 }
-private val SpaceShape = RoundedCornerShape(22.dp)
+// Hairline card: 6dp radius, #292929 edge on #101010.
+private val SpaceShape = RoundedCornerShape(6.dp)
 
 /**
  * Press sinks the control, then a spring brings it back. Reduced motion stays still.
@@ -231,7 +232,7 @@ fun SpacePageHeader(
         if (onBack != null) {
             // SpaceHeaderChrome cluster — same floating grammar as Home / Discover / Search.
             SpaceHeaderChrome {
-                SpaceChromeIcon(onClick = onBack, size = 40.dp) {
+                SpaceChromeIcon(onClick = onBack, size = 48.dp) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
@@ -324,7 +325,7 @@ fun SpaceChromeAction(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .defaultMinSize(minHeight = 42.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .then(
                 if (selected) {
                     Modifier
@@ -355,7 +356,7 @@ fun SpaceChromeIcon(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    size: Dp = 40.dp,
+    size: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalKittyPalette.current
@@ -397,7 +398,7 @@ fun SpaceChromePill(
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .then(
                 if (selected) {
                     Modifier
@@ -478,8 +479,10 @@ fun SpaceCard(
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .then(if (onClick != null) Modifier.spacePress(onClick, grabFocus) else Modifier)
-            .kittyFloatingChrome(shape = SpaceShape, elevation = 10.dp)
-            .padding(18.dp),
+            .clip(SpaceShape)
+            .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+            .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, SpaceShape)
+            .padding(16.dp),
         content = content,
     )
 }
@@ -499,7 +502,7 @@ fun SpaceChip(
     )
     Row(
         modifier = Modifier
-            .defaultMinSize(minHeight = 42.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .then(
                 if (selected) {
                     Modifier

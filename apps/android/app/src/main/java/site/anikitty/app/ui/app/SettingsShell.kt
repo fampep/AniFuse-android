@@ -48,7 +48,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +103,6 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
 import site.anikitty.app.ui.theme.KittyGlass
 import site.anikitty.app.ui.theme.kittyFloatingChrome
-import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyGlassSoft
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -195,119 +197,140 @@ internal fun LookSettings(
 ) {
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
-    Column(
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Appearance", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        Text(
-            "AniFuse stays black and white. Artwork is the only colour. Glass is only on the dock and cards.",
-            color = palette.muted,
-            style = KittyType.caption,
-        )
-        Text("Surface", color = palette.muted, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemeModeChip(
-                label = "Soft black",
-                detail = "Lifted surfaces",
-                selected = LookState.look != "amoled",
-                onClick = { LookState.setLook(context, "glass") },
-                modifier = Modifier.weight(1f),
+    val goal = LookState.weekGoalMinutes
+    // Three hairline cards (look, habits, backup) instead of one loose column on the page.
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SpaceCard {
+            Text("Appearance", color = palette.text, style = KittyType.heading)
+            Text(
+                "AniFuse stays black and white. Artwork is the only colour.",
+                color = palette.muted,
+                style = KittyType.caption,
+                modifier = Modifier.padding(top = 4.dp),
             )
-            ThemeModeChip(
-                label = "True black",
-                detail = "Flat #080808",
-                selected = LookState.look == "amoled",
-                onClick = { LookState.setLook(context, "amoled") },
-                modifier = Modifier.weight(1f),
+            Text(
+                "SURFACE",
+                color = palette.muted,
+                style = KittyType.label,
+                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeModeChip(
+                    label = "Soft black",
+                    detail = "Lifted surfaces",
+                    selected = LookState.look != "amoled",
+                    onClick = { LookState.setLook(context, "glass") },
+                    modifier = Modifier.weight(1f),
+                )
+                ThemeModeChip(
+                    label = "True black",
+                    detail = "Flat #080808",
+                    selected = LookState.look == "amoled",
+                    onClick = { LookState.setLook(context, "amoled") },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                "Remind me about shows I left",
-                color = palette.text,
-                style = KittyType.bodySmall,
-                modifier = Modifier.weight(1f),
+        SpaceCard {
+            Row(
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Remind me about shows I left",
+                    color = palette.text,
+                    style = KittyType.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                KittySwitch(
+                    checked = LookState.abandonedReminders,
+                    onCheckedChange = { LookState.setAbandonedReminders(context, it) },
+                )
+            }
+            Box(
+                Modifier
+                    .padding(vertical = 8.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(KittyMono.Line),
             )
-            KittySwitch(
-                checked = LookState.abandonedReminders,
-                onCheckedChange = { LookState.setAbandonedReminders(context, it) },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Weekly goal", color = palette.text, style = KittyType.bodySmall)
+                    Text(
+                        "$goal min · steps of 15",
+                        color = palette.muted,
+                        style = KittyType.caption,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                GoalStepButton(
+                    symbol = "−",
+                    description = "Lower weekly goal by 15 minutes",
+                    enabled = goal > WEEK_GOAL_MIN,
+                    onClick = { LookState.setWeekGoal(context, goal - 15) },
+                )
+                GoalStepButton(
+                    symbol = "+",
+                    description = "Raise weekly goal by 15 minutes",
+                    enabled = goal < WEEK_GOAL_MAX,
+                    onClick = { LookState.setWeekGoal(context, goal + 15) },
+                )
+            }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        SpaceCard {
+            Text("Watch progress backup", color = palette.text, style = KittyType.cardTitle)
             Text(
-                "Weekly goal · ${LookState.weekGoalMinutes} min",
-                color = palette.text,
-                style = KittyType.bodySmall,
-                modifier = Modifier.weight(1f),
+                "A newer save on this phone stays. This does not change MyAnimeList.",
+                color = palette.muted,
+                style = KittyType.caption,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
-            Text(
-                "−",
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+            // One primary action: export is the solid white pill, import is the hairline pill.
+            Button(
+                onClick = onExport,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent,
+                ),
+            ) {
+                ButtonLeadingIcon(Icons.Outlined.FileUpload)
+                Text("Export watch progress", style = KittyType.button)
+            }
+            OutlinedButton(
+                onClick = onPickImport,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        LookState.setWeekGoal(context, LookState.weekGoalMinutes - 15)
-                    }
-                    .wrapContentHeight(),
-            )
-            Text(
-                "+",
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        LookState.setWeekGoal(context, LookState.weekGoalMinutes + 15)
-                    }
-                    .wrapContentHeight(),
-            )
-        }
-        Button(
-            onClick = onExport,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.accent,
-                contentColor = palette.onAccent,
-            ),
-        ) {
-            ButtonLeadingIcon(Icons.Outlined.FileUpload)
-            Text("Export watch progress", fontWeight = FontWeight.Bold)
-        }
-        OutlinedButton(
-            onClick = onPickImport,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, palette.hairline),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
-        ) {
-            ButtonLeadingIcon(Icons.Outlined.FileDownload)
-            Text("Import watch progress", fontWeight = FontWeight.Bold)
-        }
-        Text(
-            "A newer save on this phone stays. This does not change MyAnimeList.",
-            color = palette.muted,
-            fontSize = 12.sp,
-        )
-        importNote?.let { note ->
-            Text(note, color = palette.text, style = KittyType.caption)
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                border = BorderStroke(1.dp, palette.hairline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+            ) {
+                ButtonLeadingIcon(Icons.Outlined.FileDownload)
+                Text("Import watch progress", style = KittyType.button)
+            }
+            importNote?.let { note ->
+                Text(
+                    note,
+                    color = palette.text,
+                    style = KittyType.caption,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }
+
+// Mirrors the clamp in LookState.setWeekGoal so the steppers dim at the ends.
+private const val WEEK_GOAL_MIN = 15
+private const val WEEK_GOAL_MAX = 600
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1719,17 +1742,16 @@ internal fun SettingsFeed(
                             importNote = importNote,
                         )
                     }
+                    // Hub "Clear cache" opens this page, so the card sits with the other controls,
+                    // above the About text rather than below it.
+                    item { ImageCacheCard() }
                     item {
                         SpaceCard {
-                            Text(
-                                "About AniFuse",
-                                color = palette.text,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            )
+                            Text("About AniFuse", color = palette.text, style = KittyType.cardTitle)
                             Text(
                                 "AniFuse — Discover. Stream. Enjoy.",
                                 color = palette.text,
-                                fontSize = 13.sp,
+                                style = KittyType.caption,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
@@ -1741,13 +1763,11 @@ internal fun SettingsFeed(
                                     "the laws where you are and for the terms of every site it queries. " +
                                     "Apache License 2.0.",
                                 color = palette.muted,
-                                style = MaterialTheme.typography.bodySmall,
-                                lineHeight = 18.sp,
+                                style = KittyType.caption,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
-                    item { ImageCacheCard() }
                     item {
                         Column(
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1885,7 +1905,7 @@ private fun SettingsHubBody(
         ),
         HubEntry(
             group = "Account",
-            icon = FluentuiSystemIconsArrowSync,
+            icon = Icons.Outlined.Sync,
             title = "Linked accounts",
             detail = aniListDetail,
             action = { onOpen("mal") },
@@ -1906,7 +1926,7 @@ private fun SettingsHubBody(
         ),
         HubEntry(
             group = "Extensions",
-            icon = FluentuiSystemIconsArrowSync,
+            icon = Icons.Outlined.NetworkCheck,
             title = "Optional API",
             detail = "Not used for playback · $apiEndpoint",
             action = { onOpen("anifuse") },
@@ -1944,11 +1964,11 @@ private fun SettingsHubBody(
             icon = Icons.Outlined.DeleteOutline,
             title = "Clear cache",
             detail = "Artwork and thumbnails · your list stays",
-            action = { onOpen("data") },
+            action = { onOpen("app") },
         ),
         HubEntry(
             group = "Data",
-            icon = FluentuiSystemIconsArrowSync,
+            icon = Icons.Outlined.Assessment,
             title = "Data report",
             detail = "Everything stored · export / restore",
             action = { onOpen("data") },
@@ -2111,8 +2131,8 @@ private fun SettingsHubBody(
                 Text(
                     text = "No settings match “$trimmed”.",
                     color = palette.muted,
-                    style = KittyType.caption,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    style = KittyType.bodySmall,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 )
             }
 
@@ -2278,33 +2298,66 @@ private fun ThemeModeChip(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(20.dp)
+    // Hairline card: 6dp radius, #292929 edge. The selected chip is a solid white pill fill.
+    val shape = RoundedCornerShape(KittyRadius.xs)
     Column(
         modifier = modifier
-            .then(
-                if (selected) {
-                    Modifier
-                        .clip(shape)
-                        .background(palette.accent)
-                        .border(0.6.dp, palette.accent.copy(alpha = 0.60f), shape)
-                } else {
-                    Modifier.kittyGlassRail(shape = shape, elevation = 6.dp)
-                },
-            )
-            .clickable(onClick = onClick)
-            .padding(15.dp),
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(if (selected) palette.accent else KittySurfaces.card)
+            .border(1.dp, if (selected) palette.accent else KittyMono.Line, shape)
+            .spacePress(onClick)
+            .semantics(mergeDescendants = true) {
+                role = androidx.compose.ui.semantics.Role.RadioButton
+                this.selected = selected
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(
             label,
             color = if (selected) palette.onAccent else palette.text,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            style = KittyType.bodySmall,
+            fontWeight = FontWeight.SemiBold,
         )
         Text(
             detail,
             color = if (selected) palette.onAccent.copy(alpha = 0.78f) else palette.muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 3.dp),
+            style = KittyType.caption,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/**
+ * 48dp stepper button for the weekly goal; announced as a button with a spoken label.
+ * At the end of the range it dims, stops springing and reads as disabled.
+ */
+@Composable
+private fun GoalStepButton(
+    symbol: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(KittyRadius.xs)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(shape)
+            .border(1.dp, KittyMono.Line, shape)
+            .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
+            .semantics {
+                contentDescription = description
+                role = androidx.compose.ui.semantics.Role.Button
+                if (!enabled) disabled()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            symbol,
+            color = if (enabled) LocalKittyPalette.current.text else KittyMono.Ash,
+            style = KittyType.heading,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -2699,25 +2752,10 @@ private fun PlayerSettingsCard() {
             ) {
                 listOf("sub" to "Sub", "dub" to "Dub").forEach { (value, label) ->
                     val selected = audio == value
-                    Text(
-                        label,
-                        color = if (selected) palette.page else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) palette.text else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (selected) palette.text else palette.hairline,
-                                RoundedCornerShape(999.dp),
-                            )
-                            .clickable {
-                                audio = value
-                                watchPrefs.edit().putString("audio", value).apply()
-                            }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                    PlayerOptionChip(label, selected) {
+                        audio = value
+                        watchPrefs.edit().putString("audio", value).apply()
+                    }
                 }
             }
         }
@@ -2733,21 +2771,7 @@ private fun PlayerSettingsCard() {
             ) {
                 listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { value ->
                     val selected = kotlin.math.abs(speed - value) < 0.01f
-                    Text(
-                        speedLabel(value),
-                        color = if (selected) palette.page else palette.text,
-                        style = KittyType.pill,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) palette.text else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (selected) palette.text else palette.hairline,
-                                RoundedCornerShape(999.dp),
-                            )
-                            .clickable { persistSpeed(value) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
+                    PlayerOptionChip(speedLabel(value), selected) { persistSpeed(value) }
                 }
             }
         }
@@ -2769,24 +2793,10 @@ private fun PlayerSettingsCard() {
             ) {
                 listOf(5, 10, 15, 30).forEach { value ->
                     val selected = seekStep == value
-                    Text(
-                        "${value}s",
-                        color = if (selected) palette.page else palette.text,
-                        style = KittyType.pill,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) palette.text else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (selected) palette.text else palette.hairline,
-                                RoundedCornerShape(999.dp),
-                            )
-                            .clickable {
-                                seekStep = value
-                                playerPrefs.edit().putInt("seek_step_seconds", value).apply()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
+                    PlayerOptionChip("${value}s", selected) {
+                        seekStep = value
+                        playerPrefs.edit().putInt("seek_step_seconds", value).apply()
+                    }
                 }
             }
         }
@@ -2813,24 +2823,10 @@ private fun PlayerSettingsCard() {
                     6_000_000 to "High",
                 ).forEach { (value, label) ->
                     val selected = quality == value
-                    Text(
-                        label,
-                        color = if (selected) palette.page else palette.text,
-                        style = KittyType.pill,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) palette.text else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (selected) palette.text else palette.hairline,
-                                RoundedCornerShape(999.dp),
-                            )
-                            .clickable {
-                                quality = value
-                                playerPrefs.edit().putInt("quality_ceiling", value).apply()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
+                    PlayerOptionChip(label, selected) {
+                        quality = value
+                        playerPrefs.edit().putInt("quality_ceiling", value).apply()
+                    }
                 }
             }
         }
@@ -2906,24 +2902,10 @@ private fun PlayerSettingsCard() {
             ) {
                 (0..3).forEach { level ->
                     val selected = boost == level
-                    Text(
-                        boostLabel(level),
-                        color = if (selected) palette.page else palette.text,
-                        style = KittyType.pill,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) palette.text else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (selected) palette.text else palette.hairline,
-                                RoundedCornerShape(999.dp),
-                            )
-                            .clickable {
-                                boost = level
-                                playerPrefs.edit().putInt("volume_boost", level).apply()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
+                    PlayerOptionChip(boostLabel(level), selected) {
+                        boost = level
+                        playerPrefs.edit().putInt("volume_boost", level).apply()
+                    }
                 }
             }
         }
@@ -2973,6 +2955,37 @@ private fun PlayerSettingsCard() {
     }
 }
 
+/**
+ * Option pill for the Player page: solid white when selected, hairline otherwise.
+ * 48dp tall, springs on press, announced as a radio button.
+ */
+@Composable
+private fun PlayerOptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(if (selected) palette.text else Color.Transparent)
+            .border(1.dp, if (selected) palette.text else palette.hairline, shape)
+            .spacePress(onClick)
+            .semantics {
+                role = androidx.compose.ui.semantics.Role.RadioButton
+                this.selected = selected
+            }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) palette.page else palette.text,
+            style = KittyType.pill,
+            maxLines = 1,
+        )
+    }
+}
+
 private fun qualityLabel(value: Int): String = when (value) {
     1_200_000 -> "Data saver"
     3_000_000 -> "Balanced"
@@ -2996,48 +3009,66 @@ private fun ImageCacheCard() {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    // Show what is stored before the user decides to clear it.
+    LaunchedEffect(Unit) {
+        val size = withContext(Dispatchers.IO) {
+            runCatchingCancellable { context.imageLoader.diskCache?.size ?: 0L }.getOrNull()
+        }
+        if (note == null && size != null) {
+            note = if (size > 0L) "${formatBytes(size)} on this phone" else "Cache is empty"
+        }
+    }
     SpaceCard {
-        Text(
-            "Image cache",
-            color = palette.text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-        )
+        Text("Image cache", color = palette.text, style = KittyType.cardTitle)
         Text(
             "Posters and backdrops stored on this phone. Clearing it frees space; images reload as you browse.",
             color = palette.muted,
-            style = MaterialTheme.typography.bodySmall,
+            style = KittyType.caption,
             modifier = Modifier.padding(top = 4.dp),
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!note.isNullOrBlank()) {
-                Text(
-                    note.orEmpty(),
-                    color = palette.muted,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            Text(
+                note.orEmpty(),
+                color = palette.muted,
+                style = KittyType.caption,
+                modifier = Modifier.weight(1f),
+            )
             OutlinedButton(
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 onClick = {
                     if (busy) return@OutlinedButton
                     busy = true
                     scope.launch {
+                        // Disk I/O can throw (storage revoked, file locked); never leave the button stuck.
                         val cleared = withContext(Dispatchers.IO) {
-                            val cache = context.imageLoader.diskCache ?: return@withContext 0L
-                            val size = cache.size
-                            cache.clear()
-                            size
+                            runCatchingCancellable {
+                                val cache = context.imageLoader.diskCache
+                                val size = cache?.size ?: 0L
+                                cache?.clear()
+                                size
+                            }
                         }
-                        note = if (cleared > 0L) "Cleared ${formatBytes(cleared)}" else "Cache is empty"
+                        // Drop decoded bitmaps too, or cleared art keeps showing until the process dies.
+                        context.imageLoader.memoryCache?.clear()
+                        note = cleared.fold(
+                            onSuccess = { if (it > 0L) "Cleared ${formatBytes(it)}" else "Cache is empty" },
+                            onFailure = { "Couldn't clear the cache. Try again." },
+                        )
                         busy = false
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                border = BorderStroke(1.dp, palette.hairline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
                 enabled = !busy,
-            ) { ButtonLeadingIcon(Icons.Outlined.DeleteSweep); Text(if (busy) "Clearing…" else "Clear cache") }
+            ) {
+                ButtonLeadingIcon(Icons.Outlined.DeleteSweep)
+                Text(if (busy) "Clearing…" else "Clear cache", style = KittyType.button)
+            }
         }
     }
 }
