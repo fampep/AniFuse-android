@@ -18,10 +18,9 @@ import java.util.concurrent.TimeUnit
  *
  * Search is a public GraphQL shows query and is matched on the AniList id.
  * Episode sources sit behind the site's aa-crypto lane. The phone seals the
- * episode query, opens the reply, and keeps a direct MP4 or HLS file. Iframe
- * embeds are skipped. Playback stays on this phone and sends the site Referer
- * the file host requires. The episode API states a resolution when it has one.
- * It does not ship a seek-thumbnail track or a subtitle list.
+ * episode query, opens the reply, then resolves the allanime-internal
+ * `/apivtwo/…clock` URLs to direct HLS/MP4 links over `/clock.json`. Playback
+ * stays on this phone and sends the site Referer the file host requires.
  */
 class MkissaServer(
     private val cache: ResolveCache? = null,
@@ -59,8 +58,9 @@ class MkissaServer(
         val show = findShow(anilistId, episode, mode, titleHint)
         sessionWarm.await()
         val opened = openEpisode(show, mode)
-        val source = mkissaDirectSource(opened, mode) ?: error(MISSING)
-        listOf(source)
+        val sources = resolveSources(opened, mode)
+        if (sources.isEmpty()) error(MISSING)
+        sources
     }
 
     private fun findShow(anilistId: Int, episode: Int, mode: String, titleHint: String?): ShowHit {
@@ -121,6 +121,77 @@ class MkissaServer(
         response.use { return HttpText(it.code, it.body?.string().orEmpty()) }
     }
 
+    /**
+     * Resolve the episode's allanime-internal source URLs to direct HLS/MP4
+     * links. Each `sourceUrl` is hex-obfuscated (`--…`) or a `/apivtwo/…clock`
+     * path; the latter answers with a JSON `links` list over `/clock.json`.
+     */
+    private suspend fun resolveSources(episode: JSONObject, mode: String): List<PlayableSource> {
+        val rows = episode.optJSONArray("sourceUrls") ?: return emptyList()
+        val out = ArrayList<PlayableSource>()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val decoded = MkissaCrypto.decodeSource(row.optString("sourceUrl"))
+            if (decoded.startsWith("/apivtwo/")) {
+                out += clockSources(decoded, mode)
+            }
+        }
+        return out
+    }
+
+    private suspend fun clockSources(path: String, mode: String): List<PlayableSource> {
+        val url = ALLANIME_ORIGIN + path.replace("/clock?", "/clock.json?")
+        val body = getNoReferer(url) ?: return emptyList()
+        val links = runCatching { JSONObject(body).optJSONArray("links") }.getOrNull() ?: return emptyList()
+        val out = ArrayList<PlayableSource>(links.length())
+        for (i in 0 until links.length()) {
+            val link = links.optJSONObject(i) ?: continue
+            val videoUrl = link.optString("link").trim()
+            if (!videoUrl.startsWith("http")) continue
+            val subtitles = mkissaSubtitles(link.optJSONArray("subtitles"))
+            val resolution = link.optString("resolutionStr").trim().takeIf { it.isNotBlank() }
+            val audio = if (mode == "dub") "DUB" else "SUB"
+            val audioLanguage = if (mode == "dub") "en" else "ja"
+            when {
+                link.optBoolean("hls", false) -> out += PlayableSource(
+                    url = videoUrl,
+                    headers = playbackHeaders(),
+                    label = resolution ?: "mkissa",
+                    hls = true,
+                    subtitles = subtitles,
+                    quality = resolution,
+                    audio = audio,
+                    audioLanguage = audioLanguage,
+                )
+                link.optBoolean("mp4", false) -> out += PlayableSource(
+                    url = videoUrl,
+                    headers = playbackHeaders(),
+                    label = resolution ?: "mkissa",
+                    subtitles = subtitles,
+                    quality = resolution,
+                    audio = audio,
+                    audioLanguage = audioLanguage,
+                )
+            }
+        }
+        return out.sortedByDescending { it.quality?.let(::resolutionValue) ?: 0 }
+    }
+
+    private fun getNoReferer(url: String): String? {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("User-Agent", USER_AGENT)
+            .get()
+            .build()
+        val response = runCatching { http.newCall(request).execute() }.getOrNull() ?: return null
+        response.use {
+            val text = it.body?.string().orEmpty()
+            if (it.code !in 200..299) return null
+            return text.takeIf { body -> body.isNotBlank() }
+        }
+    }
+
     private suspend fun session(): Session {
         val clock = now()
         session?.takeIf { clock < it.untilMs - 60_000L }?.let { return it }
@@ -132,7 +203,6 @@ class MkissaServer(
 
     private suspend fun bootstrap(epoch: Long): Session? {
         if (epoch < 0) return null
-        // Sealed boot token from the baked-in lane constants.
         val token = MkissaCrypto.bootToken(epoch, HOST, GROUP)
         return requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)
     }
@@ -199,6 +269,7 @@ class MkissaServer(
         private const val GROUP = "mkissa"
         private const val API_ORIGIN = "https://api.mkissa.net"
         private const val API = "$API_ORIGIN/api"
+        private const val ALLANIME_ORIGIN = "https://allanime.day"
         private val JSON_MEDIA = "application/json".toMediaType()
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -252,44 +323,27 @@ internal fun unwrapEpisode(payload: String, key: ByteArray): JSONObject? {
     return runCatching { JSONObject(plain).optJSONObject("episode") }.getOrNull()
 }
 
-internal fun mkissaDirectSource(episode: JSONObject, mode: String): PlayableSource? {
-    val rows = episode.optJSONArray("sourceUrls") ?: return null
-    var best: JSONObject? = null
-    var bestPriority = Double.NEGATIVE_INFINITY
+/** Build the `SubtitleTrack` list from a `/clock.json` link's `subtitles` rows. */
+internal fun mkissaSubtitles(rows: org.json.JSONArray?): List<SubtitleTrack> {
+    if (rows == null) return emptyList()
+    val out = ArrayList<SubtitleTrack>(rows.length())
     for (i in 0 until rows.length()) {
         val row = rows.optJSONObject(i) ?: continue
-        if (!mkissaDirectFile(row)) continue
-        val priority = row.optDouble("priority", 0.0)
-        if (best == null || priority > bestPriority) {
-            best = row
-            bestPriority = priority
-        }
+        val src = row.optString("src").trim()
+        if (!src.startsWith("http")) continue
+        val lang = row.optString("lang").trim().ifBlank { "und" }
+        val label = row.optString("label").trim()
+        out += SubtitleTrack(
+            url = src,
+            label = if (label.isNotBlank()) label else lang,
+            language = lang.substringBefore('-').lowercase(),
+        )
     }
-    val row = best ?: return null
-    val fields = BuiltInSourceMeta.mkissa(vidHeight(episode, mode), mode)
-    return PlayableSource(
-        url = row.optString("sourceUrl"),
-        headers = MkissaServer.playbackHeaders(),
-        label = fields.quality ?: "mkissa",
-        stripBytes = 0,
-        quality = fields.quality,
-        audio = fields.audio,
-        skip = site.anikitty.app.data.skip.skipTimesFromJson(row).takeUnless { it.isEmpty }
-            ?: site.anikitty.app.data.skip.skipTimesFromJson(episode),
-    )
+    return out.sortedBy { if (it.language == "en") 0 else 1 }
 }
 
-internal fun mkissaDirectFile(row: JSONObject): Boolean {
-    val url = row.optString("sourceUrl")
-    if (!url.startsWith("https://")) return false
-    if (row.optString("type").equals("iframe", ignoreCase = true)) return false
-    val ext = row.optString("fileExtenstion").lowercase()
-    val fallback = row.optString("fallBack").lowercase()
-    val namedFile = ext == "mp4" || ext == "m3u8" || ext == "m4v" || fallback == "mp4" || fallback == "m3u8"
-    val urlFile = url.contains(".m3u8", ignoreCase = true) || url.contains(".mp4", ignoreCase = true)
-    val player = row.optString("type").equals("player", ignoreCase = true)
-    return (player && (namedFile || urlFile)) || (!player && urlFile)
-}
+private fun resolutionValue(quality: String): Int =
+    Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE).find(quality)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
 private fun episodeStringFor(detail: JSONObject?, mode: String, episode: Int): String? {
     val rows = detail?.optJSONArray(mode) ?: return null
@@ -298,17 +352,6 @@ private fun episodeStringFor(detail: JSONObject?, mode: String, episode: Int): S
         if (rows.optString(i) == want) return want
     }
     return null
-}
-
-private fun vidHeight(episode: JSONObject, mode: String): Int? {
-    val info = episode.optJSONObject("episodeInfo") ?: return null
-    val key = when (mode) {
-        "dub" -> "vidInforsdub"
-        "raw" -> "vidInforsraw"
-        else -> "vidInforssub"
-    }
-    val height = info.optJSONObject(key)?.optInt("vidResolution", 0) ?: 0
-    return height.takeIf { it > 0 }
 }
 
 private fun audioMode(audio: String): String = when {
