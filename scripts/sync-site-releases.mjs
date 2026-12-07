@@ -66,9 +66,9 @@ async function main() {
   await chmod(apiDir, 0o755);
 
   const releases = await fetchJson(
-    `${FORGEJO_API}/repos/${REPO}/releases?limit=${LIMIT}&draft=false`,
+    `${FORGEJO_API}/repos/${REPO}/releases?per_page=${LIMIT}`,
   );
-  if (!Array.isArray(releases)) throw new Error("Forgejo releases payload is not an array");
+  if (!Array.isArray(releases)) throw new Error("releases payload is not an array");
 
   const mirrored = [];
   let newestNumberedSeen = false;
