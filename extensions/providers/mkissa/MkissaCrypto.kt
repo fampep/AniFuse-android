@@ -35,9 +35,18 @@ internal object MkissaCrypto {
         "aFA1PCbg7Dg=",
     )
 
-    fun epoch(nowMs: Long): Long {
+    /**
+     * Boot-token epochs to try, newest first.
+     *
+     * The week the site is in always opens. For the first day of a week the
+     * one before it still does, which covers a site that rotated late and a
+     * phone whose clock runs behind. Never ask for an older epoch than that.
+     */
+    fun epochCandidates(nowMs: Long): List<Long> {
         val week = nowMs / EPOCH_MS
-        return if (nowMs % EPOCH_MS < EPOCH_GRACE_MS) week - 1 else week
+        if (week < 0) return emptyList()
+        val inGrace = nowMs % EPOCH_MS < EPOCH_GRACE_MS
+        return if (inGrace && week > 0) listOf(week, week - 1) else listOf(week)
     }
 
     fun queryTimestamp(nowMs: Long): Long = nowMs / QUERY_BUCKET_MS * QUERY_BUCKET_MS
@@ -113,9 +122,12 @@ internal object MkissaCrypto {
     /**
      * mkissa hides allanime-internal source URLs behind a `--`/`#-`/`##`/`-#`/`#`
      * prefix plus hex whose bytes are XOR'd with one of five baked keys.
+     * A value that does not carry a prefix is already the URL.
      */
     fun decodeSource(raw: String): String {
         val match = SOURCE_RE.find(raw.trim()) ?: return raw
+        val hex = match.groupValues[2].let { if (it.length % 2 == 0) it else it.dropLast(1) }
+        if (hex.isEmpty()) return raw
         val mask = SOURCE_XOR_MASKS[when (match.groupValues[1]) {
             "--" -> 3
             "#-" -> 2
@@ -123,7 +135,6 @@ internal object MkissaCrypto {
             "-#" -> 4
             else -> 0
         }]
-        val hex = match.groupValues[2]
         val bytes = ByteArray(hex.length / 2) { i ->
             (hex.substring(i * 2, i * 2 + 2).toInt(16) xor mask).toByte()
         }

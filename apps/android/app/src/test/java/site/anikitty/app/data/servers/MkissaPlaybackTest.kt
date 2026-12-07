@@ -3,9 +3,11 @@
 
 package site.anikitty.app.data.servers
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +44,18 @@ class MkissaPlaybackTest {
     }
 
     @Test
+    fun epochCandidatesAskForTheCurrentWeekFirst() {
+        val weekStart = 2967L * MkissaCrypto.EPOCH_MS
+        val grace = MkissaCrypto.EPOCH_GRACE_MS
+        // First day of a week: the current epoch opens, the one before is still valid.
+        assertEquals(listOf(2967L, 2966L), MkissaCrypto.epochCandidates(weekStart + 60_000L))
+        assertEquals(listOf(2967L, 2966L), MkissaCrypto.epochCandidates(weekStart + grace - 1))
+        // Past the grace window the previous epoch is gone; stop asking for it.
+        assertEquals(listOf(2967L), MkissaCrypto.epochCandidates(weekStart + grace + 1))
+        assertEquals(listOf(2967L), MkissaCrypto.epochCandidates(weekStart + MkissaCrypto.EPOCH_MS - 1))
+    }
+
+    @Test
     fun searchKeepsTheShowThatListsTheEpisode() {
         val payload = """
             {"data":{"shows":{"edges":[
@@ -57,6 +71,34 @@ class MkissaPlaybackTest {
     }
 
     @Test
+    fun searchFallsBackToTheShowNameWhenTheRowHasNoAniListId() {
+        val payload = """
+            {"data":{"shows":{"edges":[
+              {"_id":"other","name":"Frieren Something Else","availableEpisodesDetail":{"sub":["2"]}},
+              {"_id":"frieren","name":"Sousou no Frieren","englishName":"Frieren: Beyond Journey's End",
+               "availableEpisodesDetail":{"sub":["1","2"]}}
+            ]}}}
+        """.trimIndent()
+        val hit = mkissaPickShow(
+            payload,
+            anilistId = 0,
+            episode = 2,
+            mode = "sub",
+            titleHint = "Frieren: Beyond Journey's End",
+        )
+        assertEquals("frieren", hit?.id)
+        assertEquals("2", hit?.episodeString)
+        // A name that matches no row is still a miss, not a guess.
+        assertNull(mkissaPickShow(payload, anilistId = 0, episode = 2, mode = "sub", titleHint = "Bleach"))
+    }
+
+    @Test
+    fun aReplyWithoutShowsAsksThePlainQuery() {
+        assertTrue(mkissaShowsMissing("""{"errors":[{"message":"Cannot query field name"}]}"""))
+        assertFalse(mkissaShowsMissing("""{"data":{"shows":{"edges":[]}}}"""))
+    }
+
+    @Test
     fun obfuscatedSourceUrlsDecode() {
         // `--` → key "s5feqxw21"; the hex is the XOR'd `/apivtwo/…clock` path.
         val mask = "s5feqxw21".fold(0) { acc, c -> acc xor c.code }
@@ -68,8 +110,99 @@ class MkissaPlaybackTest {
     }
 
     @Test
+    fun clockPathBecomesTheJsonEndpoint() {
+        assertEquals(
+            "https://allanime.day/apivtwo/abc/clock.json?id=1",
+            mkissaClockUrl("/apivtwo/abc/clock?id=1"),
+        )
+        assertEquals(
+            "https://allanime.day/apivtwo/abc/clock.json?id=1",
+            mkissaClockUrl("https://allanime.day/apivtwo/abc/clock.json?id=1"),
+        )
+        assertNotNull(mkissaClockPath("/apivtwo/abc/clock?id=1"))
+        // A plain file is not a clock path.
+        assertNull(mkissaClockPath("https://cdn.example/master.m3u8"))
+    }
+
+    @Test
+    fun clockLinksKeepHlsAndSubtitles() {
+        val body = """
+            {"links":[
+              {"link":"https://media/master.m3u8","hls":true,"resolutionStr":"1080p",
+               "subtitles":[
+                 {"lang":"ja-JP","src":"https://media/ja.vtt"},
+                 {"lang":"en-US","src":"https://media/en.vtt","label":"English"}
+               ]},
+              {"link":"https://media/720.mp4","mp4":true,"resolutionStr":"720p"},
+              {"link":"https://embed.example/player/1","hls":false,"mp4":false}
+            ]}
+        """.trimIndent()
+        val sources = mkissaClockLinks(body, "sub", BuiltInSourceMeta.mkissa(1080, "sub"))
+        assertEquals(2, sources.size)
+        val master = sources.first()
+        assertEquals("https://media/master.m3u8", master.url)
+        assertEquals("1080p", master.quality)
+        assertTrue(master.hls)
+        // Plain HLS: the MegaPlay PNG unwrap must stay off.
+        assertEquals(0, master.stripBytes)
+        assertEquals("en", master.subtitles.first().language)
+        assertEquals("English", master.subtitles.first().label)
+        assertEquals("SUB", master.audio)
+        assertEquals("ja", master.audioLanguage)
+        val mp4 = sources[1]
+        assertEquals("720p", mp4.quality)
+        assertFalse(mp4.hls)
+        assertEquals(0, mp4.stripBytes)
+    }
+
+    @Test
+    fun clockLinksFallBackToTheEpisodeHeight() {
+        val body = """{"links":[{"link":"https://media/master.m3u8","hls":true}]}"""
+        val sources = mkissaClockLinks(body, "dub", BuiltInSourceMeta.mkissa(720, "dub"))
+        assertEquals("720p", sources.single().quality)
+        assertEquals("DUB", sources.single().audio)
+        assertEquals("en", sources.single().audioLanguage)
+    }
+
+    @Test
+    fun aPlayerRowWithAPlainMp4IsKept() {
+        val row = JSONObject("""{"sourceUrl":"x","type":"player","fileExtenstion":"mp4"}""")
+        val source = mkissaDirectSource(
+            row,
+            "https://cdn.example/file.mp4",
+            "dub",
+            BuiltInSourceMeta.mkissa(1080, "dub"),
+        )
+        assertNotNull(source)
+        assertEquals("https://cdn.example/file.mp4", source!!.url)
+        assertFalse(source.hls)
+        assertEquals("1080p", source.quality)
+        assertEquals("en", source.audioLanguage)
+        assertEquals(0, source.stripBytes)
+
+        val iframe = JSONObject("""{"type":"iframe","sourceUrl":"https://embed.example/e/1"}""")
+        assertNull(mkissaDirectSource(iframe, "https://embed.example/e/1", "sub", SourceFields()))
+    }
+
+    @Test
+    fun liveKeysComeFromTheSitesOwnBootstrapCall() {
+        val keys = mkissaLiveKeys(
+            mapOf("X-AA-Boot" to "  token-123  ", "X-Build-Id" to "195", "Origin" to "https://mkissa.to"),
+            clock = 1_000L,
+        )
+        assertEquals("token-123", keys?.boot)
+        assertEquals("195", keys?.buildId)
+        assertEquals(1_000L + MkissaServer.LIVE_KEY_TTL_MS, keys?.untilMs)
+        // A request without the token is no help; the baked constants stay in charge.
+        assertNull(mkissaLiveKeys(mapOf("x-build-id" to "195"), 1_000L))
+        // A token without a build id keeps the shipped build id.
+        assertEquals(MkissaCrypto.BUILD_ID, mkissaLiveKeys(mapOf("x-aa-boot" to "t"), 0L)?.buildId)
+        assertNull(mkissaLiveKeys(null, 0L))
+    }
+
+    @Test
     fun clockSubtitlesKeepEnglishFirst() {
-        val rows = org.json.JSONArray(
+        val rows = JSONArray(
             """[
                 {"lang":"ja-JP","src":"https://media/sub/ja.vtt"},
                 {"lang":"en-US","src":"https://media/sub/en.vtt","label":"English"}
