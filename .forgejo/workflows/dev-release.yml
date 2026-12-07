@@ -178,6 +178,20 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --build-cache --stacktrace
 
+      - name: VirusTotal scan
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VIRUSTOTAL_API_KEY:-}" ]; then
+            echo "VIRUSTOTAL_API_KEY is not set — skipping the VirusTotal scan."
+            exit 0
+          fi
+          node scripts/virustotal-scan.mjs \
+            apps/android/app/build/outputs/apk/release/app-release.apk \
+            release-virustotal-url.txt
+          echo "VirusTotal results: $(cat release-virustotal-url.txt)"
+
       - name: Commit version
         id: commit
         env:
@@ -320,6 +334,9 @@ jobs:
               printf '\n'
             fi
           } > notes.md
+          if [ -f release-virustotal-url.txt ]; then
+            printf '\n\n## VirusTotal scan\n\n[View the scan results](%s)\n' "$(cat release-virustotal-url.txt)" >> notes.md
+          fi
 
       - name: Publish release
         if: steps.commit.outputs.pushed == 'true'
@@ -391,4 +408,5 @@ jobs:
         run: |
           set -euo pipefail
           # APKs + releases.json. The site itself deploys from anikitty-site.
+          export VIRUSTOTAL_URL="$(cat release-virustotal-url.txt 2>/dev/null || true)"
           node scripts/sync-site-releases.mjs

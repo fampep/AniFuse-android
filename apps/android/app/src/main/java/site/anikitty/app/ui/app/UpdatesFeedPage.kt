@@ -386,6 +386,7 @@ private fun UpdateOfferCard(
     onUninstall: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    val context = LocalContext.current
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
@@ -428,6 +429,14 @@ private fun UpdateOfferCard(
             color = palette.muted,
             fontSize = 12.sp,
         )
+        build.virustotalUrl?.let { vt ->
+            Text(
+                "Scanned on VirusTotal · view results",
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier.spacePress { openDownload(context, vt) },
+            )
+        }
         releaseHeadline(build.notes)?.let { line ->
             Text(
                 line,

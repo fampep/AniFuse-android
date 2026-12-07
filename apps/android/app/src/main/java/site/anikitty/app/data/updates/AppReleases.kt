@@ -49,6 +49,8 @@ data class PublishedBuild(
     val pullRequests: List<PullRequestChange>,
     /** Size of the APK asset in bytes, when the feed reports one. */
     val apkSizeBytes: Long? = null,
+    /** VirusTotal results permalink for this build, when the release scanned one. */
+    val virustotalUrl: String? = null,
 ) {
     val channel: BuildChannel
         get() = if (prerelease) BuildChannel.Dev else BuildChannel.Stable
@@ -246,6 +248,7 @@ fun parseReleases(array: JSONArray): List<PublishedBuild> {
             apkUrl = apk,
             pullRequests = parsePullRequests(notes),
             apkSizeBytes = assets.apkSize(apk),
+            virustotalUrl = item.optString("virustotal_url").takeIf { it.startsWith("https://") },
         )
     }
     return out

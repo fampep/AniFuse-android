@@ -123,6 +123,14 @@ async function main() {
     });
   }
 
+  // Attach this run's VirusTotal results link to the newest numbered release so
+  // the app's update feed can show it beside the install button.
+  const virustotalUrl = (process.env.VIRUSTOTAL_URL || "").trim();
+  if (virustotalUrl) {
+    const newest = mirrored.find((rel) => /^\d+\.\d+\.\d+/.test(rel.tag_name || ""));
+    if (newest) newest.virustotal_url = virustotalUrl;
+  }
+
   const out = join(apiDir, "releases.json");
   await writeFile(out, `${JSON.stringify(mirrored, null, 2)}\n`, "utf8");
   await chmod(out, 0o644);
