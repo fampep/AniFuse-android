@@ -89,7 +89,7 @@ class FlixUnwrapDataSource(
         if (path.endsWith(".m3u8") || path.contains(".m3u8")) {
             // The master playlist carries the auth token; remember it so the
             // child playlists (fetched without it) can still reach key.bin.
-            uri.queryParameter("token")?.takeIf { it.isNotBlank() }?.let { t ->
+            uri.getQueryParameter("token")?.takeIf { it.isNotBlank() }?.let { t ->
                 val current = flix.get()
                 if (current != null && current.token != t) flix.set(current.copy(token = t))
             }
@@ -99,7 +99,7 @@ class FlixUnwrapDataSource(
                 FlixCrypto.placeEncryptionKey(
                     FlixCrypto.preferAudio(clear, params.englishAudio),
                     baseUri = uri.toString(),
-                    token = params.token.ifBlank { uri.queryParameter("token").orEmpty() },
+                    token = params.token.ifBlank { uri.getQueryParameter("token").orEmpty() },
                 )
             } else {
                 clear

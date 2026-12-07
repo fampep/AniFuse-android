@@ -28,6 +28,8 @@ const FORGEJO_API = (
 ).replace(/\/$/, "");
 const REPO = process.env.FORGEJO_REPO || "fampep/anifuse-releases";
 const TOKEN = process.env.FORGEJO_TOKEN || "";
+const BUILD_REPO = process.env.BUILD_REPO || "fampep/AniFuse-android";
+const GH_TOKEN = process.env.GH_TOKEN || TOKEN;
 const LIMIT = Number(process.env.RELEASE_LIMIT || 40);
 const buildsDir = join(SITE_ROOT, "builds");
 const apiDir = join(SITE_ROOT, "api");
@@ -38,8 +40,8 @@ function authHeaders() {
   return headers;
 }
 
-async function fetchJson(url) {
-  const res = await fetch(url, { headers: authHeaders() });
+async function fetchJson(url, extra = {}) {
+  const res = await fetch(url, { headers: { ...authHeaders(), ...extra } });
   if (!res.ok) throw new Error(`${url} -> ${res.status}`);
   return res.json();
 }
@@ -56,6 +58,42 @@ async function download(url, dest) {
 
 function siteApkUrl(name) {
   return `${PUBLIC_BASE}/builds/${encodeURIComponent(name)}`;
+}
+
+/**
+ * Latest CI run for the private source repo, so the site can show "building…"
+ * or "built just now" without waiting for the release to be mirrored.
+ */
+async function writeBuildStatus() {
+  if (!GH_TOKEN) {
+    process.stdout.write("build-status: skipped (no GH_TOKEN)\n");
+    return;
+  }
+  const out = join(apiDir, "build-status.json");
+  const runs = await fetchJson(
+    `${FORGEJO_API}/repos/${BUILD_REPO}/actions/runs?per_page=1`,
+    {
+      Authorization: `Bearer ${GH_TOKEN}`,
+    },
+  );
+  const run = Array.isArray(runs.workflow_runs) ? runs.workflow_runs[0] : null;
+  const status = run
+    ? {
+        status: run.status || null,
+        conclusion: run.conclusion || null,
+        head_sha: run.head_sha || null,
+        head_branch: run.head_branch || null,
+        run_number: run.run_number || null,
+        event: run.event || null,
+        display_title: run.display_title || run.name || null,
+        created_at: run.created_at || null,
+        updated_at: run.updated_at || null,
+        html_url: run.html_url || null,
+      }
+    : { status: "unknown" };
+  await writeFile(out, `${JSON.stringify(status, null, 2)}\n`, "utf8");
+  await chmod(out, 0o644);
+  process.stdout.write(`wrote ${out} (${status.status})\n`);
 }
 
 async function main() {
@@ -162,8 +200,8 @@ async function main() {
     }
   }
 
-  // The site lives in its own repo (anifuse/anikitty-site) and deploys from
-  // there. This script only mirrors APKs and the release feed.
+  // CI build status for the site header (near-real-time "building / built").
+  await writeBuildStatus();
 }
 
 main().catch((err) => {
