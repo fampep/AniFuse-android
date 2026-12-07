@@ -124,8 +124,16 @@ async function main() {
   }
 
   // Attach this run's VirusTotal results link to the newest numbered release so
-  // the app's update feed can show it beside the install button.
-  const virustotalUrl = (process.env.VIRUSTOTAL_URL || "").trim();
+  // the app's update feed can show it beside the install button. When the URL is
+  // not passed explicitly, fall back to the scan link already in the release body.
+  let virustotalUrl = (process.env.VIRUSTOTAL_URL || "").trim();
+  if (!virustotalUrl) {
+    const newest = mirrored.find((rel) => /^\d+\.\d+\.\d+/.test(rel.tag_name || ""));
+    if (newest) {
+      const match = (newest.body || "").match(/https:\/\/www\.virustotal\.com\/gui\/file\/[a-f0-9]+\/detection/i);
+      virustotalUrl = match ? match[0] : "";
+    }
+  }
   if (virustotalUrl) {
     const newest = mirrored.find((rel) => /^\d+\.\d+\.\d+/.test(rel.tag_name || ""));
     if (newest) newest.virustotal_url = virustotalUrl;
