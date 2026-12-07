@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.data.account.EpisodeRatingSummary
 
 /**
  * Compact number grid for long shows (the ani.pm grid view). The title page
@@ -51,6 +52,8 @@ fun EpisodeNumberGrid(
     modifier: Modifier = Modifier,
     subEpisodes: Set<Int> = emptySet(),
     dubEpisodes: Set<Int> = emptySet(),
+    /** Community rating per episode, so the grid matches the list/rows views. */
+    communityRatings: Map<Int, EpisodeRatingSummary> = emptyMap(),
 ) {
     val palette = LocalKittyPalette.current
     val pill = RoundedCornerShape(999.dp)
@@ -74,6 +77,7 @@ fun EpisodeNumberGrid(
                         slide.number != current
                     val filler = slide.marker == "FILLER"
                     val dub = slide.number in dubEpisodes
+                    val rating = communityRatings[slide.number]?.takeIf { it.count > 0 }
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -93,6 +97,7 @@ fun EpisodeNumberGrid(
                                     if (watched) append(", watched")
                                     if (filler) append(", filler")
                                     if (dub) append(", dub")
+                                    rating?.let { append(", rated ${it.average} out of 5 by ${it.count}") }
                                 }
                             },
                         verticalAlignment = Alignment.CenterVertically,
@@ -122,6 +127,15 @@ fun EpisodeNumberGrid(
                             Text(
                                 "D",
                                 color = if (selected) KittyMono.Ash else palette.faint,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                        if (rating != null) {
+                            Text(
+                                "★",
+                                color = if (selected) KittyMono.Black else KittyGreen,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 4.dp),
