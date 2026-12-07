@@ -77,6 +77,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import site.anikitty.app.ui.components.ExtensionIcon
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
@@ -218,6 +222,12 @@ internal fun rememberExtensionDragState(
 /** What the page really knows about a source. Never a per-title guess. */
 internal enum class ExtensionHealth { Healthy, Unreachable, Off }
 
+/** Totals for the Extensions header and summary card. */
+internal data class ExtensionCounts(val total: Int, val healthy: Int, val unreachable: Int, val off: Int)
+
+/** Above this many rows the Extensions page shows a search field. */
+internal const val EXT_SEARCH_MIN = 6
+
 /**
  * One numbered, draggable extension card (extensions.jpg concept): grey
  * priority number, thumbnail, name, a status line from real provider health,
@@ -240,6 +250,7 @@ internal fun ExtensionOrderRow(
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     onUninstall: (() -> Unit)?,
+    onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val reduced = prefersReducedMotion()
@@ -264,6 +275,7 @@ internal fun ExtensionOrderRow(
     val actions = buildList {
         if (onMoveUp != null) add(CustomAccessibilityAction("Move up") { onMoveUp(); true })
         if (onMoveDown != null) add(CustomAccessibilityAction("Move down") { onMoveDown(); true })
+        if (onRetry != null) add(CustomAccessibilityAction("Check again") { onRetry(); true })
         if (onUninstall != null) add(CustomAccessibilityAction("Uninstall") { onUninstall(); true })
     }
     // Outer box is the slot. While lifted it shows the dashed drop marker.
@@ -363,19 +375,32 @@ internal fun ExtensionOrderRow(
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
-                    if (onUninstall != null) {
-                        IconTextAction(
-                            Icons.Outlined.Delete,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .spacePress(onUninstall),
-                            tint = KittyMono.Ash,
-                        ) {
-                            Text(
-                                "Uninstall",
-                                color = KittyMono.Ash,
-                                fontSize = 12.sp
-                            )
+                    if (onRetry != null || onUninstall != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            // Unreachable sources sit out the race for a while; this clears
+                            // the marks so the next lookup tries them again.
+                            if (onRetry != null) {
+                                IconTextAction(
+                                    Icons.Outlined.Refresh,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .spacePress(onRetry),
+                                    tint = KittyMono.White,
+                                ) {
+                                    Text("Check again", color = KittyMono.White, style = KittyType.pill)
+                                }
+                            }
+                            if (onUninstall != null) {
+                                IconTextAction(
+                                    Icons.Outlined.Delete,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .spacePress(onUninstall),
+                                    tint = KittyMono.Ash,
+                                ) {
+                                    Text("Uninstall", color = KittyMono.Ash, style = KittyType.pill)
+                                }
+                            }
                         }
                     }
                 }
@@ -418,6 +443,73 @@ internal fun ExtensionFallbackRow(name: String, iconUrl: String?, modifier: Modi
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
+        }
+    }
+}
+
+/**
+ * extensions.jpg stat strip: three counts in one hairline card, split by #292929 rules.
+ * Every number comes from the rows below it; nothing is estimated.
+ */
+@Composable
+internal fun ExtensionSummaryCard(
+    total: Int,
+    healthy: Int,
+    unreachable: Int,
+    off: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .clip(shape)
+            .background(KittySurfaces.card)
+            .border(1.dp, KittyMono.Line, shape)
+            .height(IntrinsicSize.Min)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append("$total sources, $healthy healthy")
+                    if (unreachable > 0) append(", $unreachable unreachable")
+                    if (off > 0) append(", $off off")
+                }
+            }
+            .padding(vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The third slot shows whichever problem the user can act on: unreachable first, then off.
+        val third = when {
+            unreachable > 0 -> unreachable to "Unreachable"
+            else -> off to "Off"
+        }
+        listOf(total to "Sources", healthy to "Healthy", third).forEachIndexed { i, (value, label) ->
+            if (i > 0) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .width(1.dp)
+                        .background(KittyMono.Line),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (label == "Healthy" && value > 0) {
+                        StatusDot(filled = true)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(value.toString(), color = KittyMono.White, style = KittyType.heading)
+                }
+                Text(
+                    label,
+                    color = KittyMono.Silver,
+                    style = KittyType.caption,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 }

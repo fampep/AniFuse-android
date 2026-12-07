@@ -833,6 +833,29 @@ internal fun SettingsFeed(
     var dragIds by remember { mutableStateOf<List<String>?>(null) }
     val shownIds = dragIds ?: baseIds
     LaunchedEffect(baseIds) { if (dragIds == baseIds) dragIds = null }
+    // Extensions page: one health rule for the rows, the summary card and the subtitle.
+    fun extHealth(id: String, name: String): ExtensionHealth = when {
+        !catalog.extensions.isEnabled(id) -> ExtensionHealth.Off
+        id.lowercase() in coldKeys || name.trim().lowercase() in coldKeys -> ExtensionHealth.Unreachable
+        else -> ExtensionHealth.Healthy
+    }
+    val extCounts = remember(shownIds, rowById, coldKeys, disabledExtIds) {
+        val states = shownIds.mapNotNull { id -> rowById[id]?.let { extHealth(id, it.name) } }
+        ExtensionCounts(
+            total = states.size,
+            healthy = states.count { it == ExtensionHealth.Healthy },
+            unreachable = states.count { it == ExtensionHealth.Unreachable },
+            off = states.count { it == ExtensionHealth.Off },
+        )
+    }
+    var extQuery by rememberSaveable { mutableStateOf("") }
+    val extNeedle = extQuery.trim()
+    val extFiltering = extNeedle.isNotEmpty()
+    val visibleExtIds = if (!extFiltering) {
+        shownIds
+    } else {
+        shownIds.filter { id -> rowById[id]?.name?.contains(extNeedle, ignoreCase = true) == true }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1506,24 +1529,51 @@ internal fun SettingsFeed(
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
-                            Text(
-                                "Extensions",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 26.sp,
-                                lineHeight = 32.sp,
-                                letterSpacing = (-0.4).sp,
-                                modifier = Modifier.padding(start = 2.dp, top = 8.dp),
+                            Column(Modifier.padding(start = 2.dp, top = 4.dp)) {
+                                Text("Extensions", color = Color.White, style = KittyType.title)
+                                Text(
+                                    buildString {
+                                        append("${extCounts.total} sources · ${extCounts.healthy} healthy")
+                                        if (extCounts.unreachable > 0) append(" · ${extCounts.unreachable} unreachable")
+                                    },
+                                    color = KittyMono.Silver,
+                                    style = KittyType.caption,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (shownIds.isNotEmpty()) {
+                        item(key = "ext-summary") {
+                            ExtensionSummaryCard(
+                                total = extCounts.total,
+                                healthy = extCounts.healthy,
+                                unreachable = extCounts.unreachable,
+                                off = extCounts.off,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
+                    }
+                    if (shownIds.size > EXT_SEARCH_MIN) {
+                        item(key = "ext-search") {
+                            LibraryFilterField(
+                                query = extQuery,
+                                onQuery = { extQuery = it },
+                                placeholder = "Search extensions",
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
                     }
                     item(key = "ext-intro") {
                         Text(
-                            "Drag to set lookup order. Top is checked first.",
+                            if (extFiltering) {
+                                "Clear the search to drag and reorder."
+                            } else {
+                                "Drag to set lookup order. Top is checked first."
+                            },
                             color = KittyMono.Silver,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            modifier = Modifier.padding(horizontal = 18.dp),
+                            style = KittyType.bodySmall,
+                            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp),
                         )
                     }
                     if (extensionStatus != null) {
@@ -1542,12 +1592,23 @@ internal fun SettingsFeed(
                             )
                         }
                     }
-                    itemsIndexed(shownIds, key = { _, id -> extensionRowKey(id) }) { index, id ->
-                        val server = rowById[id] ?: return@itemsIndexed
+                    if (extFiltering && visibleExtIds.isEmpty()) {
+                        item(key = "ext-no-match") {
+                            Text(
+                                "No extensions match “${extQuery.trim()}”.",
+                                color = palette.muted,
+                                style = KittyType.bodySmall,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                    lazyItems(visibleExtIds, key = { id -> extensionRowKey(id) }) { id ->
+                        // Position and moves always use the full order, even while filtered.
+                        val index = shownIds.indexOf(id)
+                        val server = rowById[id] ?: return@lazyItems
                         val manifest = installedExt.firstOrNull { it.id == id }
                         val isBundled = id in catalog.bundledSiteIds
-                        val isEnabled = catalog.extensions.isEnabled(id)
-                        val cold = id.lowercase() in coldKeys || server.name.trim().lowercase() in coldKeys
+                        val health = extHealth(id, server.name)
                         fun moveTo(target: Int) {
                             catalog.setSourceOrder(
                                 site.anikitty.app.data.extensions.moveSource(shownIds, index, target),
@@ -1566,13 +1627,19 @@ internal fun SettingsFeed(
                             version = manifest?.version,
                             position = index + 1,
                             count = shownIds.size,
-                            health = when {
-                                !isEnabled -> ExtensionHealth.Off
-                                cold -> ExtensionHealth.Unreachable
-                                else -> ExtensionHealth.Healthy
-                            },
+                            health = health,
                             drag = extDrag,
-                            dragEnabled = shownIds.size > 1,
+                            // A filtered list has gaps, so dragging would reorder against hidden rows.
+                            dragEnabled = shownIds.size > 1 && !extFiltering,
+                            onRetry = if (health == ExtensionHealth.Unreachable) {
+                                {
+                                    catalog.reviveProviderHealth(id, server.name)
+                                    healthTick++
+                                    extensionStatus = "${server.name} will be tried again on the next lookup"
+                                }
+                            } else {
+                                null
+                            },
                             onToggle = { enabled ->
                                 catalog.extensions.setEnabled(id, enabled)
                                 extensionStatus = if (enabled) {
