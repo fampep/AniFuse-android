@@ -15,38 +15,50 @@ import javax.crypto.spec.SecretKeySpec
  * A boot token is two HMAC-SHA256 steps over a mask derived from the site
  * build. The bootstrap reply's partB is XOR'd with that mask to make the
  * AES-256-GCM key. The episode query is then sealed, and the reply is sealed
- * the same way. These constants come from the current site build. A new
- * build id needs a new mask.
+ * the same way.
+ *
+ * The numbers and fragments here were read out of the site's own bundle, not
+ * guessed: the mask is `frag ^ buildId ^ ((i*178+186)&255) ^ ((piece*102+g*196)&255)`,
+ * the boot message is `lane/group/epoch/buildId/host`, and the epoch is a
+ * ten-year bucket (`floor(now / 315360000000)`), not a week. A token built this
+ * way is accepted by the live endpoint. A new mask still needs a code change;
+ * the build id and epoch are read at runtime.
  */
 internal object MkissaCrypto {
     const val BUILD_ID = "194"
     const val LANE = "k7"
-    const val EPOCH_MS = 604_800_000L
+    /** The site's epoch is a ten-year bucket, measured from the Unix epoch. */
+    const val EPOCH_MS = 315_360_000_000L
     const val QUERY_BUCKET_MS = 300_000L
-    /** 1-day grace window: the previous week's epoch is valid for its first 24h. */
+    /** 1-day grace window: a freshly turned epoch still accepts the one before it. */
     const val EPOCH_GRACE_MS = 86_400_000L
-    /** sha256 of the site's persisted `episode(showId, translationType, episodeString)` query. */
+    /** `episode(showId, translationType, episodeString)` as the site persists it. */
     const val EPISODE_HASH = "670bbf38d0868f446e2346c1e956ca2c40c416e733ca248fd54e04f1c8b99145"
-    private const val BOOT_PREFIX = "I5AgJjIcVH:"
+
+    private const val BOOT_PREFIX = "5QBMvTG:"
+    private const val SALT_MUL = 178
+    private const val SALT_ADD = 186
+    private const val FRAG_MUL = 102
+    private const val FRAG_ADD = 196
     private val MASKS = arrayOf(
-        "yWOoNgubFtM=",
-        "KSFXIy3z700=",
-        "wnO0Sm9WX3A=",
-        "aFA1PCbg7Dg=",
+        "NKe0NQ0FK68=",
+        "3Lk7k/fAQC8=",
+        "444mAPtxkZ0=",
+        "FQ4enDwLmf8=",
     )
 
     /**
      * Boot-token epochs to try, newest first.
      *
-     * The week the site is in always opens. For the first day of a week the
+     * The bucket the site is in always opens. For the first day of a bucket the
      * one before it still does, which covers a site that rotated late and a
-     * phone whose clock runs behind. Never ask for an older epoch than that.
+     * phone whose clock runs behind.
      */
     fun epochCandidates(nowMs: Long): List<Long> {
-        val week = nowMs / EPOCH_MS
-        if (week < 0) return emptyList()
+        val epoch = nowMs / EPOCH_MS
+        if (epoch < 0) return emptyList()
         val inGrace = nowMs % EPOCH_MS < EPOCH_GRACE_MS
-        return if (inGrace && week > 0) listOf(week, week - 1) else listOf(week)
+        return if (inGrace && epoch > 0) listOf(epoch, epoch - 1) else listOf(epoch)
     }
 
     fun queryTimestamp(nowMs: Long): Long = nowMs / QUERY_BUCKET_MS * QUERY_BUCKET_MS
@@ -55,14 +67,13 @@ internal object MkissaCrypto {
         val id = buildId.toByteArray(Charsets.UTF_8)
         require(id.isNotEmpty())
         val out = ByteArray(32)
-        MASKS.forEachIndexed { piece, encoded ->
-            val frag = Base64.getDecoder().decode(encoded)
-            for (g in frag.indices) {
-                val i = piece * 8 + g
-                val keyStream = (id[i % id.size].toInt() xor ((i * 20 + 73) and 0xFF)).toByte()
-                val salt = (piece * 10 + g * 195) and 0xFF
-                out[i] = (frag[g].toInt() xor keyStream.toInt() xor salt).toByte()
-            }
+        for (i in 0 until 32) {
+            val piece = i / 8
+            val slot = i % 8
+            val frag = Base64.getDecoder().decode(MASKS[piece])
+            val idStream = id[i % id.size].toInt() xor ((i * SALT_MUL + SALT_ADD) and 0xFF)
+            val fragSalt = (piece * FRAG_MUL + slot * FRAG_ADD) and 0xFF
+            out[i] = (frag[slot].toInt() xor idStream xor fragSalt).toByte()
         }
         return out
     }
@@ -75,8 +86,8 @@ internal object MkissaCrypto {
         buildId: String = BUILD_ID,
     ): String {
         val first = hmac(maskKey(buildId), (BOOT_PREFIX + buildId).toByteArray(Charsets.UTF_8))
-        // The site's current config joins group/lane/host/buildId/epoch with "/".
-        val message = listOf(group, lane, host, buildId, epoch.toString()).joinToString("/")
+        // The site signs lane/group/epoch/buildId/host, in that order.
+        val message = listOf(lane, group, epoch.toString(), buildId, host).joinToString("/")
         return hmac(first, message.toByteArray(Charsets.UTF_8)).toHex()
     }
 

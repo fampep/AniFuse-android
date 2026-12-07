@@ -17,16 +17,17 @@ class MkissaPlaybackTest {
     fun maskAndBootTokenMatchTheSiteBuild() {
         val mask = MkissaCrypto.maskKey()
         assertEquals(
-            "b1c46bcba7cd746afe20ef61335e2656660daeeba269c1386eb5f40f4cb4ccc7",
+            "bf361698a6d16452c45e4275a207fcf4cca67dd1b1b4ca397cdd5e5375ddf400",
             mask.joinToString("") { "%02x".format(it) },
         )
+        // This token was accepted by the live bootstrap endpoint (HTTP 200).
         assertEquals(
-            "2e11bf7b1dde550ca353a5ac7949db2a2c66083585639c10201170e857b82ef2",
-            MkissaCrypto.bootToken(epoch = 2967, host = "mkissa.to", group = "mkissa"),
+            "f823b5b8dd263c3fa0a5b0cde60925668683f2917e656bea9640936be3bfc64d",
+            MkissaCrypto.bootToken(epoch = 5, host = "mkissa.to", group = "mkissa"),
         )
-        val aes = MkissaCrypto.aesKey("lLyW/c50y4ilsVMvZK2R1Bx31EDqEgg9Mhb45hjSG8c=")
+        val aes = MkissaCrypto.aesKey("tCO14XTwhSwG93k8au4o0PSIKUCJNsDi71EcMRoce3w=")
         assertEquals(
-            "2578fd3669b9bfe25b91bc4e57f3b7827a7a7aab487bc9055ca30ce95466d700",
+            "0b15a379d221e17ec2a93b49c8e9d424382e549138820adb938c42626fc18f7c",
             aes.joinToString("") { "%02x".format(it) },
         )
     }
@@ -44,15 +45,15 @@ class MkissaPlaybackTest {
     }
 
     @Test
-    fun epochCandidatesAskForTheCurrentWeekFirst() {
-        val weekStart = 2967L * MkissaCrypto.EPOCH_MS
+    fun epochCandidatesAskForTheCurrentBucketFirst() {
+        val bucketStart = 5L * MkissaCrypto.EPOCH_MS
         val grace = MkissaCrypto.EPOCH_GRACE_MS
-        // First day of a week: the current epoch opens, the one before is still valid.
-        assertEquals(listOf(2967L, 2966L), MkissaCrypto.epochCandidates(weekStart + 60_000L))
-        assertEquals(listOf(2967L, 2966L), MkissaCrypto.epochCandidates(weekStart + grace - 1))
+        // First day of a bucket: the current epoch opens, the one before is still valid.
+        assertEquals(listOf(5L, 4L), MkissaCrypto.epochCandidates(bucketStart + 60_000L))
+        assertEquals(listOf(5L, 4L), MkissaCrypto.epochCandidates(bucketStart + grace - 1))
         // Past the grace window the previous epoch is gone; stop asking for it.
-        assertEquals(listOf(2967L), MkissaCrypto.epochCandidates(weekStart + grace + 1))
-        assertEquals(listOf(2967L), MkissaCrypto.epochCandidates(weekStart + MkissaCrypto.EPOCH_MS - 1))
+        assertEquals(listOf(5L), MkissaCrypto.epochCandidates(bucketStart + grace + 1))
+        assertEquals(listOf(5L), MkissaCrypto.epochCandidates(bucketStart + MkissaCrypto.EPOCH_MS - 1))
     }
 
     @Test
