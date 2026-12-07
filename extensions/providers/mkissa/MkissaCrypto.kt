@@ -110,6 +110,26 @@ internal object MkissaCrypto {
 
     fun sha256Hex(text: String): String = sha256(text).toHex()
 
+    /**
+     * mkissa hides allanime-internal source URLs behind a `--`/`#-`/`##`/`-#`/`#`
+     * prefix plus hex whose bytes are XOR'd with one of five baked keys.
+     */
+    fun decodeSource(raw: String): String {
+        val match = SOURCE_RE.find(raw.trim()) ?: return raw
+        val mask = SOURCE_XOR_MASKS[when (match.groupValues[1]) {
+            "--" -> 3
+            "#-" -> 2
+            "##" -> 1
+            "-#" -> 4
+            else -> 0
+        }]
+        val hex = match.groupValues[2]
+        val bytes = ByteArray(hex.length / 2) { i ->
+            (hex.substring(i * 2, i * 2 + 2).toInt(16) xor mask).toByte()
+        }
+        return bytes.toString(Charsets.UTF_8)
+    }
+
     fun payload(
         queryHash: String,
         epoch: Long,
@@ -128,4 +148,13 @@ internal object MkissaCrypto {
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+    private val SOURCE_RE = Regex("""^(--|#-|##|-#|#)([0-9a-f]+)$""", RegexOption.IGNORE_CASE)
+    private val SOURCE_XOR_MASKS = arrayOf(
+        "allanimenews",
+        "1234567890123456789",
+        "1234567890123456789012345",
+        "s5feqxw21",
+        "feqx1",
+    ).map { key -> key.fold(0) { acc, c -> acc xor c.code } }
 }

@@ -57,35 +57,28 @@ class MkissaPlaybackTest {
     }
 
     @Test
-    fun directFileWinsOverIframesAndUsesTheStatedHeight() {
-        val episode = JSONObject(
-            """
-            {
-              "sourceUrls": [
-                {"sourceUrl":"https://ok.ru/videoembed/1","priority":3.5,"sourceName":"Ok","type":"iframe"},
-                {"sourceUrl":"https://mp4upload.com/embed-abc.html","priority":4,"type":"iframe","fileExtenstion":"mp4"},
-                {"sourceUrl":"https://cdn.example/show/sub/1?Authorization=abc","priority":6,"sourceName":"Yt-mp4","type":"player","fallBack":"mp4","fileExtenstion":"mp4"},
-                {"sourceUrl":"https://cdn.example/low.mp4","priority":1,"type":"player","fileExtenstion":"mp4"}
-              ],
-              "episodeInfo": {"vidInforssub":{"vidResolution":1080},"vidInforsdub":{"vidResolution":720}}
-            }
-            """.trimIndent(),
-        )
-        val source = mkissaDirectSource(episode, "sub")
-        assertEquals("https://cdn.example/show/sub/1?Authorization=abc", source?.url)
-        assertEquals("1080p", source?.quality)
-        assertEquals("SUB", source?.audio)
-        assertEquals("1080p", source?.label)
-        assertEquals(0, source?.stripBytes)
-        assertEquals("https://mkissa.to/", source?.headers?.get("Referer"))
-        assertTrue(source?.subtitles?.isEmpty() == true)
-        assertNull(source?.thumbnails)
-        assertFalse(MkissaServer.MISSING.contains("404"))
-        assertFalse(MkissaServer.BLOCKED.contains("403"))
+    fun obfuscatedSourceUrlsDecode() {
+        // `--` → key "s5feqxw21"; the hex is the XOR'd `/apivtwo/…clock` path.
+        val mask = "s5feqxw21".fold(0) { acc, c -> acc xor c.code }
+        val plain = "/apivtwo/abc/clock?id=1"
+        val hex = plain.toByteArray(Charsets.UTF_8).joinToString("") { b -> "%02x".format(b.toInt() xor mask) }
+        assertEquals(plain, MkissaCrypto.decodeSource("--$hex"))
+        // Non-obfuscated URLs pass through untouched.
+        assertEquals("/apivtwo/xyz/clock?id=2", MkissaCrypto.decodeSource("/apivtwo/xyz/clock?id=2"))
+    }
 
-        val dub = mkissaDirectSource(episode, "dub")
-        assertEquals("720p", dub?.quality)
-        assertEquals("DUB", dub?.audio)
+    @Test
+    fun clockSubtitlesKeepEnglishFirst() {
+        val rows = org.json.JSONArray(
+            """[
+                {"lang":"ja-JP","src":"https://media/sub/ja.vtt"},
+                {"lang":"en-US","src":"https://media/sub/en.vtt","label":"English"}
+            ]""",
+        )
+        val subs = mkissaSubtitles(rows)
+        assertEquals("en", subs.first().language)
+        assertEquals("English", subs.first().label)
+        assertEquals("ja", subs[1].language)
     }
 
     @Test
