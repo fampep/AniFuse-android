@@ -341,17 +341,23 @@ private fun UpNextCard(
                 Text("$minutes min", color = KittyMono.Ash, fontSize = 12.sp)
             }
         }
-        CountdownRing(secondsLeft = if (busy) 0 else secondsLeft, totalSeconds = totalSeconds)
+        CountdownRing(secondsLeft = if (busy) 0 else secondsLeft, totalSeconds = totalSeconds, busy = busy)
     }
 }
 
 @Composable
-private fun CountdownRing(secondsLeft: Int, totalSeconds: Int) {
+private fun CountdownRing(secondsLeft: Int, totalSeconds: Int, busy: Boolean) {
     val fraction = endCountdownFraction(secondsLeft, totalSeconds)
     Box(
         Modifier
             .size(48.dp)
-            .semantics { contentDescription = "Starts in $secondsLeft seconds" },
+            .semantics {
+                contentDescription = when {
+                    busy -> "Loading next episode"
+                    secondsLeft > 0 -> "Starts in $secondsLeft seconds"
+                    else -> "Next episode ready"
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {

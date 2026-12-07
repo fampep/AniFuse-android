@@ -226,7 +226,7 @@ internal fun PlayerSpeedPage(
     listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Fill",
-        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Zoom",
+        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch",
     ).forEach { (mode, label) ->
         PlayerMenuRow(
             label = label,
@@ -410,14 +410,15 @@ internal fun PlayerAudioPage(
     if (showOutput) {
         PlayerMenuSectionLabel("Output")
         val volumePct = (mediaVolume * 100) / mediaVolumeMax.coerceAtLeast(1)
-        val buckets = listOf(0, 25, 50, 75, 100)
+        val presets = listOf(0, 25, 50, 75, 100)
+        // Add the live percentage so the selected chip matches what is audible;
+        // the 0 preset only reads "Mute" and only selects when truly muted.
+        val options = (presets + volumePct).distinct().sorted().map { level ->
+            level.toString() to if (level == 0) "Mute" else "$level%"
+        }
         GlassResolutionChipRow(
-            options = buckets.map { level ->
-                level.toString() to if (level == 0) "Mute" else "$level%"
-            },
-            selectedId = (
-                buckets.minByOrNull { abs(it - volumePct) } ?: 0
-                ).toString(),
+            options = options,
+            selectedId = if (mediaVolume == 0) "0" else volumePct.toString(),
             onSelect = { id ->
                 id.toIntOrNull()?.let(onVolumePercent)
             },

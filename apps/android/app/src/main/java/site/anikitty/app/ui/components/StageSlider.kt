@@ -106,10 +106,17 @@ fun StageSlider(
     var autoAdvancing by remember { mutableIntStateOf(0) }
     var settled by remember { mutableIntStateOf(pagerState.currentPage) }
 
-    LaunchedEffect(selected, pageCount) {
-        val target = selected.coerceIn(0, pageCount - 1)
+    LaunchedEffect(selected) {
+        val target = selected.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (pagerState.isScrollInProgress || pagerState.currentPage == target) return@LaunchedEffect
         if (reduced) pagerState.scrollToPage(target) else pagerState.animateScrollToPage(target)
+    }
+    // A refresh that returns a different number of featured slides must not
+    // snap the viewer back to slide 1 — only clamp a page that fell off the end.
+    LaunchedEffect(pageCount) {
+        if (pageCount > 0 && pagerState.currentPage > pageCount - 1) {
+            pagerState.scrollToPage(pageCount - 1)
+        }
     }
     LaunchedEffect(pagerState.isScrollInProgress) {
         if (pagerState.isScrollInProgress && autoAdvancing == 0) {
@@ -121,7 +128,8 @@ fun StageSlider(
         val page = pagerState.currentPage
         if (page == settled) return@LaunchedEffect
         settled = page
-        KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+        // Only a real finger settle ticks; the 4s autoplay would buzz the phone.
+        if (autoAdvancing == 0) KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
         onPageSettled(page)
     }
     LaunchedEffect(pageCount, autoAdvanceMillis, reduced) {
@@ -132,7 +140,14 @@ fun StageSlider(
             if (SystemClock.uptimeMillis() < resumeAutoAt) continue
             autoAdvancing = 1
             try {
-                pagerState.animateScrollToPage((pagerState.currentPage + 1) % pageCount)
+                val next = pagerState.currentPage + 1
+                if (next >= pageCount) {
+                    // Hard cut back to the first slide — animating across the
+                    // whole carousel backwards is a long, wrong-way fling.
+                    pagerState.scrollToPage(0)
+                } else {
+                    pagerState.animateScrollToPage(next)
+                }
             } finally {
                 autoAdvancing = 0
             }

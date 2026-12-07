@@ -117,15 +117,9 @@ import site.anikitty.app.ui.theme.kittyGlassRail
 private val Hairline = Color.White.copy(alpha = 0.14f)
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 internal fun HomeBar(
-    onRefresh: () -> Unit,
-    refreshBusy: Boolean,
-    onOpenSearch: () -> Unit,
     onOpenAccount: () -> Unit,
     avatarUrl: String?,
-    onShuffle: (() -> Unit)? = null,
-    onOpenNotifications: () -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val ink = palette.text
@@ -838,7 +832,8 @@ internal fun HomeSeasonalSection(
                 onClick = {
                     scope.launch {
                         val target = (listState.firstVisibleItemIndex + 2)
-                            .coerceAtMost((items.size - 1).coerceAtLeast(0))
+                            .coerceAtMost(items.distinctBy { it.id }.size - 1)
+                            .coerceAtLeast(0)
                         listState.animateScrollToItem(target)
                     }
                 },
@@ -1140,6 +1135,7 @@ internal data class HomeContinueCard(
 internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
     if (cards.isEmpty()) return
     val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
     val view = LocalView.current
     val shape = RoundedCornerShape(KittyRadius.md)
     LazyRow(
@@ -1149,7 +1145,7 @@ internal fun HomeContinueRow(cards: List<HomeContinueCard>) {
         items(cards.distinctBy { it.id }, key = { it.id }, contentType = { "still" }) { card ->
             Column(
                 modifier = Modifier
-                    .width(176.dp)
+                    .width(homeAdaptive.continueWidth)
                     .animateItem()
                     .spacePress {
                         KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
@@ -1492,6 +1488,7 @@ internal fun HomeLatestEpisodes(
     onRetry: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
     val context = LocalContext.current
     val prefs = remember {
         context.getSharedPreferences("anikitty_watch", android.content.Context.MODE_PRIVATE)
@@ -1599,12 +1596,15 @@ internal fun HomeLatestEpisodes(
                 contentPadding = if (inset) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(active.distinctBy { "${it.anime.id}:${it.episode}:${audio}" }, key = { "${it.anime.id}:${it.episode}:${audio}" }, contentType = { "latest" }) { slot ->
+                // Key on the resolved episode slot, not the audio chip, so
+                // tapping All/Sub/Dub keeps scroll position and swaps content
+                // instead of rebuilding every cell.
+                items(active.distinctBy { "${it.anime.id}:${it.episode}" }, key = { "${it.anime.id}:${it.episode}" }, contentType = { "latest" }) { slot ->
                     HomeLatestCell(
                         slot = slot.forAudio(audio),
                         audio = audio,
                         onOpen = onOpen,
-                        modifier = Modifier.width(156.dp),
+                        modifier = Modifier.width(homeAdaptive.railPosterWidth),
                     )
                 }
             }

@@ -3252,13 +3252,8 @@ private fun HomeFeed(
             loading && trending.isEmpty() -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                     HomeBar(
-                        onRefresh = { reload(fromPull = true) },
-                        refreshBusy = catalogBusy,
-                        onOpenSearch = onOpenSearch,
                         onOpenAccount = onOpenAccount,
                         avatarUrl = profileAvatarUrl,
-                        onShuffle = shuffleCatalog,
-                        onOpenNotifications = onOpenNotifications,
                     )
                     // Home v2 skeleton: the exact hero, section head and card shapes,
                     // so nothing jumps when data lands. ShimmerBox holds still under reduced motion.
@@ -3285,13 +3280,8 @@ private fun HomeFeed(
             error != null && trending.isEmpty() -> {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HomeBar(
-                        onRefresh = { reload(fromPull = true) },
-                        refreshBusy = catalogBusy,
-                        onOpenSearch = onOpenSearch,
                         onOpenAccount = onOpenAccount,
                         avatarUrl = profileAvatarUrl,
-                        onShuffle = shuffleCatalog,
-                        onOpenNotifications = onOpenNotifications,
                     )
                     Spacer(modifier = Modifier.height(28.dp))
                     KittyEmptyState(
@@ -3401,13 +3391,8 @@ private fun HomeFeed(
                     item(key = "hero", contentType = "hero") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             HomeBar(
-                                onRefresh = { reload(fromPull = true) },
-                                refreshBusy = catalogBusy,
-                                onOpenSearch = onOpenSearch,
                                 onOpenAccount = onOpenAccount,
                                 avatarUrl = profileAvatarUrl,
-                                onShuffle = shuffleCatalog,
-                                onOpenNotifications = onOpenNotifications,
                             )
                             HomeGreeting(
                                 greeting = homeGreeting(

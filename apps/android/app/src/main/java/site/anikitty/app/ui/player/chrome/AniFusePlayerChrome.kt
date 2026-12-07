@@ -83,6 +83,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -679,6 +682,7 @@ internal fun PortraitStageDock(
             fraction = fraction,
             buffered = bufferedFraction,
             enabled = durationMs > 0L,
+            durationMs = durationMs,
             onScrub = onScrub,
             onScrubFinished = onScrubFinished,
             modifier = Modifier.fillMaxWidth(),
@@ -793,6 +797,7 @@ private fun FlatScrubber(
     fraction: Float,
     buffered: Float = 0f,
     enabled: Boolean,
+    durationMs: Long = 0L,
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -824,6 +829,20 @@ private fun FlatScrubber(
                     }
                     onScrubFinished(latest)
                 }
+            }
+            .semantics {
+                // The portrait seek bar is the phone's primary one — give
+                // TalkBack the same description, range and set actions as the
+                // fullscreen glass scrubber.
+                contentDescription = seekBarDescription(shown, durationMs)
+                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                setProgress { value ->
+                    if (!enabled || durationMs <= 0L) return@setProgress false
+                    val next = value.coerceIn(0f, 1f)
+                    onScrub(next)
+                    onScrubFinished(next)
+                    true
+                }
             },
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -839,14 +858,14 @@ private fun FlatScrubber(
         // Grey buffered rail, same as the fullscreen seek line.
         Box(
             Modifier
-                .fillMaxWidth(buffered.coerceIn(0f, 1f))
+                .width(travel * buffered.coerceIn(0f, 1f))
                 .height(3.dp)
                 .clip(track)
                 .background(Color.White.copy(alpha = 0.42f)),
         )
         Box(
             Modifier
-                .fillMaxWidth(shown)
+                .width(travel * shown)
                 .height(3.dp)
                 .clip(track)
                 .background(site.anikitty.app.ui.theme.KittyGreen),

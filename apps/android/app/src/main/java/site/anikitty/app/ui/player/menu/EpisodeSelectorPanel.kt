@@ -785,7 +785,7 @@ private fun EpisodeNumberCell(
     number: Int,
     selected: Boolean,
     watched: Boolean,
-    @Suppress("UNUSED_PARAMETER") progress: Float,
+    progress: Float,
     filler: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -836,7 +836,26 @@ private fun EpisodeNumberCell(
                 maxLines = 1,
             )
         }
-        // Spec: the playing pill is plain white; progress lives on the seek line.
+        // Rows and List show a green progress line on the playing episode; Grid
+        // showed only a white pill, so the current episode looked 0% watched.
+        if (progress > 0.02f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF292929)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .background(site.anikitty.app.ui.theme.KittyGreen),
+                )
+            }
+        }
     }
 }
 
