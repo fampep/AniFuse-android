@@ -193,15 +193,7 @@ jobs:
           icon=""
           [ -f docs/brand/anikitty-icon-512.png ] && icon="docs/brand/anikitty-icon-512.png"
 
-          # Rolling dev tag: same APK under a stable alias.
-          gh release delete dev --repo fampep/anifuse-releases --yes >/dev/null 2>&1 || true
-          cp "$apk" AniFuse_dev.apk
-          cp "$apk" anikitty-dev.apk
-          gh release create dev --repo fampep/anifuse-releases AniFuse_dev.apk anikitty-dev.apk \
-            --prerelease --title dev \
-            --notes "Rolling dev build of the newest numbered prerelease. This tag moves." \
-            || echo "Rolling dev release was not updated."
-
+          # Only the numbered release is published — no rolling `dev` tag.
           gh release create "$version" --repo fampep/anifuse-releases "$apk" $icon \
             --prerelease --title "$version" --notes-file notes.md
           echo "published $version"
