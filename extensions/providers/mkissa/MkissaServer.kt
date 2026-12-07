@@ -5,6 +5,8 @@ package site.anikitty.app.data.servers
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -158,12 +160,12 @@ class MkissaServer(
      * `/apivtwo/…clock` path answers with a JSON `links` list over
      * `/clock.json`; every other direct file is kept as it is.
      */
-    private suspend fun resolveSources(episode: JSONObject, mode: String): List<PlayableSource> {
+    private suspend fun resolveSources(episode: JSONObject, mode: String): List<PlayableSource> = coroutineScope {
         val rows = episode.optJSONArray("sourceUrls") ?: error(UNPLAYABLE)
         val fields = BuiltInSourceMeta.mkissa(vidHeight(episode, mode), mode)
         val fallbackSkip = skipTimesFromJson(episode).takeUnless { it.isEmpty } ?: SkipTimes()
         val out = ArrayList<PlayableSource>()
-        var unwired = 0
+        val clocks = ArrayList<Deferred<List<PlayableSource>?>>()
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
             val raw = row.optString("sourceUrl").trim()
@@ -172,15 +174,24 @@ class MkissaServer(
             if (decoded.isEmpty()) continue
             val clockPath = mkissaClockPath(decoded)
             if (clockPath != null) {
-                val links = clockSources(clockPath, mode, fields, fallbackSkip)
-                if (links == null) unwired++ else out += links
+                // Every clock row is its own host, so they run together instead
+                // of one after another. More than a handful is mirrors of the
+                // same file, and the duplicates drop out below anyway.
+                if (clocks.size < MAX_CLOCK_ROWS) {
+                    clocks += async(Dispatchers.IO) { clockSources(clockPath, mode, fields, fallbackSkip) }
+                }
                 continue
             }
             mkissaDirectSource(row, decoded, mode, fields, fallbackSkip)?.let { out += it }
         }
+        var unwired = 0
+        for (job in clocks) {
+            val links = job.await()
+            if (links == null) unwired++ else out += links
+        }
         val playable = out.distinctBy { it.url }.sortedByDescending { resolutionValue(it.quality) }
         if (playable.isEmpty()) error(if (unwired > 0) BLOCKED else UNPLAYABLE)
-        return playable
+        playable
     }
 
     /** Clock reply for [path], or null when every mirror attempt failed. */
@@ -328,6 +339,8 @@ class MkissaServer(
         /** The site publishes its own build id here; one small GET per session. */
         const val BUILD_VERSION_URL = "$ORIGIN/_app/version.json"
         const val BUILD_TTL_MS = 600_000L
+        /** Clock rows to fetch at once; the rest are mirrors of the same file. */
+        private const val MAX_CLOCK_ROWS = 6
         private val JSON_MEDIA = "application/json".toMediaType()
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -496,7 +509,7 @@ internal fun mkissaClockLinks(
             skip = skipTimesFromJson(link).takeUnless { it.isEmpty } ?: fallbackSkip,
         )
     }
-    return out
+    return out.distinctBy { it.url }
 }
 
 /** Build the `SubtitleTrack` list from a `/clock.json` link's `subtitles` rows. */

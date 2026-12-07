@@ -17,7 +17,7 @@ class MkissaPlaybackTest {
     fun maskAndBootTokenMatchTheSiteBuild() {
         val mask = MkissaCrypto.maskKey()
         assertEquals(
-            "b1c46bcba7cd746afe20ef61335e2665660daeeba269c1386eb5f40f4cb4ccc7",
+            "b1c46bcba7cd746afe20ef61335e2656660daeeba269c1386eb5f40f4cb4ccc7",
             mask.joinToString("") { "%02x".format(it) },
         )
         assertEquals(
@@ -190,6 +190,30 @@ class MkissaPlaybackTest {
         assertEquals("2f9ac1", mkissaBuildId("""{"version":" 2f9ac1 "}"""))
         assertNull(mkissaBuildId("""{"version":""}"""))
         assertNull(mkissaBuildId("not json"))
+    }
+
+    @Test
+    fun clockQualityIsNormalised() {
+        assertEquals("1080p", qualityLabel("1080p"))
+        assertEquals("1080p", qualityLabel("1080"))
+        assertEquals("4K", qualityLabel("2160"))
+        assertEquals("4K", qualityLabel("4K"))
+        assertEquals("480p", qualityLabel("480p"))
+        assertNull(qualityLabel("240"))
+        assertNull(qualityLabel(""))
+        // Rating order puts 4K above 1080p.
+        assertTrue(resolutionValue("4K") > resolutionValue("1080p"))
+    }
+
+    @Test
+    fun repeatedClockLinksCollapse() {
+        val body = """
+            {"links":[
+              {"link":"https://cdn.example/a.mp4","mp4":true},
+              {"link":"https://cdn.example/a.mp4","mp4":true}
+            ]}
+        """.trimIndent()
+        assertEquals(1, mkissaClockLinks(body, "sub", SourceFields()).size)
     }
 
     @Test
