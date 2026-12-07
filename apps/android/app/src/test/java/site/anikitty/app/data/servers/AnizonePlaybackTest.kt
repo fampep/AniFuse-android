@@ -3,6 +3,8 @@
 
 package site.anikitty.app.data.servers
 
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,17 +13,11 @@ import org.junit.Test
 
 class AnizonePlaybackTest {
     @Test
-    fun searchReadsTheCardTitleAndTheIndexPath() {
-        val html = """
-            <div x-data="window.getTitle(this.anmTitles, 'One Piece')">
-              <a href="https://anizone.to/index.php/anime/siuvpqmq">One Piece</a>
-            </div>
-            <div x-data="window.getTitle(this.anmTitles, 'One Piece Film Red')">
-              <a href="/anime/filmred1">Film</a>
-            </div>
-            <a href="/anime/siuvpqmq/4">Episode 4</a>
-        """.trimIndent()
-        val hits = anizoneSearchHits(html)
+    fun searchReadsTheSlugAndMainTitle() {
+        val arr = JSONArray()
+            .put(show("siuvpqmq", "One Piece", listOf("One Piece")))
+            .put(show("filmred1", "One Piece Film Red", emptyList()))
+        val hits = anizoneSearchHits(itemsPage(arr))
         assertEquals(listOf("siuvpqmq", "filmred1"), hits.map { it.slug })
         assertEquals("siuvpqmq", anizonePickShow(hits, "One Piece")?.slug)
         assertEquals("filmred1", anizonePickShow(hits, "One Piece Film Red")?.slug)
@@ -30,62 +26,49 @@ class AnizonePlaybackTest {
 
     @Test
     fun searchKeepsATranslatedNameOnTheSameCard() {
-        val html = """
-            <div x-data="{ anmTitles: JSON.parse('{\"en\":\"Frieren\",\"ja\":\"\\u846c\\u9001\\u306e\\u30d5\\u30ea\\u30fc\\u30ec\\u30f3\"}') }">
-              <a href="/anime/fri12345">Frieren</a>
-            </div>
-        """.trimIndent()
-        val show = anizonePickShow(anizoneSearchHits(html), "葬送のフリーレン")
+        val arr = JSONArray().put(
+            JSONObject()
+                .put("slug", "fri12345")
+                .put("main_title", "Frieren")
+                .put("title_list", JSONObject().put("en", "Frieren").put("ja", "葬送のフリーレン")),
+        )
+        val hits = anizoneSearchHits(itemsPage(arr))
+        val show = anizonePickShow(hits, "葬送のフリーレン")
         assertEquals("fri12345", show?.slug)
         assertTrue(show?.title == "Frieren" || show?.aliases?.contains("Frieren") == true)
-        assertEquals("fri12345", anizonePickShow(anizoneSearchHits(html), "Frieren")?.slug)
+        assertEquals("fri12345", anizonePickShow(hits, "Frieren")?.slug)
     }
 
     @Test
-    fun episodePageUsesTheMasterAndTheSubtitleTrack() {
-        val html = """
-            <media-player src="https://files.example/hls/siuvpqmq/1/master.m3u8">
-              <track kind="subtitles" label="English" srclang="en" src="https://files.example/sub/en.vtt">
-            </media-player>
-            <button wire:click="setVideo(10)">Japanese</button>
-        """.trimIndent()
-        val offers = anizoneOffers(html)
+    fun episodePageUsesTheVidstackMasterAndSubtitles() {
+        val player = JSONObject()
+            .put("src", "https://files.example/hls/siuvpqmq/1/master.m3u8")
+            .put(
+                "subtitles",
+                JSONArray().put(
+                    JSONObject()
+                        .put("title", "English")
+                        .put("language", "en")
+                        .put("format", "ass")
+                        .put("file", "https://files.example/sub/en.ass"),
+                ),
+            )
+        val offers = anizoneOffers("x-data=\"vidstackPlayer(JSON.parse('${jsEscape(player.toString())}'))\"")
         val sub = anizoneChoose(offers, dub = false)
         assertEquals("https://files.example/hls/siuvpqmq/1/master.m3u8", sub?.url)
         assertEquals(false, sub?.english)
-        assertEquals("https://files.example/sub/en.vtt", sub?.tracks?.single()?.url)
+        assertEquals("https://files.example/sub/en.ass", sub?.tracks?.single()?.url)
         assertEquals("en", sub?.tracks?.single()?.language)
+        assertEquals("text/x-ssa", sub?.tracks?.single()?.mimeType)
         assertNull(anizoneChoose(offers, dub = true))
     }
 
     @Test
-    fun englishButtonKeepsThePlayerMasterForSub() {
-        val html = """
-            <media-player src="https://files.example/hls/siuvpqmq/1/master.m3u8">
-              <track kind="subtitles" label="English" srclang="en" src="https://files.example/sub/en.vtt">
-            </media-player>
-            <button wire:click="setVideo(&quot;https://cdn.example/en/master.m3u8&quot;)">English</button>
-        """.trimIndent()
-        val offers = anizoneOffers(html)
-        val sub = anizoneChoose(offers, dub = false)
-        assertEquals("https://files.example/hls/siuvpqmq/1/master.m3u8", sub?.url)
-        assertEquals(false, sub?.english)
-        assertEquals("https://cdn.example/en/master.m3u8", anizoneChoose(offers, dub = true)?.url)
-    }
-
-    @Test
-    fun englishAudioUsesTheFileTheButtonNames() {
-        val html = """
-            <button wire:click="setVideo(&quot;https://cdn.example/jp/master.m3u8&quot;)">Japanese</button>
-            <button wire:click="setVideo(&quot;https://cdn.example/en/master.m3u8&quot;)">English</button>
-            <track kind="captions" label="English" srclang="en" src="https://cdn.example/en.ass">
-        """.trimIndent()
-        val offers = anizoneOffers(html)
-        assertEquals("https://cdn.example/jp/master.m3u8", anizoneChoose(offers, dub = false)?.url)
-        val dub = anizoneChoose(offers, dub = true)
-        assertEquals("https://cdn.example/en/master.m3u8", dub?.url)
-        assertEquals(true, dub?.english)
-        assertEquals("text/x-ssa", dub?.tracks?.single()?.mimeType)
+    fun aDubResolveMissesBecauseAnizoneServesTheJapaneseMaster() {
+        val player = JSONObject().put("src", "https://files.example/master.m3u8")
+        val offers = anizoneOffers("vidstackPlayer(JSON.parse('${jsEscape(player.toString())}'))")
+        assertEquals("https://files.example/master.m3u8", anizoneChoose(offers, dub = false)?.url)
+        assertNull(anizoneChoose(offers, dub = true))
     }
 
     @Test
@@ -144,8 +127,24 @@ class AnizonePlaybackTest {
     fun aChallengePageIsBlockedWithoutTheStatusCode() {
         assertTrue(anizoneBlocked(403, ""))
         assertTrue(anizoneBlocked(200, "<title>Just a moment...</title> challenge-platform"))
-        assertFalse(anizoneBlocked(200, "<media-player src=\"https://files.example/master.m3u8\">"))
+        assertFalse(anizoneBlocked(200, "vidstackPlayer(JSON.parse('{\"src\":\"https://files.example/master.m3u8\"}'))"))
         assertFalse(AnizoneServer.MISSING.contains("404"))
         assertFalse(AnizoneServer.BLOCKED.contains("403"))
     }
+
+    private fun show(slug: String, title: String, aliases: List<String>): JSONObject {
+        val o = JSONObject().put("slug", slug).put("main_title", title)
+        if (aliases.isNotEmpty()) {
+            val list = JSONObject()
+            aliases.forEachIndexed { i, a -> list.put(i.toString(), a) }
+            o.put("title_list", list)
+        }
+        return o
+    }
+
+    private fun itemsPage(arr: JSONArray): String =
+        "<div x-data=\"{ items: JSON.parse('${jsEscape(arr.toString())}') }\"></div>"
+
+    /** The site embeds JSON inside a JavaScript string: every quote becomes `\u0022`. */
+    private fun jsEscape(json: String): String = json.replace("\"", "\\u0022")
 }

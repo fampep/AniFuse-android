@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -17,9 +18,9 @@ import java.util.concurrent.TimeUnit
  * AniList stays the catalog. Search is the site's anime search page. A card
  * matches only when one of its titles is the same name. The episode page is
  * `/anime/{id}/{number}` (and the same path under `index.php`). That page
- * states the HLS master on `media-player` and any subtitle tracks beside it.
- * English audio is used only when the page gives that file. Playback stays
- * on this phone.
+ * embeds the HLS master and its subtitle tracks in a `vidstackPlayer`
+ * component. anizone.to serves the Japanese master with softsubs, so a dub
+ * resolve is a real miss. Playback stays on this phone.
  */
 class AnizoneServer(
     private val cache: ResolveCache? = null,
@@ -194,14 +195,17 @@ internal fun anizoneSearchHits(html: String): List<AnizoneShow> {
     val page = anizoneHtml(html)
     val shows = ArrayList<AnizoneShow>()
     val seen = HashSet<String>()
-    for (match in ANIME_LINK.findAll(page)) {
-        val slug = match.groupValues[1]
-        if (!seen.add(slug)) continue
-        val start = (match.range.first - 2_000).coerceAtLeast(0)
-        val window = page.substring(start, match.range.last + 1)
-        val titles = anizoneTitles(window)
-        if (titles.isEmpty()) continue
-        shows += AnizoneShow(slug, titles.first(), titles.drop(1))
+    // The index/search page is an Alpine component: `items: JSON.parse('[…]')`.
+    for (match in ITEMS_JSON.findAll(page)) {
+        val arr = runCatching { JSONArray(anizoneJsString(match.groupValues[1])) }.getOrNull() ?: continue
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val slug = item.optString("slug").trim()
+            if (slug.isEmpty() || !anizoneSlug(slug) || !seen.add(slug)) continue
+            val titles = anizoneItemTitles(item)
+            if (titles.isEmpty()) continue
+            shows += AnizoneShow(slug, titles.first(), titles.drop(1))
+        }
     }
     return shows
 }
@@ -220,17 +224,17 @@ internal fun anizonePickShow(hits: List<AnizoneShow>, titleHint: String): Anizon
 
 internal fun anizoneOffers(html: String): List<AnizoneOffer> {
     val page = anizoneHtml(html)
-    val tracks = anizoneTracks(page)
-    val labeled = anizoneLabeledOffers(page, tracks)
-    val players = anizonePlayerUrls(page)
-    // A button that embeds one language must not hide the master already on
-    // the page. That master is the Japanese file unless the page is English only.
-    val masterIsEnglish = labeled.isEmpty() && anizonePageIsEnglishOnly(page)
     val offers = ArrayList<AnizoneOffer>()
-    offers += labeled
-    for (url in players) {
-        if (offers.any { it.url == url }) continue
-        offers += AnizoneOffer(url, masterIsEnglish, tracks)
+    val seen = HashSet<String>()
+    // The episode page embeds `vidstackPlayer(JSON.parse('{…}'))` with `src`
+    // (the HLS master) and a `subtitles` array beside it.
+    for (match in VIDSTACK.findAll(page)) {
+        val obj = runCatching { JSONObject(anizoneJsString(match.groupValues[1])) }.getOrNull() ?: continue
+        val url = obj.optString("src").trim()
+        if (!anizoneMediaUrl(url) || !seen.add(url)) continue
+        // anizone.to serves the Japanese master with softsubs; no separate
+        // English-audio file is on the page, so a dub resolve is a real miss.
+        offers += AnizoneOffer(url, english = false, tracks = anizoneTracks(obj))
     }
     return offers
 }
@@ -279,101 +283,42 @@ internal fun anizonePlayable(
     )
 }
 
-private fun anizoneTitles(window: String): List<String> {
+private fun anizoneItemTitles(item: JSONObject): List<String> {
     val titles = LinkedHashSet<String>()
-    // The card's own title is the last one before its link. An earlier card
-    // can sit in the same window.
-    GET_TITLE.findAll(window).lastOrNull()?.let { match ->
-        val title = anizoneJsString(match.groupValues[1]).trim()
-        if (title.isNotEmpty()) titles += title
-    }
-    JSON_PARSE.findAll(window).lastOrNull()?.let { match ->
-        val raw = anizoneJsString(match.groupValues[1])
-        val json = runCatching { JSONObject(raw) }.getOrNull()
-        if (json != null) {
-            val keys = json.keys()
-            while (keys.hasNext()) {
-                val value = json.optString(keys.next()).trim()
-                if (value.isNotEmpty()) titles += value
-            }
+    item.optString("main_title").trim().takeIf { it.isNotEmpty() }?.let { titles += it }
+    val list = item.optJSONObject("title_list")
+    if (list != null) {
+        val keys = list.keys()
+        while (keys.hasNext()) {
+            list.optString(keys.next()).trim().takeIf { it.isNotEmpty() }?.let { titles += it }
         }
     }
     return titles.toList()
 }
 
-private fun anizoneLabeledOffers(page: String, tracks: List<SubtitleTrack>): List<AnizoneOffer> {
-    val offers = ArrayList<AnizoneOffer>()
-    for (match in SET_VIDEO.findAll(page)) {
-        val url = HTTPS_URL.find(anizoneJsString(match.groupValues[1]))?.value ?: continue
-        if (!anizoneMediaUrl(url)) continue
-        val label = match.groupValues[2]
-        if (anizoneCaptionLabel(label)) continue
-        offers += AnizoneOffer(url, anizoneEnglishLabel(label), tracks)
-    }
-    return offers
-}
-
-private fun anizonePlayerUrls(page: String): List<String> {
-    val fromPlayer = MEDIA_PLAYER.findAll(page).map { it.groupValues[1] }.filter { anizoneMediaUrl(it) }
-    val found = fromPlayer.distinct().toList()
-    if (found.isNotEmpty()) return found
-    return MASTER.findAll(page).map { it.value }.filter { anizoneMediaUrl(it) }.distinct().toList()
-}
-
-private fun anizoneTracks(page: String): List<SubtitleTrack> {
+private fun anizoneTracks(obj: JSONObject): List<SubtitleTrack> {
+    val arr = obj.optJSONArray("subtitles") ?: return emptyList()
     val tracks = ArrayList<SubtitleTrack>()
-    for (match in TRACK.findAll(page)) {
-        val tag = match.groupValues[1]
-        val src = attr(tag, "src") ?: continue
-        if (!src.startsWith("https://")) continue
-        val kind = attr(tag, "kind").orEmpty()
-        val caption = kind.equals("subtitles", true) ||
-            kind.equals("captions", true) ||
-            src.substringBefore('?').let { path ->
-                path.endsWith(".vtt", true) || path.endsWith(".srt", true) || path.endsWith(".ass", true)
-            }
-        if (!caption) continue
-        val label = attr(tag, "label")?.takeIf { it.isNotBlank() }
-            ?: attr(tag, "srclang")?.takeIf { it.isNotBlank() }
-            ?: continue
-        val mime = when {
-            src.substringBefore('?').endsWith(".srt", true) -> "application/x-subrip"
-            src.substringBefore('?').endsWith(".ass", true) -> "text/x-ssa"
+    for (i in 0 until arr.length()) {
+        val track = arr.optJSONObject(i) ?: continue
+        val file = track.optString("file").trim()
+        if (!file.startsWith("https://")) continue
+        val language = track.optString("language").trim()
+        val title = track.optString("title").trim()
+        val format = track.optString("format").trim().lowercase()
+        val mime = when (format) {
+            "srt" -> "application/x-subrip"
+            "ass", "ssa" -> "text/x-ssa"
             else -> "text/vtt"
         }
         tracks += SubtitleTrack(
-            url = src,
-            label = label,
-            language = attr(tag, "srclang"),
+            url = file,
+            label = title.ifBlank { language.ifBlank { "Subtitles" } },
+            language = language.takeIf { it.isNotEmpty() },
             mimeType = mime,
         )
     }
     return tracks
-}
-
-private fun anizonePageIsEnglishOnly(page: String): Boolean {
-    val labels = SET_VIDEO.findAll(page)
-        .map { it.groupValues[2] }
-        .filterNot { anizoneCaptionLabel(it) }
-        .toList()
-    if (labels.isEmpty()) return false
-    return labels.any { anizoneEnglishLabel(it) } && labels.none { anizoneJapaneseLabel(it) }
-}
-
-private fun anizoneEnglishLabel(text: String): Boolean {
-    if (anizoneCaptionLabel(text) || anizoneJapaneseLabel(text)) return false
-    val lower = text.lowercase()
-    return "english" in lower || Regex("""\bdub\b""").containsMatchIn(lower)
-}
-
-private fun anizoneJapaneseLabel(text: String): Boolean {
-    val lower = text.lowercase()
-    return "japan" in lower || Regex("""\bsub\b""").containsMatchIn(lower)
-}
-
-private fun anizoneCaptionLabel(text: String): Boolean {
-    val lower = text.lowercase()
-    return "subtitle" in lower || "caption" in lower
 }
 
 private fun anizoneMediaUrl(url: String): Boolean =
@@ -455,33 +400,10 @@ private fun anizoneJsString(raw: String): String {
     return out.toString()
 }
 
-private fun attr(tag: String, name: String): String? {
-    val match = Regex("""\b$name\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(tag)
-    return match?.groupValues?.get(1)?.trim()?.ifBlank { null }
-}
-
 private val SLUG = Regex("""[a-z0-9]+""")
 
-private val ANIME_LINK = Regex(
-    """(?:https://anizone\.to)?(?:/index\.php)?/anime/([a-z0-9]+)/?(?=["'#?\s])""",
-)
+/** The anime index / search list: `items: JSON.parse('[…]')` (Alpine x-data). */
+private val ITEMS_JSON = Regex("""items\s*:\s*JSON\.parse\(\s*'((?:\\.|[^'\\])*)'\s*\)""")
 
-private val GET_TITLE = Regex("""getTitle\(\s*this\.anmTitles\s*,\s*'((?:\\.|[^'\\])*)'\)""")
-
-private val JSON_PARSE = Regex("""JSON\.parse\(\s*'((?:\\.|[^'\\])*)'\s*\)""")
-
-private val MEDIA_PLAYER = Regex(
-    """<media-player\b[^>]*\bsrc\s*=\s*["'](https://[^"']+)["']""",
-    RegexOption.IGNORE_CASE,
-)
-
-private val MASTER = Regex("""https://[^"'\\\s<>]+master\.m3u8""")
-
-private val TRACK = Regex("""<track\b([^>]*)/?>""", RegexOption.IGNORE_CASE)
-
-private val SET_VIDEO = Regex(
-    """wire:click\s*=\s*["']setVideo\(([^)]*)\)["'][^>]*>([^<]*)""",
-    RegexOption.IGNORE_CASE,
-)
-
-private val HTTPS_URL = Regex("""https://[^"'\\\s<>]+""")
+/** The episode player: `vidstackPlayer(JSON.parse('{…}'))` carries `src` + `subtitles`. */
+private val VIDSTACK = Regex("""vidstackPlayer\(\s*JSON\.parse\(\s*'((?:\\.|[^'\\])*)'\s*\)\s*\)""")
