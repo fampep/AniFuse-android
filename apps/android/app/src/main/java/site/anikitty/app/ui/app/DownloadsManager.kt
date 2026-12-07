@@ -101,7 +101,7 @@ internal fun DownloadsManager(
     usedBytes: Long,
     freeBytes: Long,
     subtitleFor: (EpisodeDownloadEntity) -> String,
-    selectedIds: Set<Int>,
+    selectedIds: Set<String>,
     selecting: Boolean,
     onRowLongPress: (EpisodeDownloadEntity) -> Unit,
     onRowTapWhileSelecting: (EpisodeDownloadEntity) -> Unit,
@@ -110,6 +110,8 @@ internal fun DownloadsManager(
     onCancel: (EpisodeDownloadEntity) -> Unit,
     onDelete: (EpisodeDownloadEntity) -> Unit,
     onClearWatched: (List<EpisodeDownloadEntity>) -> Unit,
+    onDeleteSelected: (List<EpisodeDownloadEntity>) -> Unit,
+    onCancelSelection: () -> Unit,
 ) {
     val context = LocalContext.current
     var autoDelete by remember { mutableStateOf(DownloadPrefs.autoDelete(context)) }
@@ -221,6 +223,36 @@ internal fun DownloadsManager(
                 )
             }
         }
+        if (selecting) {
+            val selectedRows = downloads.filter { "${it.anilistId}:${it.episode}" in selectedIds }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "${selectedIds.size} selected",
+                    style = KittyType.cardTitle,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                MonoOutlinePill(
+                    label = "Delete",
+                    icon = Icons.Outlined.DeleteOutline,
+                    onClick = {
+                        onDeleteSelected(selectedRows)
+                        onCancelSelection()
+                    },
+                )
+                MonoOutlinePill(
+                    label = "Cancel",
+                    icon = Icons.Outlined.Close,
+                    onClick = onCancelSelection,
+                )
+            }
+        }
         val sections = listOf(
             Triple("DOWNLOADING", active, false),
             Triple("READY", ready, false),
@@ -240,7 +272,7 @@ internal fun DownloadsManager(
             ) {
                 rows.forEachIndexed { index, row ->
                     if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.Line))
-                    val selected = row.anilistId in selectedIds
+                    val selected = "${row.anilistId}:${row.episode}" in selectedIds
                     Row(
                         Modifier
                             .fillMaxWidth()

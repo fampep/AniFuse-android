@@ -895,7 +895,6 @@ private fun CloudSyncBlock(
                 OfflineDownloadsShelf(
                     downloads = downloads,
                     history = history,
-                    selection = selection,
                     onOpenDownload = onOpenDownload,
                     onRetryDownload = onRetryDownload,
                     onRemoveDownload = onRemoveDownload,
@@ -1032,7 +1031,6 @@ private fun CloudSyncBlock(
 private fun OfflineDownloadsShelf(
     downloads: List<EpisodeDownloadEntity>,
     history: List<WatchHistoryEntity>,
-    selection: ShowSelection,
     onOpenDownload: (anilistId: Int, episode: Int, title: String) -> Unit,
     onRetryDownload: (EpisodeDownloadEntity) -> Unit,
     onRemoveDownload: (EpisodeDownloadEntity) -> Unit,
@@ -1057,6 +1055,10 @@ private fun OfflineDownloadsShelf(
         )
         return
     }
+    // Episode-keyed selection (anilistId:episode), not the show-level one the
+    // library uses — a long-press here selects one download, not the whole show.
+    var dlSelectedIds by remember { mutableStateOf(setOf<String>()) }
+    var dlSelecting by remember { mutableStateOf(false) }
     val finished = history.associate { it.anilistId to it.episodesFinished() }
     DownloadsManager(
         downloads = downloads,
@@ -1075,17 +1077,27 @@ private fun OfflineDownloadsShelf(
                 ahead = downloadAhead(row.updatedAtEpochMs, row.anilistId, row.episode, lane),
             )
         },
-        selectedIds = selection.ids,
-        selecting = selection.active,
+        selectedIds = dlSelectedIds,
+        selecting = dlSelecting,
         onRowLongPress = { row ->
-            if (selection.active) selection.onToggle(row.anilistId) else selection.onStart(row.anilistId)
+            val key = "${row.anilistId}:${row.episode}"
+            dlSelecting = true
+            dlSelectedIds = if (key in dlSelectedIds) dlSelectedIds - key else dlSelectedIds + key
         },
-        onRowTapWhileSelecting = { row -> selection.onToggle(row.anilistId) },
+        onRowTapWhileSelecting = { row ->
+            val key = "${row.anilistId}:${row.episode}"
+            dlSelectedIds = if (key in dlSelectedIds) dlSelectedIds - key else dlSelectedIds + key
+        },
         onPlay = { row -> onOpenDownload(row.anilistId, row.episode, row.title) },
         onRetry = onRetryDownload,
         onCancel = onRemoveDownload,
         onDelete = { row -> onRemoveDownloadsLater(listOf(row)) },
         onClearWatched = onRemoveDownloadsLater,
+        onDeleteSelected = { rows -> onRemoveDownloadsLater(rows) },
+        onCancelSelection = {
+            dlSelectedIds = emptySet()
+            dlSelecting = false
+        },
     )
 }
 

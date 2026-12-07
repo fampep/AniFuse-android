@@ -2848,6 +2848,7 @@ private fun EpisodeBlock(
                     onPick = onPlayEpisode,
                     subEpisodes = subAudioEpisodes,
                     dubEpisodes = dubAudioEpisodes,
+                    communityRatings = communityRatings,
                 )
             } else {
                 EpisodeCardRow(
