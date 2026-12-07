@@ -3,16 +3,19 @@
 // Licensed under the Apache License, Version 2.0. See the LICENSE file.
 
 /**
- * Upload an APK to VirusTotal, wait for the analysis to finish, and print the
- * results permalink. Used by the release workflow so every published build
- * carries a link to its own VirusTotal scan.
+ * Upload an APK to VirusTotal and print the results permalink.
+ *
+ * The permalink is `https://www.virustotal.com/gui/file/<sha256>/detection`,
+ * and the SHA-256 is computed locally, so the release is never blocked waiting
+ * for VirusTotal to finish analysing the file — the URL is valid as soon as the
+ * file is uploaded and VT keeps filling in results behind it.
  *
  * Usage:
  *   VIRUSTOTAL_API_KEY=... node scripts/virustotal-scan.mjs <apk> [out-file]
  *
  * Prints the permalink to stdout and, when `out-file` is given, writes it there.
- * Exits 0 (and prints nothing) when VIRUSTOTAL_API_KEY is unset, so the step is
- * a no-op until the secret is added.
+ * Exits 0 when VIRUSTOTAL_API_KEY is unset or the upload fails, so a VirusTotal
+ * outage never blocks a release.
  */
 
 const apk = process.argv[2];
@@ -29,8 +32,12 @@ if (!apk) {
 }
 
 const { readFile, writeFile } = await import("node:fs/promises");
+const { createHash } = await import("node:crypto");
 
 const payload = await readFile(apk);
+const sha256 = createHash("sha256").update(payload).digest("hex");
+const url = `https://www.virustotal.com/gui/file/${sha256}/detection`;
+
 const boundary = "----anifusevt" + Date.now();
 const head = Buffer.from(
   `--${boundary}\r\n` +
@@ -40,47 +47,30 @@ const head = Buffer.from(
 const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
 const body = Buffer.concat([head, payload, tail]);
 
-const upload = await fetch("https://www.virustotal.com/api/v3/files", {
-  method: "POST",
-  headers: {
-    "x-apikey": key,
-    "Content-Type": `multipart/form-data; boundary=${boundary}`,
-  },
-  body,
-});
-if (!upload.ok) {
-  console.error(`VirusTotal upload failed: HTTP ${upload.status}`);
-  process.exit(1);
-}
-const up = await upload.json();
-const id = up?.data?.id;
-if (!id) {
-  console.error("VirusTotal upload returned no analysis id");
-  process.exit(1);
-}
-
-// The public API queues the file; poll until the analysis completes.
-let sha = "";
-for (let i = 0; i < 48 && !sha; i++) {
-  await new Promise((resolve) => setTimeout(resolve, 5000));
-  const res = await fetch(`https://www.virustotal.com/api/v3/analyses/${id}`, {
-    headers: { "x-apikey": key },
+let uploaded = false;
+try {
+  const upload = await fetch("https://www.virustotal.com/api/v3/files", {
+    method: "POST",
+    headers: {
+      "x-apikey": key,
+      "Content-Type": `multipart/form-data; boundary=${boundary}`,
+    },
+    body,
   });
-  if (!res.ok) {
-    console.error(`VirusTotal poll failed: HTTP ${res.status}`);
-    process.exit(1);
+  if (!upload.ok) {
+    console.error(`VirusTotal upload failed: HTTP ${upload.status} — releasing without a scan link.`);
+  } else {
+    uploaded = true;
   }
-  const analysis = await res.json();
-  if (analysis?.data?.attributes?.status === "completed") {
-    sha = analysis?.data?.meta?.file_info?.sha256 || "";
-  }
-}
-if (!sha) {
-  console.error("VirusTotal analysis did not complete in time");
-  process.exit(1);
+} catch (err) {
+  console.error(`VirusTotal upload failed: ${err?.message || err} — releasing without a scan link.`);
 }
 
-const url = `https://www.virustotal.com/gui/file/${sha}/detection`;
+if (!uploaded) {
+  process.stdout.write("");
+  process.exit(0);
+}
+
 process.stdout.write(`${url}\n`);
 if (outFile) {
   await writeFile(outFile, `${url}\n`, "utf8");
