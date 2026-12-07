@@ -46,8 +46,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -810,7 +808,6 @@ internal fun HomeSeasonalSection(
     val palette = LocalKittyPalette.current
     val view = LocalView.current
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     Column(modifier = Modifier.padding(top = KittySpace.lg)) {
         KittySectionHeading(
             title = "Seasonal",
@@ -856,29 +853,6 @@ internal fun HomeSeasonalSection(
                     )
                 }
             }
-            SeasonalScrollDisc(
-                enabled = listState.canScrollBackward,
-                left = true,
-                onClick = {
-                    scope.launch {
-                        val target = (listState.firstVisibleItemIndex - 2).coerceAtLeast(0)
-                        listState.animateScrollToItem(target)
-                    }
-                },
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            SeasonalScrollDisc(
-                enabled = listState.canScrollForward,
-                left = false,
-                onClick = {
-                    scope.launch {
-                        val target = (listState.firstVisibleItemIndex + 2)
-                            .coerceAtMost(items.distinctBy { it.id }.size - 1)
-                            .coerceAtLeast(0)
-                        listState.animateScrollToItem(target)
-                    }
-                },
-            )
         }
         Spacer(modifier = Modifier.height(KittySpace.sm))
         when {
@@ -929,43 +903,6 @@ internal fun HomeSeasonalSection(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SeasonalScrollDisc(
-    enabled: Boolean,
-    left: Boolean,
-    onClick: () -> Unit,
-) {
-    val palette = LocalKittyPalette.current
-    val view = LocalView.current
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = if (enabled) 0.08f else 0.04f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape)
-            .then(
-                if (enabled) {
-                    Modifier.spacePress {
-                        KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-                        onClick()
-                    }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            if (left) Icons.AutoMirrored.Rounded.KeyboardArrowLeft
-            else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = if (left) "Scroll left" else "Scroll right",
-            tint = if (enabled) palette.text else palette.faint,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 
