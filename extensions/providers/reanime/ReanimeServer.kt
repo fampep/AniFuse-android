@@ -181,10 +181,6 @@ class ReanimeServer(
         val playlist = runCatching { fetchPlaylist(url, key) }.getOrElse { error(BLOCKED) }
         if (!playlist.startsWith("#EXTM3U")) error(BLOCKED)
         val tuned = FlixCrypto.preferAudio(playlist, mode == "dub")
-        // Lossless FLAC remuxes (e.g. Monster) decode on the site's hls.js but not
-        // in the phone player. Fail fast so the race falls through to a provider
-        // with a playable AAC encode instead of handing the player a dead source.
-        if (tuned.contains("flac", ignoreCase = true)) error(FLAC_AUDIO)
         val variant = tuned.lineSequence().firstOrNull { it.startsWith("#EXT-X-STREAM-INF") }.orEmpty()
         val fields = BuiltInSourceMeta.reanime(variant, mode)
         return PlayableSource(
@@ -199,6 +195,7 @@ class ReanimeServer(
                 playlistKey = Base64.getEncoder().encodeToString(key),
                 segmentMask = Base64.getEncoder().encodeToString(mask),
                 englishAudio = mode == "dub",
+                token = url.substringAfter("token=", ""),
             ),
             thumbnails = thumbnailTrackFromJson(data, playbackHeaders()),
             skip = site.anikitty.app.data.skip.skipTimesFromJson(data),
@@ -312,7 +309,6 @@ class ReanimeServer(
         const val ID = "reanime"
         const val BLOCKED = "This source is blocked by the site. Try another source."
         const val MISSING = "reanime does not have this episode."
-        const val FLAC_AUDIO = "reanime serves this episode with lossless FLAC audio, which this player cannot decode."
         const val UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

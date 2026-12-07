@@ -140,15 +140,19 @@ class ReanimePlaybackTest {
     }
 
     @Test
-    fun encryptionKeyMovesBesideTheSegments() {
+    fun encryptionKeyMovesBesideThePlaylistWithToken() {
         val playlist = """
             #EXTM3U
             #EXT-X-KEY:METHOD=AES-128,URI="key.bin",IV=0xeb8bf3e3f797660ce19247e9a56879f8
             #EXTINF:6.0,
-            https://vault-93.blazecdn.top/_v8/title/seg-0.png
+            https://lostdreamland.cc/v1/abc/seg-0.png
         """.trimIndent()
-        val fixed = FlixCrypto.placeEncryptionKey(playlist)
-        assertTrue(fixed.contains("URI=\"https://vault-93.blazecdn.top/_v8/title/key.bin\""))
+        val fixed = FlixCrypto.placeEncryptionKey(
+            playlist,
+            baseUri = "https://fetch9.flixcloud.cc/_v7/abc123/video.m3u8",
+            token = "jwt-token",
+        )
+        assertTrue(fixed.contains("URI=\"https://fetch9.flixcloud.cc/_v7/abc123/key.bin?token=jwt-token\""))
         assertFalse(fixed.contains("URI=\"key.bin\""))
     }
 

@@ -216,6 +216,8 @@ data class FlixUnwrap(
     val playlistKey: String,
     val segmentMask: String,
     val englishAudio: Boolean,
+    /** FlixCloud master `?token=` — key.bin needs it to be served. */
+    val token: String = "",
 )
 
 /** Anime Nexus CDN signing bag carried on the winning [PlayableSource]. */
