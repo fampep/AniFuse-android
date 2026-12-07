@@ -20,6 +20,7 @@ class ExtensionStoreMergeTest {
         assertTrue(isRetiredExtension("site.anikitty.animenexus", "Anime Nexus"))
         assertTrue(isRetiredExtension("extra", "Anime Nexus", "https://anime.nexus"))
         assertTrue(isRetiredExtension("miruro", "Miruro"))
+        assertTrue(isRetiredExtension("zanix", "Zanix"))
         assertFalse(isRetiredExtension("reanime", "reanime"))
         assertFalse(isRetiredExtension("anigato", "AniGato"))
         // Only the bundled anipm card stays — every other ani.pm / ani.nz pack is retired.

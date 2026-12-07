@@ -74,13 +74,14 @@ data class StoreListing(
 internal fun isRetiredExtension(id: String, name: String = "", siteUrl: String? = null): Boolean {
     fun norm(raw: String) = raw.trim().lowercase().replace(".", "").replace(" ", "").replace("-", "").replace("_", "")
     val key = norm(id)
-    if (key == "settlar" || key == "yozora" || key == "miruro" || key == "aninz") {
+    if (key == "settlar" || key == "yozora" || key == "miruro" || key == "aninz" || key == "zanix") {
         return true
     }
     val label = norm(name)
     if (label == "settlar" || label == "yozora" ||
         label == "miruro" ||
-        label == "aninz"
+        label == "aninz" ||
+        label == "zanix"
     ) {
         return true
     }

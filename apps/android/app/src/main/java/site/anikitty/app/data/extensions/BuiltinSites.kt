@@ -141,27 +141,12 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         protocol = "1.1",
         playsOnDevice = true,
     ),
-    StoreListing(
-        id = ZANIX_ID,
-        name = "Zanix",
-        description = "On-device zanix.tr resolve. Their own player loads the playlist.",
-        github = ZANIX_SITE,
-        author = "zanix.tr",
-        featured = true,
-        iconUrl = "https://www.google.com/s2/favicons?domain=zanix.tr&sz=128",
-        siteUrl = ZANIX_SITE,
-        version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
-        playsOnDevice = true,
-    ),
 )
 
 internal const val ANIREX_ID = "anirex"
 internal const val ANIREX_SITE = "https://anirex.to/"
 internal const val ANIMEHEAVEN_ID = "animeheaven"
 internal const val ANIMEHEAVEN_SITE = "https://animeheaven.me/"
-internal const val ZANIX_ID = "zanix"
-internal const val ZANIX_SITE = "https://zanix.tr/"
 internal const val ONEKO_ID = "oneko"
 internal const val ONEKO_SITE = "https://beta.0neko.cc/"
 internal const val TWODHIVE_ID = "twodhive"

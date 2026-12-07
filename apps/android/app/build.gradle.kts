@@ -167,7 +167,6 @@ android {
             java.srcDir("../../../extensions/providers/animenexus")
             java.srcDir("../../../extensions/providers/miruro")
             java.srcDir("../../../extensions/providers/lunarx")
-            java.srcDir("../../../extensions/providers/zanix")
         }
     }
 }
