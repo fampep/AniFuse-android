@@ -8,7 +8,7 @@ Each `sourceUrl` is hex-obfuscated or already a URL. A `/apivtwo/…clock` path 
 
 `quality` comes from the clock link's stated resolution, else the episode's video height. `audio` is sub, dub, or raw. A missing fact stays null. Subtitles come from the clock link when the host lists them. Intro and credits markers are read from the episode or link payload when the site sends them.
 
-The crypto constants track the current site build (`194`). They are the fast path. When the site moves to a new build the bootstrap answers `invalid_boot_token`, and the resolver then reads the live build id and boot token off the site's own bootstrap call (a WebView request sniffer) and falls back to the reply the page itself received. That carries the provider through a build bump without an APK, at the cost of one page load. If the site moves its persisted episode-query hash, the resolver retries with the literal query text before giving up, and it re-keys the lane once when a session rotates mid-resolve.
+The crypto constants track the current site build (`194`) and are the only key source: the resolver stays on plain HTTP with one bootstrap per session, no WebView and no page load. A new build needs those constants refreshed before episodes open again. If the site moves its persisted episode-query hash, the resolver retries with the literal query text before giving up, and it re-keys the lane once when a session rotates mid-resolve.
 
 The extension version of mkissa is built here. The phone still plays the stream itself. In the app it is tried after reanime.
 

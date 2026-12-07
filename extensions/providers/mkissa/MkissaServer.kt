@@ -14,7 +14,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.data.skip.skipTimesFromJson
 import java.util.concurrent.TimeUnit
@@ -30,16 +29,12 @@ import java.util.concurrent.TimeUnit
  * file is kept as-is. Playback stays on this phone and sends the site Referer
  * the file host requires.
  *
- * The baked build constants are the fast path. When the site moves to a new
- * build they stop minting a token it accepts, so the resolver reads the live
- * build id and boot token off the site's own bootstrap call, and falls back to
- * the reply the page itself received. That keeps a build bump from killing the
- * provider until the next release.
+ * Everything here is plain HTTP: one bootstrap, one sealed episode query, one
+ * clock fetch per row. No WebView, no page load, no extra round-trip on the
+ * happy path.
  */
 class MkissaServer(
     private val cache: ResolveCache? = null,
-    private val sniffer: WebRequestSniffer = WebRequestSniffer.Noop,
-    private val responseSniffer: WebResponseSniffer = WebResponseSniffer.Noop,
     private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -58,7 +53,6 @@ class MkissaServer(
     )
 
     @Volatile private var session: Session? = null
-    @Volatile private var live: MkissaLiveKeys? = null
     private val sessionLock = Mutex()
 
     override suspend fun resolve(
@@ -227,89 +221,42 @@ class MkissaServer(
     private suspend fun refreshSession(stale: Session): Session = sessionLock.withLock {
         session?.takeIf { it !== stale }?.let { return@withLock it }
         session = null
-        // The epoch may have turned over with the lane; a sniffed token from the
-        // old one is dead weight, so let the next bootstrap decide again.
-        live = null
         val opened = bootstrapFirst(now()) ?: error(BLOCKED)
         session = opened
         opened
     }
 
-    /**
-     * Bootstrap with the baked constants first. When the site rejects them it
-     * means the build moved, so read the live build id and boot token off the
-     * site's own call and try those before giving up.
-     */
+    /** Try the current boot epoch first, then the one the grace window still allows. */
     private suspend fun bootstrapFirst(clock: Long): Session? {
-        val epochs = MkissaCrypto.epochCandidates(clock)
-        var rejected = false
-        for (epoch in epochs) {
-            when (val boot = bootstrap(epoch)) {
-                is Boot.Ok -> return boot.session
-                Boot.Rejected -> rejected = true
-                Boot.Failed -> Unit
-            }
+        for (epoch in MkissaCrypto.epochCandidates(clock)) {
+            bootstrap(epoch)?.let { return it }
         }
-        // A network failure must not spend ten seconds on a WebView.
-        if (!rejected) return null
-        val keys = liveKeys(clock)
-        if (keys != null) {
-            for (epoch in epochs) {
-                when (val boot = bootstrap(keys.boot, keys.buildId, epoch)) {
-                    is Boot.Ok -> return boot.session
-                    Boot.Rejected -> live = null
-                    Boot.Failed -> Unit
-                }
-            }
-        }
-        // Last resort: the reply the page itself received, valid for its session.
-        return sniffedSession(epochs.first())
+        return null
     }
 
-    /** Build id and boot token as the site itself signed them. Cached briefly. */
-    private suspend fun liveKeys(clock: Long): MkissaLiveKeys? {
-        live?.takeIf { clock < it.untilMs }?.let { return it }
-        val headers = runCatchingCancellable { sniffer.headersFor(BOOTSTRAP_MARKER, ORIGIN) }.getOrNull()
-        return mkissaLiveKeys(headers, clock)?.also { live = it }
-    }
-
-    private suspend fun sniffedSession(epoch: Long): Session? {
-        val captured = runCatchingCancellable { responseSniffer.capture(BOOTSTRAP_MARKER, ORIGIN) }.getOrNull()
-        val json = runCatching { JSONObject(captured) }.getOrNull() ?: return null
-        return runCatching { sessionFrom(json, epoch) }.getOrNull()
-    }
-
-    private fun bootstrap(epoch: Long): Boot =
-        bootstrap(MkissaCrypto.bootToken(epoch, HOST, GROUP), MkissaCrypto.BUILD_ID, epoch)
-
-    private fun bootstrap(boot: String, buildId: String, epoch: Long): Boot {
-        if (epoch < 0) return Boot.Failed
-        val url = "$API_ORIGIN/client-crypto/v1/bootstrap?buildId=$buildId&k=${MkissaCrypto.LANE}"
+    /** Opens a client-crypto session, or null when the epoch token is not accepted. */
+    private fun bootstrap(epoch: Long): Session? {
+        if (epoch < 0) return null
+        val boot = MkissaCrypto.bootToken(epoch, HOST, GROUP)
+        val url = "$API_ORIGIN/client-crypto/v1/bootstrap?buildId=${MkissaCrypto.BUILD_ID}&k=${MkissaCrypto.LANE}"
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("Origin", ORIGIN)
             .header("Referer", "$ORIGIN/")
             .header("User-Agent", USER_AGENT)
-            .header("x-build-id", buildId)
+            .header("x-build-id", MkissaCrypto.BUILD_ID)
             .header("x-aa-boot", boot)
             .get()
             .build()
-        val response = runCatching { http.newCall(request).execute() }.getOrNull() ?: return Boot.Failed
+        val response = runCatching { http.newCall(request).execute() }.getOrElse { error(BLOCKED) }
         response.use { httpResponse ->
             val text = httpResponse.body?.string().orEmpty()
-            if (httpResponse.code == 403 && text.contains("invalid_boot_token")) return Boot.Rejected
-            if (httpResponse.code !in 200..299) return Boot.Failed
-            val json = runCatching { JSONObject(text) }.getOrNull() ?: return Boot.Failed
-            val opened = runCatching { sessionFrom(json, epoch) }.getOrNull() ?: return Boot.Failed
-            return Boot.Ok(opened)
+            if (httpResponse.code == 403 && text.contains("invalid_boot_token")) return null
+            if (httpResponse.code !in 200..299) error(BLOCKED)
+            val json = runCatching { JSONObject(text) }.getOrElse { error(BLOCKED) }
+            return sessionFrom(json, epoch)
         }
-    }
-
-    private sealed class Boot {
-        class Ok(val session: Session) : Boot()
-        object Rejected : Boot()
-        object Failed : Boot()
     }
 
     private fun sessionFrom(json: JSONObject, epoch: Long): Session {
@@ -354,10 +301,6 @@ class MkissaServer(
         private const val API_ORIGIN = "https://api.mkissa.net"
         private const val API = "$API_ORIGIN/api"
         const val ORIGIN_OF_ALLANIME = "https://allanime.day"
-        /** Marker the site's own bootstrap call carries, used by both sniffers. */
-        const val BOOTSTRAP_MARKER = "client-crypto/v1/bootstrap"
-        /** How long a sniffed token is reused before asking the site again. */
-        const val LIVE_KEY_TTL_MS = 600_000L
         private val JSON_MEDIA = "application/json".toMediaType()
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -387,27 +330,6 @@ class MkissaServer(
 }
 
 internal data class ShowHit(val id: String, val episodeString: String)
-
-/** Build id and boot token read off the site's own bootstrap request. */
-internal data class MkissaLiveKeys(val boot: String, val buildId: String, val untilMs: Long)
-
-/**
- * Take the build id and boot token the site signed, so a build bump does not
- * need a new APK. Null when the request carried no token.
- */
-internal fun mkissaLiveKeys(
-    headers: Map<String, String>?,
-    clock: Long,
-    ttlMs: Long = MkissaServer.LIVE_KEY_TTL_MS,
-): MkissaLiveKeys? {
-    if (headers == null) return null
-    val lower = HashMap<String, String>(headers.size)
-    for ((key, value) in headers) lower[key.lowercase()] = value
-    val boot = lower["x-aa-boot"]?.trim().orEmpty()
-    if (boot.isEmpty()) return null
-    val buildId = lower["x-build-id"]?.trim()?.takeIf { it.isNotEmpty() } ?: MkissaCrypto.BUILD_ID
-    return MkissaLiveKeys(boot, buildId, clock + ttlMs)
-}
 
 /**
  * Pick the show row for [anilistId], else the row whose name matches [titleHint].

@@ -185,22 +185,6 @@ class MkissaPlaybackTest {
     }
 
     @Test
-    fun liveKeysComeFromTheSitesOwnBootstrapCall() {
-        val keys = mkissaLiveKeys(
-            mapOf("X-AA-Boot" to "  token-123  ", "X-Build-Id" to "195", "Origin" to "https://mkissa.to"),
-            clock = 1_000L,
-        )
-        assertEquals("token-123", keys?.boot)
-        assertEquals("195", keys?.buildId)
-        assertEquals(1_000L + MkissaServer.LIVE_KEY_TTL_MS, keys?.untilMs)
-        // A request without the token is no help; the baked constants stay in charge.
-        assertNull(mkissaLiveKeys(mapOf("x-build-id" to "195"), 1_000L))
-        // A token without a build id keeps the shipped build id.
-        assertEquals(MkissaCrypto.BUILD_ID, mkissaLiveKeys(mapOf("x-aa-boot" to "t"), 0L)?.buildId)
-        assertNull(mkissaLiveKeys(null, 0L))
-    }
-
-    @Test
     fun clockSubtitlesKeepEnglishFirst() {
         val rows = JSONArray(
             """[

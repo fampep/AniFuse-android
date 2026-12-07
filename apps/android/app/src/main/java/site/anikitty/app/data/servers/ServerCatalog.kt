@@ -80,13 +80,7 @@ class ServerCatalog(
         AnikotoServer(cache = resolveCache, crypto = megaPlayCrypto),
         GotakuServer(cache = resolveCache),
         ReanimeServer(cache = resolveCache),
-        MkissaServer(
-            cache = resolveCache,
-            // When the site moves to a new build, its own bootstrap call carries
-            // the build id and boot token that still work.
-            sniffer = WebViewRequestSniffer(context.applicationContext),
-            responseSniffer = WebViewResponseSniffer(context.applicationContext),
-        ),
+        MkissaServer(cache = resolveCache),
         KaaServer(cache = resolveCache),
         AnimexServer(cache = resolveCache),
         XanimeServer(cache = resolveCache),
