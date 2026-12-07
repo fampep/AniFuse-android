@@ -74,6 +74,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittySurfaces
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.stateDescription
 import site.anikitty.app.ui.theme.KittyType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -273,15 +280,17 @@ internal fun HomeFeatured(
     val compact = homeAdaptive.maxWidth < 600.dp
     val heroAutoplay = context.getSharedPreferences("anikitty_home", android.content.Context.MODE_PRIVATE)
         .getBoolean(HomeLayoutStore.KEY_HERO_AUTOPLAY, true)
-    // home.jpg: inset card under the bar, 10dp radius, 1.96:1, hairline edge.
-    val stageShape = RoundedCornerShape(if (inset) 10.dp else 0.dp)
+    // Home v2: the 6dp hairline card every Home surface shares. Text sits at the
+    // bottom over a bottom scrim so faces in the key art stay clear; the page
+    // index moves to the top right, out of the way of the pills.
+    val stageShape = RoundedCornerShape(if (inset) KittyRadius.xs else 0.dp)
     val heroHeight = homeAdaptive.heroHeight
     StageSlider(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
         showIndex = true,
         indexInset = 14.dp,
-        indexAlignment = Alignment.BottomEnd,
+        indexAlignment = Alignment.TopEnd,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
@@ -310,36 +319,26 @@ internal fun HomeFeatured(
                 alignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize(),
             )
+            // Light at the top for the page index, dark at the bottom where the text sits.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color(0xFF080808).copy(alpha = 0.72f),
-                            0.42f to Color.Transparent,
-                            0.7f to Color.Transparent,
-                            1f to Color(0xFF080808).copy(alpha = 0.55f),
+                            0f to Color(0xFF080808).copy(alpha = 0.15f),
+                            0.30f to Color.Transparent,
+                            1f to Color(0xFF080808).copy(alpha = 0.88f),
                         ),
                     ),
             )
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, top = 13.dp),
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
             ) {
                 val airingEp = anime.nextAiring?.episode?.takeIf { it > 0 }
-                Text(
-                    when {
-                        resumeEp != null -> "Continue · EP $resumeEp"
-                        airingEp != null -> "Airing · EP $airingEp next"
-                        else -> heading
-                    },
-                    color = Color(0xFFA1A1A1),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    letterSpacing = 0.1.sp,
-                )
+                HeroKicker(anime = anime, resumeEp = resumeEp, airingEp = airingEp, heading = heading)
                 if (!logo.isNullOrBlank()) {
                     AsyncImage(
                         model = logo,
@@ -347,7 +346,7 @@ internal fun HomeFeatured(
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .padding(top = 8.dp)
+                            .padding(top = 6.dp)
                             .height(if (compact) 48.dp else 56.dp)
                             .fillMaxWidth(0.82f),
                     )
@@ -355,70 +354,106 @@ internal fun HomeFeatured(
                     Text(
                         anime.title,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 22.sp else 30.sp,
-                        lineHeight = if (compact) 27.sp else 35.sp,
-                        letterSpacing = (-0.4).sp,
+                        style = if (compact) KittyType.heading else KittyType.title,
+                        fontWeight = FontWeight.Black,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 Row(
-                    modifier = Modifier.padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val watchEp = resumeEp ?: airingEp?.minus(1)?.takeIf { it > 0 }
+                    // One primary action per view: the solid white pill. Both pills are 48dp.
                     Row(
                         modifier = Modifier
-                            .height(34.dp)
+                            .height(48.dp)
                             .spacePress { onWatch(anime) }
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(KittyRadius.pill))
                             .background(Color.White)
-                            .padding(horizontal = 13.dp),
+                            .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.Black,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             if (watchEp != null) "Watch EP $watchEp" else "Watch now",
                             color = Color.Black,
-                            style = KittyType.cardTitle,
+                            style = KittyType.button,
                         )
                     }
                     Row(
                         modifier = Modifier
-                            .height(34.dp)
+                            .height(48.dp)
                             .spacePress { onAdd(anime) }
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(KittyRadius.pill))
                             .background(Color(0xFF080808).copy(alpha = 0.55f))
-                            .border(1.dp, Color(0xFF707070), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp),
+                            .border(1.dp, KittyMono.Ash, RoundedCornerShape(KittyRadius.pill))
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (saved) Icons.Rounded.Check else androidx.compose.material.icons.Icons.Outlined.AddCircleOutline,
+                            if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            if (saved) "On your list" else "Add to list",
+                            if (saved) "On My List" else "My List",
                             color = Color.White,
-                            style = KittyType.cardTitle,
+                            style = KittyType.button,
                         )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * Hero fact line, AniList-style: what the show is doing, then format and year.
+ * "● Airing" is an active state, so it takes the one muted green.
+ */
+@Composable
+private fun HeroKicker(anime: AnimeSummary, resumeEp: Int?, airingEp: Int?, heading: String) {
+    val nowSec = System.currentTimeMillis() / 1000L
+    val airsAt = anime.nextAiring?.airingAtEpochSec
+    val airsToday = airsAt != null && airsAt > nowSec && airsAt - nowSec < 86_400L
+    val lead = when {
+        resumeEp != null -> "Continue · EP $resumeEp"
+        airingEp != null && airsToday -> "EP $airingEp today"
+        airingEp != null -> "EP $airingEp next"
+        else -> heading
+    }
+    val facts = listOfNotNull(
+        anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) ?: it },
+        anime.seasonYear?.toString(),
+    )
+    Text(
+        buildAnnotatedString {
+            if (airingEp != null && resumeEp == null) {
+                withStyle(SpanStyle(color = KittyGreen, fontWeight = FontWeight.SemiBold)) {
+                    append("● Airing")
+                }
+                append(" · ")
+            }
+            append(lead)
+            facts.forEach { append(" · "); append(it) }
+        },
+        color = KittyMono.Silver,
+        style = KittyType.caption,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Episode / season line on Animo-style hero cards. */
@@ -587,24 +622,22 @@ internal fun HomeBlock(
     onMore: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    // home.jpg: "Continue watching" 16sp SemiBold with a quiet 12sp "View all"
-    // on the same line; no count line. 14dp above, 6dp to the row.
+    // Home v2 section head: Miro-style tight 18sp ExtraBold title and a white
+    // "View all" with a full 48dp target. 24dp above, 8dp to the row; no count line.
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
-    Column(modifier = Modifier.padding(top = 14.dp)) {
+    Column(modifier = Modifier.padding(top = 24.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = homeAdaptive.gutter),
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(start = homeAdaptive.gutter, end = homeAdaptive.gutter - 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 title,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
-                letterSpacing = (-0.2).sp,
+                style = KittyType.section,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).sectionHeading(),
@@ -613,23 +646,20 @@ internal fun HomeBlock(
                 IconTextAction(
                     Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .semantics { contentDescription = "View all $title" }
                         .spacePress(onMore)
                         .wrapContentHeight(Alignment.CenterVertically)
-                        .padding(start = 12.dp),
-                    tint = Color(0xFFA1A1A1),
+                        .padding(start = 16.dp, end = 4.dp),
+                    tint = Color.White,
+                    iconSize = 18.dp,
                     trailing = true,
                 ) {
-                    Text(
-                        "View all",
-                        color = Color(0xFFA1A1A1),
-                        fontSize = 12.sp
-                    )
+                    Text("View all", color = Color.White, style = KittyType.button)
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         content()
     }
 }
@@ -1013,8 +1043,9 @@ private fun HomePosterCell(
                     .sharedPoster(anime.id)
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
+                    .clip(RoundedCornerShape(KittyRadius.xs))
+                    .background(site.anikitty.app.ui.theme.KittySurfaces.raised)
+                    .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
             )
             val score = anime.shownScore
             if (score != null) {
@@ -1068,7 +1099,28 @@ private fun HomePosterCell(
                 }
             }
         }
+        // AniList-style second line, "TV · 24 eps". Skipped when the studio line
+        // above already fell back to format, or when the show has no episode count.
+        val usedStudio = caption == null && anime.studios.firstOrNull()?.isNotBlank() == true
+        val shape = homePosterShapeLine(anime)
+        if (usedStudio && shape != null) {
+            Text(
+                shape,
+                color = site.anikitty.app.ui.theme.KittyMono.Ash,
+                style = KittyType.meta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
     }
+}
+
+/** "TV · 24 eps", "Movie", or null when the show carries neither. */
+internal fun homePosterShapeLine(anime: AnimeSummary): String? {
+    val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) ?: it }
+    val eps = anime.episodes?.takeIf { it > 1 }?.let { "$it eps" }
+    return listOfNotNull(format, eps).joinToString(" · ").ifBlank { null }
 }
 
 internal data class HomeContinueCard(
@@ -1222,6 +1274,111 @@ internal fun HomeAiringRow(cards: List<HomeAiringCard>) {
     }
 }
 
+/**
+ * Home v2 "Airing today": a dense grouped hairline card instead of another
+ * poster strip. Each row is a poster thumb, title, "EP n · Studio", and the
+ * real local air time with a countdown. Only episodes still to air today.
+ */
+@Composable
+internal fun HomeAiringTodayList(
+    slots: List<AiringSlot>,
+    onOpen: (AiringSlot) -> Unit,
+    nowSec: Long,
+    limit: Int = 4,
+) {
+    val upcoming = remember(slots, nowSec / 60) { homeAiringToday(slots, nowSec).take(limit) }
+    if (upcoming.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
+    val shape = RoundedCornerShape(KittyRadius.xs)
+    val timeFormat = remember {
+        java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = homeAdaptive.gutter)
+            .clip(shape)
+            .background(KittySurfaces.card)
+            .border(1.dp, KittyMono.Line, shape),
+    ) {
+        upcoming.forEachIndexed { index, slot ->
+            if (index > 0) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(KittySurfaces.pressed))
+            }
+            val clock = remember(slot.airingAtEpochSec) {
+                java.time.Instant.ofEpochSecond(slot.airingAtEpochSec)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .format(timeFormat)
+            }
+            val countdown = "in " + airingCountdownLabel(slot.airingAtEpochSec - nowSec)
+            val studio = slot.anime.studios.firstOrNull()?.takeIf { it.isNotBlank() }
+            val detail = listOfNotNull("EP ${slot.episode}", studio).joinToString(" · ")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .spacePress { onOpen(slot) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "${slot.anime.title}, $detail, airs at $clock, $countdown"
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KittyImage(
+                    url = slot.anime.coverImageUrl,
+                    contentDescription = null,
+                    widthPx = 120,
+                    heightPx = 168,
+                    modifier = Modifier
+                        .width(40.dp)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(KittySurfaces.raised),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp),
+                ) {
+                    Text(
+                        slot.anime.title,
+                        color = palette.text,
+                        style = KittyType.button,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        detail,
+                        color = palette.muted,
+                        style = KittyType.meta,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(clock, color = palette.text, style = KittyType.chip)
+                    Text(
+                        countdown,
+                        color = palette.muted,
+                        style = KittyType.meta,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Slots still to air in the next 24 hours, soonest first, one per show. */
+internal fun homeAiringToday(slots: List<AiringSlot>, nowSec: Long): List<AiringSlot> =
+    slots.asSequence()
+        .filter { it.airingAtEpochSec > nowSec && it.airingAtEpochSec - nowSec <= 86_400L }
+        .sortedBy { it.airingAtEpochSec }
+        .distinctBy { it.anime.id }
+        .toList()
+
 @Composable
 internal fun HomeGenreRow(
     names: List<String>,
@@ -1265,7 +1422,9 @@ internal fun HomeRankRow(
             Column(
                 modifier = Modifier
                     .width(homeAdaptive.railPosterWidth)
-                    .spacePress { onOpen(anime) },
+                    .spacePress { onOpen(anime) }
+                    // The numeral is decorative; TalkBack hears the rank here instead.
+                    .semantics(mergeDescendants = true) { stateDescription = "Number ${index + 1}" },
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     KittyImage(
@@ -1278,29 +1437,41 @@ internal fun HomeRankRow(
                             .sharedPoster(anime.id)
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f)
-                            .kittyFloatingChrome(shape = RoundedCornerShape(8.dp), elevation = 10.dp),
+                            .clip(RoundedCornerShape(KittyRadius.xs))
+                            .background(KittySurfaces.raised)
+                            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
                     )
+                    // Big tight Miro numeral; the dark shadow keeps it legible over bright art.
                     Text(
                         "${index + 1}",
                         color = palette.text,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 48.sp,
-                        letterSpacing = (-2.0).sp,
-                        style = TextStyle(
+                        style = KittyType.display.copy(
+                            letterSpacing = (-2.0).sp,
                             shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 10f),
                         ),
-                        modifier = Modifier.align(Alignment.BottomStart),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .clearAndSetSemantics { },
                     )
                 }
                 Text(
                     anime.title,
                     color = palette.text,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
+                    style = KittyType.cardTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 20.dp, top = 6.dp),
                 )
+                anime.studios.firstOrNull()?.takeIf { it.isNotBlank() }?.let { studio ->
+                    Text(
+                        studio,
+                        color = palette.muted,
+                        style = KittyType.meta,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 20.dp, top = 2.dp),
+                    )
+                }
             }
         }
     }

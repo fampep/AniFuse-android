@@ -81,9 +81,10 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
         continueColumns = 3,
     )
     else -> {
-        // Phone values measured from spec-v2/home.jpg (720px = 360dp): 10dp
-        // gutter, a 1.96:1 inset hero card, three Continue cards and four
-        // posters across, 6dp apart.
+        // Phone values: 10dp gutter and four posters across, 6dp apart, from
+        // spec-v2/home.jpg (720px = 360dp). Home v2 widens Continue cards so
+        // about 1.7 show (two-line titles fit, and the peek says "scroll"), and
+        // gives the hero a taller 1.7:1 stage so bottom text has room.
         val gutter = 10.dp
         val content = (maxWidth - gutter * 2).coerceAtLeast(240.dp)
         val poster = ((content - 6.dp * 3) / 4f).coerceIn(76.dp, 120.dp)
@@ -93,8 +94,8 @@ internal fun homeAdaptiveFor(maxWidth: Dp): HomeAdaptive = when {
             gutter = gutter,
             posterWidth = poster,
             railPosterWidth = poster,
-            continueWidth = ((content - 6.dp * 2) / 3f).coerceIn(104.dp, 160.dp),
-            heroHeight = (content * 0.51f).coerceIn(170.dp, 240.dp),
+            continueWidth = ((content - 6.dp) / 1.7f).coerceIn(168.dp, 220.dp),
+            heroHeight = (content * 0.59f).coerceIn(190.dp, 260.dp),
             bottomPad = 124.dp,
             shelfTake = 8,
             continueColumns = 3,

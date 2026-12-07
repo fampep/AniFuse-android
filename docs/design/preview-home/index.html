@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AniFuse home preview v1</title>
+<style>
+  :root { --page:#080808; --card:#101010; --raised:#151515; --pressed:#1C1C1C; --line:#292929; --faint:#707070; --silver:#A1A1A1; --white:#fff; --green:#5DB98A; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:#000; color:#fff; font-family:Roboto,"Segoe UI",system-ui,sans-serif; padding:24px; }
+  h1 { font-size:13px; font-weight:500; color:var(--silver); letter-spacing:.8px; text-transform:uppercase; margin-bottom:6px; }
+  .legend { font-size:13px; color:var(--silver); margin-bottom:20px; max-width:980px; line-height:19px; }
+  .legend b { color:#fff; font-weight:600; }
+  .stage { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; gap:10px; width:360px; }
+  .cap { font-size:12px; letter-spacing:.8px; text-transform:uppercase; color:var(--silver); }
+  .notes { font-size:12px; line-height:17px; color:var(--silver); padding-left:14px; }
+  .notes li { margin-bottom:3px; } .notes b { color:#fff; font-weight:600; }
+  .phone { width:360px; height:760px; background:var(--page); border:1px solid var(--line); border-radius:28px; overflow:hidden; display:flex; flex-direction:column; }
+  .scroll { flex:1; overflow-y:auto; padding-bottom:16px; scrollbar-width:none; }
+  .scroll::-webkit-scrollbar { display:none; }
+  .status { height:28px; flex:none; }
+
+  /* placeholder art: neutral tones only, art is the only colour on device */
+  .art { background:linear-gradient(135deg,#2a2622 0%,#3b3530 45%,#1d1b19 100%); position:relative; }
+  .art.b { background:linear-gradient(160deg,#23282a 0%,#38403f 50%,#151817 100%); }
+  .art.c { background:linear-gradient(120deg,#2d2420 0%,#4a3a2e 55%,#1a1512 100%); }
+  .art.d { background:linear-gradient(150deg,#26262a 0%,#3c3c40 50%,#18181a 100%); }
+  .art::after { content:"art"; position:absolute; left:6px; bottom:4px; font-size:9px; letter-spacing:1px; color:rgba(255,255,255,.25); text-transform:uppercase; }
+
+  /* bar */
+  .bar { display:flex; align-items:center; padding:8px 16px; }
+  .word { flex:1; font-size:24px; line-height:30px; font-weight:700; letter-spacing:-.4px; }
+  .avatar { width:32px; height:32px; border-radius:50%; border:1px solid var(--faint); background:var(--raised); }
+  .avatar.t48 { width:48px; height:48px; display:grid; place-items:center; border:0; background:none; }
+  .avatar.t48 i { width:32px; height:32px; border-radius:50%; border:1px solid var(--faint); background:var(--raised); display:block; }
+
+  /* hero */
+  .hero { margin:4px 16px 0; height:184px; border-radius:10px; border:1px solid var(--line); overflow:hidden; position:relative; }
+  .hero.v2 { border-radius:6px; height:208px; }
+  .hero .scrim { position:absolute; inset:0; background:linear-gradient(to bottom,rgba(8,8,8,.72) 0%,transparent 42%,transparent 70%,rgba(8,8,8,.55) 100%); }
+  .hero.v2 .scrim { background:linear-gradient(to bottom,rgba(8,8,8,.15) 0%,transparent 30%,rgba(8,8,8,.88) 100%); }
+  .hero .txt { position:absolute; left:10px; right:10px; top:13px; }
+  .hero.v2 .txt { top:auto; bottom:14px; left:14px; right:14px; }
+  .kick { font-size:13px; font-weight:500; color:var(--silver); }
+  .hero.v2 .kick { font-size:12px; letter-spacing:.2px; color:#d0d0d0; }
+  .hero.v2 .kick .g { color:var(--green); font-weight:600; }
+  .htitle { font-size:22px; line-height:27px; font-weight:700; letter-spacing:-.4px; margin-top:6px; }
+  .hero.v2 .htitle { font-size:26px; line-height:30px; font-weight:900; letter-spacing:-.8px; margin-top:4px; }
+  .hfacts { font-size:12px; color:var(--silver); margin-top:4px; }
+  .hbtns { display:flex; gap:6px; margin-top:10px; }
+  .hero.v2 .hbtns { gap:8px; margin-top:12px; }
+  .pw { height:34px; padding:0 13px; border-radius:999px; background:#fff; color:#000; display:flex; align-items:center; gap:5px; font-size:13px; font-weight:600; }
+  .pg { height:34px; padding:0 12px; border-radius:999px; background:rgba(8,8,8,.55); border:1px solid var(--faint); display:flex; align-items:center; gap:5px; font-size:13px; font-weight:600; }
+  .hero.v2 .pw, .hero.v2 .pg { height:48px; padding:0 18px; font-size:14px; }
+  .hero.v2 .pg { padding:0 16px; }
+  .dots { position:absolute; right:14px; bottom:14px; display:flex; gap:5px; }
+  .dots i { width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.35); }
+  .dots i.on { background:#fff; width:16px; border-radius:3px; }
+  .hero.v2 .dots { top:14px; bottom:auto; }
+
+  /* section head */
+  .head { display:flex; align-items:center; padding:14px 16px 6px; }
+  .head .t { flex:1; font-size:16px; line-height:21px; font-weight:600; letter-spacing:-.2px; }
+  .head .more { font-size:12px; color:var(--silver); min-height:40px; display:flex; align-items:center; padding-left:12px; }
+  .head.v2 { padding:24px 16px 8px; }
+  .head.v2 .t { font-size:18px; line-height:23px; font-weight:800; letter-spacing:-.3px; }
+  .head.v2 .more { font-size:13px; font-weight:600; color:#fff; min-height:48px; padding:0 0 0 16px; gap:2px; }
+
+  /* continue */
+  .rail { display:flex; gap:8px; padding:0 16px; overflow:hidden; }
+  .cw { flex:none; width:176px; border-radius:16px; background:var(--card); border:1px solid var(--line); overflow:hidden; }
+  .cw.v2 { border-radius:6px; width:200px; }
+  .cw .still { aspect-ratio:16/9; }
+  .cw .still .ep { position:absolute; left:8px; bottom:8px; font-size:11px; font-weight:600; background:rgba(8,8,8,.78); border:1px solid var(--line); border-radius:999px; padding:3px 8px; }
+  .cw .b { padding:10px 12px 12px; }
+  .cw.v2 .b { padding:10px 12px 12px; }
+  .cw .l { font-size:12px; line-height:16px; color:var(--silver); }
+  .cw .n { font-size:14px; font-weight:600; line-height:18px; margin-top:4px; height:36px; overflow:hidden; }
+  .cw.v2 .n { height:auto; max-height:36px; margin-top:0; }
+  .cw.v2 .l { margin-top:4px; }
+  .bar4 { height:4px; border-radius:2px; background:var(--line); margin-top:10px; overflow:hidden; }
+  .bar4 i { display:block; height:100%; background:var(--green); }
+  .cw.v2 .bar4 { margin:0; border-radius:0; height:3px; }
+
+  /* posters */
+  .posters { display:flex; gap:10px; padding:0 16px; overflow:hidden; }
+  .pc { flex:none; width:104px; }
+  .pc .cover { aspect-ratio:2/3; border-radius:5px; position:relative; }
+  .pc.v2 .cover { border-radius:6px; border:1px solid var(--line); }
+  .score { position:absolute; top:4px; right:4px; font-size:11px; font-weight:600; padding:2px 5px; border-radius:4px; background:rgba(93,185,138,.82); }
+  .score.lo { background:var(--line); }
+  .rank { position:absolute; left:6px; bottom:2px; font-size:34px; line-height:34px; font-weight:900; letter-spacing:-2px; color:#fff; text-shadow:0 1px 0 #080808, 0 0 8px rgba(8,8,8,.9); }
+  .pc .t { font-size:13px; font-weight:600; line-height:17px; margin-top:6px; height:34px; overflow:hidden; }
+  .pc .m { font-size:11px; font-weight:500; color:var(--silver); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pc .m2 { font-size:11px; color:var(--faint); margin-top:1px; }
+
+  /* shelf chips */
+  .chips { display:flex; gap:8px; padding:12px 16px 0; overflow:hidden; }
+  .chip { flex:none; min-height:48px; padding:0 16px; border-radius:999px; border:1px solid var(--line); display:grid; place-items:center; font-size:13px; font-weight:600; color:var(--silver); }
+  .chip.on { background:#fff; color:#000; border-color:#fff; }
+
+  /* airing strip */
+  .air { margin:0 16px; background:var(--card); border:1px solid var(--line); border-radius:6px; }
+  .air .r { display:flex; align-items:center; gap:12px; padding:10px 12px; min-height:64px; border-top:1px solid #1f1f1f; }
+  .air .r:first-child { border-top:0; }
+  .air .th { width:40px; height:56px; border-radius:4px; flex:none; }
+  .air .x { flex:1; min-width:0; }
+  .air .x b { display:block; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .air .x span { display:block; font-size:12px; color:var(--silver); margin-top:2px; }
+  .air .when { font-size:12px; font-weight:600; text-align:right; color:#fff; }
+  .air .when small { display:block; font-size:11px; font-weight:500; color:var(--silver); }
+
+  /* skeleton / states */
+  .sk { background:var(--raised); position:relative; overflow:hidden; }
+  .sk::after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg,transparent,rgba(255,255,255,.05),transparent); animation:sh 1.4s infinite; }
+  @keyframes sh { to { transform:translateX(100%); } }
+  @media (prefers-reduced-motion: reduce) { .sk::after { animation:none; } .press:active { transform:none !important; } }
+  .skline { height:12px; border-radius:3px; margin-top:8px; }
+  .state { margin:0 16px; border:1px solid var(--line); border-radius:6px; background:var(--card); padding:20px 16px; text-align:center; }
+  .state b { display:block; font-size:15px; font-weight:600; }
+  .state p { font-size:13px; line-height:18px; color:var(--silver); margin-top:6px; }
+  .state .pill { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 20px; border-radius:999px; margin-top:14px; font-size:14px; font-weight:600; }
+  .state .pill.w { background:#fff; color:#000; } .state .pill.o { border:1px solid var(--line); }
+
+  /* dock */
+  .dock { flex:none; height:64px; background:#080808; border-top:.5px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:space-around; padding:0 12px; }
+  .dock span { height:40px; min-width:64px; padding:0 14px; border-radius:999px; display:grid; place-items:center; font-size:13px; font-weight:600; color:var(--silver); }
+  .dock span.on { background:#fff; color:#000; }
+
+  .press { cursor:pointer; transition:transform .25s cubic-bezier(.3,1.6,.5,1); }
+  .press:active { transform:scale(.96); }
+  svg.ic { width:18px; height:18px; flex:none; }
+</style>
+</head>
+<body>
+<h1>AniFuse home · layout preview v1</h1>
+<p class="legend">HTML approximation of the Compose code, for review before any Kotlin changes. <b>Current</b> is drawn from <code>HomePage.kt</code> as it is today; <b>Proposed</b> is the change I'd make. Grey blocks stand in for anime art, which is the only colour on device. Press cards and pills to see the spring. Not a device render; real fonts and spacing come from the CI build.</p>
+
+<div class="stage">
+
+<!-- A CURRENT -->
+<div class="col"><div class="cap">A · Home today</div>
+<div class="phone"><div class="status"></div><div class="scroll">
+  <div class="bar"><div class="word">AniFuse</div><div class="avatar"></div></div>
+  <div class="hero art press">
+    <div class="scrim"></div>
+    <div class="txt">
+      <div class="kick">Airing · EP 8 next</div>
+      <div class="htitle">Demon Slayer: Kimetsu no Yaiba – Hashira Training</div>
+      <div class="hbtns">
+        <div class="pw press"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="#000"/></svg>Watch EP 7</div>
+        <div class="pg press"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add to list</div>
+      </div>
+    </div>
+    <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="head"><div class="t">Continue watching</div><div class="more">View all ›</div></div>
+  <div class="rail">
+    <div class="cw press"><div class="still art b"></div><div class="b"><div class="l">EP 4 · 12m left</div><div class="n">Frieren: Beyond Journey's End</div><div class="bar4"><i style="width:62%"></i></div></div></div>
+    <div class="cw press"><div class="still art c"></div><div class="b"><div class="l">EP 4 · 12m left</div><div class="n">Kaiju No. 8</div><div class="bar4"><i style="width:40%"></i></div></div></div>
+  </div>
+  <div class="head"><div class="t">Trending Now</div><div class="more">View all ›</div></div>
+  <div class="posters">
+    <div class="pc press"><div class="cover art d"><span class="score">8.7</span></div><div class="t">The Apothecary Diaries</div><div class="m">TOHO Animation</div></div>
+    <div class="pc press"><div class="cover art c"><span class="score">8.5</span></div><div class="t">Solo Leveling</div><div class="m">A-1 Pictures</div></div>
+    <div class="pc press"><div class="cover art b"><span class="score lo">7.2</span></div><div class="t">Blue Lock</div><div class="m">Eight Bit</div></div>
+  </div>
+  <div class="head"><div class="t">Top Airing</div><div class="more">View all ›</div></div>
+  <div class="posters">
+    <div class="pc press"><div class="cover art"></div><div class="t">Wind Breaker</div><div class="m">CloverWorks</div></div>
+    <div class="pc press"><div class="cover art d"></div><div class="t">Dandadan</div><div class="m">Science SARU</div></div>
+    <div class="pc press"><div class="cover art c"></div><div class="t">Mushoku Tensei</div><div class="m">Studio Bind</div></div>
+  </div>
+</div><div class="dock"><span class="on">Home</span><span>Search</span><span>Library</span><span>Profile</span></div></div>
+<ul class="notes">
+  <li>Hero pills are <b>34dp</b> tall and "View all" is <b>40dp</b>, under the 48dp touch target.</li>
+  <li>Hero text sits at the top, over the brightest part of most key art, behind a heavy top scrim.</li>
+  <li>Continue cards use a <b>16dp</b> radius; the hero uses 10dp and posters 5dp. Three shapes on one screen.</li>
+  <li>Section heads and the hero title use raw font sizes instead of <code>KittyType</code>.</li>
+  <li>Rows look identical: Trending and Top Airing are both plain poster strips, so the page reads as one long repeat.</li>
+</ul>
+</div>
+
+<!-- B PROPOSED -->
+<div class="col"><div class="cap">B · Proposed home</div>
+<div class="phone"><div class="status"></div><div class="scroll">
+  <div class="bar" style="padding:4px 8px 4px 16px"><div class="word">AniFuse</div><div class="avatar t48 press"><i></i></div></div>
+  <div class="hero v2 art press">
+    <div class="scrim"></div>
+    <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
+    <div class="txt">
+      <div class="kick"><span class="g">● Airing</span> · EP 8 today · TV · 2024</div>
+      <div class="htitle">Demon Slayer: Hashira Training</div>
+      <div class="hbtns">
+        <div class="pw press"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="#000"/></svg>Watch EP 7</div>
+        <div class="pg press"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>My List</div>
+      </div>
+    </div>
+  </div>
+  <div class="head v2"><div class="t">Continue watching</div><div class="more press">View all<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+  <div class="rail">
+    <div class="cw v2 press"><div class="still art b"><span class="ep">EP 4</span></div><div class="bar4"><i style="width:62%"></i></div><div class="b"><div class="n">Frieren: Beyond Journey's End</div><div class="l">12m left</div></div></div>
+    <div class="cw v2 press"><div class="still art c"><span class="ep">EP 4</span></div><div class="bar4"><i style="width:40%"></i></div><div class="b"><div class="n">Kaiju No. 8</div><div class="l">12m left</div></div></div>
+  </div>
+  <div class="head v2"><div class="t">Airing today</div><div class="more press">Schedule<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+  <div class="air">
+    <div class="r press"><div class="th art d"></div><div class="x"><b>Dandadan</b><span>EP 9 · Science SARU</span></div><div class="when">18:30<small>in 2h 10m</small></div></div>
+    <div class="r press"><div class="th art"></div><div class="x"><b>Wind Breaker</b><span>EP 11 · CloverWorks</span></div><div class="when">21:00<small>in 4h 40m</small></div></div>
+    <div class="r press"><div class="th art c"></div><div class="x"><b>Mushoku Tensei</b><span>EP 6 · Studio Bind</span></div><div class="when">23:15<small>in 6h 55m</small></div></div>
+  </div>
+  <div class="head v2"><div class="t">Trending this season</div><div class="more press">View all<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+  <div class="posters">
+    <div class="pc v2 press"><div class="cover art d"><span class="score">8.7</span></div><div class="t">The Apothecary Diaries</div><div class="m">TOHO Animation</div><div class="m2">TV · 24 eps</div></div>
+    <div class="pc v2 press"><div class="cover art c"><span class="score">8.5</span></div><div class="t">Solo Leveling</div><div class="m">A-1 Pictures</div><div class="m2">TV · 12 eps</div></div>
+    <div class="pc v2 press"><div class="cover art b"><span class="score lo">7.2</span></div><div class="t">Blue Lock</div><div class="m">Eight Bit</div><div class="m2">TV · 14 eps</div></div>
+  </div>
+  <div class="head v2"><div class="t">Top 10 this week</div><div class="more press">View all<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+  <div class="posters">
+    <div class="pc v2 press"><div class="cover art"><span class="rank">1</span></div><div class="t">Frieren</div><div class="m">Madhouse</div></div>
+    <div class="pc v2 press"><div class="cover art d"><span class="rank">2</span></div><div class="t">Dandadan</div><div class="m">Science SARU</div></div>
+    <div class="pc v2 press"><div class="cover art c"><span class="rank">3</span></div><div class="t">Solo Leveling</div><div class="m">A-1 Pictures</div></div>
+  </div>
+</div><div class="dock"><span class="on">Home</span><span>Search</span><span>Library</span><span>Profile</span></div></div>
+<ul class="notes">
+  <li><b>Hero:</b> text moves to the bottom over a bottom scrim, so faces in the art stay clear. Pills are 48dp. The kicker carries real facts (status, episode, format, year), AniList-style. Dots move to the top right.</li>
+  <li><b>One shape:</b> hero, continue cards and posters all use the 6dp hairline card.</li>
+  <li><b>Continue:</b> the episode sits on the still as a chip, the green progress bar runs along the still's bottom edge, and the title comes first. Cards widen to 200dp so two-line titles fit.</li>
+  <li><b>Section heads:</b> 18sp ExtraBold (<code>KittyType.section</code>), white "View all" with a 48dp target.</li>
+  <li><b>Rhythm:</b> rows alternate formats: stills, a dense airing list with real times, posters with studio and <code>Format · n eps</code>, then a ranked Top 10 with big numerals. Only data the app already has.</li>
+</ul>
+</div>
+
+<!-- C STATES -->
+<div class="col"><div class="cap">C · Loading, empty and error</div>
+<div class="phone"><div class="status"></div><div class="scroll">
+  <div class="bar" style="padding:4px 8px 4px 16px"><div class="word">AniFuse</div><div class="avatar t48"><i></i></div></div>
+  <div class="hero v2 sk" style="border-color:var(--line)"></div>
+  <div class="head v2"><div class="t sk" style="height:18px;width:160px;flex:none;border-radius:3px"></div></div>
+  <div class="rail">
+    <div class="cw v2"><div class="still sk"></div><div class="b"><div class="sk skline" style="width:80%;margin-top:0"></div><div class="sk skline" style="width:40%"></div></div></div>
+    <div class="cw v2"><div class="still sk"></div><div class="b"><div class="sk skline" style="width:70%;margin-top:0"></div><div class="sk skline" style="width:35%"></div></div></div>
+  </div>
+  <div class="head v2"><div class="t">Continue watching</div></div>
+  <div class="state">
+    <b>Nothing in progress</b>
+    <p>Start an episode and it shows up here, right where you stopped.</p>
+    <div class="pill w press">Browse trending</div>
+  </div>
+  <div class="head v2"><div class="t">Trending this season</div></div>
+  <div class="state">
+    <b>Couldn't load this row</b>
+    <p>AniList didn't answer. Your list and progress are safe on this phone.</p>
+    <div class="pill o press">Try again</div>
+  </div>
+</div><div class="dock"><span class="on">Home</span><span>Search</span><span>Library</span><span>Profile</span></div></div>
+<ul class="notes">
+  <li><b>Loading:</b> skeletons with the exact card shapes, so nothing jumps when data lands. The shimmer stops when reduced motion is on.</li>
+  <li><b>Empty:</b> each row says what will appear and offers one way forward.</li>
+  <li><b>Error:</b> per row, not a full-page failure. "Try again" reloads only that row. The rules require all three for every list.</li>
+</ul>
+</div>
+
+</div>
+</body>
+</html>

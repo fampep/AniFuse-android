@@ -220,6 +220,7 @@ import site.anikitty.app.ui.components.stageHazeSource
 import site.anikitty.app.ui.components.stagePredictive
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
@@ -231,6 +232,8 @@ import site.anikitty.app.ui.theme.KittySurface
 import site.anikitty.app.ui.theme.KittySurfaceElevated
 import site.anikitty.app.ui.theme.KittyText
 import site.anikitty.app.ui.theme.kittyPageBrush
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.flow.first
 import site.anikitty.app.data.net.runCatchingCancellable
 
 private fun screenDepth(screen: Screen): Int = when (screen) {
@@ -3067,6 +3070,12 @@ private fun HomeFeed(
     val continueWatching = remember(history, hiddenContinue, releasedEpisodes) {
         continueQueue(history, hiddenContinue, releasedEpisodes).take(12)
     }
+    // History starts as an empty list until Room's first emission; wait for it so
+    // the Continue empty state never flashes on launch.
+    val historyReady by produceState(initialValue = demo) {
+        runCatchingCancellable { historyDao.observeAll().first() }
+        value = true
+    }
     val planToWatch = remember(history) {
         history.filter { it.listStatus.equals("PLANNING", ignoreCase = true) }.take(12)
     }
@@ -3283,28 +3292,26 @@ private fun HomeFeed(
                         onShuffle = shuffleCatalog,
                         onOpenNotifications = onOpenNotifications,
                     )
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        repeat(4) { index ->
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .width(if (index == 0) 56.dp else 84.dp)
-                                    .height(32.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                            )
-                        }
-                    }
+                    // Home v2 skeleton: the exact hero, section head and card shapes,
+                    // so nothing jumps when data lands. ShimmerBox holds still under reduced motion.
+                    val skeleton = rememberHomeAdaptive()
                     ShimmerBox(
                         modifier = Modifier
-                            .padding(horizontal = 16.dp)
+                            .padding(start = skeleton.gutter, end = skeleton.gutter, top = 4.dp)
                             .fillMaxWidth()
-                            .height(376.dp)
-                            .clip(RoundedCornerShape(22.dp)),
+                            .height(skeleton.heroHeight)
+                            .clip(RoundedCornerShape(KittyRadius.xs)),
                     )
-                    Spacer(modifier = Modifier.height(KittySpace.lg))
-                    ContinueSkeletonRow()
+                    ShimmerBox(
+                        modifier = Modifier
+                            .padding(start = skeleton.gutter, top = 36.dp, bottom = 20.dp)
+                            .width(160.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                    )
+                    ProvideHomeAdaptive(skeleton.maxWidth) {
+                        ContinueSkeletonRow()
+                    }
                 }
             }
             error != null && trending.isEmpty() -> {
@@ -3526,6 +3533,20 @@ private fun HomeFeed(
                                         )
                                     }
                                 }
+                                // Empty state for a first run: say what lands here and offer one way in.
+                                if (historyReady && continueWatching.isEmpty() && !demo && trending.isNotEmpty()) {
+                                    item(key = "continue-empty", contentType = "note") {
+                                        HomeBlock(title = "Continue watching") {
+                                            KittyEmptyState(
+                                                title = "Nothing in progress",
+                                                body = "Start an episode and it shows up here, right where you stopped.",
+                                                actionLabel = "Browse trending",
+                                                onAction = onOpenDiscover,
+                                                modifier = Modifier.padding(horizontal = homeAdaptive.gutter),
+                                            )
+                                        }
+                                    }
+                                }
                                 if (continueWatching.isNotEmpty()) item(key = "continue", contentType = "continue") {
                                     HomeBlock(
                                         title = "Continue watching",
@@ -3576,6 +3597,19 @@ private fun HomeFeed(
                                 }
                             }
                             "airing" -> {
+                                // Home v2: a dense list with real air times breaks up the poster strips.
+                                val airingNowSec = System.currentTimeMillis() / 1000L
+                                if (homeAiringToday(airingToday, airingNowSec).isNotEmpty()) {
+                                    item(key = "airing-today", contentType = "airing-today") {
+                                        HomeBlock(title = "Airing today", onMore = onOpenSchedule) {
+                                            HomeAiringTodayList(
+                                                slots = airingToday,
+                                                nowSec = airingNowSec,
+                                                onOpen = { slot -> openAt(slot.anime, null) },
+                                            )
+                                        }
+                                    }
+                                }
                                 if (topAiringItems.isNotEmpty()) item(key = "airing", contentType = "airing") {
                                     HomeBlock(
                                         title = "Top Airing",

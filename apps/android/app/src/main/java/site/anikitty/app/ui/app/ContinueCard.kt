@@ -128,18 +128,20 @@ fun ContinueWatchRow(
 
 @Composable
 fun ContinueSkeletonRow() {
+    // Same width, gap and 16:10 still as the real Continue card.
+    val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
-        contentPadding = PaddingValues(horizontal = KittySpace.md),
-        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         userScrollEnabled = false,
     ) {
         items(3) {
-            Column(modifier = Modifier.width(ContinueCardWidthPhone)) {
+            Column(modifier = Modifier.width(homeAdaptive.continueWidth)) {
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(KittyRadius.md)),
+                        .aspectRatio(16f / 10f)
+                        .clip(RoundedCornerShape(KittyRadius.xs)),
                 )
                 Spacer(modifier = Modifier.height(KittySpace.sm))
                 ShimmerBox(
@@ -480,9 +482,9 @@ fun ContinueWatchCard(
         if (onMarkWatched != null) add(KittyMenuEntry("Mark watched") { onMarkWatched(shown.episode) })
         add(KittyMenuEntry("Go to title") { onOpenTitle() })
     }
-    // Spec card: #101010 with a hairline; 16:9 still, "EP n · 12m left",
-    // a two-line title and the green progress bar. Springs on press.
-    // Measured from home.jpg: 6dp radius, 16:10 still, 11sp meta, 13sp title.
+    // Home v2 card: #101010 with a hairline and 6dp radius; a 16:10 still with
+    // the EP chip on it, the green progress line on the still's bottom edge,
+    // then the title and "12m left". Springs on press.
     val cardShape = RoundedCornerShape(6.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -560,58 +562,65 @@ fun ContinueWatchCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            // Home v2: the episode rides on the still as a dark chip.
+            AnimatedContent(
+                targetState = shown.episode,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                label = "continueEpBadge",
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = 8.dp),
+            ) { ep ->
+                Text(
+                    season?.takeIf { it > 0 }?.let { "S$it · EP $ep" } ?: "EP $ep",
+                    color = Color.White,
+                    style = site.anikitty.app.ui.theme.KittyType.chip,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF080808).copy(alpha = 0.78f))
+                        .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clearAndSetSemantics { },
+                )
+            }
             // Actions stay on long-press; the preview shows no overflow button.
             Box(modifier = Modifier.align(Alignment.TopEnd)) {
                 KittyMenu(expanded = menu, onDismiss = { menu = false }, entries = entries)
             }
         }
-        Column(modifier = Modifier.padding(start = 7.dp, end = 7.dp, top = 6.dp, bottom = 7.dp)) {
-            AnimatedContent(
-                targetState = shown.episode,
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
-                label = "continueEpBadge",
-            ) { ep ->
-                Text(
-                    buildAnnotatedString {
-                        append(season?.takeIf { it > 0 }?.let { "S$it · EP $ep" } ?: "EP $ep")
-                        if (time != null) {
-                            append(" · ")
-                            if (shown.next && shown.minutesLeft == null) {
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = site.anikitty.app.ui.theme.KittyGreen)) {
-                                    append(time)
-                                }
-                            } else {
-                                append(time)
-                            }
-                        }
-                    },
-                    color = palette.muted,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
+        // The green progress line runs along the still's bottom edge, full width.
+        StageProgressBar(
+            fraction = shown.progress,
+            barHeight = 3.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
             Text(
                 entry.title,
                 color = palette.text,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = site.anikitty.app.ui.theme.KittyType.cardTitle,
                 maxLines = 2,
+                // Two lines always, so cards in the row share one height.
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+                modifier = Modifier.clearAndSetSemantics { },
             )
-            StageProgressBar(
-                fraction = shown.progress,
-                barHeight = 3.dp,
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .fillMaxWidth(),
-            )
+            if (time != null) {
+                Text(
+                    time,
+                    // "Up next" is an active state, so it takes the muted green.
+                    color = if (shown.next && shown.minutesLeft == null) {
+                        site.anikitty.app.ui.theme.KittyGreen
+                    } else {
+                        palette.muted
+                    },
+                    style = site.anikitty.app.ui.theme.KittyType.meta,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+                )
+            }
         }
     }
 }
