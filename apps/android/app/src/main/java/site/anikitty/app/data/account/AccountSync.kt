@@ -8,6 +8,7 @@ import site.anikitty.app.data.diagnostics.LogCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,16 +17,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import site.anikitty.app.data.anilist.AniListAuthStore
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
+import site.anikitty.app.data.mal.MalAccount
+import site.anikitty.app.data.mal.MalLinkRecord
 import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Sealed vault sync — pull-first on login, debounced push on every playhead write,
- * AniList link seal, offline comment flush.
+ * AniList link seal, offline comment flush. The vault also carries the
+ * MyAnimeList link (so it follows the account to every device) and the time the
+ * watch history was last reset.
  */
 class AccountSync(
     private val api: AccountApi,
@@ -33,6 +39,7 @@ class AccountSync(
     private val historyDao: WatchHistoryDao,
     private val aniListAuth: AniListAuthStore,
     private val offlineQueue: AccountOfflineQueue,
+    private val resetStore: HistoryResetStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -55,8 +62,19 @@ class AccountSync(
     private var settingsVault: JSONObject? = null
     private var settingsLoaded = false
 
+    /** The MyAnimeList link last seen on the account, kept so a push never drops it. */
+    private var remoteMal: MalLinkRecord? = null
+
+    /** The newest history reset seen on the account, so a push never undoes it. */
+    private var knownRemoteResetMs = 0L
+
     fun clearProfile() {
         _profile.value = null
+        // Another account must not inherit this one's vault settings, link or reset.
+        settingsVault = null
+        settingsLoaded = false
+        remoteMal = null
+        knownRemoteResetMs = 0L
     }
 
     /** Called right after login/register so the card paints before the first sync. */
@@ -128,10 +146,12 @@ class AccountSync(
                 settingsLoaded = true
             }
             val arr = vault.optJSONArray("watch_history") ?: JSONArray()
+            val floor = effectiveFloorMs()
             var merged = 0
             for (i in 0 until arr.length()) {
                 val row = arr.optJSONObject(i) ?: continue
                 val entity = jsonToHistory(row) ?: continue
+                if (!rowSurvivesReset(entity.updatedAtEpochMs, floor)) continue
                 val existing = historyDao.get(entity.anilistId)
                 if (existing == null || entity.updatedAtEpochMs >= existing.updatedAtEpochMs) {
                     historyDao.upsert(withLocalMetadata(entity, existing))
@@ -192,6 +212,60 @@ class AccountSync(
         }
     }
 
+    /**
+     * Writes this phone's MyAnimeList link to the account (and takes the account's, if
+     * newer): reads the vault first so an older copy never overwrites a newer one.
+     */
+    suspend fun syncMalLink(): String = mutex.withLock {
+        val token = account.sessionToken ?: return "Sign in to AniFuse to carry MyAnimeList across devices"
+        runCatchingCancellable {
+            mergeRemote(token)
+            pushLocalLocked(token)
+            stamp("MyAnimeList link saved")
+        }.onFailure {
+            AppLog.warn(LogCategory.ACCOUNT, "MyAnimeList link sync failed", it)
+        }.getOrElse { it.message ?: "Could not save the MyAnimeList link" }
+    }
+
+    /** Fire and forget [syncMalLink], for the connect and disconnect buttons. */
+    fun syncMalLinkSoon() {
+        if (account.sessionToken.isNullOrBlank()) return
+        scope.launch { runCatching { syncMalLink() } }
+    }
+
+    /**
+     * Wipes the watch history: the library, progress and the stats built from it, on
+     * this phone and on the account. Other phones clear theirs the next time they sync.
+     * Unsent MyAnimeList changes are dropped, because they describe the old history.
+     * Your MyAnimeList list itself is not touched.
+     */
+    suspend fun resetWatchHistory(): String = withContext(NonCancellable) {
+        // Not cancellable: leaving the screen must not stop a reset halfway, with this
+        // phone wiped but the account never told.
+        mutex.withLock {
+            val userId = account.userId
+            val signedIn = account.signedIn
+            val resetAt = nextResetTime(System.currentTimeMillis(), effectiveFloorMs())
+            if (signedIn) resetStore.setFloorMs(userId, resetAt)
+            historyDao.clear()
+            historyDao.clearEvents()
+            historyDao.clearDaily()
+            historyDao.clearGenres()
+            resetStore.clearContinueHidden()
+            MalAccount.clearQueue()
+            val token = account.sessionToken
+            if (!signedIn || token == null) return@withLock "Watch history cleared on this phone"
+            runCatchingCancellable {
+                pushLocalLocked(token)
+                stamp("History reset")
+                "Watch history cleared on this phone and your account"
+            }.getOrElse {
+                AppLog.warn(LogCategory.ACCOUNT, "History reset push failed", it)
+                "Cleared on this phone. Your account will follow when you are online."
+            }
+        }
+    }
+
     fun enqueueComment(anilistId: Long, body: String, episode: Int?, spoiler: Boolean) {
         offlineQueue.enqueueComment(anilistId, body, episode, spoiler)
         schedulePush(400L)
@@ -222,15 +296,15 @@ class AccountSync(
         val token = account.sessionToken ?: return null
         runCatchingCancellable {
             val remote = api.getVault(token)
-            settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
-            settingsLoaded = true
+            absorbRemote(remote)
             settingsVault
         }.getOrNull()
     }
 
     private suspend fun pushLocalLocked(token: String) {
         ensureSettingsLoaded(token)
-        val local = historyDao.getAll()
+        val floor = effectiveFloorMs()
+        val local = historyDao.getAll().filter { rowSurvivesReset(it.updatedAtEpochMs, floor) }
         val vault = JSONObject().put(
             "watch_history",
             JSONArray().also { arr ->
@@ -239,7 +313,36 @@ class AccountSync(
         ).put("schema", 3)
             .put("updated_at_ms", System.currentTimeMillis())
         settingsVault?.let { vault.put("settings", JSONObject(it.toString())) }
+        // The link is merged with what the account last had, so this push can neither
+        // drop a link made on another phone nor undo a disconnect.
+        val link = MalAccount.adoptLink(remoteMal)
+        if (link.known) {
+            vault.put("mal", link.toJson())
+            remoteMal = link
+        }
+        if (floor > 0L) vault.put("history_reset_at_ms", floor)
         api.putVault(token, vault)
+    }
+
+    /** The reset time rows are measured against: this phone's, or the account's if newer. */
+    private fun effectiveFloorMs(): Long = maxOf(resetStore.floorMs(account.userId), knownRemoteResetMs)
+
+    /** Remembers the parts of the account vault that a push has to keep. */
+    private fun absorbRemote(remote: JSONObject?) {
+        settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
+        settingsLoaded = true
+        remoteMal = MalLinkRecord.fromJson(remote?.optJSONObject("mal"))
+        knownRemoteResetMs = maxOf(knownRemoteResetMs, remote?.optLong("history_reset_at_ms", 0L) ?: 0L)
+    }
+
+    /** A newer reset from another phone: clear what this phone synced before it. */
+    private suspend fun wipeLocalUpTo(ms: Long) {
+        historyDao.deleteUpdatedUpTo(ms)
+        historyDao.deleteEventsUpTo(ms)
+        historyDao.deleteDailyUpTo(ms)
+        historyDao.clearGenres()
+        resetStore.clearContinueHidden()
+        MalAccount.dropQueuedUpTo(ms)
     }
 
     /**
@@ -249,25 +352,37 @@ class AccountSync(
     private suspend fun ensureSettingsLoaded(token: String) {
         if (settingsLoaded) return
         val remote = runCatchingCancellable { api.getVault(token) }.getOrNull()
-        settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
-        settingsLoaded = true
+        absorbRemote(remote)
     }
 
     private suspend fun mergeRemote(token: String): Int {
         val remote = api.getVault(token) ?: return 0
-        settingsVault = remote.optJSONObject("settings")?.let { JSONObject(it.toString()) }
-        settingsLoaded = true
+        absorbRemote(remote)
+        val userId = account.userId
+        val decision = decideHistoryReset(
+            localFloorMs = resetStore.floorMs(userId),
+            remoteResetMs = remote.optLong("history_reset_at_ms", 0L),
+            syncedBefore = resetStore.hasSynced(userId),
+        )
+        if (decision.floorMs > resetStore.floorMs(userId)) {
+            if (decision.wipeLocal) wipeLocalUpTo(decision.floorMs)
+            resetStore.setFloorMs(userId, decision.floorMs)
+        }
+        // The account's MyAnimeList link: connect from it, or drop it after a disconnect.
+        MalAccount.adoptLink(remoteMal)
         val arr = remote.optJSONArray("watch_history") ?: JSONArray()
         var merged = 0
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
             val entity = jsonToHistory(row) ?: continue
+            if (!rowSurvivesReset(entity.updatedAtEpochMs, decision.floorMs)) continue
             val existing = historyDao.get(entity.anilistId)
             if (shouldPreferRemote(existing, entity)) {
                 historyDao.upsert(withLocalMetadata(entity, existing))
                 merged++
             }
         }
+        resetStore.markSynced(userId)
         return merged
     }
 

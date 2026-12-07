@@ -140,12 +140,15 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         aniListAuth = AniListAuthStore(this)
         accountStore = AccountStore(this)
         accountApi = AccountApi()
+        val historyResetStore = site.anikitty.app.data.account.HistoryResetStore(this)
+        historyResetStore.bootstrap(if (accountStore.signedIn) accountStore.userId else 0L)
         accountSync = AccountSync(
             accountApi,
             accountStore,
             database.watchHistoryDao(),
             aniListAuth,
             AccountOfflineQueue(this),
+            historyResetStore,
         )
         site.anikitty.app.data.account.AccountLevels.install(this, accountApi, accountStore)
         anifuseStore = AnifuseApiStore(this)
@@ -161,6 +164,12 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         )
         SubtitleLibrary.install(this)
         site.anikitty.app.data.mal.MalAccount.install(this, database.watchHistoryDao(), aniList)
+        // The MyAnimeList link follows the AniFuse account: tell the account when it changes,
+        // and stamp titles rebuilt from MyAnimeList after the last watch-history reset.
+        site.anikitty.app.data.mal.MalAccount.onLinkChanged = { accountSync.syncMalLinkSoon() }
+        site.anikitty.app.data.mal.MalAccount.historyResetFloor = {
+            if (accountStore.signedIn) historyResetStore.floorMs(accountStore.userId) else 0L
+        }
         retireAniListSync()
         serverConfig = ServerConfig(this)
         session = SessionStore(this)

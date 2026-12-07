@@ -112,7 +112,7 @@ internal fun DevicePairingPage(
             SpaceCard(onClick = onSignOut, grabFocus = television, modifier = Modifier.fillMaxWidth()) {
                 Text("Disconnect MyAnimeList", color = palette.text, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Removes the MyAnimeList sign-in from this phone. Your library here, your AniFuse account and devices stay.",
+                    "Removes MyAnimeList from your AniFuse account, so your other devices disconnect too. Your library, your account and your devices stay.",
                     color = palette.muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp),

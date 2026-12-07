@@ -35,6 +35,14 @@ object ContinueHidden {
         persist(context)
     }
 
+    /** A history reset starts Continue watching over, so nothing stays hidden. */
+    fun clearAll(context: Context) {
+        install(context)
+        if (ids.isEmpty()) return
+        ids = emptySet()
+        persist(context)
+    }
+
     fun reveal(context: Context, anilistId: Int) {
         install(context)
         if (anilistId !in ids) return

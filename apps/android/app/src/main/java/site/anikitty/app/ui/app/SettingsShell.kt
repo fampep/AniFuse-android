@@ -1002,7 +1002,7 @@ internal fun SettingsFeed(
                             eyebrow = "SYNC",
                         )
                     }
-                    item(key = "mal-card") { MalAccountCard() }
+                    item(key = "mal-card") { MalAccountCard(accountStore = accountStore, accountSync = accountSync) }
                 }
                 "community" -> {
                     item(key = "community-header") {
@@ -1439,7 +1439,7 @@ internal fun SettingsFeed(
                         )
                     }
                     if (!demo) {
-                        item(key = "account-mal") { MalAccountCard() }
+                        item(key = "account-mal") { MalAccountCard(accountStore = accountStore, accountSync = accountSync) }
                     }
                 }
                 "home" -> {

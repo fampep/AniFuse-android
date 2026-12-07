@@ -46,13 +46,77 @@ internal class MalAuthStore(context: Context) {
     }
 
     fun saveTokens(t: MalTokens?) {
+        val rejected = if (t == null) prefs.getString("refresh", null) else null
         prefs.edit().apply {
             if (t == null) {
-                remove("access"); remove("refresh"); remove("expires_at")
+                // MyAnimeList refused this refresh token. Remember it so the account's copy
+                // of the same dead token is not adopted again.
+                if (rejected != null) putString("rejected_refresh", rejected)
+                remove("access"); remove("refresh"); remove("expires_at"); remove("tokens_at")
             } else {
                 putString("access", t.access); putString("refresh", t.refresh); putLong("expires_at", t.expiresAtMs)
+                putLong("tokens_at", System.currentTimeMillis())
+                remove("rejected_refresh")
             }
         }.commit()
+    }
+
+    /** What this phone knows about the link, for the AniFuse account vault. */
+    fun record(): MalLinkRecord {
+        val t = tokens()
+        return MalLinkRecord(
+            linkedAtMs = prefs.getLong("linked_at", 0L),
+            unlinkedAtMs = prefs.getLong("unlinked_at", 0L),
+            tokens = t,
+            tokensAtMs = if (t != null) prefs.getLong("tokens_at", 0L) else 0L,
+            name = username,
+            picture = picture,
+        )
+    }
+
+    /** The refresh token MyAnimeList last refused on this phone, if any. */
+    fun rejectedRefresh(): String? = prefs.getString("rejected_refresh", null)
+
+    /** Writes the merged link record: tokens, profile and the link and unlink times. */
+    fun apply(r: MalLinkRecord) {
+        prefs.edit().apply {
+            putLong("linked_at", r.linkedAtMs)
+            putLong("unlinked_at", r.unlinkedAtMs)
+            val t = r.tokens
+            if (t != null && r.connected) {
+                putString("access", t.access); putString("refresh", t.refresh); putLong("expires_at", t.expiresAtMs)
+                putLong("tokens_at", r.tokensAtMs)
+                remove("rejected_refresh")
+                if (r.name.isNullOrBlank()) remove("name") else putString("name", r.name)
+                if (r.picture.isNullOrBlank()) remove("picture") else putString("picture", r.picture)
+            } else {
+                remove("access"); remove("refresh"); remove("expires_at"); remove("tokens_at")
+                remove("name"); remove("picture")
+            }
+        }.commit()
+    }
+
+    /** A connect just finished: the link is newer than every disconnect seen so far. */
+    fun markLinked(nowMs: Long) {
+        val at = maxOf(nowMs, prefs.getLong("unlinked_at", 0L) + 1L)
+        prefs.edit().putLong("linked_at", at).commit()
+    }
+
+    /** The person disconnected: drop the sign-in and keep the times, so other phones follow. */
+    fun markUnlinked(nowMs: Long) {
+        val linkedAt = prefs.getLong("linked_at", 0L)
+        val at = maxOf(nowMs, linkedAt + 1L, prefs.getLong("unlinked_at", 0L))
+        prefs.edit().clear().commit()
+        prefs.edit().putLong("linked_at", linkedAt).putLong("unlinked_at", at).commit()
+    }
+
+    /**
+     * Phones that connected before the link followed the account have tokens but no
+     * link time. Give them one so they join the account's record.
+     */
+    fun migrateLegacy(nowMs: Long) {
+        if (tokens() == null || prefs.getLong("linked_at", 0L) > 0L) return
+        prefs.edit().putLong("linked_at", nowMs).putLong("tokens_at", nowMs).commit()
     }
 
     var username: String?
@@ -133,6 +197,69 @@ internal object MalAccount {
 
     val isConnected: Boolean get() = _state.value.connected
 
+    /** Told when this phone connected or disconnected, so the account vault can carry it. */
+    @Volatile var onLinkChanged: (() -> Unit)? = null
+
+    /**
+     * The time of the last watch-history reset. Titles pulled in from MyAnimeList get a
+     * change time after it, so a rebuilt library is not mistaken for the history that
+     * was just cleared.
+     */
+    @Volatile var historyResetFloor: () -> Long = { 0L }
+
+    /** What this phone knows about the link, for the AniFuse account vault. */
+    fun linkRecord(): MalLinkRecord = store?.record() ?: MalLinkRecord()
+
+    /**
+     * Merges the account's [remote] link record into this phone and returns the result.
+     * Connecting from the account, or dropping the link after a disconnect on another
+     * device, happens here. A build without a MyAnimeList key passes the record through.
+     */
+    fun adoptLink(remote: MalLinkRecord?): MalLinkRecord {
+        val s = store ?: return remote ?: MalLinkRecord()
+        val local = s.record()
+        val merged = mergeMalLink(local, remote, s.rejectedRefresh())
+        if (merged == local) return merged
+        s.apply(merged)
+        val switched = merged.connected && local.connected && merged.linkedAtMs != local.linkedAtMs
+        val message = when {
+            merged.connected && !local.connected -> "MyAnimeList connected from your AniFuse account"
+            !merged.connected && local.connected -> "MyAnimeList was disconnected from your AniFuse account"
+            switched -> "MyAnimeList switched to the one on your AniFuse account"
+            else -> _state.value.message
+        }
+        if (merged.connected && !local.connected) lastPullAtMs = 0L
+        // Unsent changes belong to the MyAnimeList account they were made for.
+        if ((!merged.connected && local.connected) || switched) clearQueue()
+        if (switched) lastPullAtMs = 0L
+        publishFromStore(message = message)
+        return merged
+    }
+
+    /** Drops every unsent change (a reset or a disconnect makes them stale). */
+    fun clearQueue() {
+        scope.launch { queueLock.withLock { saveQueue(MalQueue()) } }
+    }
+
+    /** Drops unsent changes made at or before [ms]; newer ones are real work. */
+    fun dropQueuedUpTo(ms: Long) {
+        scope.launch {
+            queueLock.withLock { saveQueue(MalQueue(queue.items.filterValues { it.updatedAtMs > ms })) }
+        }
+    }
+
+    /**
+     * Signing out of AniFuse: forget the sign-in on this phone only. The account keeps
+     * the link, so signing back in brings it back.
+     */
+    fun forgetOnThisDevice() {
+        store?.clear()
+        // Unsent changes were made for the account that just signed out.
+        clearQueue()
+        lastPullAtMs = 0L
+        publishFromStore(message = null)
+    }
+
     fun install(context: Context, historyDao: WatchHistoryDao, aniList: AniListClient) {
         appContext = context.applicationContext
         this.historyDao = historyDao
@@ -141,6 +268,7 @@ internal object MalAccount {
         if (!isConfigured()) return
         val s = runCatching { MalAuthStore(context.applicationContext) }.getOrNull() ?: return
         store = s
+        s.migrateLegacy(System.currentTimeMillis())
         val gate = MalTokenGate(load = s::tokens, save = s::saveTokens, refresh = { r -> api!!.refresh(r) })
         api = MalApi(::clientId, gate)
         queueFile = File(context.applicationContext.filesDir, QUEUE_FILE)
@@ -200,18 +328,25 @@ internal object MalAccount {
                     ),
                 )
                 if (result.isSuccess) {
+                    s.markLinked(System.currentTimeMillis())
                     updateNotices { it.copy(movedFromAniList = false) }
                     lastPullAtMs = 0L
                     pullNow(manual = false)
+                    onLinkChanged?.invoke()
                 }
             }
         }
     }
 
+    /**
+     * Disconnects MyAnimeList from the AniFuse account. This phone drops its sign-in now
+     * and records the time, so every other phone drops it the next time it syncs.
+     */
     fun disconnect() {
-        store?.clear()
-        scope.launch { queueLock.withLock { saveQueue(MalQueue()) } }
-        publishFromStore(message = "MyAnimeList disconnected. Your library on this phone stays as it is.")
+        store?.markUnlinked(System.currentTimeMillis())
+        clearQueue()
+        publishFromStore(message = "MyAnimeList disconnected. Your library stays as it is.")
+        onLinkChanged?.invoke()
     }
 
     // ----- Push queue -----
@@ -571,7 +706,7 @@ internal object MalAccount {
                     episode = entry.watched.coerceAtLeast(0),
                     positionMs = 0L,
                     durationMs = 0L,
-                    updatedAtEpochMs = entry.updatedAtMs.takeIf { it > 0 } ?: now,
+                    updatedAtEpochMs = maxOf(entry.updatedAtMs.takeIf { it > 0 } ?: now, historyResetFloor() + 1L),
                     listStatus = MalMapping.fromMalStatus(entry.status),
                     malId = entry.malId,
                     listScore = entry.score.takeIf { it > 0 }?.let(MalMapping::fromMalScore),

@@ -116,6 +116,9 @@ class AccountStore(context: Context) {
 
     fun clear() {
         AccountLevels.reset()
+        // The MyAnimeList link belongs to the account, not the phone: forget the sign-in here
+        // (the account keeps it) so the next account on this phone starts clean.
+        site.anikitty.app.data.mal.MalAccount.forgetOnThisDevice()
         prefs.edit().clear().apply()
     }
 

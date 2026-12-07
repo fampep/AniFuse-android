@@ -41,6 +41,26 @@ interface WatchHistoryDao {
     @Query("DELETE FROM watch_history")
     suspend fun clear()
 
+    // ---- Watch-history reset: the library, the event ledger and the stats it feeds ----
+
+    @Query("DELETE FROM watch_history WHERE updatedAtEpochMs <= :ms")
+    suspend fun deleteUpdatedUpTo(ms: Long)
+
+    @Query("DELETE FROM watch_event")
+    suspend fun clearEvents()
+
+    @Query("DELETE FROM watch_event WHERE watchedAtEpochMs <= :ms")
+    suspend fun deleteEventsUpTo(ms: Long)
+
+    @Query("DELETE FROM watch_daily")
+    suspend fun clearDaily()
+
+    @Query("DELETE FROM watch_daily WHERE dayStartMs <= :ms")
+    suspend fun deleteDailyUpTo(ms: Long)
+
+    @Query("DELETE FROM genre_affinity")
+    suspend fun clearGenres()
+
     // ---- Fast aggregates for Stats (no need to load every row) ----
     @Query("SELECT COALESCE(SUM(episode), 0) FROM watch_history")
     suspend fun totalEpisodes(): Int
