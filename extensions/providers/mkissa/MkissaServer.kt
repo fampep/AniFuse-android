@@ -120,10 +120,9 @@ class MkissaServer(
 
     private suspend fun bootstrap(epoch: Long): Session? {
         if (epoch < 0) return null
-        val token = MkissaCrypto.bootToken(epoch, HOST, GROUP)
-        requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)?.let { return it }
-        // The site rotates the boot secret per deploy. Borrow the token its own
-        // page uses instead of guessing the new constants.
+        // Warm path first: the WebView has already bootstrapped the site and its
+        // headers carry the current token + build id, even when the baked-in
+        // constants below have since rotated.
         val headers = sniffer.headersFor("client-crypto/v1/bootstrap", ORIGIN)
         if (headers != null) {
             val liveToken = headers["x-aa-boot"]?.takeIf { it.isNotBlank() }
@@ -132,6 +131,9 @@ class MkissaServer(
                 requestBootstrap(liveToken, liveBuild, epoch)?.let { return it }
             }
         }
+        // Cold path: sealed boot token from the baked-in lane constants.
+        val token = MkissaCrypto.bootToken(epoch, HOST, GROUP)
+        requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)?.let { return it }
         // Last resort: read the response the page itself received. This works even
         // when the token is bound to the browser's session.
         val captured = responseSniffer.capture("client-crypto/v1/bootstrap", ORIGIN) ?: return null
