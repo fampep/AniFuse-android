@@ -94,17 +94,34 @@ class MkissaServer(
             .put("showId", show.id)
             .put("translationType", mode)
             .put("episodeString", show.episodeString)
-        val hash = MkissaCrypto.sha256Hex(EPISODE_QUERY)
+        val hash = MkissaCrypto.EPISODE_HASH
         val stamp = MkissaCrypto.queryTimestamp(now())
         val token = MkissaCrypto.seal(lane.key, hash, lane.epoch, stamp)
         val extensions = JSONObject()
             .put("persistedQuery", JSONObject().put("version", 1).put("sha256Hash", hash))
             .put("k", MkissaCrypto.LANE)
             .put("aaReq", token)
-        val body = post(API, graphql(EPISODE_QUERY, variables, extensions))
+        // Apollo persisted query: only variables + extensions are sent; the query
+        // body itself is the server-side one addressed by EPISODE_HASH.
+        val body = persistedQuery(variables, extensions)
         if (body.code == 404) return null
         if (body.code !in 200..299) error(BLOCKED)
         return unwrapEpisode(body.text, lane.key)
+    }
+
+    private fun persistedQuery(variables: JSONObject, extensions: JSONObject): HttpText {
+        val url = "$API?variables=${enc(variables.toString())}&extensions=${enc(extensions.toString())}"
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("User-Agent", USER_AGENT)
+            .header("x-build-id", MkissaCrypto.BUILD_ID)
+            .get()
+            .build()
+        val response = runCatching { http.newCall(request).execute() }.getOrElse { error(BLOCKED) }
+        response.use { return HttpText(it.code, it.body?.string().orEmpty()) }
     }
 
     private suspend fun session(force: Boolean): Session {
@@ -174,6 +191,9 @@ class MkissaServer(
         )
     }
 
+    private fun enc(value: String): String =
+        java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
     private fun post(url: String, json: String): HttpText {
         val request = Request.Builder()
             .url(url)
@@ -203,14 +223,6 @@ class MkissaServer(
         private val JSON_MEDIA = "application/json".toMediaType()
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-
-        // The show selection is required. Without countryOfOrigin the episode
-        // resolver on the site throws before it returns sources.
-        internal const val EPISODE_QUERY =
-            "query(\$showId:String!,\$translationType:VaildTranslationTypeEnumType!,\$episodeString:String!){" +
-                "episode(showId:\$showId,translationType:\$translationType,episodeString:\$episodeString){" +
-                "episodeString sourceUrls show{countryOfOrigin} episodeInfo{vidInforssub vidInforsdub vidInforsraw}" +
-                "}}"
 
         private const val SEARCH_QUERY =
             "query(\$search:SearchInput,\$limit:Int){shows(search:\$search,limit:\$limit){" +

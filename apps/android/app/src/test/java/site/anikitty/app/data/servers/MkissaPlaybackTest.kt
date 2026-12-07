@@ -15,16 +15,16 @@ class MkissaPlaybackTest {
     fun maskAndBootTokenMatchTheSiteBuild() {
         val mask = MkissaCrypto.maskKey()
         assertEquals(
-            "5f221a50f6b2b2cc77360b01017418f52195d2c86366a82f6d6f77f80a0a0ae7",
+            "b1c46bcba7cd746afe20ef61335e2665660daeeba269c1386eb5f40f4cb4ccc7",
             mask.joinToString("") { "%02x".format(it) },
         )
         assertEquals(
-            "0e37b1b976bf19789e5ebbc55c6582fa99b5cfa9c5a8d27ea7aad6bd6a5137cf",
+            "2e11bf7b1dde550ca353a5ac7949db2a2c66083585639c10201170e857b82ef2",
             MkissaCrypto.bootToken(epoch = 2967, host = "mkissa.to", group = "mkissa"),
         )
         val aes = MkissaCrypto.aesKey("lLyW/c50y4ilsVMvZK2R1Bx31EDqEgg9Mhb45hjSG8c=")
         assertEquals(
-            "cb9e8cad38c67944d287582e65d989213de206888974a0125f798f1e12d81120",
+            "2578fd3669b9bfe25b91bc4e57f3b7827a7a7aab487bc9055ca30ce95466d700",
             aes.joinToString("") { "%02x".format(it) },
         )
     }
@@ -32,7 +32,7 @@ class MkissaPlaybackTest {
     @Test
     fun sealedQueryRoundTrips() {
         val key = MkissaCrypto.maskKey()
-        val hash = MkissaCrypto.sha256Hex(MkissaServer.EPISODE_QUERY)
+        val hash = MkissaCrypto.EPISODE_HASH
         val packed = MkissaCrypto.seal(key, hash, epoch = 2967, timestampMs = 1_794_753_000_000)
         val opened = MkissaCrypto.open(key, packed)
         assertEquals(

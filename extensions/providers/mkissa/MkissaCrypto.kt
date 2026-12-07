@@ -23,35 +23,36 @@ internal object MkissaCrypto {
     const val LANE = "k7"
     const val EPOCH_MS = 604_800_000L
     const val QUERY_BUCKET_MS = 300_000L
-    private const val BOOT_PREFIX = "iGmNgPGdi:"
+    /** 1-day grace window: the previous week's epoch is valid for its first 24h. */
+    const val EPOCH_GRACE_MS = 86_400_000L
+    /** sha256 of the site's persisted `episode(showId, translationType, episodeString)` query. */
+    const val EPISODE_HASH = "670bbf38d0868f446e2346c1e956ca2c40c416e733ca248fd54e04f1c8b99145"
+    private const val BOOT_PREFIX = "I5AgJjIcVH:"
     private val MASKS = arrayOf(
-        "pF98Ab2CCc0=",
-        "gEhpQrtSn+M=",
-        "oPeHj9dBNTU=",
-        "7XcuzKoXhgs=",
+        "yWOoNgubFtM=",
+        "KSFXIy3z700=",
+        "wnO0Sm9WX3A=",
+        "aFA1PCbg7Dg=",
     )
 
-    fun epoch(nowMs: Long): Long = nowMs / EPOCH_MS
+    fun epoch(nowMs: Long): Long {
+        val week = nowMs / EPOCH_MS
+        return if (nowMs % EPOCH_MS < EPOCH_GRACE_MS) week - 1 else week
+    }
 
     fun queryTimestamp(nowMs: Long): Long = nowMs / QUERY_BUCKET_MS * QUERY_BUCKET_MS
 
     fun maskKey(buildId: String = BUILD_ID): ByteArray {
         val id = buildId.toByteArray(Charsets.UTF_8)
         require(id.isNotEmpty())
-        val mixed = ByteArray(32)
-        for (i in mixed.indices) {
-            // saltMul / saltAdd come from the site's current Of{} config.
-            val salt = (i * 178 + 186) and 0xFF
-            mixed[i] = (id[i % id.size].toInt() xor salt).toByte()
-        }
         val out = ByteArray(32)
         MASKS.forEachIndexed { piece, encoded ->
             val frag = Base64.getDecoder().decode(encoded)
             for (g in frag.indices) {
                 val i = piece * 8 + g
-                // fragMul / fragAdd come from the site's current Of{} config.
-                val salt = (piece * 102 + g * 196) and 0xFF
-                out[i] = (frag[g].toInt() xor mixed[i].toInt() xor salt).toByte()
+                val keyStream = (id[i % id.size].toInt() xor ((i * 20 + 73) and 0xFF)).toByte()
+                val salt = (piece * 10 + g * 195) and 0xFF
+                out[i] = (frag[g].toInt() xor keyStream.toInt() xor salt).toByte()
             }
         }
         return out
@@ -65,8 +66,8 @@ internal object MkissaCrypto {
         buildId: String = BUILD_ID,
     ): String {
         val first = hmac(maskKey(buildId), (BOOT_PREFIX + buildId).toByteArray(Charsets.UTF_8))
-        // The site's current config joins the parts with "/" (was "|").
-        val message = listOf(epoch.toString(), lane, group, host, buildId).joinToString("/")
+        // The site's current config joins group/lane/host/buildId/epoch with "/".
+        val message = listOf(group, lane, host, buildId, epoch.toString()).joinToString("/")
         return hmac(first, message.toByteArray(Charsets.UTF_8)).toHex()
     }
 
