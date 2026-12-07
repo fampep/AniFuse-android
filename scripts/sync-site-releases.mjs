@@ -24,9 +24,9 @@ import { Readable } from "node:stream";
 const SITE_ROOT = process.env.SITE_ROOT || "/var/www/anikitty.moe";
 const PUBLIC_BASE = (process.env.PUBLIC_BASE || "https://anikitty.moe").replace(/\/$/, "");
 const FORGEJO_API = (
-  process.env.FORGEJO_API || "https://git.anikitty.moe/api/v1"
+  process.env.FORGEJO_API || "https://api.github.com"
 ).replace(/\/$/, "");
-const REPO = process.env.FORGEJO_REPO || "anifuse/anifuse-android";
+const REPO = process.env.FORGEJO_REPO || "fampep/AniFuse-android";
 const TOKEN = process.env.FORGEJO_TOKEN || "";
 const LIMIT = Number(process.env.RELEASE_LIMIT || 40);
 const buildsDir = join(SITE_ROOT, "builds");
@@ -98,7 +98,7 @@ async function main() {
       if (!isDev && !isNewestNumbered) continue;
       const src =
         asset.browser_download_url ||
-        `${FORGEJO_API.replace(/\/api\/v1$/, "")}/${REPO}/releases/download/${rel.tag_name}/${name}`;
+        `https://github.com/${REPO}/releases/download/${rel.tag_name}/${name}`;
       const dest = join(buildsDir, basename(name));
       process.stdout.write(`mirror ${name}\n`);
       await download(src, dest);
@@ -118,7 +118,7 @@ async function main() {
       published_at: rel.published_at || rel.created_at || "",
       html_url:
         rel.html_url ||
-        `https://git.anikitty.moe/${REPO}/releases/tag/${encodeURIComponent(rel.tag_name)}`,
+        `https://github.com/${REPO}/releases/tag/${encodeURIComponent(rel.tag_name)}`,
       assets: nextAssets,
     });
   }
