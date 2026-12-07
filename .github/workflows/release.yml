@@ -1,8 +1,8 @@
 name: Release
 
-# Releases are OPT-IN — a normal push to main does NOT build. Start a release
-# either manually (Actions → Release → Run workflow) or by putting `[release]`
-# in a commit message. `[release][stable]` cuts a stable build instead of a dev.
+# Every push to main cuts a new numbered dev APK (x.y.zbN), updates the rolling
+# `dev` tag, and publishes the APK to the public releases repo. Stable cuts stay
+# manual (workflow_dispatch with stable=true, or a commit message with [stable]).
 # The version-bump commit this workflow pushes carries [skip ci] so it never loops.
 
 on:
@@ -28,7 +28,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
        github.event.head_commit != null &&
-       contains(github.event.head_commit.message, '[release]'))
+       !contains(github.event.head_commit.message, '[skip ci]'))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
