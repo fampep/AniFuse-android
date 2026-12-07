@@ -80,11 +80,7 @@ class ServerCatalog(
         AnikotoServer(cache = resolveCache, crypto = megaPlayCrypto),
         GotakuServer(cache = resolveCache),
         ReanimeServer(cache = resolveCache),
-        MkissaServer(
-            cache = resolveCache,
-            sniffer = WebViewRequestSniffer(context.applicationContext),
-            responseSniffer = WebViewResponseSniffer(context.applicationContext),
-        ),
+        MkissaServer(cache = resolveCache),
         KaaServer(cache = resolveCache),
         AnimexServer(cache = resolveCache),
         XanimeServer(cache = resolveCache),

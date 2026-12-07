@@ -24,8 +24,6 @@ import java.util.concurrent.TimeUnit
  */
 class MkissaServer(
     private val cache: ResolveCache? = null,
-    private val sniffer: WebRequestSniffer = WebRequestSniffer.Noop,
-    private val responseSniffer: WebResponseSniffer = WebResponseSniffer.Noop,
     private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -137,25 +135,9 @@ class MkissaServer(
 
     private suspend fun bootstrap(epoch: Long): Session? {
         if (epoch < 0) return null
-        // Warm path first: the WebView has already bootstrapped the site and its
-        // headers carry the current token + build id, even when the baked-in
-        // constants below have since rotated.
-        val headers = sniffer.headersFor("client-crypto/v1/bootstrap", ORIGIN)
-        if (headers != null) {
-            val liveToken = headers["x-aa-boot"]?.takeIf { it.isNotBlank() }
-            val liveBuild = headers["x-build-id"]?.takeIf { it.isNotBlank() } ?: MkissaCrypto.BUILD_ID
-            if (liveToken != null) {
-                requestBootstrap(liveToken, liveBuild, epoch)?.let { return it }
-            }
-        }
-        // Cold path: sealed boot token from the baked-in lane constants.
+        // Sealed boot token from the baked-in lane constants.
         val token = MkissaCrypto.bootToken(epoch, HOST, GROUP)
-        requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)?.let { return it }
-        // Last resort: read the response the page itself received. This works even
-        // when the token is bound to the browser's session.
-        val captured = responseSniffer.capture("client-crypto/v1/bootstrap", ORIGIN) ?: return null
-        val json = runCatching { JSONObject(captured) }.getOrNull() ?: return null
-        return sessionFrom(json, epoch)
+        return requestBootstrap(token, MkissaCrypto.BUILD_ID, epoch)
     }
 
     private fun requestBootstrap(token: String, buildId: String, epoch: Long): Session? {
