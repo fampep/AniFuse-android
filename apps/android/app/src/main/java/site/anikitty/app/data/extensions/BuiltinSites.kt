@@ -1,4 +1,4 @@
-﻿// Copyright 2026 fampep
+// Copyright 2026 fampep
 // Licensed under the Apache License, Version 2.0. See the LICENSE file.
 
 package site.anikitty.app.data.extensions
@@ -141,6 +141,19 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         protocol = "1.1",
         playsOnDevice = true,
     ),
+    StoreListing(
+        id = UNIQUESTREAM_ID,
+        name = "UniqueStream",
+        description = "On-device anime.uniquestream.net resolve. The signed episode playlist plays on this phone.",
+        github = UNIQUESTREAM_SITE,
+        author = "uniquestream.net",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=anime.uniquestream.net&sz=128",
+        siteUrl = UNIQUESTREAM_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
 )
 
 internal const val ANIREX_ID = "anirex"
@@ -163,6 +176,8 @@ internal const val ANILIGHT_ID = "anilight"
 internal const val ANILIGHT_SITE = "https://anilight.live/"
 internal const val ANIMENEXUS_ID = "animenexus"
 internal const val ANIMENEXUS_SITE = "https://anime.nexus/"
+internal const val UNIQUESTREAM_ID = "uniquestream"
+internal const val UNIQUESTREAM_SITE = "https://anime.uniquestream.net/"
 
 internal fun isCatalogSite(listing: StoreListing): Boolean = !listing.playsOnDevice
 
