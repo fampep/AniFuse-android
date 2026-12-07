@@ -1,0 +1,221 @@
+name: Release
+
+# Every push to main cuts a new numbered dev APK (x.y.zbN), updates the rolling
+# `dev` tag, and publishes the APK as a GitHub release asset. Stable cuts stay
+# manual (workflow_dispatch with stable=true, or a commit message with [stable]).
+# The version-bump commits carry [skip ci] so this workflow does not loop.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      stable:
+        description: Cut stable x.y.z from the current dev line, then bump main to the next dev.
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: true
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+       github.event.head_commit != null &&
+       !contains(github.event.head_commit.message, '[skip ci]'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Next dev version
+        id: ver
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          message="${COMMIT_MESSAGE:-}"
+          if { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.stable }}" = "true" ]; } || [[ "$message" == *"[stable]"* ]]; then
+            read -r name code < <(bash scripts/next-dev-version.sh --stable)
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          else
+            read -r name code < <(bash scripts/next-dev-version.sh)
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/**/*.gradle.kts') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Cache Android SDK
+        uses: actions/cache@v4
+        with:
+          path: ~/android-sdk
+          key: android-sdk-v2
+          restore-keys: |
+            android-sdk-
+
+      - name: Install SDK packages
+        run: |
+          SDK="$HOME/android-sdk"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          mkdir -p "$SDK/cmdline-tools" "$SDK/licenses"
+          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK/licenses/android-sdk-license"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            tmp="$(mktemp -d)"
+            curl -fsSL -o "$tmp/cmdtools.zip" https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+            unzip -q "$tmp/cmdtools.zip" -d "$tmp"
+            mv "$tmp/cmdline-tools" "$SDK/cmdline-tools/latest"
+          fi
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANIKITTY_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANIKITTY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANIKITTY_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANIKITTY_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            cat > apps/android/keystore.properties <<EOF
+          storeFile=${RUNNER_TEMP}/release.jks
+          storePassword=${STORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+          else
+            echo "Signing secrets are unset — using the committed CI key."
+            cat > apps/android/keystore.properties <<EOF
+          storeFile=${{ github.workspace }}/apps/android/signing/anikitty-ci.key
+          storePassword=anikitty-ci
+          keyAlias=anikitty
+          keyPassword=anikitty-ci
+          EOF
+          fi
+
+      - name: Build release APK
+        working-directory: apps/android
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --build-cache --stacktrace
+
+      - name: VirusTotal scan
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VIRUSTOTAL_API_KEY:-}" ]; then
+            echo "VIRUSTOTAL_API_KEY is not set — skipping the VirusTotal scan."
+            exit 0
+          fi
+          node scripts/virustotal-scan.mjs \
+            apps/android/app/build/outputs/apk/release/app-release.apk \
+            release-virustotal-url.txt
+
+      - name: Commit version
+        id: commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          if ! git diff --cached --quiet; then
+            git commit -m "Cut ${{ steps.ver.outputs.name }} [skip ci]"
+            git push origin HEAD:main
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate release notes
+        if: steps.commit.outputs.pushed == 'true'
+        run: |
+          version="${{ steps.ver.outputs.name }}"
+          sha="${{ steps.commit.outputs.sha }}"
+          prev="$(git tag -l --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | grep -vxF "$version" | head -n1 || true)"
+          {
+            if [ -f docs/release-notes/_readme-warning.md ]; then
+              cat docs/release-notes/_readme-warning.md
+              printf '\n'
+            fi
+            if [ "${{ steps.ver.outputs.stable }}" = "true" ]; then
+              printf 'Stable **%s**.\n\n' "$version"
+            else
+              base="${version%b*}"
+              printf 'Dev **%s**. The stable cut of this line will be **%s**.\n\n' "$version" "$base"
+            fi
+            if [ -f "docs/release-notes/${version}.md" ]; then
+              cat "docs/release-notes/${version}.md"
+              printf '\n'
+            fi
+            printf '## Full Changelog\n\n'
+            if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
+              printf 'Compared to `%s` → `%s` (`%s`).\n\n### Commits\n\n' "$prev" "$version" "$sha"
+              git log --reverse --pretty=format:'- %s (`%h`)' "${prev}..${sha}"
+              printf '\n'
+            else
+              printf '### Commits\n\n'
+              git log --reverse --pretty=format:'- %s (`%h`)' --max-count=200 "$sha"
+              printf '\n'
+            fi
+            if [ -f release-virustotal-url.txt ]; then
+              printf '\n## VirusTotal scan\n\n[View the scan results](%s)\n' "$(cat release-virustotal-url.txt)"
+            fi
+          } > notes.md
+
+      - name: Publish release
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.ver.outputs.name }}"
+          apk="AniFuse_${version}.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "$apk"
+          icon=""
+          [ -f docs/brand/anikitty-icon-512.png ] && icon="docs/brand/anikitty-icon-512.png"
+
+          # Rolling dev tag: same APK under a stable alias.
+          gh release delete dev --yes >/dev/null 2>&1 || true
+          cp "$apk" AniFuse_dev.apk
+          cp "$apk" anikitty-dev.apk
+          gh release create dev AniFuse_dev.apk anikitty-dev.apk \
+            --prerelease --title dev \
+            --notes "Rolling dev build of the newest numbered prerelease. This tag moves." \
+            || echo "Rolling dev release was not updated."
+
+          gh release create "$version" "$apk" $icon \
+            --prerelease --title "$version" --notes-file notes.md
+          echo "published $version"
