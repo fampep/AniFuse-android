@@ -129,6 +129,10 @@ class MkissaServer(
         val body = persistedQuery(variables, extensions)
         if (body.code == 404) return null
         if (body.code !in 200..299) error(BLOCKED)
+        // The site gates `episode` behind a Turnstile check and a 5-second
+        // throttle. Both are soft: the episode is not missing, the site is just
+        // asking this caller to wait or to prove itself in a page.
+        mkissaGate(body.text)?.let { error(it) }
         unwrapEpisode(body.text, lane.key)?.let { return it }
         if (!mkissaPersistedQueryMiss(body.text)) return null
         // The site moved its stored query hash. Ask with the literal query text
@@ -330,6 +334,8 @@ class MkissaServer(
         const val MISSING = "mkissa does not have this episode."
         const val UNPLAYABLE = "mkissa has no playable file for this episode."
         const val BLOCKED = "mkissa could not be reached."
+        const val CAPTCHA = "mkissa is asking for a captcha on this episode."
+        const val THROTTLED = "mkissa is busy right now, try again in a minute."
         const val ORIGIN = "https://mkissa.to"
         private const val HOST = "mkissa.to"
         private const val GROUP = "mkissa"
@@ -536,6 +542,31 @@ internal fun mkissaSubtitles(rows: JSONArray?): List<SubtitleTrack> {
 internal fun mkissaPersistedQueryMiss(payload: String): Boolean {
     val text = payload.lowercase()
     return "persistedquerynotfound" in text || "persisted query" in text
+}
+
+/** First GraphQL error message in a reply, when the reply carries one. */
+internal fun mkissaGraphqlMessage(payload: String): String? {
+    val root = runCatching { JSONObject(payload) }.getOrNull() ?: return null
+    val errors = root.optJSONArray("errors") ?: return null
+    for (i in 0 until errors.length()) {
+        val message = errors.optJSONObject(i)?.optString("message").orEmpty().trim()
+        if (message.isNotEmpty()) return message
+    }
+    return null
+}
+
+/**
+ * The site's two soft refusals on `episode`: a Turnstile check and a rolling
+ * five-second throttle. Both mean "not now", not "no such episode", so they map
+ * to a soft provider message that leaves the source usable for the next title.
+ */
+internal fun mkissaGate(payload: String): String? {
+    val message = mkissaGraphqlMessage(payload)?.lowercase() ?: return null
+    return when {
+        "captcha" in message -> MkissaServer.CAPTCHA
+        "too many requests" in message || "rate limit" in message -> MkissaServer.THROTTLED
+        else -> null
+    }
 }
 
 /** True when the reply carried no `shows.edges` at all (bad selection set or a challenge). */

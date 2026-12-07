@@ -111,6 +111,31 @@ class MkissaPlaybackTest {
     }
 
     @Test
+    fun theSitesSoftRefusalsKeepTheSourceUsable() {
+        // Measured on the live API: the episode field answers these two.
+        assertEquals(
+            MkissaServer.CAPTCHA,
+            mkissaGate("""{"errors":[{"message":"NEED_CAPTCHA","path":["episode"]}],"data":{"episode":null}}"""),
+        )
+        assertEquals(
+            MkissaServer.THROTTLED,
+            mkissaGate("""{"errors":[{"message":"Too many requests, please try again in 5 seconds."}]}"""),
+        )
+        assertNull(mkissaGate("""{"data":{"episode":{"sourceUrls":[]}}}"""))
+        assertNull(mkissaGate("not json"))
+        // Neither message may read as a hard failure, or the source is sunk for
+        // every later title. These are the words the app treats as hard.
+        for (message in listOf(MkissaServer.CAPTCHA, MkissaServer.THROTTLED)) {
+            val lower = message.lowercase()
+            assertFalse(lower.contains("could not be reached"))
+            assertFalse(lower.contains("blocked"))
+            assertFalse(lower.contains("timeout"))
+            assertFalse(lower.contains("challenge"))
+            assertFalse(lower.contains("cloudflare"))
+        }
+    }
+
+    @Test
     fun clockPathBecomesTheJsonEndpoint() {
         assertEquals(
             "https://allanime.day/apivtwo/abc/clock.json?id=1",

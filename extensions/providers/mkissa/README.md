@@ -16,6 +16,8 @@ Read out of the site's own bundle and checked against the live endpoint:
 
 A token built this way is accepted by `client-crypto/v1/bootstrap` (verified live: HTTP 200 with `partB`, `epoch: 5`, `switchAt`). The fragments ship in the APK, so a mask rotation still needs a release; the build id and the epoch do not.
 
+The sealed episode query is accepted too (the server resolves the persisted hash and does not reject the seal), but the site then gates `episode` behind a Turnstile check and a five-second throttle. Both arrive as GraphQL errors, so they map to soft provider messages instead of a hard block.
+
 ## Sources
 
 Each `sourceUrl` is hex-obfuscated or already a URL. A `/apivtwo/…clock` path resolves over `/clock.json`, which answers with a `links` list of direct HLS/MP4 files and their subtitles. A row that already states a direct file is kept as it is, and iframe hosts are skipped. The file host requires a Referer of `https://mkissa.to/`.
