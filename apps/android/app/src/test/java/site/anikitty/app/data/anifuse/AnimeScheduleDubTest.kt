@@ -54,4 +54,12 @@ class AnimeScheduleDubTest {
         assertEquals(listOf(2, 1), snapshot.dubSlots.map { it.anime.id })
         assertEquals(900L, snapshot.dubSlots.first().airingAtEpochSec)
     }
+
+    @Test
+    fun mergeCarriesProvidersDownFlag() {
+        val down = LatestSubDubLedger.merge(hints = emptyList(), resolved = emptyMap(), providersDown = true)
+        val up = LatestSubDubLedger.merge(hints = emptyList(), resolved = emptyMap())
+        assertTrue(down.providersDown)
+        assertEquals(false, up.providersDown)
+    }
 }
