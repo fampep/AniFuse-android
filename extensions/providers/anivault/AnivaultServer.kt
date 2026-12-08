@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
  * gets back `tracks[].streams[].url` HLS masters with captions.
  *
  * The grant is only honoured over HTTP/2, which OkHttp negotiates by itself.
+ * Playback then needs `Origin: https://strm.cx` — the embedded player — not anivault.bz.
  */
 class AnivaultServer(
     private val cache: ResolveCache? = null,
@@ -155,9 +156,16 @@ class AnivaultServer(
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private val JSON_MEDIA = "application/json".toMediaType()
 
+        /**
+         * The CDN ignores anivault.bz and wants the embedded player's origin
+         * (`playerOrigin` on the episode page). Without it the master and every
+         * segment answer 403, which reads as a black screen.
+         */
+        const val PLAYER_ORIGIN = "https://strm.cx"
+
         fun playbackHeaders(): Map<String, String> = mapOf(
-            "Referer" to "$ORIGIN/",
-            "Origin" to ORIGIN,
+            "Referer" to "$PLAYER_ORIGIN/",
+            "Origin" to PLAYER_ORIGIN,
             "User-Agent" to USER_AGENT,
         )
     }
