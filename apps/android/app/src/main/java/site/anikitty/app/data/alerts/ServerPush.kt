@@ -18,6 +18,7 @@ import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.account.AccountApi
+import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
  * Optional self-hosted server push over UnifiedPush. Users who run a
@@ -88,7 +89,7 @@ object ServerPush {
         if (!endpoint.isNullOrBlank()) {
             scope.launch {
                 val session = (app as? AnikittyApp)?.accountStore?.sessionToken
-                if (!session.isNullOrBlank()) runCatching { AccountApi().deletePushToken(session, endpoint) }
+                if (!session.isNullOrBlank()) runCatchingCancellable { AccountApi().deletePushToken(session, endpoint) }
             }
         }
     }
@@ -111,7 +112,7 @@ object ServerPush {
     /** Re-sends the followed list when it changed (app start, airing check). */
     fun syncAsync(context: Context) {
         val app = context.applicationContext
-        scope.launch { runCatching { sync(app) }.onFailure { Log.w(TAG, "sync failed: ${it.javaClass.simpleName}") } }
+        scope.launch { runCatchingCancellable { sync(app) }.onFailure { Log.w(TAG, "sync failed: ${it.javaClass.simpleName}") } }
     }
 
     private suspend fun sync(context: Context) {
@@ -122,7 +123,7 @@ object ServerPush {
         val session = app.accountStore.sessionToken
         if (session.isNullOrBlank()) return
         if (!AiringAlerts.isEnabled(context)) {
-            runCatching { AccountApi().deletePushToken(session, endpoint) }
+            runCatchingCancellable { AccountApi().deletePushToken(session, endpoint) }
             p.edit().remove(KEY_SENT).apply()
             return
         }

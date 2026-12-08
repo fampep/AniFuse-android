@@ -121,7 +121,7 @@ class AccountSync(
         debounceJob?.cancel()
         debounceJob = scope.launch {
             delay(delayMs)
-            runCatching { pushNow() }
+            runCatchingCancellable { pushNow() }
         }
     }
 
@@ -138,7 +138,7 @@ class AccountSync(
      */
     suspend fun restoreRevision(revisionId: Long): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to restore a snapshot"
-        runCatching {
+        runCatchingCancellable {
             val vault = api.getVaultRevision(token, revisionId)
                 ?: return "That snapshot is no longer available"
             vault.optJSONObject("settings")?.let {
@@ -192,7 +192,7 @@ class AccountSync(
     suspend fun linkAniListNow(): String {
         val token = account.sessionToken ?: return "Sign in first"
         return mutex.withLock {
-            runCatching {
+            runCatchingCancellable {
                 linkAniListLocked(token)
                 "AniList linked to AniFuse account"
             }.onFailure {
@@ -230,7 +230,7 @@ class AccountSync(
     /** Fire and forget [syncMalLink], for the connect and disconnect buttons. */
     fun syncMalLinkSoon() {
         if (account.sessionToken.isNullOrBlank()) return
-        scope.launch { runCatching { syncMalLink() } }
+        scope.launch { runCatchingCancellable { syncMalLink() } }
     }
 
     /**
@@ -283,7 +283,7 @@ class AccountSync(
      */
     suspend fun saveSetup(settings: JSONObject): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to keep your setup"
-        runCatching {
+        runCatchingCancellable {
             settingsVault = JSONObject(settings.toString())
             settingsLoaded = true
             pushLocalLocked(token)
@@ -449,7 +449,7 @@ class AccountSync(
         if (pending.isEmpty()) return
         val kept = mutableListOf<AccountOfflineQueue.Item>()
         for (item in pending) {
-            val ok = runCatching {
+            val ok = runCatchingCancellable {
                 when (item) {
                     is AccountOfflineQueue.Item.Comment -> {
                         api.postComment(
