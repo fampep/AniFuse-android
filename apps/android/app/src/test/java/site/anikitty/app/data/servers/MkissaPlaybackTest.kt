@@ -111,6 +111,21 @@ class MkissaPlaybackTest {
     }
 
     @Test
+    fun anEpisodeTheCatalogDoesNotListIsAMiss() {
+        val payload = """
+            {"data":{"shows":{"edges":[
+              {"_id":"season","aniListId":"195604","availableEpisodesDetail":{"sub":["1","2"],"dub":[]}}
+            ]}}}
+        """.trimIndent()
+        // Listed: resolved from the catalog.
+        assertEquals("2", mkissaPickShow(payload, 195604, 2, "sub")?.episodeString)
+        // The row lists sub episodes and this one is not among them: no ask.
+        assertNull(mkissaPickShow(payload, 195604, 9, "sub"))
+        // An empty dub list is not a listing, so the fallback still applies.
+        assertEquals("9", mkissaPickShow(payload, 195604, 9, "dub")?.episodeString)
+    }
+
+    @Test
     fun theSitesSoftRefusalsKeepTheSourceUsable() {
         // Measured on the live API: the episode field answers these two.
         assertEquals(

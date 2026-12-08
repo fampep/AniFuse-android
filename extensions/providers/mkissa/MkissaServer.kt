@@ -415,13 +415,24 @@ internal fun mkissaPickShow(
                 mkissaTitleKey(edge.optString("englishName")) == hint
             )
         if (!sameId && !sameName) continue
-        val listed = episodeStringFor(edge.optJSONObject("availableEpisodesDetail"), mode, episode)
+        val detail = edge.optJSONObject("availableEpisodesDetail")
+        val listed = episodeStringFor(detail, mode, episode)
         if (listed != null) return ShowHit(id, listed)
+        // The row lists episodes for this language and this one is not among
+        // them: a real miss. Asking the episode query anyway costs a captcha
+        // budget for an answer the catalog already gave.
+        if (mkissaListsMode(detail, mode)) continue
         val candidate = ShowHit(id, episode.toString())
         if (sameId && byId == null) byId = candidate
         if (sameName && byName == null) byName = candidate
     }
     return byId ?: byName
+}
+
+/** True when the catalog row lists at least one episode for [mode]. */
+internal fun mkissaListsMode(detail: JSONObject?, mode: String): Boolean {
+    val rows = detail?.optJSONArray(mode) ?: return false
+    return rows.length() > 0
 }
 
 /** Lower-case letters and digits only, so "Frieren: Beyond Journey's End" maps to one key. */
