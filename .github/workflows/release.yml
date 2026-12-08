@@ -188,6 +188,9 @@ jobs:
           [ -f docs/brand/anikitty-icon-512.png ] && icon="docs/brand/anikitty-icon-512.png"
 
           # Only the numbered release is published — no rolling `dev` tag.
+          if gh release view "$version" --repo fampep/anifuse-releases >/dev/null 2>&1; then
+            gh release delete "$version" --repo fampep/anifuse-releases --yes --cleanup-tag
+          fi
           gh release create "$version" --repo fampep/anifuse-releases "$apk" $icon \
             --prerelease --title "$version" --notes-file notes.md
           echo "published $version"
