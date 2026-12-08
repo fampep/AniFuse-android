@@ -68,7 +68,9 @@ func exchangeAniListCode(ctx context.Context, code string) (string, error) {
 	}
 	redirectURI := strings.TrimSpace(os.Getenv("ANILIST_REDIRECT_URI"))
 	if redirectURI == "" {
-		redirectURI = "http://143.246.203.212:8788/api/v1/anilist/callback"
+		// No deployment address is baked into the source: a self-hosted server
+		// sets ANILIST_REDIRECT_URI, and localhost keeps the code honest.
+		redirectURI = "http://localhost:8788/api/v1/anilist/callback"
 	}
 	payload, err := json.Marshal(map[string]string{
 		"grant_type":    "authorization_code",

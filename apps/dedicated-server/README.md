@@ -24,7 +24,7 @@ export DATABASE_URL='file:./data/anikitty.db?_fk=1&_journal_mode=WAL'
 # AniList code exchange. Copy anilist.env.example and set the secret only on the server.
 export ANILIST_CLIENT_ID=56768
 export ANILIST_CLIENT_SECRET='paste-the-secret-on-the-server'
-export ANILIST_REDIRECT_URI='http://143.246.203.212:8788/api/v1/anilist/callback'
+export ANILIST_REDIRECT_URI='https://your-server.example/api/v1/anilist/callback'
 ```
 
 ## API
