@@ -52,7 +52,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import site.anikitty.app.data.anilist.AnimePerson
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.anilist.NextAiring
@@ -163,15 +165,26 @@ internal fun SpineNewEpisodeLine(text: String) {
 @Composable
 internal fun SpineSectionHead(title: String, trailing: String? = null) {
     val palette = LocalKittyPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = KittySpace.md)
-            .padding(top = KittySpace.lg, bottom = KittySpace.smd),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = KittyType.section, color = palette.text, modifier = Modifier.weight(1f))
-        trailing?.let { Text(it, style = KittyType.meta, color = palette.muted) }
+    Column {
+        // One hairline per section: the page reads as stacked blocks, not one long scroll.
+        Box(
+            Modifier
+                .padding(horizontal = KittySpace.md)
+                .padding(top = KittySpace.lg)
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(palette.hairline),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = KittySpace.md)
+                .padding(top = KittySpace.mdl, bottom = KittySpace.smd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = KittyType.section, color = palette.text, modifier = Modifier.weight(1f))
+            trailing?.let { Text(it, style = KittyType.meta, color = palette.muted) }
+        }
     }
 }
 
@@ -485,5 +498,55 @@ internal fun spineCountdown(epochSec: Long): String {
         days > 0 -> "in ${days}d ${hours}h"
         hours > 0 -> "in ${hours}h ${mins}m"
         else -> "in ${mins}m"
+    }
+}
+
+/**
+ * Four stat callouts under the watch button: the numbers a page is judged on, big and
+ * tight, separated by hairlines. Only real values are passed in, so nothing is invented.
+ */
+@Composable
+internal fun SpineStatRow(stats: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    if (stats.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
+            .padding(top = KittySpace.mdl)
+            .clip(RoundedCornerShape(KittyRadius.sm))
+            .border(0.5.dp, palette.hairline, RoundedCornerShape(KittyRadius.sm))
+            .padding(vertical = KittySpace.smd),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        stats.take(4).forEachIndexed { index, (value, label) ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .padding(horizontal = KittySpace.smd)
+                        .width(0.5.dp)
+                        .height(28.dp)
+                        .background(palette.hairline),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    value,
+                    style = KittyType.cardTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                    color = palette.text,
+                    maxLines = 1,
+                )
+                Text(
+                    label.uppercase(),
+                    style = KittyType.label,
+                    color = palette.muted,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

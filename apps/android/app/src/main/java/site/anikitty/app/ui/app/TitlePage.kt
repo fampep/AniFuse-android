@@ -838,8 +838,7 @@ internal fun TitleStage(
                     )
                 }
                 titleItem(spine, key = "spine-head", contentType = "copy") {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
+                    Column(Modifier.fillMaxWidth()) {                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = KittySpace.md)
@@ -863,6 +862,18 @@ internal fun TitleStage(
                                     onClick = trailerClick,
                                 )
                             }
+                        }
+                        /* One stat callout row: score, rank, episodes, popularity — only real values. */
+                        run {
+                            val stats = buildList {
+                                detail.scoreLabel()?.let { add(it to "Score") }
+                                detail.rankings.firstOrNull()?.rank?.takeIf { it > 0 }
+                                    ?.let { add("#$it" to "Rank") }
+                                detail.episodes?.takeIf { it > 0 }?.let { add("$it" to "Episodes") }
+                                detail.popularity?.takeIf { it > 0 }
+                                    ?.let { add(peopleCount(it) to "Popular") }
+                            }
+                            SpineStatRow(stats)
                         }
                         if (status != null && !resolving) {
                             Text(
