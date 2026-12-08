@@ -969,7 +969,10 @@ internal fun TitleStage(
                             }
                         }
                     }
-                    val keywords = art?.keywords.orEmpty().filter { it.isNotBlank() }.take(12)
+                    val genreKeys = genres.map { it.trim().lowercase(Locale.US) }.toSet()
+                    val keywords = art?.keywords.orEmpty()
+                        .filter { it.isNotBlank() && it.trim().lowercase(Locale.US) !in genreKeys }
+                        .take(12)
                     if (keywords.isNotEmpty()) {
                         titleItem(spine, key = "spine-keywords", contentType = "tags") {
                             InfoChipFlow("Keywords", keywords, null)
