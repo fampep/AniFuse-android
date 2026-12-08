@@ -78,6 +78,9 @@ android {
         // or local.properties. Blank hides the MyAnimeList account row.
         val malClientId = configValue("malClientId", "MAL_CLIENT_ID")
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
+        // AnimeSchedule.net v3 app token (CI secret or local.properties). Blank turns the source off.
+        val animeScheduleToken = configValue("animeScheduleToken", "ANIMESCHEDULE_TOKEN")
+        buildConfigField("String", "ANIMESCHEDULE_TOKEN", "\"$animeScheduleToken\"")
         // Crash reporting DSN: Gradle property `sentryDsn`, local.properties, or
         // the SENTRY_DSN CI secret. Never committed; blank = Sentry stays off.
         val sentryDsn = configValue("sentryDsn", "SENTRY_DSN")

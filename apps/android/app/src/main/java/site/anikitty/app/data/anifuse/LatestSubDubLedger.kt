@@ -7,7 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
@@ -28,6 +31,10 @@ object LatestSubDubLedger {
     private var cachedAtMs = 0L
     private var cached: Snapshot? = null
     private const val CACHE_MS = 5 * 60 * 1000L
+
+    /** A provider that has not answered by now is dropped from this pass. */
+    private const val SLOW_FEED_MS = 6_000L
+    private const val LOOKUP_PARALLELISM = 8
 
     data class Snapshot(
         val subSlots: List<AiringSlot>,
@@ -59,7 +66,17 @@ object LatestSubDubLedger {
                 runCatchingCancellable { api.providers() }.getOrDefault(emptyList())
             }
             val anikotoJob = async {
-                runCatching { anikotoLatest() }.getOrDefault(emptyList())
+                runCatchingCancellable { withTimeoutOrNull(SLOW_FEED_MS) { anikotoLatest() } }.getOrNull().orEmpty()
+            }
+            val scheduleJob = async {
+                if (!AnimeScheduleDub.available) emptyList<ScheduledEpisode>()
+                else runCatchingCancellable {
+                    withTimeoutOrNull(SLOW_FEED_MS) {
+                        val sub = async { AnimeScheduleDub.released(dub = false) }
+                        val dub = async { AnimeScheduleDub.released(dub = true) }
+                        sub.await() + dub.await()
+                    }
+                }.getOrNull().orEmpty()
             }
             val providerIds = providersJob.await()
                 .map { it.id.trim() }
@@ -70,7 +87,7 @@ object LatestSubDubLedger {
             val perProvider = providerIds.map { id ->
                 async {
                     runCatchingCancellable {
-                        api.latest(provider = id, limit = perProviderLimit)
+                        withTimeoutOrNull(SLOW_FEED_MS) { api.latest(provider = id, limit = perProviderLimit) }.orEmpty()
                     }.getOrDefault(emptyList())
                 }
             }
@@ -112,10 +129,21 @@ object LatestSubDubLedger {
                     )
                 }
             }
-            if (hints.isEmpty()) return@coroutineScope Snapshot(emptyList(), emptyList(), emptyMap(), emptyMap())
+            val scheduled = scheduleJob.await()
+            val allHints = hints + scheduled.map { s ->
+                Hint(
+                    title = s.english.ifBlank { s.title.ifBlank { s.romaji } },
+                    sub = s.episode.takeIf { !s.dub },
+                    dub = s.episode.takeIf { s.dub },
+                    imageUrl = null,
+                    provider = "animeschedule",
+                    airedAtSec = s.airedAtEpochSec,
+                )
+            }.filter { it.title.isNotBlank() }
+            if (allHints.isEmpty()) return@coroutineScope Snapshot(emptyList(), emptyList(), emptyMap(), emptyMap())
 
-            val resolved = resolveHints(hints, aniList, known)
-            merge(hints, resolved, railLimit)
+            val resolved = resolveHints(allHints, aniList, known)
+            merge(allHints, resolved, railLimit).also { if (!it.isEmpty) { cached = it; cachedAtMs = System.currentTimeMillis() } }
         }
     }
 
@@ -123,6 +151,9 @@ object LatestSubDubLedger {
      * Same fan-out as [collect], reused for five minutes so opening Schedule
      * twice does not re-hit every provider.
      */
+    /** Last good snapshot of any age, so Home can paint before the network answers. */
+    fun peek(): Snapshot? = cached
+
     suspend fun collectCached(
         api: AnifuseApi,
         aniList: AniListClient,
@@ -151,6 +182,8 @@ object LatestSubDubLedger {
             var sub: Int = 0,
             var dub: Int = 0,
             var imageUrl: String? = null,
+            var subAt: Long = 0L,
+            var dubAt: Long = 0L,
             val providers: MutableSet<String> = linkedSetOf(),
         )
         val byId = LinkedHashMap<Int, Acc>()
@@ -162,8 +195,8 @@ object LatestSubDubLedger {
                 Acc(anime = anime.copy(coverImageUrl = anime.coverImageUrl ?: hint.imageUrl))
             }
             acc.providers += hint.provider
-            hint.sub?.takeIf { it > 0 }?.let { acc.sub = maxOf(acc.sub, it) }
-            hint.dub?.takeIf { it > 0 }?.let { acc.dub = maxOf(acc.dub, it) }
+            hint.sub?.takeIf { it > 0 }?.let { if (it >= acc.sub) { acc.sub = it; if (hint.airedAtSec > 0) acc.subAt = hint.airedAtSec } }
+            hint.dub?.takeIf { it > 0 }?.let { if (it >= acc.dub) { acc.dub = it; if (hint.airedAtSec > 0) acc.dubAt = hint.airedAtSec } }
             if (acc.imageUrl == null && !hint.imageUrl.isNullOrBlank()) {
                 acc.imageUrl = hint.imageUrl
                 acc.anime = acc.anime.copy(coverImageUrl = acc.anime.coverImageUrl ?: hint.imageUrl)
@@ -188,15 +221,15 @@ object LatestSubDubLedger {
                 dubEpisodes = acc.dub.takeIf { it > 0 },
             )
             if (acc.sub > 0) {
-                subSlots += slot.copy(episode = acc.sub)
+                subSlots += slot.copy(episode = acc.sub, airingAtEpochSec = acc.subAt)
             }
             if (acc.dub > 0) {
-                dubSlots += slot.copy(episode = acc.dub)
+                dubSlots += slot.copy(episode = acc.dub, airingAtEpochSec = acc.dubAt)
             }
         }
         return Snapshot(
-            subSlots = subSlots.take(railLimit),
-            dubSlots = dubSlots.take(railLimit),
+            subSlots = subSlots.sortedByDescending { it.airingAtEpochSec }.take(railLimit),
+            dubSlots = dubSlots.sortedByDescending { it.airingAtEpochSec }.take(railLimit),
             subById = subById,
             dubById = dubById,
             sourcesById = sourcesById,
@@ -212,12 +245,24 @@ object LatestSubDubLedger {
         val pending = ArrayList<String>()
         val pendingIds = LinkedHashSet<Int>()
 
+        // One parallel burst instead of a serial AniList round trip per hint.
+        val directIds = hints.mapNotNull { it.anilistId }.filter { it !in known }.distinct()
+        val fetched: Map<Int, AnimeSummary> = if (directIds.isEmpty()) emptyMap() else coroutineScope {
+            val gate = Semaphore(LOOKUP_PARALLELISM)
+            directIds.map { id ->
+                async {
+                    gate.withPermit {
+                        id to runCatchingCancellable { withTimeoutOrNull(SLOW_FEED_MS) { aniList.media(id) } }.getOrNull()
+                    }
+                }
+            }.awaitAll().mapNotNull { (id, anime) -> anime?.let { id to it } }.toMap()
+        }
+
         for (hint in hints) {
             if (out.containsKey(hint.title)) continue
             val directId = hint.anilistId
             if (directId != null) {
-                val hit = known[directId]
-                    ?: runCatchingCancellable { aniList.media(directId) }.getOrNull()
+                val hit = known[directId] ?: fetched[directId]
                 if (hit != null) {
                     out[hint.title] = hit
                     continue
@@ -234,7 +279,7 @@ object LatestSubDubLedger {
 
         for (id in pendingIds) {
             val knownHit = known[id]
-            val hit = knownHit ?: runCatchingCancellable { aniList.media(id) }.getOrNull() ?: continue
+            val hit = knownHit ?: fetched[id] ?: continue
             for (hint in hints) {
                 if (hint.anilistId == id && !out.containsKey(hint.title)) {
                     out[hint.title] = hit
@@ -270,6 +315,7 @@ object LatestSubDubLedger {
         val dub: Int?,
         val imageUrl: String?,
         val provider: String,
+        val airedAtSec: Long = 0L,
     )
 
     /** Last-known resolver ids when `/v1/providers` itself is unreachable. */

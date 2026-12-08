@@ -118,6 +118,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          ANIMESCHEDULE_TOKEN: ${{ secrets.ANIMESCHEDULE_TOKEN }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --build-cache --stacktrace
 

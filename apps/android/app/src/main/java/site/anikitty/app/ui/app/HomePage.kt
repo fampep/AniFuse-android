@@ -37,6 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Add
@@ -1761,21 +1763,9 @@ private fun HomeLatestCell(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "S ${subCount ?: "–"}",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
+                LatestAudioCount(Icons.Outlined.ClosedCaption, "Sub", subCount)
                 Text("·", color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
-                Text(
-                    "D ${dubCount ?: "–"}",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
+                LatestAudioCount(Icons.Outlined.Mic, "Dub", dubCount)
                 if (total != null) {
                     Spacer(Modifier.weight(1f))
                     Text(
@@ -2053,3 +2043,34 @@ internal fun latestEpisodeDescription(title: String, episode: Int, dub: Boolean,
             append(ago.trim())
         }
     }
+
+/** Icon plus episode count on the Latest card footer: CC for subbed, mic for dubbed. */
+@Composable
+private fun LatestAudioCount(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    count: Int?,
+) {
+    val dim = count == null
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = if (count == null) "$label not available" else "$label episode $count"
+        },
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (dim) 0.4f else 1f),
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            "${count ?: "–"}",
+            color = Color.White.copy(alpha = if (dim) 0.4f else 1f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}

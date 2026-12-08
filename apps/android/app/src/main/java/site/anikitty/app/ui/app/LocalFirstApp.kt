@@ -2945,10 +2945,19 @@ private fun HomeFeed(
         val known = (trending + seasonal).associateBy { it.id }
         // Parallel fan-out across EVERY provider + Anikoto scrape; merge max
         // Sub/Dub per AniList id so Seasonal pills show the true hosted counts.
+        if (airingToday.isEmpty() && latestDub.isEmpty()) {
+            // Paint the last good snapshot right away; the network pass below refreshes it.
+            site.anikitty.app.data.anifuse.LatestSubDubLedger.peek()?.let { warm ->
+                airingToday = warm.subSlots
+                latestDub = warm.dubSlots
+                ledgerSubById = warm.subById
+                ledgerDubById = warm.dubById
+            }
+        }
         latestLoading = airingToday.isEmpty() && latestDub.isEmpty()
         latestFailed = false
         val snapshot = runCatchingCancellable {
-            site.anikitty.app.data.anifuse.LatestSubDubLedger.collect(
+            site.anikitty.app.data.anifuse.LatestSubDubLedger.collectCached(
                 api = anifuseApi,
                 aniList = aniList,
                 anikotoLatest = { streamServers.anikotoLatestUpdates(kind = "all") },
