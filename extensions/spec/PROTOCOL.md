@@ -21,7 +21,7 @@ Manifest `apiVersion` stays **1**. Protocol 1.2 and 1.3 only add optional fields
 
 - Optional per-source `quality`, `audio`, and `qualityRating`.
 - Omitted fields mean “unknown”. The app shows no badge for a missing field.
-- Built-in resolvers (Anikoto, Gotaku, reanime, mkissa) fill the same fields when the playlist or provider label actually states them. They do not invent a grade from height.
+- Built-in resolvers (Anikoto, Gotaku, reanime, anivault) fill the same fields when the playlist or provider label actually states them. They do not invent a grade from height.
 
 ### 1.0
 
@@ -163,7 +163,7 @@ A 1.0 server that returns only `url` and `label` is still valid. The phone plays
 
 ### Built-in and user-added
 
-| | Built-in (Anikoto, Gotaku, reanime, mkissa) | User-added HTTP extension |
+| | Built-in (Anikoto, Gotaku, reanime, anivault) | User-added HTTP extension |
 |---|---|---|
 | Where it runs | Compiled into the APK | Your HTTPS `POST` |
 | How metadata arrives | The resolver reads playlist `RESOLUTION` / `CODECS` / `CHANNELS`, or the site’s own quality label | You set `quality`, `audio`, `qualityRating` on each source |
@@ -179,6 +179,23 @@ Any non-2xx. Preferred body:
 ```json
 { "error": "Episode not found" }
 ```
+
+## Source honesty (1.3 clarification)
+
+A resolver returns a URL the phone can actually open. Three rules follow from
+that, and the built-in resolvers are expected to keep them:
+
+- **Prove the file.** If the last hop is a CDN that can refuse a caller, fetch
+  the playlist once before returning it and drop the row when it does not
+  answer. A refused URL handed to the player is a black screen that retries; a
+  miss in the resolver is a normal failover. Anivault is the reference: it
+  probes the master with the same headers and a short timeout.
+- **Never borrow audio.** A `dub` request that only has a sub track returns
+  nothing, and `raw` needs a raw track. The player is allowed to fall back to
+  another resolver; it is not allowed to lie about what is playing.
+- **Captions must be text.** Only rows the site marks as subtitles are
+  attached, and image-looking URLs are skipped, so the player never tries to
+  parse a thumbnail as WebVTT.
 
 ## Timeouts (client)
 

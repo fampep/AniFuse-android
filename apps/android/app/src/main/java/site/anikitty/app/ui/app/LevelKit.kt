@@ -111,6 +111,7 @@ import site.anikitty.app.data.account.XpHistoryDto
 import site.anikitty.app.data.account.shortAge
 import site.anikitty.app.data.account.xpKindLabel
 import site.anikitty.app.data.account.nextBadges
+import site.anikitty.app.ui.components.rememberReducedMotion
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
@@ -204,7 +205,9 @@ private fun Modifier.roleGlow(color: Color, tier: Int, boost: Float = 1f): Modif
  */
 @Composable
 private fun richGlow(color: Color, tier: Int, enabled: Boolean): Pair<Modifier, Color> {
-    if (!enabled || tier < 2) return Modifier to color
+    // A still pill is better than a frame every 16 ms when the device asked
+    // for reduced motion.
+    if (!enabled || tier < 2 || rememberReducedMotion()) return Modifier to color
     val t = rememberInfiniteTransition(label = "role-glow")
     val pulse = t.animateFloat(0.75f, 1.35f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse")
     val spin = t.animateFloat(0f, 360f, infiniteRepeatable(tween(if (tier >= 5) 2600 else 3600, easing = LinearEasing)), label = "spin")
