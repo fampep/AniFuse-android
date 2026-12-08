@@ -42,6 +42,13 @@ fun monorepoRelease(): Pair<String, Int> {
 
 val (releaseName, releaseCode) = monorepoRelease()
 
+// MyAnimeList is a public PKCE client. The id comes from local.properties
+// (malClientId=…) or the MAL_CLIENT_ID secret and is never committed, so a build
+// without either would silently ship a hidden account row. Say so out loud.
+if (configValue("malClientId", "MAL_CLIENT_ID").isBlank()) {
+    logger.warn("MAL_CLIENT_ID is missing: this build ships without MyAnimeList sign-in.")
+}
+
 android {
     namespace = "site.anikitty.app"
     compileSdk = 35
@@ -53,12 +60,6 @@ android {
         versionCode = releaseCode
         versionName = releaseName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // MyAnimeList is a public PKCE client. The id comes from local.properties
-        // (malClientId=…) or the MAL_CLIENT_ID secret and is never committed, so a
-        // build without it would silently ship a hidden account row.
-        if (configValue("malClientId", "MAL_CLIENT_ID").isBlank()) {
-            logger.warn("MAL_CLIENT_ID is missing: this build ships without MyAnimeList sign-in.")
-        }
         // Public AniList client id. Sign-in is the implicit grant, so the APK has no secret.
         val anilistClientId = configValue("anilistClientId", "ANILIST_CLIENT_ID", "56768")
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"$anilistClientId\"")
