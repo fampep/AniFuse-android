@@ -275,7 +275,6 @@ internal fun TitleStage(
     var personProfile by remember(detail.id) { mutableStateOf<PersonProfile?>(null) }
     var personFailed by remember(detail.id) { mutableStateOf(false) }
     var personAttempt by remember(detail.id) { mutableIntStateOf(0) }
-    var showCast by remember(detail.id) { mutableStateOf(false) }
     var audioAvailability by remember(detail.id) {
         mutableStateOf<site.anikitty.app.data.servers.AnikotoAudioAvailability?>(null)
     }
@@ -1478,7 +1477,8 @@ internal fun TitleStage(
                 }
             }
             val malStaff = tenraiExtras?.staff.orEmpty()
-            if (factsOn && tenraiCharacters.isNotEmpty()) {
+            // One cast block: the square character grid wins; MAL voices only fill in when it is empty.
+            if (factsOn && tenraiCharacters.isNotEmpty() && castWithVoice.isEmpty()) {
                 titleItem(spine, key = "mal-voices", contentType = "people") {
                     CastVoicesSection(tenraiCharacters, onOpenPerson)
                 }
@@ -1515,32 +1515,8 @@ internal fun TitleStage(
                     ) { if (it.id > 0) tmdbPersonId = it.id }
                 }
             }
-            val tmdbCast = art?.castList.orEmpty()
-            if (factsOn && tmdbCast.isNotEmpty()) {
-                titleItem(spine, key = "cast", contentType = "people") {
-                    PeopleRow(
-                        "Cast",
-                        tmdbCast.map { credit ->
-                            AnimePerson(credit.personId, credit.name, credit.photoUrl, credit.role)
-                        },
-                    ) { if (it.id > 0) tmdbPersonId = it.id }
-                    Spacer(Modifier.height(KittySpace.sm))
-                    Row(
-                        modifier = Modifier.padding(horizontal = KittySpace.md),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        SpaceChip(
-                            label = "Full cast & crew",
-                            selected = false,
-                            onClick = { showCast = true },
-                        )
-                    }
-                }
-            } else if (!spine && factsOn && !detailLoading && cast.isNotEmpty()) {
-                titleItem(spine, key = "cast", contentType = "people") {
-                    PeopleRow("Cast", castWithVoice) { person = it to "character" }
-                }
-            }
+            // Characters and their voice actors already show as square cards in
+            // TitleCharacterGrid; a second round-photo cast row repeated them.
             if (factsOn && !art?.providers.isNullOrEmpty()) {
                 titleItem(spine, key = "watch", contentType = "watch") {
                     ProviderRow(art?.providers.orEmpty(), art?.providerLink, onOpenUrl)
@@ -2135,27 +2111,6 @@ internal fun TitleStage(
                         onToggleWatched(slide.number)
                         episodeSheet = null
                     },
-                )
-            }
-        }
-    }
-
-    if (showCast) {
-        KittyBottomSheet(title = "Cast & crew", onDismiss = { showCast = false }) {
-            val people = art?.castList.orEmpty().map { it.personId to "${it.name} · ${it.role}" } +
-                art?.crew.orEmpty().map { it.personId to "${it.name} · ${it.job}" }
-            people.forEach { (id, label) ->
-                Text(
-                    label,
-                    color = palette.text,
-                    fontSize = 15.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                        .spacePress {
-                            showCast = false
-                            if (id > 0) tmdbPersonId = id
-                        },
                 )
             }
         }

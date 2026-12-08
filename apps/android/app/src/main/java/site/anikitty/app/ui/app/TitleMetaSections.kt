@@ -329,7 +329,7 @@ internal fun CastVoicesSection(
                                     heightPx = 64,
                                     modifier = Modifier
                                         .size(16.dp)
-                                        .clip(CircleShape),
+                                        .clip(RoundedCornerShape(3.dp)),
                                 )
                             }
                             Text(
