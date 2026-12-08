@@ -5,6 +5,7 @@ package site.anikitty.app.data.servers
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.sync.Mutex
@@ -126,9 +127,24 @@ class MkissaServer(
             .put("aaReq", token)
         // Apollo persisted query: only variables + extensions are sent; the query
         // body itself is the server-side one addressed by EPISODE_HASH.
-        val body = persistedQuery(variables, extensions)
+        var body = persistedQuery(variables, extensions)
         if (body.code == 404) return null
+        // A 429 or the site's own "try again in 5 seconds" is per-caller and
+        // usually clears: wait the few seconds it asks for, then ask once more.
+        // Only once, so a hard throttle still fails fast instead of blocking the
+        // source race for tens of seconds.
+        if (body.code == 429) {
+            delay(THROTTLE_RETRY_MS)
+            body = persistedQuery(variables, extensions)
+            if (body.code == 404) return null
+        }
         if (body.code !in 200..299) error(BLOCKED)
+        if (mkissaGate(body.text) == THROTTLED) {
+            delay(THROTTLE_RETRY_MS)
+            body = persistedQuery(variables, extensions)
+            if (body.code == 404) return null
+            if (body.code !in 200..299) error(BLOCKED)
+        }
         // The site gates `episode` behind a Turnstile check and a 5-second
         // throttle. Both are soft: the episode is not missing, the site is just
         // asking this caller to wait or to prove itself in a page.
@@ -336,6 +352,8 @@ class MkissaServer(
         const val BLOCKED = "mkissa could not be reached."
         const val CAPTCHA = "mkissa is asking for a captcha on this episode."
         const val THROTTLED = "mkissa is busy right now, try again in a minute."
+        /** The site asks for five seconds; give it a little more. */
+        private const val THROTTLE_RETRY_MS = 5_600L
         const val ORIGIN = "https://mkissa.to"
         private const val HOST = "mkissa.to"
         private const val GROUP = "mkissa"
