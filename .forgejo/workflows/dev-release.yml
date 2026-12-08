@@ -398,6 +398,64 @@ jobs:
           [ -f docs/brand/anikitty-icon-512.png ] && assets+=(docs/brand/anikitty-icon-512.png)
           create_release "$version" "$version" notes.md "$prerelease" "${assets[@]}"
 
+      - name: Mirror the APK to the public GitHub releases
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Forgejo stays the only build host; this copies the finished APK to
+          # the public GitHub release so people can download it there too.
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "GH_RELEASE_TOKEN is not set — skipping the GitHub mirror."
+            exit 0
+          fi
+          version=$(sed -n 's/^name=//p' VERSION | tr -d '\r' | head -n1)
+          apk=apps/android/app/build/outputs/apk/release/app-release.apk
+          if [ -z "$version" ] || [ ! -f "$apk" ]; then
+            echo "nothing to mirror (version='$version')"
+            exit 0
+          fi
+          repo=fampep/anifuse-releases
+          api=https://api.github.com
+          auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json")
+          code=$(curl -s -o /tmp/gh.json -w '%{http_code}' "${auth[@]}" "$api/repos/$repo/releases/tags/$version")
+          if [ "$code" = "404" ]; then
+            payload=$(V="$version" N="$(cat notes.md 2>/dev/null || true)" node -e '
+              process.stdout.write(JSON.stringify({
+                tag_name: process.env.V,
+                name: process.env.V,
+                body: process.env.N,
+                draft: false,
+                prerelease: /b[0-9]+$/.test(process.env.V),
+              }));
+            ')
+            code=$(curl -s -o /tmp/gh.json -w '%{http_code}' "${auth[@]}" \
+              -H "Content-Type: application/json" -d "$payload" \
+              "$api/repos/$repo/releases")
+            echo "GitHub release create -> $code"
+          fi
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then
+            echo "GitHub release lookup failed ($code); the Forgejo release still stands."
+            exit 0
+          fi
+          id=$(node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(String(JSON.parse(d).id||'')))" < /tmp/gh.json)
+          name="AniFuse_${version}.apk"
+          have=$(curl -s "${auth[@]}" "$api/repos/$repo/releases/$id/assets" | N="$name" node -e "
+            let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{
+              try { const names=JSON.parse(d).map(x=>x.name); process.stdout.write(names.includes(process.env.N)?'y':'n'); }
+              catch { process.stdout.write('n'); }
+            });
+          ")
+          if [ "$have" = "y" ]; then
+            echo "github.com/$repo already has $name"
+            exit 0
+          fi
+          curl -fsS -X POST "${auth[@]}" -H "Content-Type: application/octet-stream" \
+            --data-binary @"$apk" \
+            "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$name" >/dev/null
+          echo "mirrored $name to github.com/$repo"
+
       - name: Mirror releases to anikitty.moe
         if: steps.commit.outputs.pushed == 'true'
         env:
