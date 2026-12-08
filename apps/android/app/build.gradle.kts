@@ -154,6 +154,7 @@ android {
             java.srcDir("../../../extensions/providers/gotaku")
             java.srcDir("../../../extensions/providers/reanime")
             java.srcDir("../../../extensions/providers/mkissa")
+            java.srcDir("../../../extensions/providers/anivault")
             java.srcDir("../../../extensions/providers/kaa")
             java.srcDir("../../../extensions/providers/animex")
             java.srcDir("../../../extensions/providers/xanime")
