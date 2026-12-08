@@ -192,7 +192,7 @@ internal fun GlassCaptionChip(
             .onSizeChanged { onWidthPx?.invoke(it.width.toFloat()) }
             .menuInitialFocus(enabled = claimInitialFocus)
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .then(
                 if (selected) {
                     Modifier

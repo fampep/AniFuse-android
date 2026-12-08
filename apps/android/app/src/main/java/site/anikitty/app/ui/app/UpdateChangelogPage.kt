@@ -539,7 +539,7 @@ private fun WhitePill(label: String, enabled: Boolean, onClick: () -> Unit) {
         color = KittyMono.Black,
         textAlign = TextAlign.Center,
         modifier = Modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(KittyRadius.pill))
             .background(if (enabled) KittyMono.White else KittyMono.Silver)
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
@@ -557,7 +557,7 @@ private fun OutlinedPill(label: String, enabled: Boolean = true, onClick: () -> 
         color = if (enabled) KittyMono.Silver else KittyMono.Ash,
         textAlign = TextAlign.Center,
         modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .border(1.dp, KittySurfaces.hairline, shape)
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
@@ -573,7 +573,7 @@ private fun GreyAction(label: String, enabled: Boolean, onClick: () -> Unit) {
         style = KittyType.chip,
         color = if (enabled) KittyMono.Silver else KittyMono.Ash,
         modifier = Modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
             .padding(horizontal = KittySpace.smd, vertical = KittySpace.smd),
     )

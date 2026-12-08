@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -125,6 +126,7 @@ internal fun SpineChipRow(
                     color = palette.text,
                     maxLines = 1,
                     modifier = Modifier
+                        .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
                         .defaultMinSize(minHeight = 32.dp)
                         .clip(SpinePill)
                         .border(1.dp, KittyMono.Line, SpinePill)

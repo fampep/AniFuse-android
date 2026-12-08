@@ -541,7 +541,7 @@ internal fun HomeTrendingReels(
                 IconTextAction(
                     Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .spacePress(onViewAll)
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                     tint = palette.text.copy(alpha = 0.72f),
@@ -836,7 +836,7 @@ internal fun HomeSeasonalSection(
                         fontSize = 12.sp,
                         maxLines = 1,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 40.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
                             .border(
@@ -1606,7 +1606,7 @@ private fun HomeAudioChip(
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
         modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .background(
                 when {

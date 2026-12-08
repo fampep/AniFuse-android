@@ -171,7 +171,7 @@ fun ScheduleFeed(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
                                 .spacePress { onlyMine = !onlyMine }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),

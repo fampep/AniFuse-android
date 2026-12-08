@@ -3157,7 +3157,7 @@ private fun TitleDockPill(
         fontSize = 12.sp,
         maxLines = 1,
         modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .background(if (selected) palette.accent else Color.White.copy(alpha = 0.08f))
             .border(
@@ -3255,7 +3255,7 @@ private fun JumpField(value: String, onValue: (String) -> Unit, onGo: () -> Unit
         decorationBox = { inner ->
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -4501,7 +4501,7 @@ private fun TitleSectionTabs(
                 fontSize = 12.sp,
                 maxLines = 1,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(shape)
                     .background(if (active) palette.accent else Color.White.copy(alpha = 0.08f))
                     .border(

@@ -71,6 +71,7 @@ import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1911,7 +1912,7 @@ private fun WatchSelectBar(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
                     .then(if (ready) Modifier.spacePress(onNotWatched) else Modifier)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1924,7 +1925,7 @@ private fun WatchSelectBar(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (ready) Color.White else palette.text.copy(alpha = 0.12f))
                     .border(
@@ -1955,6 +1956,7 @@ private fun WatchSelectBar(
                     IconTextAction(
                         Icons.AutoMirrored.Outlined.DriveFileMove,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .defaultMinSize(minHeight = 36.dp)
                             .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
                             .then(if (ready) Modifier.spacePress { onMove(status) } else Modifier)

@@ -708,6 +708,7 @@ internal fun InfoChipFlow(title: String, labels: List<String>, onClick: ((String
                     color = palette.text,
                     maxLines = 1,
                     modifier = Modifier
+                        .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
                         .defaultMinSize(minHeight = 32.dp)
                         .clip(InfoPillShape)
                         .border(1.dp, KittyMono.Line, InfoPillShape)
