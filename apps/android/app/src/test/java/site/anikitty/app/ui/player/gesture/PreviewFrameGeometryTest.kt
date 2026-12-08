@@ -46,4 +46,16 @@ class PreviewFrameGeometryTest {
         assertFalse(PreviewFrameGeometry.fits(needed, needed - 1, needed))
         assertFalse(PreviewFrameGeometry.fits(needed, needed, 0))
     }
+
+    @Test
+    fun tightPlaneGivesItsExactByteCount() {
+        assertEquals(1920 * 1080 * 4, PreviewFrameGeometry.tightFrameBytes(1920, 1080, 7680, 4))
+    }
+
+    @Test
+    fun paddedPlaneIsNotCopied() {
+        // 64 bytes of row padding: the engine refuses rather than guess a mapping.
+        assertNull(PreviewFrameGeometry.tightFrameBytes(1920, 1080, 7744, 4))
+        assertNull(PreviewFrameGeometry.tightFrameBytes(1920, 1080, 1000, 4))
+    }
 }

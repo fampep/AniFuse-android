@@ -201,8 +201,15 @@ internal class PreviewFrameEngine(context: Context) {
     private fun imageToBitmap(image: Image): Bitmap? = synchronized(imageLock) {
         val plane = image.planes.firstOrNull() ?: return null
         val source = plane.buffer
-        val geometry = PreviewFrameGeometry.of(image.width, image.height, plane.rowStride, plane.pixelStride) ?: return null
-        val (paddedWidth, needed) = geometry
+        // Tight planes only: the reader can report a capacity larger than the
+        // region it mapped, and the copy is a native memmove that faults past
+        // the mapping instead of throwing. A skipped preview beats a crash.
+        val needed = PreviewFrameGeometry.tightFrameBytes(
+            image.width,
+            image.height,
+            plane.rowStride,
+            plane.pixelStride,
+        ) ?: return null
         if (!PreviewFrameGeometry.fits(source.capacity(), source.remaining(), needed)) return null
         val owned = java.nio.ByteBuffer.allocateDirect(needed)
         runCatching {
@@ -212,13 +219,9 @@ internal class PreviewFrameEngine(context: Context) {
             owned.put(copy)
         }.onFailure { return null }
         owned.rewind()
-        val raw = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+        val raw = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
         raw.copyPixelsFromBuffer(owned)
-        return if (paddedWidth == image.width) {
-            raw
-        } else {
-            Bitmap.createBitmap(raw, 0, 0, image.width, image.height).also { raw.recycle() }
-        }
+        return raw
     }
 
     private val imageLock = Any()

@@ -27,6 +27,23 @@ internal object PreviewFrameGeometry {
         return paddedWidth to needed.toInt()
     }
 
+    /**
+     * Byte count for a plane that is tightly packed (`rowStride ==
+     * width * pixelStride`), or null when it is not.
+     *
+     * The preview engine only copies tight planes. With padding the buffer's
+     * reported capacity can be larger than the region the reader actually
+     * mapped, and the copy is a native memmove that faults past the mapping
+     * instead of throwing. A missing preview is better than a dead process.
+     */
+    fun tightFrameBytes(width: Int, height: Int, rowStride: Int, pixelStride: Int): Int? {
+        val geometry = of(width, height, rowStride, pixelStride) ?: return null
+        if (rowStride != width * pixelStride) return null
+        val needed = width.toLong() * height * 4L
+        if (needed <= 0L || needed > Int.MAX_VALUE.toLong()) return null
+        return needed.toInt()
+    }
+
     /** True when the whole padded frame fits inside the plane. */
     fun fits(capacity: Int, remaining: Int, needed: Int): Boolean =
         needed > 0 && capacity >= needed && remaining >= needed
