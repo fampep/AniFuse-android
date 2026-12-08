@@ -201,7 +201,13 @@ async function main() {
   }
 
   // CI build status for the site header (near-real-time "building / built").
-  await writeBuildStatus();
+  // The APKs are already mirrored by now; a status endpoint that changed or a
+  // token without Actions scope must not fail the whole release.
+  try {
+    await writeBuildStatus();
+  } catch (err) {
+    console.error(`build-status: ${err.message} (mirror kept)`);
+  }
 }
 
 main().catch((err) => {
