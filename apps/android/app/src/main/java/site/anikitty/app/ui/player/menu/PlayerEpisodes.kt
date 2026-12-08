@@ -132,8 +132,8 @@ internal fun EpisodeSectionHeader(total: Int, audio: String) {
                 .weight(1f)
                 .padding(start = 8.dp, bottom = 3.dp),
         )
-        Text(
-            if (audio == "dub") "DUB" else "SUB",
+        site.anikitty.app.ui.components.AudioTrackLabel(
+            label = if (audio == "dub") "DUB" else "SUB",
             color = PlayerChrome.Accent,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,

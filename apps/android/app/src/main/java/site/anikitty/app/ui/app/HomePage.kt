@@ -975,12 +975,13 @@ private fun HomeSeasonalPoster(
 @Composable
 private fun SeasonalAudioPill(label: String, emphasized: Boolean) {
     val shape = RoundedCornerShape(999.dp)
-    Text(
-        label,
+    site.anikitty.app.ui.components.AudioTrackLabel(
+        label = label.substringAfter(' ', label),
+        track = label,
         color = if (emphasized) Color.Black else SeasonalDubInk,
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
-        maxLines = 1,
+        iconSize = 11.dp,
         modifier = Modifier
             .clip(shape)
             .background(if (emphasized) Color.White else Color.White.copy(alpha = 0.10f))
@@ -1620,8 +1621,8 @@ private fun HomeAudioChip(
 ) {
     val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(999.dp)
-    Text(
-        label,
+    site.anikitty.app.ui.components.AudioTrackLabel(
+        label = label,
         color = when {
             selected -> Color.Black
             enabled -> Color.White
@@ -1629,7 +1630,6 @@ private fun HomeAudioChip(
         },
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
-        maxLines = 1,
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
             .clip(shape)

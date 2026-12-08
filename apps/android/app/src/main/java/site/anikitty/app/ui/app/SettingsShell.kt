@@ -3044,11 +3044,10 @@ private fun PlayerOptionChip(label: String, selected: Boolean, onClick: () -> Un
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
+        site.anikitty.app.ui.components.AudioTrackLabel(
+            label = label,
             color = if (selected) palette.page else palette.text,
             style = KittyType.pill,
-            maxLines = 1,
         )
     }
 }

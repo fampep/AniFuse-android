@@ -665,7 +665,7 @@ private fun WatchInfoTab(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WatchChip(qualityLabel.ifBlank { "Auto" }, Icons.Outlined.Tune, onQuality)
-            WatchChip(audioLabel, Icons.Outlined.Audiotrack, onAudio)
+            WatchChip(audioLabel, site.anikitty.app.ui.components.audioTrackIcon(audioLabel) ?: Icons.Outlined.Audiotrack, onAudio)
             WatchChip("Subtitles", Icons.Outlined.ClosedCaption, onSubtitles)
             WatchChip(speedLabel, Icons.Outlined.Speed, onSpeed)
         }

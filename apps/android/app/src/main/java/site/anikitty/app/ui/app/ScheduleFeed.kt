@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -192,12 +191,8 @@ fun ScheduleFeed(
         ) {
             listOf("all" to "All", "sub" to "Sub", "dub" to "Dub").forEach { (id, label) ->
                 val on = audio == id
-                Text(
-                    label,
-                    color = if (on) palette.text else palette.muted,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
@@ -210,7 +205,15 @@ fun ScheduleFeed(
                         )
                         .spacePress { audio = id }
                         .padding(vertical = 10.dp),
-                )
+                ) {
+                    site.anikitty.app.ui.components.AudioTrackLabel(
+                        label = label,
+                        track = id,
+                        color = if (on) palette.text else palette.muted,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    )
+                }
             }
         }
         Row(

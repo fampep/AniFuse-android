@@ -526,12 +526,11 @@ internal fun GlassResolutionChip(
     val view = LocalView.current
     val shape = RoundedCornerShape(999.dp)
     var focused by remember { mutableStateOf(false) }
-    Text(
-        label,
+    site.anikitty.app.ui.components.AudioTrackLabel(
+        label = label,
         color = if (selected) Color.Black else Color.White,
         fontSize = 13.sp,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-        maxLines = 1,
         modifier = Modifier
             .onSizeChanged { onWidthPx?.invoke(it.width.toFloat()) }
             .menuInitialFocus(enabled = claimInitialFocus)

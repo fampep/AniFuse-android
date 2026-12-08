@@ -3231,12 +3231,12 @@ private fun TitleSegment(
     ) {
         options.forEach { (key, label) ->
             val on = selected == key
-            Text(
-                label,
+            site.anikitty.app.ui.components.AudioTrackLabel(
+                label = label,
+                track = key,
                 color = if (on) palette.onAccent else palette.muted,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
                 fontSize = 12.sp,
-                maxLines = 1,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (on) palette.accent else Color.Transparent)

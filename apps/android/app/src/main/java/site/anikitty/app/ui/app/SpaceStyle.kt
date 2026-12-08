@@ -312,8 +312,8 @@ fun SpaceChromeAction(
 ) {
     val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(999.dp)
-    Text(
-        label,
+    site.anikitty.app.ui.components.AudioTrackLabel(
+        label = label,
         color = when {
             selected -> palette.onAccent
             enabled -> palette.text
@@ -322,8 +322,6 @@ fun SpaceChromeAction(
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
         letterSpacing = 0.1.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .then(
