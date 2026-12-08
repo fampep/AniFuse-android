@@ -58,7 +58,10 @@ class AnivaultServer(
         val show = findShow(anilistId, titleHint, mode) ?: error(MISSING)
         val page = openWatchPage(show, episode, mode) ?: error(MISSING)
         val tracks = requestEpisode(show, episode, page) ?: error(UNPLAYABLE)
-        val sources = anivaultSources(tracks, mode)
+        // The CDN can refuse this caller outright. Prove the master opens before
+        // handing it to the player: a refused URL in the player is a black
+        // screen that retries, while a miss here fails over to the next source.
+        val sources = anivaultSources(tracks, mode, page.cookie).filter { reachable(it) }
         if (sources.isEmpty()) error(UNPLAYABLE)
         sources
     }
@@ -121,6 +124,22 @@ class AnivaultServer(
                 .joinToString("; ")
             return AnivaultBody(it.code, it.body?.string().orEmpty(), cookie)
         }
+    }
+
+    /** True when the master playlist answers; a short timeout keeps it cheap. */
+    private fun reachable(source: PlayableSource): Boolean {
+        val request = Request.Builder()
+            .url(source.url)
+            .header("Accept", "*/*")
+            .get()
+            .apply { source.headers.forEach { (k, v) -> header(k, v) } }
+            .build()
+        val response = runCatching { probeHttp.newCall(request).execute() }.getOrNull() ?: return false
+        response.use { return it.code in 200..399 }
+    }
+
+    private val probeHttp by lazy {
+        http.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
     }
 
     private fun enc(value: String): String =
@@ -199,7 +218,7 @@ internal fun anivaultReadPage(html: String, cookie: String): AnivaultPage? {
  * The playable rows for the track that matches [mode]. A dub request never
  * falls back to a sub track, and raw only plays a raw track.
  */
-internal fun anivaultSources(tracks: JSONArray?, mode: String): List<PlayableSource> {
+internal fun anivaultSources(tracks: JSONArray?, mode: String, cookie: String = ""): List<PlayableSource> {
     if (tracks == null) return emptyList()
     val wanted = when (mode) {
         "dub" -> listOf("dub", "sdub")
@@ -226,7 +245,7 @@ internal fun anivaultSources(tracks: JSONArray?, mode: String): List<PlayableSou
         if (!url.startsWith("https://", ignoreCase = true)) continue
         out += PlayableSource(
             url = url,
-            headers = AnivaultServer.playbackHeaders(),
+            headers = AnivaultServer.playbackHeaders() + if (cookie.isBlank()) emptyMap() else mapOf("Cookie" to cookie),
             label = if (audio == "SUB") "Anivault" else "Anivault $audio",
             stripBytes = 0,
             hls = url.contains(".m3u8", ignoreCase = true),
