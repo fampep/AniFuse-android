@@ -55,6 +55,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1621,6 +1623,7 @@ private fun HomeAudioChip(
                 shape,
             )
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
+            .semantics { role = Role.RadioButton; this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

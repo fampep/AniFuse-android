@@ -39,6 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
 import coil.compose.AsyncImage
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonOutline
@@ -512,6 +514,7 @@ fun SpaceChip(
                 },
             )
             .spacePress(onClick)
+            .semantics { role = Role.RadioButton; this.selected = selected }
             .padding(start = if (icon != null) 12.dp else 15.dp, end = 15.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
