@@ -350,7 +350,11 @@ internal fun lunarProviderName(host: String): String {
     val raw = host.trim()
     if (raw.isEmpty()) return "Lunar"
     return raw.split("-", "_").joinToString("-") { part ->
-        part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        when {
+            // "sv-2" is SV-2, not Sv-2: short tags are acronyms.
+            part.length == 2 && part.all { it.isLetter() } -> part.uppercase()
+            else -> part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        }
     }
 }
 

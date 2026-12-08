@@ -22,7 +22,14 @@ class AnvPlaybackTest {
         assertEquals(1000009038, hit?.id)
         assertEquals(64459, hit?.malId)
         assertEquals("fool-night-faef2", hit?.slug)
-        assertEquals(213457, anvBannerAnilistId(payload))
+        // The helper reads one banner URL (that is how anvPickShow calls it);
+        // handed the whole search payload it would answer with the first row.
+        assertEquals(
+            213457,
+            anvBannerAnilistId("https://s4.anilist.co/file/anilistcdn/media/anime/banner/213457-4m8VEkWwzJEq.jpg"),
+        )
+        assertEquals(1, anvBannerAnilistId("https://s4.anilist.co/file/anilistcdn/media/anime/banner/1-a.jpg"))
+        assertEquals(0, anvBannerAnilistId("https://s4.anilist.co/file/anilistcdn/media/anime/cover/x.jpg"))
         assertEquals(listOf("Fool Night"), anvSearchQueries("Fool Night || mal:64459"))
     }
 

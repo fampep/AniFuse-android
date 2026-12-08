@@ -62,6 +62,7 @@ class ExtensionStoreMergeTest {
                 "meguanime",
                 "anilight",
                 "animenexus",
+                "uniquestream",
             ),
             merged.extensions.map { it.id },
         )
@@ -93,6 +94,7 @@ class ExtensionStoreMergeTest {
                 "meguanime",
                 "anilight",
                 "animenexus",
+                "uniquestream",
             ),
             merged.extensions.map { it.id },
         )

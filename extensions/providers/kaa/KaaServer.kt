@@ -231,7 +231,12 @@ internal fun kaaHintTitles(titleHint: String?): List<String> {
 internal fun kaaNormalizeTitle(raw: String?): String {
     val cleaned = FlixCrypto.cleanTitle(raw)
     if (cleaned.isBlank()) return ""
-    return cleaned.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+    // "Journey's" must fold to "journeys", not "journey s": an apostrophe is
+    // part of the word, so drop it before the separators collapse.
+    return cleaned.lowercase()
+        .replace(Regex("['\u2019]"), "")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
 }
 
 internal fun kaaPickShow(payload: String, titleHint: String): KaaShow? {

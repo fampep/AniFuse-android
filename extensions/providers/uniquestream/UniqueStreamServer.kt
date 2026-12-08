@@ -194,10 +194,20 @@ internal fun uniqueSearchQueries(titleHint: String?): List<String> {
 internal fun uniqueNormalize(raw: String?): String =
     raw.orEmpty().lowercase().filter { it.isLetterOrDigit() }
 
+/**
+ * The hint carries alternatives: `Title || Alt title || mal:21`. Comparing the
+ * whole string against a series title never matches, so each segment is tried
+ * on its own and the `mal:` marker is skipped.
+ */
+internal fun uniqueHintTitles(hint: String?): List<String> =
+    hint.orEmpty().split("||")
+        .map { uniqueNormalize(it) }
+        .filter { it.isNotEmpty() && !it.matches(Regex("""mal\d+""")) }
+
 internal fun uniqueTitleEquals(seriesTitle: String?, hint: String?): Boolean {
     val a = uniqueNormalize(seriesTitle)
-    val b = uniqueNormalize(hint)
-    return a.isNotEmpty() && a == b
+    if (a.isEmpty()) return false
+    return uniqueHintTitles(hint).any { it == a }
 }
 
 internal fun uniqueSearchHits(json: String): List<UniqueHit> {

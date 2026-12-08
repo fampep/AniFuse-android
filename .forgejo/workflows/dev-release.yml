@@ -404,6 +404,10 @@ jobs:
           FORGEJO_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
           SITE_ROOT: /var/www/anikitty.moe
           FORGEJO_API: http://127.0.0.1:3000/api/v1
+          # Releases live on this repo; the separate anifuse-releases repo does
+          # not exist, and the default owner is github's (fampep), so the sync
+          # used to 404 and fail the whole run after a successful build.
+          FORGEJO_REPO: anifuse/anifuse-android
           PUBLIC_BASE: https://anikitty.moe
         run: |
           set -euo pipefail
