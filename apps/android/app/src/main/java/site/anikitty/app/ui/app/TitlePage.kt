@@ -186,6 +186,9 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
 import java.util.Locale
 import site.anikitty.app.data.net.runCatchingCancellable
 
+/** Cast cards on one anime page: AniList's 12 plus whatever the scrape adds. */
+private const val MAX_CAST_CARDS = 30
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun TitleStage(
@@ -487,20 +490,41 @@ internal fun TitleStage(
                 val actor = character.japaneseVoiceActor ?: return@forEach
                 keys(character.name).forEach { key -> byName.putIfAbsent(key, actor) }
             }
-            cast.map { person ->
-                val actor = keys(person.name).firstNotNullOfOrNull { byName[it] }
-                val characterId = keys(person.name).firstNotNullOfOrNull { charIdByName[it] }
+            val merged = cast.map { person ->
+                val nameKeys = keys(person.name)
+                val actor = nameKeys.firstNotNullOfOrNull { byName[it] }
+                val characterId = nameKeys.firstNotNullOfOrNull { charIdByName[it] }
                 if (actor == null && characterId == null) {
                     person
                 } else {
+                    // Keep AniList's own voice actor when the scrape has no match.
                     person.copy(
-                        voiceActor = actor?.name,
-                        voiceActorId = actor?.malId?.takeIf { it > 0 },
-                        voiceActorImageUrl = actor?.imageUrl,
-                        characterMalId = characterId,
+                        voiceActor = actor?.name ?: person.voiceActor,
+                        voiceActorId = actor?.malId?.takeIf { it > 0 } ?: person.voiceActorId,
+                        voiceActorImageUrl = actor?.imageUrl ?: person.voiceActorImageUrl,
+                        characterMalId = characterId ?: person.characterMalId,
                     )
                 }
             }
+            // The scrape sees the whole cast; AniList caps at 12. Append the rest so the
+            // one grid really is the full cast, voice actors included.
+            val covered = merged.flatMapTo(HashSet()) { keys(it.name) }
+            val extra = tenraiCharacters
+                .filter { character -> keys(character.name).none { it in covered } }
+                .map { character ->
+                    val jp = character.japaneseVoiceActor
+                    AnimePerson(
+                        id = 0,
+                        name = character.name,
+                        imageUrl = character.imageUrl,
+                        role = character.role,
+                        voiceActor = jp?.name,
+                        voiceActorId = jp?.malId?.takeIf { it > 0 },
+                        voiceActorImageUrl = jp?.imageUrl,
+                        characterMalId = character.malId.takeIf { it > 0 },
+                    )
+                }
+            (merged + extra).take(MAX_CAST_CARDS)
         }
     }
     val synopsis = detail.description?.trim()?.takeIf { it.isNotEmpty() } ?: art?.overview
@@ -783,11 +807,11 @@ internal fun TitleStage(
                 },
             )
         }
-        // Tenrai characters stay a fallback: only when AniList sent no voice actors at all.
+        // The scrape carries the full cast and its voice actors. Load it whenever the spine
+        // shows a cast at all: AniList's 12 rows are often missing voice actors.
         LaunchedEffect(detail.id, detail.malId, spine, detail.detailLoaded) {
             if (!spine || !detail.detailLoaded || tenraiCharacters.isNotEmpty()) return@LaunchedEffect
             if (detail.characters.isEmpty()) return@LaunchedEffect
-            if (detail.characters.any { !it.voiceActor.isNullOrBlank() }) return@LaunchedEffect
             val malId = detail.malId ?: return@LaunchedEffect
             tenraiCharacters = runCatchingCancellable { TenraiCharacters.load(malId) }.getOrDefault(emptyList())
         }
