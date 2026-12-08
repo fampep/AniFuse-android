@@ -363,7 +363,7 @@ internal fun AniListProfileCard(
     val favouritesLoader by androidx.compose.runtime.rememberUpdatedState(loadFavourites)
     LaunchedEffect(auth.userId, loadFavourites != null) {
         val load = favouritesLoader ?: return@LaunchedEffect
-        favourites = runCatching { load() }.getOrDefault(emptyList())
+        favourites = runCatchingCancellable { load() }.getOrDefault(emptyList())
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(modifier = Modifier.fillMaxWidth().height(122.dp)) {
@@ -476,8 +476,8 @@ internal fun AniListProfileCard(
                 .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ProfileStatCard(auth.animeCount.toString(), "Anime")
-            ProfileStatCard(auth.episodesWatched.toString(), "Episodes")
+            ProfileStatCard(peopleCount(auth.animeCount), "Anime")
+            ProfileStatCard(peopleCount(auth.episodesWatched), "Episodes")
             ProfileStatCard(if (auth.minutesWatched > 0) days.toString() else "—", "Days")
             ProfileStatCard(mean, "Mean")
         }
@@ -593,6 +593,7 @@ private fun androidx.compose.foundation.layout.RowScope.ProfileStatCard(value: S
             fontSize = 18.sp,
             lineHeight = 22.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             label,

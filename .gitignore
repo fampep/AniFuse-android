@@ -3,6 +3,8 @@ apps/android/local.properties
 apps/android/keystore.properties
 apps/android/**/build/
 apps/android/.gradle/
+# Kotlin incremental build state (never commit).
+apps/android/.kotlin/
 # Throwaway Gradle homes used for isolated compile checks — never commit.
 .gradle-*/
 # Local backup of gradle.properties (contains machine-specific tweaks).

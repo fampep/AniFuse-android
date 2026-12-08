@@ -19,6 +19,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import site.anikitty.app.data.servers.PlayableSource
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -69,6 +71,7 @@ internal class PreviewFrameEngine(context: Context) {
     @Volatile private var released = false
     @Volatile private var armedUrl: String? = null
     @Volatile private var frameLatch: CountDownLatch? = null
+    private val frameGate = Mutex()
 
     private val listener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
@@ -115,32 +118,38 @@ internal class PreviewFrameEngine(context: Context) {
     /**
      * Decode one still at [positionMs]. Returns null on timeout or when the
      * source cannot be rendered, so callers keep the time bubble.
+     *
+     * Decodes are serialised: a fast scrub fires several requests at once, and
+     * they used to overwrite the single [frameLatch], so every one but the last
+     * waited out the full timeout and showed an empty bubble.
      */
-    suspend fun frame(positionMs: Long): Bitmap? = kotlinx.coroutines.withContext(
-        kotlinx.coroutines.Dispatchers.IO,
-    ) {
-        if (released) return@withContext null
-        val latch = CountDownLatch(1)
-        frameLatch = latch
-        val target = positionMs.coerceAtLeast(0L)
-        main.post {
-            if (released) {
-                latch.countDown()
-                return@post
+    suspend fun frame(positionMs: Long): Bitmap? = frameGate.withLock {
+        kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO,
+        ) {
+            if (released) return@withContext null
+            val latch = CountDownLatch(1)
+            frameLatch = latch
+            val target = positionMs.coerceAtLeast(0L)
+            main.post {
+                if (released) {
+                    latch.countDown()
+                    return@post
+                }
+                runCatching {
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    player.seekTo(target)
+                    player.playWhenReady = true
+                }.onFailure { latch.countDown() }
             }
-            runCatching {
-                if (player.playbackState == Player.STATE_IDLE) player.prepare()
-                player.seekTo(target)
-                player.playWhenReady = true
-            }.onFailure { latch.countDown() }
+            val rendered = runCatching {
+                latch.await(FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.getOrDefault(false)
+            main.post { runCatching { player.playWhenReady = false } }
+            frameLatch = null
+            if (!rendered) return@withContext null
+            readLatestImage()
         }
-        val rendered = runCatching {
-            latch.await(FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        }.getOrDefault(false)
-        main.post { runCatching { player.playWhenReady = false } }
-        frameLatch = null
-        if (!rendered) return@withContext null
-        readLatestImage()
     }
 
     /**
