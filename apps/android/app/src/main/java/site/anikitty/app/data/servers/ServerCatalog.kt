@@ -77,10 +77,16 @@ class ServerCatalog(
     }
 
     private val siteResolvers: List<StreamResolver> = listOf(
-        AnikotoServer(cache = resolveCache, crypto = megaPlayCrypto),
+        // Order is the default racing order: anivault (strm.cx) answers by
+        // AniList id, then the three long-standing sites, then miruro.
+        AnivaultServer(cache = resolveCache),
         GotakuServer(cache = resolveCache),
         ReanimeServer(cache = resolveCache),
-        AnivaultServer(cache = resolveCache),
+        AnikotoServer(cache = resolveCache, crypto = megaPlayCrypto),
+        MiruroServer(
+            cfClearance = AnipmWebCfBridge(context.applicationContext),
+            pages = WebViewPageBridge(context.applicationContext),
+        ),
         KaaServer(cache = resolveCache),
         AnimexServer(cache = resolveCache),
         XanimeServer(cache = resolveCache),
@@ -105,10 +111,6 @@ class ServerCatalog(
         OnekoServer(cache = resolveCache),
         AniRexServer(cache = resolveCache),
         AnimeHeavenServer(cache = resolveCache),
-        MiruroServer(
-            cfClearance = AnipmWebCfBridge(context.applicationContext),
-            pages = WebViewPageBridge(context.applicationContext),
-        ),
         TwoDHiveServer(cache = resolveCache),
         HinataTvServer(cache = resolveCache),
         MmaniServer(cache = resolveCache),

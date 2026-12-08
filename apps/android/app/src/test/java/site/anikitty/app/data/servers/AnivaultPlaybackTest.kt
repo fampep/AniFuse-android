@@ -82,4 +82,31 @@ class AnivaultPlaybackTest {
     private fun tracksJson(payload: String) = org.json.JSONObject(payload).optJSONArray("tracks")!!
 
     private fun tracks(): JSONArray = org.json.JSONObject(episode).optJSONArray("tracks")!!
+
+    @Test
+    fun officialSessionGivesTheMasterAndItsCaptions() {
+        val html = """<html><body><script type="application/json" id="strmcx-stream">{"src":"https://vaultglow.example/m/abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789.m3u8","src_type":"application/x-mpegurl","tracks":[{"file":"https://vaultglow.example/a/ja.jpeg","label":"Japanese","lang":"ja","kind":"subtitles"},{"file":"https://vaultglow.example/a/en.jpeg","label":"English","lang":"en","kind":"subtitles","default":true}],"thumbnails":"https://vaultglow.example/a/t.jpeg"}</script></body></html>"""
+        val session = strmcxRead(html)
+        assertNotNull(session)
+        val sources = strmcxSources(session!!, "sub")
+        assertEquals(1, sources.size)
+        val source = sources.single()
+        assertTrue(source.url.endsWith(".m3u8"))
+        assertTrue(source.hls)
+        assertEquals("SUB", source.audio)
+        assertEquals("https://strm.cx", source.headers["Origin"])
+        assertEquals(2, source.subtitles.size)
+        assertEquals("en", source.subtitles.first().language)
+        // The page without the JSON is not a session.
+        assertNull(strmcxRead("<html>nothing here</html>"))
+    }
+
+    @Test
+    fun dubSessionKeepsTheDubTrackName() {
+        val session = strmcxRead(
+            """<script type="application/json" id="strmcx-stream">{"src":"https://v.example/m/x.m3u8","src_type":"application/x-mpegurl","tracks":[]}</script>""",
+        )
+        assertNotNull(session)
+        assertEquals("DUB", strmcxSources(session!!, "dub").single().audio)
+    }
 }

@@ -41,7 +41,7 @@ class AnivaultServer(
     override val server = StreamServer(
         id = ID,
         name = "Anivault",
-        description = "On-device anivault.bz resolve. HLS masters play on this phone.",
+        description = "On-device resolve through strm.cx, the player anivault uses. HLS with subtitle tracks.",
         iconUrl = "https://www.google.com/s2/favicons?domain=anivault.bz&sz=128",
         siteUrl = ORIGIN,
     )
@@ -54,8 +54,14 @@ class AnivaultServer(
     ): List<PlayableSource> = withContext(Dispatchers.IO) {
         require(anilistId > 0) { "anilistId required" }
         require(episode > 0) { "episode required" }
-        if (anivaultHintTitles(titleHint).isEmpty()) error("anivault needs a title to find this show.")
         val mode = audioMode(audio)
+        // The player behind anivault is strm.cx, and strm.cx addresses a stream
+        // by AniList id: no search, no title match, no grant. Try that first.
+        strmcxSession(anilistId, episode, mode)?.let { session ->
+            val direct = strmcxSources(session, mode).filter { reachable(it) }
+            if (direct.isNotEmpty()) return@withContext direct
+        }
+        if (anivaultHintTitles(titleHint).isEmpty()) error(MISSING)
         val show = findShow(anilistId, titleHint, mode) ?: error(MISSING)
         val page = openWatchPage(show, episode, mode) ?: error(MISSING)
         val tracks = requestEpisode(show, episode, page) ?: error(UNPLAYABLE)
@@ -65,6 +71,19 @@ class AnivaultServer(
         val sources = anivaultSources(tracks, mode, page.cookie).filter { reachable(it) }
         if (sources.isEmpty()) error(UNPLAYABLE)
         sources
+    }
+
+    /** `https://strm.cx/stream/anilist/{id}/{episode}/{sub|dub|raw}` embeds the session. */
+    private fun strmcxSession(anilistId: Int, episode: Int, mode: String): JSONObject? {
+        val track = when (mode) {
+            "dub" -> "dub"
+            "raw" -> "raw"
+            else -> "sub"
+        }
+        val body = get("$PLAYER/stream/anilist/$anilistId/$episode/$track")
+        if (body.code == 404) return null
+        if (body.code !in 200..299) return null
+        return strmcxRead(body.text)
     }
 
     private fun findShow(anilistId: Int, titleHint: String?, mode: String): AnivaultShow? {
@@ -152,6 +171,7 @@ class AnivaultServer(
         const val UNPLAYABLE = "anivault has no playable file for this episode."
         const val BLOCKED = "anivault could not be reached."
         const val ORIGIN = "https://anivault.bz"
+        const val PLAYER = "https://strm.cx"
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private val JSON_MEDIA = "application/json".toMediaType()
@@ -288,6 +308,58 @@ internal fun anivaultCaptions(rows: JSONArray?): List<SubtitleTrack> {
     return out.sortedBy { if (it.language == "en") 0 else 1 }
 }
 
+/** The `<script id="strmcx-stream">` JSON the official player page carries. */
+internal fun strmcxRead(html: String): JSONObject? {
+    val raw = STRMCX_STREAM_RE.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    return runCatching { JSONObject(raw) }.getOrNull()
+}
+
+/** Rows from a strm.cx session: one HLS master plus its subtitle tracks. */
+internal fun strmcxSources(session: JSONObject, mode: String): List<PlayableSource> {
+    val url = session.optString("src").trim()
+    if (!url.startsWith("https://", ignoreCase = true)) return emptyList()
+    val type = session.optString("src_type")
+    val audio = when (mode) {
+        "dub" -> "DUB"
+        "raw" -> "RAW"
+        else -> "SUB"
+    }
+    return listOf(
+        PlayableSource(
+            url = url,
+            headers = AnivaultServer.playbackHeaders(),
+            label = "Anivault",
+            stripBytes = 0,
+            hls = type.contains("mpegurl", ignoreCase = true) || url.contains(".m3u8", ignoreCase = true),
+            subtitles = strmcxSubtitles(session.optJSONArray("tracks")),
+            quality = null,
+            audio = audio,
+            audioLanguage = requestedAudioLanguage(mode),
+        ),
+    )
+}
+
+/** `tracks[]` entries that are subtitles; English leads. */
+internal fun strmcxSubtitles(rows: JSONArray?): List<SubtitleTrack> {
+    if (rows == null) return emptyList()
+    val out = ArrayList<SubtitleTrack>(rows.length())
+    for (i in 0 until rows.length()) {
+        val row = rows.optJSONObject(i) ?: continue
+        val file = row.optString("file").trim()
+        if (!file.startsWith("https://", ignoreCase = true)) continue
+        val kind = row.optString("kind").trim()
+        if (kind.isNotEmpty() && !kind.equals("subtitles", ignoreCase = true)) continue
+        val lang = row.optString("lang").trim().lowercase()
+        val label = row.optString("label").trim().ifBlank { lang.ifBlank { "Subtitles" } }
+        if (out.any { it.url == file }) continue
+        out += SubtitleTrack(url = file, label = label, language = lang.takeIf { it.isNotBlank() })
+    }
+    return out.sortedBy { if (it.language == "en") 0 else 1 }
+}
+
+private val STRMCX_STREAM_RE =
+    Regex("""<script[^>]*id="strmcx-stream"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
 private val GRANT_RE = Regex("playbackGrant\"?\\s*:\\s*\"([^\"]+)\"")
 
 private fun audioMode(audio: String): String = when {
