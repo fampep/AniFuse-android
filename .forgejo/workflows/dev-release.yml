@@ -133,13 +133,7 @@ jobs:
           keyPassword=${KEY_PASSWORD}
           EOF
           else
-            echo "Signing secrets are unset. Using apps/android/signing/anikitty-ci.key."
-            cat > apps/android/keystore.properties <<EOF
-          storeFile=${{ github.workspace }}/apps/android/signing/anikitty-ci.key
-          storePassword=anikitty-ci
-          keyAlias=anikitty
-          keyPassword=anikitty-ci
-          EOF
+            echo "Signing secrets are unset. Set ANIKITTY_KEYSTORE_BASE64, ANIKITTY_STORE_PASSWORD, ANIKITTY_KEY_ALIAS and ANIKITTY_KEY_PASSWORD on this repo."; exit 1
           fi
 
       - name: Confirm artwork keys

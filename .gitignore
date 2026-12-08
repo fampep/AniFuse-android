@@ -39,3 +39,6 @@ apps/dedicated-server/*.db-*
 
 # Logs
 *.log
+# The release keystore lives in CI secrets, never in the tree.
+apps/android/signing/*.key
+apps/android/signing/*.jks

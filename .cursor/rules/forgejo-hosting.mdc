@@ -1,35 +1,49 @@
 ---
-description: Host AniFuse only on self-hosted Forgejo — never GitHub
+description: GitHub is the live source; the self-hosted Forgejo clone is a cold archive
 alwaysApply: true
 ---
 
-# Forgejo is the only git host
+# GitHub is the live source, Forgejo is the archive
 
-AniFuse source of truth is the **self-hosted Forgejo** instance — never GitHub (takedown risk).
+AniFuse is developed in the open on **GitHub**. A private **Forgejo** instance keeps a full clone as a
+cold archive: if one host disappears, the other still has every commit and tag. Neither host is allowed
+to hold a secret in the tree.
 
-## Canonical remote
+## Canonical remotes
 
-- **App web:** https://git.anikitty.moe/anifuse/anifuse-android
-- **App clone / origin:** `https://git.anikitty.moe/anifuse/anifuse-android.git` (`C:\Users\fampep\anifuse-android`, branch `main`)
-- **Site web:** https://git.anikitty.moe/anifuse/anikitty-site
-- **Site clone / origin:** `https://git.anikitty.moe/anifuse/anikitty-site.git` (`C:\Users\fampep\anikitty-site`, branch `main`)
-- **Host:** Forgejo 17.x at `https://git.anikitty.moe` (VPS `143.246.203.212`, Caddy TLS) (systemd `forgejo.service` + `forgejo-runner.service`)
+- **App (live):** https://github.com/fampep/AniFuse-android — origin, branches and pull requests
+- **App (archive):** https://git.anikitty.moe/anifuse/anifuse-android — private, `forgejo` remote, fetch/push mirror only
+- **Site (live):** https://github.com/fampep/anikitty-site
+- **Host:** Forgejo 17.x at `https://git.anikitty.moe` (VPS `143.246.203.212`, Caddy TLS, `forgejo.service`)
 
 ## Hard rules (every session)
 
-1. **Never push, mirror, or publish AniFuse code to github.com** (or create GitHub remotes/PRs/releases for this project).
-2. **`origin` must always point at Forgejo.** If a `github` remote exists, keep it **fetch-only** (`push` URL `DISABLED`) and never push.
-3. **After every commit** (or when the user asks to commit), **push that commit to Forgejo `origin` immediately** — do not batch “push later.” Prefer `git push -u origin HEAD`.
-4. **Repositories on Forgejo stay PUBLIC** unless the user explicitly asks for private. Do not set `private: true`. Keep open registration disabled.
-5. **Do not treat Forgejo as an AniFuse “provider/extension.”** It is only the git forge for source hosting.
-6. **CI runs on Forgejo Actions** under `.forgejo/workflows` only. Never add runnable YAML under `.github/workflows`.
-7. **Never use the GitHub `permissions:` workflow key.** Forgejo ignores it and warns. Grant elevated job access with **Authorized Integrations** (JWT via `enable-openid-connect: true` + audience). Release write integration audience: `u:1:1c0dbc0c-5808-455e-803c-1492d3438bbb` (name `release-write`).
-8. **Every push to `main` auto-publishes a numbered dev release** (and mirrors APKs to `anikitty.moe`). Version-bump commits use `[skip ci]` so the workflow does not loop. **Stable** stays manual: Actions → Release → Run with stable checked, or a commit message containing `[stable]`.
-9. Keep `forgejo-runner` online with label `ubuntu-latest` (host network so jobs can reach Forgejo).
-10. When creating new AniFuse-related repos on this forge, create them **public** on Forgejo and wire local `origin` there — never on GitHub.
+1. **`origin` points at GitHub.** Push every commit there when it is made; do not batch "push later".
+2. **Never force-push** either host, except to scrub a leaked secret, and say so when you do.
+3. **No secrets in the tree, ever.** The release keystore, the MyAnimeList id, the TMDB and fanart keys,
+   the Sentry DSN and every token live in repository secrets. A PR that adds one is closed, not merged.
+4. **CI runs on GitHub Actions** (`.github/workflows`). The `.forgejo/workflows` copy exists only so the
+   archive can still build; keep the two in step when a build step changes.
+5. **A push to `main` publishes a numbered dev release** and mirrors the APK to `anikitty.moe`.
+   Version-bump commits carry `[skip ci]` so the workflow does not loop. Stable stays manual.
+6. **Signing is required, not optional.** If `ANIKITTY_KEYSTORE_BASE64`, `ANIKITTY_STORE_PASSWORD`,
+   `ANIKITTY_KEY_ALIAS` or `ANIKITTY_KEY_PASSWORD` is unset the build fails on purpose. Never fall back to
+   a keystore committed to the repository.
+7. **Keep the archive current.** After a release, push `main` and tags to `forgejo` too.
+8. **Registration on the Forgejo archive stays closed.** GitHub issues and pull requests are the front door.
+
+## Repo map
+
+| Path | What it is |
+| --- | --- |
+| `apps/android/` | The phone app (Kotlin, Compose, Media3) |
+| `apps/dedicated-server/` | The optional self-hosted server (Go) |
+| `extensions/providers/` | One folder per bundled resolver |
+| `.github/workflows/` | Build, test, release, site deploy |
+| `.forgejo/workflows/` | Archive copy of the same pipeline |
 
 ## Auth notes for agents
 
-- Forgejo admin user: `anifuse` (prefer access tokens / Authorized Integrations for automation).
-- Prefer `https://git.anikitty.moe` (Caddy). Direct `:3000` is localhost-only behind the proxy for push/pull from Windows (OpenSSH KEX may fail against this Debian host).
-- Do not commit tokens, root passwords, or `app.ini` secrets into the repo. Audience values for Authorized Integrations are public and safe to commit.
+- GitHub: the stored credential for `github.com` is an OAuth token with `repo` and `workflow` scope.
+- Forgejo: admin user `anifuse`, access token in the Windows credential store; the instance is private now.
+- Never print a token into a chat or a commit. Use the credential helper.

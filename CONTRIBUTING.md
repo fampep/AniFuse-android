@@ -1,19 +1,12 @@
 # Contributing to AniFuse
 
-AniFuse is an Android app. Pull requests land on `main` on self-hosted Forgejo: [`anifuse/anifuse-android`](https://git.anikitty.moe/anifuse/anifuse-android). GitHub is not the live source — do not open PRs there.
+AniFuse is an Android app. Pull requests land on `main` on GitHub: [`anifuse/anifuse-android`](https://github.com/fampep/AniFuse-android). GitHub is not the live source — do not open PRs there.
 
 ## Get an account
 
-Registration is open at <https://git.anikitty.moe/user/sign_up>. There is a captcha on the form and no email confirmation.
+Everything happens on GitHub now. Fork [`fampep/AniFuse-android`](https://github.com/fampep/AniFuse-android), branch, commit, push to your fork, and open a pull request against `main`. A maintainer reviews it and GitHub Actions compiles the app and runs the unit tests on the PR before anything merges.
 
-New accounts can read everything and open issues, but **they cannot create their own repositories**. Forking is the one exception, and that is how a change gets sent:
-
-1. Fork `anifuse/anifuse-android`.
-2. Make a branch, commit, push it to your fork.
-3. Open a pull request against `main` on the parent repo.
-
-A maintainer reviews it, CI compiles and runs the unit tests, and the merge happens on Forgejo. If you would rather not fork, attach a patch to an issue.
-
+A private Forgejo instance keeps a clone of this repository as a cold archive. It is the backup copy: do not open issues or pull requests there.
 ## What to work on
 
 - **App** — Kotlin, Jetpack Compose, and Media3 under `apps/android/`. Keep a change focused.
@@ -57,7 +50,7 @@ The build is shared with the release workflow: `.forgejo/workflows/ci.yml` runs 
 ## Pull requests
 
 - One focused change per pull request, with a sentence in the description on what it fixes.
-- Open it on Forgejo. CI compiles the whole app and runs the unit tests; a green run is the bar for review.
+- Open it on GitHub. CI compiles the whole app and runs the unit tests; a green run is the bar for review.
 - Say what you tested. "Compiles" is not "plays the episode" — if you changed a resolver, name the title and episode you tried.
 
 ## Where things live

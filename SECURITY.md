@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a security problem. Send it to **security@anikitty.moe** (or a Forgejo private message to `anifuse`) with the steps to reproduce and the app build you used. Expect an answer within a week. If the report is valid, the fix lands on `main` first and the release notes say so; credit is given unless you ask otherwise.
+Do not open a public issue for a security problem. Send it to **security@anikitty.moe** (or a private security advisory on GitHub) with the steps to reproduce and the app build you used. Expect an answer within a week. If the report is valid, the fix lands on `main` first and the release notes say so; credit is given unless you ask otherwise.
 
 ## Scope
 

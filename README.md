@@ -7,15 +7,15 @@
   Monochrome glass chrome. Colour stays in the artwork. Progress stays with you.</p>
 
   <p>
-    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/stable-Forgejo_releases-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Stable releases on Forgejo"></a>
-    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/dev-rolling_APK-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Rolling dev APK"></a>
+    <a href="https://github.com/fampep/AniFuse-android/releases"><img src="https://img.shields.io/badge/stable-GitHub_releases-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Stable releases on GitHub"></a>
+    <a href="https://github.com/fampep/AniFuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/dev-rolling_APK-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Rolling dev APK"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Apache License 2.0"></a>
     <img src="https://img.shields.io/badge/Android-8%2B-f5f5f5?labelColor=0a0a0a&style=for-the-badge" alt="Android 8 or newer">
   </p>
 
   <p>
-    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases"><img src="https://img.shields.io/badge/download-stable-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the latest stable release"></a>
-    <a href="https://git.anikitty.moe/anifuse/anifuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/download-dev-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the rolling dev build"></a>
+    <a href="https://github.com/fampep/AniFuse-android/releases"><img src="https://img.shields.io/badge/download-stable-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the latest stable release"></a>
+    <a href="https://github.com/fampep/AniFuse-android/releases/download/dev/AniFuse_dev.apk"><img src="https://img.shields.io/badge/download-dev-f5f5f5?style=for-the-badge&labelColor=0a0a0a" alt="Download the rolling dev build"></a>
   </p>
 
   <p>
@@ -25,19 +25,19 @@
   <p>
     <a href="https://t.me/Anikittymoe">Telegram</a>
     ·
-    <a href="https://git.anikitty.moe/anifuse/anifuse-android/issues">Issues</a>
+    <a href="https://github.com/fampep/AniFuse-android/issues">Issues</a>
     ·
     <a href="CONTRIBUTING.md">Contributing</a>
   </p>
 </div>
 
 > [!IMPORTANT]
-> **Canonical source is self-hosted Forgejo — not GitHub.**
+> **GitHub is the live source. A private Forgejo archive keeps a second copy.**
 >
 > **Download site:** [https://anikitty.moe](https://anikitty.moe)  
-> **Source:** [https://git.anikitty.moe/anifuse/anifuse-android](https://git.anikitty.moe/anifuse/anifuse-android)
+> **Source:** [https://github.com/fampep/AniFuse-android](https://github.com/fampep/AniFuse-android)
 >
-> Code, issues, PRs, Actions, and APK releases live on Forgejo. The marketing/download page is `anikitty.moe`. This project is hosted on our own VPS so a platform DMCA / takedown / policy swing cannot delete the source of truth. Any GitHub copy is an **archive pointer only** — do not treat it as current, and do not open PRs there.
+> Code, issues, pull requests, Actions and APK releases live on GitHub. The marketing and download page is `anikitty.moe`. A private Forgejo instance keeps a full clone as a cold archive, so a takedown on either host leaves the other with the source. Do not open pull requests on Forgejo.
 
 > [!WARNING]
 > **Unofficial.** AniFuse is not affiliated with AniList, any studio, or any streaming site.
@@ -46,7 +46,7 @@
 >
 > **You are responsible** for the laws where you are, and for the terms of every site an extension opens.
 >
-> **No warranty. Use at your own risk.** Install APKs only from the [releases on this Forgejo](https://git.anikitty.moe/anifuse/anifuse-android/releases). A file from anywhere else is not this project.
+> **No warranty. Use at your own risk.** Install APKs only from the [releases on GitHub](https://github.com/fampep/AniFuse-android/releases). A file from anywhere else is not this project.
 
 ---
 
@@ -61,7 +61,7 @@ AniFuse is a **local-first Android client** (Kotlin, Jetpack Compose, Media3).
 | Account | AniList on device — there is no AniFuse account |
 | Streams | Live site extensions on the phone (bundled + store). Optional self-hosted resolve API on the same VPS |
 | Metadata | AniList catalog + self-hosted Jikan (MyAnimeList) + AnimeThemes + ani.pm |
-| Source | Self-hosted [Forgejo](https://git.anikitty.moe/anifuse/anifuse-android) (not GitHub) |
+| Source | Open source on [GitHub](https://github.com/fampep/AniFuse-android) (Apache 2.0) |
 
 Black-and-white chrome. Anime artwork carries the colour. The floating glass dock is always one thumb away from Home, Discover, Search, Library, and Profile.
 
@@ -73,7 +73,7 @@ Black-and-white chrome. Anime artwork carries the colour. The floating glass doc
 
 | Channel | Get it | Notes |
 | --- | --- | --- |
-| **Stable** | [anikitty.moe](https://anikitty.moe/builds.html) / [Forgejo releases](https://git.anikitty.moe/anifuse/anifuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
+| **Stable** | [anikitty.moe](https://anikitty.moe/builds.html) / [GitHub releases](https://github.com/fampep/AniFuse-android/releases) | Everyday build. Filename is `AniFuse_<version>.apk`. |
 | **Dev** | [anikitty.moe](https://anikitty.moe/builds.html) / [rolling APK](https://anikitty.moe/builds/AniFuse_dev.apk) | Auto-built on every push to `main`. Can break. |
 
 Inside the app: **Profile → App** → Stable or Dev. A newer build on the channel you picked shows up there, and the same page reads the public forge feed so **Building now** is visible before the APK lands.
@@ -230,19 +230,19 @@ cd apps/android
 
 Release APK: `apps/android/app/build/outputs/apk/release/`.
 
-Pull requests on Forgejo build a debug APK. Every push to `main` publishes a numbered dev APK and mirrors it to [anikitty.moe](https://anikitty.moe) (`/api/releases.json` + `/builds/`). Stable APKs still need a manual **Release** run with stable checked.
+Pull requests on GitHub build a debug APK. Every push to `main` publishes a numbered dev APK and mirrors it to [anikitty.moe](https://anikitty.moe) (`/api/releases.json` + `/builds/`). Stable APKs still need a manual **Release** run with stable checked.
 
 Clone:
 
 ```bash
-git clone https://git.anikitty.moe/anifuse/anifuse-android.git
+git clone https://github.com/fampep/AniFuse-android.git
 ```
 
 ---
 
 ## Why not GitHub?
 
-AniFuse is self-hosted on **Forgejo** so development, issues, and APK distribution are not one DMCA notice or policy change away from disappearing. Hosting the forge ourselves keeps the dedicated source under our control. GitHub may still show an old fork or mirror for discovery — it is not the live project.
+AniFuse is developed in the open on **GitHub**: [fampep/AniFuse-android](https://github.com/fampep/AniFuse-android). A private **Forgejo** instance at `git.anikitty.moe` keeps a full clone as a cold archive — it is the backup, not the place to contribute. If one host goes, the other still has every commit and tag.
 
 ---
 
@@ -254,4 +254,4 @@ Contributions → [CONTRIBUTING.md](CONTRIBUTING.md). Security reports → [SECU
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Questions and bugs → [Forgejo issues](https://git.anikitty.moe/anifuse/anifuse-android/issues). Chat → [Telegram](https://t.me/Anikittymoe). Support → [Ko-fi](https://ko-fi.com/E6C820K9H8).
+Questions and bugs → [Forgejo issues](https://github.com/fampep/AniFuse-android/issues). Chat → [Telegram](https://t.me/Anikittymoe). Support → [Ko-fi](https://ko-fi.com/E6C820K9H8).
