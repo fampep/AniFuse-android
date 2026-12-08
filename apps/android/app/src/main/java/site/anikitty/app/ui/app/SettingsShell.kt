@@ -1115,20 +1115,19 @@ internal fun SettingsFeed(
                             )
                         }
                     }
-                    if (signedIn) {
-                        item(key = "anifuse-account-security") {
-                            SettingsGroup(title = "Security") {
+                    // Security and Devices were two single-row groups back to back;
+                    // one "Account" group reads as a block instead of two slivers.
+                    item(key = "anifuse-account-security-devices") {
+                        SettingsGroup(title = "Account") {
+                            if (signedIn) {
                                 SettingsHubRow(
                                     icon = Icons.Outlined.Security,
                                     title = "Password & two-factor",
                                     detail = "Password, authenticator and backup codes",
                                     onClick = { go("security") },
                                 )
+                                SettingsDivider()
                             }
-                        }
-                    }
-                    item(key = "anifuse-account-devices") {
-                        SettingsGroup(title = "Devices") {
                             SettingsHubRow(
                                 icon = Icons.Outlined.Devices,
                                 title = "Devices",
@@ -1138,17 +1137,14 @@ internal fun SettingsFeed(
                         }
                     }
                     item(key = "anifuse-account-connections") {
-                        SettingsGroup(title = "Connections") {
+                        SettingsGroup(title = "Connections & data") {
                             SettingsHubRow(
                                 icon = Icons.Outlined.Sync,
                                 title = "MyAnimeList",
                                 detail = malDetail,
                                 onClick = { go("mal") },
                             )
-                        }
-                    }
-                    item(key = "anifuse-account-data") {
-                        SettingsGroup(title = "Privacy & data") {
+                            SettingsDivider()
                             SettingsHubRow(
                                 icon = Icons.Outlined.Assessment,
                                 title = "Data report",
