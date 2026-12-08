@@ -2,6 +2,18 @@
 
 AniFuse is an Android app. Pull requests land on `main` on self-hosted Forgejo: [`anifuse/anifuse-android`](https://git.anikitty.moe/anifuse/anifuse-android). GitHub is not the live source — do not open PRs there.
 
+## Get an account
+
+Registration is open at <https://git.anikitty.moe/user/sign_up>. There is a captcha on the form and no email confirmation.
+
+New accounts can read everything and open issues, but **they cannot create their own repositories**. Forking is the one exception, and that is how a change gets sent:
+
+1. Fork `anifuse/anifuse-android`.
+2. Make a branch, commit, push it to your fork.
+3. Open a pull request against `main` on the parent repo.
+
+A maintainer reviews it, CI compiles and runs the unit tests, and the merge happens on Forgejo. If you would rather not fork, attach a patch to an issue.
+
 ## What to work on
 
 - **App** — Kotlin, Jetpack Compose, and Media3 under `apps/android/`. Keep a change focused.
