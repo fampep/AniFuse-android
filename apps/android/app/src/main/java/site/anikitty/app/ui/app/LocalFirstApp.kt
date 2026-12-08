@@ -2909,6 +2909,7 @@ private fun HomeFeed(
     var latestTick by remember { mutableIntStateOf(0) }
     var latestLoading by remember { mutableStateOf(!demo) }
     var latestFailed by remember { mutableStateOf(false) }
+    var latestProvidersDown by remember { mutableStateOf(false) }
     val seasonPicks = remember { recentHomeSeasons(3) }
     var selectedSeasonKey by rememberSaveable {
         mutableStateOf(seasonPicks.firstOrNull()?.let { "${it.season}:${it.year}" }.orEmpty())
@@ -2969,6 +2970,7 @@ private fun HomeFeed(
             latestDub = snapshot.dubSlots
             ledgerSubById = snapshot.subById
             ledgerDubById = snapshot.dubById
+            latestProvidersDown = snapshot.providersDown
             latestFailed = false
         } else {
             val now = System.currentTimeMillis() / 1000L
@@ -3520,6 +3522,7 @@ private fun HomeFeed(
                                             loading = latestLoading,
                                             failed = latestFailed,
                                             onRetry = { latestTick++ },
+                                            providersDown = latestProvidersDown,
                                         )
                                     }
                                 }

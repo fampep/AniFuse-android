@@ -1444,6 +1444,8 @@ internal fun HomeLatestEpisodes(
     loading: Boolean = false,
     failed: Boolean = false,
     onRetry: (() -> Unit)? = null,
+    /** Every resolver feed failed; the rows came from the schedule fallback. */
+    providersDown: Boolean = false,
 ) {
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
@@ -1505,6 +1507,14 @@ internal fun HomeLatestEpisodes(
                 }
         }
         Spacer(modifier = Modifier.height(12.dp))
+        if (providersDown && active.isNotEmpty()) {
+            Text(
+                "Providers are unreachable. Showing the airing schedule instead.",
+                color = palette.muted,
+                style = KittyType.meta,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
         if (loading && active.isEmpty()) {
             Text(
                 "Checking what just aired…",
@@ -1745,13 +1755,14 @@ private fun HomeLatestCell(
                 site.anikitty.app.ui.components.AudioCountPill(dub = true, count = dubCount)
                 if (total != null) {
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        "$total",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
+                Text(
+                    total?.let { "$it eps" } ?: "",
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = site.anikitty.app.ui.theme.KittyType.label,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
             }
             }
         }

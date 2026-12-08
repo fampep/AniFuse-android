@@ -43,6 +43,8 @@ object LatestSubDubLedger {
         val dubById: Map<Int, Int>,
         /** Number of distinct provider feeds that reported this AniList id. */
         val sourcesById: Map<Int, Int> = emptyMap(),
+        /** Every resolver feed failed this pass; rows below come from the schedule fallback. */
+        val providersDown: Boolean = false,
     ) {
         val isEmpty: Boolean get() = subSlots.isEmpty() && dubSlots.isEmpty() &&
             subById.isEmpty() && dubById.isEmpty()
@@ -63,7 +65,7 @@ object LatestSubDubLedger {
     ): Snapshot = withContext(Dispatchers.IO) {
         coroutineScope {
             val providersJob = async {
-                runCatchingCancellable { api.providers() }.getOrDefault(emptyList())
+                runCatchingCancellable { withTimeoutOrNull(SLOW_FEED_MS) { api.providers() } }.getOrNull()
             }
             val anikotoJob = async {
                 runCatchingCancellable { withTimeoutOrNull(SLOW_FEED_MS) { anikotoLatest() } }.getOrNull().orEmpty()
@@ -78,7 +80,8 @@ object LatestSubDubLedger {
                     }
                 }.getOrNull().orEmpty()
             }
-            val providerIds = providersJob.await()
+            val reachableProviders = providersJob.await()
+            val providerIds = reachableProviders.orEmpty()
                 .map { it.id.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct()
@@ -87,16 +90,22 @@ object LatestSubDubLedger {
             val perProvider = providerIds.map { id ->
                 async {
                     runCatchingCancellable {
-                        withTimeoutOrNull(SLOW_FEED_MS) { api.latest(provider = id, limit = perProviderLimit) }.orEmpty()
-                    }.getOrDefault(emptyList())
+                        withTimeoutOrNull(SLOW_FEED_MS) { api.latest(provider = id, limit = perProviderLimit) }
+                    }
                 }
             }
-            val apiItems = perProvider.awaitAll().flatten()
+            val providerResults = perProvider.awaitAll()
+            val apiItems = providerResults.mapNotNull { it.getOrNull() }.flatten()
                 .ifEmpty {
                     // Soft fallback when every per-provider feed is empty/null.
                     runCatchingCancellable { api.latest(limit = perProviderLimit) }
                         .getOrDefault(emptyList())
                 }
+            // The provider registry is unreachable and no feed answered: say so on Home
+            // instead of quietly showing only the schedule fallback.
+            val providersDown = reachableProviders == null &&
+                providerResults.isNotEmpty() &&
+                providerResults.all { it.getOrNull().isNullOrEmpty() }
             val anikotoItems = anikotoJob.await()
 
             val hints = buildList {
@@ -143,7 +152,7 @@ object LatestSubDubLedger {
             if (allHints.isEmpty()) return@coroutineScope Snapshot(emptyList(), emptyList(), emptyMap(), emptyMap())
 
             val resolved = resolveHints(allHints, aniList, known)
-            merge(allHints, resolved, railLimit).also { if (!it.isEmpty) { cached = it; cachedAtMs = System.currentTimeMillis() } }
+            merge(allHints, resolved, railLimit, providersDown).also { if (!it.isEmpty) { cached = it; cachedAtMs = System.currentTimeMillis() } }
         }
     }
 
@@ -176,6 +185,7 @@ object LatestSubDubLedger {
         hints: List<Hint>,
         resolved: Map<String, AnimeSummary>,
         railLimit: Int = 48,
+        providersDown: Boolean = false,
     ): Snapshot {
         data class Acc(
             var anime: AnimeSummary,
@@ -233,6 +243,7 @@ object LatestSubDubLedger {
             subById = subById,
             dubById = dubById,
             sourcesById = sourcesById,
+            providersDown = providersDown,
         )
     }
 

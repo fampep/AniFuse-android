@@ -2735,7 +2735,7 @@ private fun EpisodeBlock(
                         val dubCount = audioAvailability.dubCount
                         if (subCount > 0) {
                             TitleDockPill(
-                                label = "Sub only $subCount",
+                                label = "Sub $subCount",
                                 selected = audioFilter == "sub",
                                 onClick = {
                                     audioFilter = if (audioFilter == "sub") "all" else "sub"
@@ -2744,7 +2744,7 @@ private fun EpisodeBlock(
                         }
                         if (dubCount > 0) {
                             TitleDockPill(
-                                label = "Dub only $dubCount",
+                                label = "Dub $dubCount",
                                 selected = audioFilter == "dub",
                                 onClick = {
                                     audioFilter = if (audioFilter == "dub") "all" else "dub"
@@ -3152,12 +3152,12 @@ private fun TitleDockPill(
 ) {
     val palette = LocalKittyPalette.current
     val shape = RoundedCornerShape(999.dp)
-    Text(
-        label,
+    site.anikitty.app.ui.components.AudioTrackLabel(
+        label = label,
         color = if (selected) palette.onAccent else palette.text,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = 12.sp,
-        maxLines = 1,
+        iconSize = 13.dp,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
