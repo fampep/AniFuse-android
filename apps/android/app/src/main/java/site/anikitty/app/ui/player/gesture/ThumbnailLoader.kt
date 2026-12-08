@@ -47,7 +47,13 @@ internal class ThumbnailLoader(
     private val localFrames = object : android.util.LruCache<Long, Bitmap>(6) {}
     /** Last-resort frames for providers that ship no storyboard. */
     private var remoteRetriever: MediaMetadataRetriever? = null
-    private var remoteDisabled = false
+    /**
+     * One failed getFrameAtTime used to disable this path for the rest of the
+     * session — on every provider, because a scrub before the stream buffered
+     * enough to seek killed it for good. Cool down and retry instead.
+     */
+    private var remoteMissUntilMs = 0L
+    private var remoteMissDelayMs = 2_000L
     private val remoteFrames = object : android.util.LruCache<Long, Bitmap>(12) {}
     private val remoteGates = java.util.concurrent.ConcurrentHashMap<Long, Any>()
     /** Per-URL locks so warmAround + frame never double-fetch the same sheet. */
@@ -75,7 +81,8 @@ internal class ThumbnailLoader(
             if (thumbnailShouldPrefetchNeighbors(bitmap != null)) {
                 warmNeighborsAsync(positionMs)
             }
-            return@withContext bitmap
+            // A dead sprite sheet must not leave the bubble empty: fall through.
+            bitmap?.let { return@withContext it }
         }
         localFrame(positionMs) ?: remoteFrame(positionMs)
     }
@@ -142,18 +149,18 @@ internal class ThumbnailLoader(
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             return engineFrame(positionMs)
         }
-        if (remoteDisabled) return engineFrame(positionMs)
+        if (remoteCoolingDown()) return engineFrame(positionMs)
         val bucket = positionMs.coerceAtLeast(0L) / 10_000L
         remoteFrames.get(bucket)?.let { return it }
         val direct = withContext(Dispatchers.IO) {
             val gate = remoteGates.getOrPut(bucket) { Any() }
             synchronized(gate) {
                 remoteFrames.get(bucket)?.let { return@synchronized it }
-                if (remoteDisabled) return@synchronized null
+                if (remoteCoolingDown()) return@synchronized null
                 val retriever = remoteRetriever ?: buildRemoteRetriever(url)?.also {
                     remoteRetriever = it
                 } ?: run {
-                    remoteDisabled = true
+                    noteRemoteMiss()
                     return@synchronized null
                 }
                 val frame = runCatching {
@@ -163,15 +170,31 @@ internal class ThumbnailLoader(
                     )
                 }.getOrNull()
                 if (frame == null) {
-                    remoteDisabled = true
+                    // The retriever may be pinned to a stream that was not ready
+                    // yet; drop it so the next attempt starts clean.
+                    runCatching { retriever.release() }
+                    remoteRetriever = null
+                    noteRemoteMiss()
                     return@synchronized null
                 }
+                remoteMissDelayMs = 2_000L
+                remoteMissUntilMs = 0L
                 val scaled = scaleFrame(frame)
                 remoteFrames.put(bucket, scaled)
                 scaled
             }
         }
         return direct ?: engineFrame(positionMs)
+    }
+
+    private fun remoteCoolingDown(): Boolean =
+        android.os.SystemClock.elapsedRealtime() < remoteMissUntilMs
+
+    /** Back off per miss instead of turning the preview off for the session. */
+    private fun noteRemoteMiss() {
+        val delay = remoteMissDelayMs
+        remoteMissUntilMs = android.os.SystemClock.elapsedRealtime() + delay
+        remoteMissDelayMs = (delay * 2L).coerceAtMost(30_000L)
     }
 
     /**
