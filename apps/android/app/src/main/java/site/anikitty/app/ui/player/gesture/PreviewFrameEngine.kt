@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.ui.player.gesture.PreviewFrameGeometry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
