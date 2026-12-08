@@ -12,6 +12,8 @@ import androidx.compose.material.icons.outlined.ManageAccounts
 import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Assessment
@@ -53,6 +55,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1902,7 +1906,14 @@ private data class HubEntry(
     val action: () -> Unit,
     val value: String? = null,
     val alert: Boolean = false,
+    /** When set, the row shows a switch and flips in place instead of opening a page. */
+    val toggle: HubToggle? = null,
+    /** Renders as the storage bar row instead of a plain row. */
+    val storage: Boolean = false,
 )
+
+/** Current state and the writer for a switch row on the settings hub. */
+private data class HubToggle(val checked: Boolean, val onChange: (Boolean) -> Unit)
 
 @Composable
 private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
@@ -1945,7 +1956,42 @@ private fun SettingsHubBody(
         }
     }
 
+    val context = LocalContext.current
+    val playerPrefs = remember { context.getSharedPreferences("anikitty_player", 0) }
+    var autoNext by remember { mutableStateOf(playerPrefs.getBoolean("auto_next", true)) }
+    var autoSkip by remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
+    // Same keys the Player page writes, so both screens always agree.
+    val toggleAutoNext = HubToggle(autoNext) {
+        autoNext = it
+        playerPrefs.edit().putBoolean("auto_next", it).apply()
+    }
+    val toggleAutoSkip = HubToggle(autoSkip) {
+        autoSkip = it
+        playerPrefs.edit().putBoolean("auto_skip", it).putBoolean("auto_skip_credits", it).apply()
+    }
+    // Walk the saved-episode folders off the main thread; the bar fills in once measured.
+    var savedBytes by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) {
+        savedBytes = withContext(Dispatchers.IO) { runCatchingCancellable { savedEpisodeBytes(context.applicationContext.filesDir) }.getOrNull() }
+    }
+    val freeBytes = remember { runCatching { context.filesDir.usableSpace }.getOrDefault(0L) }
     val baseEntries = listOf(
+        HubEntry(
+            group = "Playback",
+            icon = Icons.Outlined.SkipNext,
+            title = "Autoplay next",
+            detail = "Starts the next episode after a short countdown",
+            action = { toggleAutoNext.onChange(!autoNext) },
+            toggle = toggleAutoNext,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = Icons.Outlined.FastForward,
+            title = "Skip intro",
+            detail = "Jumps past openings and credits when timestamps exist",
+            action = { toggleAutoSkip.onChange(!autoSkip) },
+            toggle = toggleAutoSkip,
+        ),
         HubEntry(
             group = "Appearance",
             icon = FluentuiSystemIconsSettingsOutline,
@@ -1994,6 +2040,14 @@ private fun SettingsHubBody(
             title = "Optional API",
             detail = "Not used for playback · $apiEndpoint",
             action = { onOpen("anifuse") },
+        ),
+        HubEntry(
+            group = "Downloads",
+            icon = Icons.Outlined.Storage,
+            title = "Storage used",
+            detail = "Saved episodes and cached video",
+            action = onOpenDownloads,
+            storage = true,
         ),
         HubEntry(
             group = "Downloads",
@@ -2168,16 +2222,29 @@ private fun SettingsHubBody(
                 SettingsGroup(title = name) {
                     rows.forEachIndexed { index, entry ->
                         if (index > 0) SettingsDivider()
-                        SettingsHubRow(
-                            icon = entry.icon,
-                            title = entry.title,
-                            detail = entry.detail,
-                            plain = true,
-                            grabFocus = wide && name == "Appearance" && index == 0,
-                            onClick = entry.action,
-                            value = entry.value,
-                            alert = entry.alert,
-                        )
+                        val toggle = entry.toggle
+                        if (entry.storage) {
+                            SettingsStorageRow(usedBytes = savedBytes, freeBytes = freeBytes, onClick = entry.action)
+                        } else if (toggle != null) {
+                            SettingsToggleRow(
+                                icon = entry.icon,
+                                title = entry.title,
+                                checked = toggle.checked,
+                                onCheckedChange = toggle.onChange,
+                                detail = entry.detail,
+                            )
+                        } else {
+                            SettingsHubRow(
+                                icon = entry.icon,
+                                title = entry.title,
+                                detail = entry.detail,
+                                plain = true,
+                                grabFocus = wide && name == "Appearance" && index == 0,
+                                onClick = entry.action,
+                                value = entry.value,
+                                alert = entry.alert,
+                            )
+                        }
                     }
                 }
             }
@@ -3162,3 +3229,118 @@ private fun stripAniListAbout(raw: String?): String {
         .replace(Regex("\\s{2,}"), " ")
         .trim()
 }
+
+/**
+ * One settings row with the switch on the row itself, as in `settings.jpg`. The whole row
+ * toggles, the switch only shows the state, and the row is announced as a switch.
+ */
+@Composable
+internal fun SettingsToggleRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    detail: String? = null,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .spacePress { onCheckedChange(!checked) }
+            .semantics(mergeDescendants = true) {
+                role = androidx.compose.ui.semantics.Role.Switch
+                toggleableState = ToggleableState(checked)
+                if (detail != null) stateDescription = detail
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.width(31.dp), contentAlignment = Alignment.CenterStart) {
+            Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                color = palette.text,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                letterSpacing = (-0.1).sp,
+            )
+            if (detail != null) {
+                Text(
+                    detail,
+                    color = palette.faint,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        // The row owns the tap; a null callback keeps the switch from announcing itself twice.
+        KittySwitch(checked = checked, onCheckedChange = null)
+    }
+}
+
+
+/** The "Storage used" row from the spec: label, size, and a hairline bar of the free space it takes. */
+@Composable
+internal fun SettingsStorageRow(usedBytes: Long?, freeBytes: Long, onClick: () -> Unit) {
+    val palette = LocalKittyPalette.current
+    val fraction = if (usedBytes == null || usedBytes + freeBytes <= 0L) 0f
+    else (usedBytes.toFloat() / (usedBytes + freeBytes)).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .spacePress(onClick)
+            .semantics(mergeDescendants = true) {
+                role = androidx.compose.ui.semantics.Role.Button
+                stateDescription = usedBytes?.let { "${formatBytes(it)} used" } ?: "Measuring"
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.width(31.dp), contentAlignment = Alignment.CenterStart) {
+                Icon(Icons.Outlined.Storage, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                "Storage used",
+                color = palette.text,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                usedBytes?.let { formatBytes(it) } ?: "…",
+                color = site.anikitty.app.ui.theme.KittyMono.Silver,
+                fontSize = 15.sp,
+                maxLines = 1,
+            )
+        }
+        Box(
+            Modifier
+                .padding(start = 31.dp, top = 8.dp)
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(site.anikitty.app.ui.theme.KittyMono.Line),
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                        .height(4.dp)
+                        .background(site.anikitty.app.ui.theme.KittyGreen),
+                )
+            }
+        }
+    }
+}
+
+/** Bytes under the episode files and episode cache folders of [root]; walks the disk, so call off the main thread. */
+internal fun savedEpisodeBytes(root: java.io.File): Long =
+    listOf("episode-files", "episode-cache")
+        .map { java.io.File(root, it) }
+        .sumOf { dir -> if (dir.exists()) dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() } else 0L }
