@@ -5,16 +5,16 @@ alwaysApply: true
 
 ## Where to push
 
-Never push AniFuse to GitHub. Forgejo is the only remote.
+Push AniFuse to GitHub. Forgejo is a cold archive, updated after releases.
 
 - App repo: `C:\Users\fampep\anifuse-android`
-- App origin: `https://git.anikitty.moe/anifuse/anifuse-android.git` on `main`
+- App origin: `https://github.com/fampep/AniFuse-android.git` on `main`; archive remote `forgejo` at `https://git.anikitty.moe/anifuse/anifuse-android.git`
 - Site repo: `C:\Users\fampep\anikitty-site`
-- Site origin: `https://git.anikitty.moe/anifuse/anikitty-site.git` on `main`
+- Site origin: `https://github.com/fampep/anikitty-site.git` on `main`
 - After every commit: `git pull --rebase origin main`, then `git push origin main`. Do not batch the push.
-- Do not build locally unless asked. A new push cancels in-progress Forgejo runs. When asked to check a build, report the live tag from `https://anikitty.moe/api/releases.json`.
+- Do not build locally unless asked. A new push cancels in-progress GitHub Actions runs. When asked to check a build, report the live tag from `https://anikitty.moe/api/releases.json`.
 - Do not commit `.gradle-*` homes, `gradle.properties.myspace-bak`, tokens, or secrets.
-- CI is `.forgejo/workflows` only. Never add runnable YAML under `.github/workflows`.
+- CI is `.github/workflows`. `.forgejo/workflows` is the archive copy; keep the two in step.
 
 ## Design rules
 
