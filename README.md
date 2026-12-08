@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="docs/brand/anifuse-a-512.png" alt="AniFuse" width="96" height="96">
 
   <h1>AniFuse</h1>
@@ -249,6 +249,8 @@ AniFuse is self-hosted on **Forgejo** so development, issues, and APK distributi
 ## License
 
 Copyright 2026 fampep · [Apache License 2.0](LICENSE)
+
+Contributions → [CONTRIBUTING.md](CONTRIBUTING.md). Security reports → [SECURITY.md](SECURITY.md), never a public issue.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
