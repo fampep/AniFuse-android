@@ -2346,8 +2346,11 @@ internal fun SettingsHubRow(
                 .fillMaxWidth()
                 .spacePress(onClick, grabFocus)
                 .semantics(mergeDescendants = true) {
+                    role = androidx.compose.ui.semantics.Role.Button
                     if (detail.isNotBlank()) stateDescription = detail
                 }
+                // 20dp icon + 16sp title came out at ~42dp; keep the 48dp floor.
+                .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
             row()
