@@ -186,16 +186,33 @@ internal class PreviewFrameEngine(context: Context) {
         }
     }
 
-    private fun imageToBitmap(image: Image): Bitmap {
-        val plane = image.planes[0]
-        val buffer = plane.buffer
-        buffer.rewind()
-        val pixelStride = plane.pixelStride.coerceAtLeast(1)
-        val rowStride = plane.rowStride
-        val rowPadding = rowStride - pixelStride * image.width
-        val paddedWidth = image.width + rowPadding / pixelStride
+    /**
+     * Copy the plane into a bitmap.
+     *
+     * Never hand the plane buffer straight to [Bitmap.copyPixelsFromBuffer]:
+     * it is a memory-mapped buffer and the copy is a native `memcpy` that
+     * checks nothing. A short plane, or one the reader invalidated mid-copy,
+     * reads past the mapping and the process dies with SIGSEGV inside
+     * `Bitmap_copyPixelsFromBuffer` — which is exactly what a scrub used to
+     * trigger. Validate the geometry, copy into a buffer we own, then let the
+     * bitmap read that.
+     */
+    private fun imageToBitmap(image: Image): Bitmap? = synchronized(imageLock) {
+        val plane = image.planes.firstOrNull() ?: return null
+        val source = plane.buffer
+        val geometry = PreviewFrameGeometry.of(image.width, image.height, plane.rowStride, plane.pixelStride) ?: return null
+        val (paddedWidth, needed) = geometry
+        if (!PreviewFrameGeometry.fits(source.capacity(), source.remaining(), needed)) return null
+        val owned = java.nio.ByteBuffer.allocateDirect(needed)
+        runCatching {
+            val copy = source.duplicate()
+            copy.rewind()
+            copy.limit(needed)
+            owned.put(copy)
+        }.onFailure { return null }
+        owned.rewind()
         val raw = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
-        raw.copyPixelsFromBuffer(buffer)
+        raw.copyPixelsFromBuffer(owned)
         return if (paddedWidth == image.width) {
             raw
         } else {
@@ -203,13 +220,17 @@ internal class PreviewFrameEngine(context: Context) {
         }
     }
 
+    private val imageLock = Any()
+
     fun release() {
         if (released) return
         released = true
         frameLatch?.countDown()
         runOnMain {
             runCatching { player.release() }
-            runCatching { reader.close() }
+            // The copy holds the image lock, so a released episode cannot free
+            // the mapped buffer under a running decode.
+            synchronized(imageLock) { runCatching { reader.close() } }
         }
     }
 
