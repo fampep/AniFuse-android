@@ -3,9 +3,13 @@
 
 package site.anikitty.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Mic
@@ -14,14 +18,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import site.anikitty.app.ui.theme.KittyType
 
 /**
  * One look for the audio track everywhere in the app: CC for subbed, a mic for dubbed.
@@ -74,4 +82,46 @@ fun AudioTrackLabel(
             )
         }
     }
+}
+
+/**
+ * Episode count badge for one track. Sub is the solid white pill, dub the black pill with a
+ * white hairline, so the two read apart at a glance without any colour. A missing count
+ * shows a dimmed dash instead of vanishing, so cards in a row keep the same layout.
+ */
+@Composable
+fun AudioCountPill(
+    dub: Boolean,
+    count: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val known = count != null && count > 0
+    val shape = RoundedCornerShape(999.dp)
+    val track = if (dub) "Dub" else "Sub"
+    val ink = when {
+        !known -> Color.White.copy(alpha = 0.45f)
+        dub -> Color.White
+        else -> Color.Black
+    }
+    val fill = if (!dub && known) Color.White else Color.Black.copy(alpha = 0.55f)
+    val edge = when {
+        !dub && known -> Color.Transparent
+        known -> Color.White.copy(alpha = 0.55f)
+        else -> Color.White.copy(alpha = 0.2f)
+    }
+    AudioTrackLabel(
+        label = if (known) "$count" else "–",
+        track = track,
+        color = ink,
+        style = KittyType.label.copy(fontWeight = FontWeight.Bold),
+        iconSize = 11.dp,
+        modifier = modifier
+            .clip(shape)
+            .background(fill, shape)
+            .border(0.5.dp, edge, shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (known) "$track episode $count" else "$track not out yet"
+            },
+    )
 }

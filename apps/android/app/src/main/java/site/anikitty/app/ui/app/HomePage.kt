@@ -37,8 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Add
@@ -787,7 +785,6 @@ internal fun HomePosterRow(
 }
 
 /** Monochrome glass ink — artwork carries color; Sub/Dub stay AniFuse B/W. */
-private val SeasonalDubInk = Color.White.copy(alpha = 0.78f)
 
 /**
  * Flagship Seasonal rail: season pills + horizontal poster scroller with
@@ -945,10 +942,10 @@ private fun HomeSeasonalPoster(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (subCount != null && subCount > 0) {
-                SeasonalAudioPill(label = "SUB $subCount", emphasized = true)
+                site.anikitty.app.ui.components.AudioCountPill(dub = false, count = subCount)
             }
             if (dubCount != null && dubCount > 0) {
-                SeasonalAudioPill(label = "DUB $dubCount", emphasized = false)
+                site.anikitty.app.ui.components.AudioCountPill(dub = true, count = dubCount)
             }
             val total = anime.episodes?.takeIf { it > 0 }
             if (total != null) {
@@ -970,28 +967,6 @@ private fun HomeSeasonalPoster(
             modifier = Modifier.padding(top = 4.dp),
         )
     }
-}
-
-@Composable
-private fun SeasonalAudioPill(label: String, emphasized: Boolean) {
-    val shape = RoundedCornerShape(999.dp)
-    site.anikitty.app.ui.components.AudioTrackLabel(
-        label = label.substringAfter(' ', label),
-        track = label,
-        color = if (emphasized) Color.Black else SeasonalDubInk,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
-        iconSize = 11.dp,
-        modifier = Modifier
-            .clip(shape)
-            .background(if (emphasized) Color.White else Color.White.copy(alpha = 0.10f))
-            .border(
-                0.5.dp,
-                Color.White.copy(alpha = if (emphasized) 0.9f else 0.22f),
-                shape,
-            )
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-    )
 }
 
 @Composable
@@ -1763,9 +1738,8 @@ private fun HomeLatestCell(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LatestAudioCount(Icons.Outlined.ClosedCaption, "Sub", subCount)
-                Text("·", color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
-                LatestAudioCount(Icons.Outlined.Mic, "Dub", dubCount)
+                site.anikitty.app.ui.components.AudioCountPill(dub = false, count = subCount)
+                site.anikitty.app.ui.components.AudioCountPill(dub = true, count = dubCount)
                 if (total != null) {
                     Spacer(Modifier.weight(1f))
                     Text(
@@ -2043,34 +2017,3 @@ internal fun latestEpisodeDescription(title: String, episode: Int, dub: Boolean,
             append(ago.trim())
         }
     }
-
-/** Icon plus episode count on the Latest card footer: CC for subbed, mic for dubbed. */
-@Composable
-private fun LatestAudioCount(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    count: Int?,
-) {
-    val dim = count == null
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = if (count == null) "$label not available" else "$label episode $count"
-        },
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = if (dim) 0.4f else 1f),
-            modifier = Modifier.size(12.dp),
-        )
-        Text(
-            "${count ?: "–"}",
-            color = Color.White.copy(alpha = if (dim) 0.4f else 1f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-    }
-}

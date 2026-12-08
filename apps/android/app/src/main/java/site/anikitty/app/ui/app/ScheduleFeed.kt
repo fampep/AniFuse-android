@@ -452,12 +452,7 @@ private fun ScheduleRow(
         hasSub -> Color(0xFFA1A1A1)
         else -> palette.accent
     }
-    val track = when {
-        hasDub && hasSub -> "Sub · Dub"
-        hasDub -> "Dub"
-        hasSub -> "Sub"
-        else -> null
-    }
+    val hasTrack = hasSub || hasDub
     // Timeline row: time on the left, a hairline rail with a dot, then a
     // hairline card with the cover, the title and an EP pill.
     Row(
@@ -529,23 +524,30 @@ private fun ScheduleRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    buildString {
-                        track?.let { append(it) }
-                        if (relative != timeLabel) {
-                            if (isNotEmpty()) append(" · ")
-                            append(relative)
-                        }
-                        if (sources > 0) {
-                            if (isNotEmpty()) append(" · ")
-                            append("$sources src")
-                        }
-                    }.ifBlank { timeLabel },
-                    style = site.anikitty.app.ui.theme.KittyType.meta,
-                    color = palette.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (hasSub) {
+                        site.anikitty.app.ui.components.AudioCountPill(dub = false, count = slot.subEpisodes)
+                    }
+                    if (hasDub) {
+                        site.anikitty.app.ui.components.AudioCountPill(dub = true, count = slot.dubEpisodes)
+                    }
+                    Text(
+                        buildString {
+                            if (relative != timeLabel) append(relative)
+                            if (sources > 0) {
+                                if (isNotEmpty()) append(" · ")
+                                append("$sources src")
+                            }
+                        }.ifBlank { if (hasTrack) "" else timeLabel },
+                        style = site.anikitty.app.ui.theme.KittyType.meta,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (!listLabel.isNullOrBlank()) {
                     Text(
                         listLabel,
