@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,6 +89,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -854,7 +857,6 @@ internal fun TitleStage(
                             onDownload = { downloadNote = !downloadNote },
                             onList = { if (canEditList) listSheet = true else onMyList() },
                             onShare = onShare,
-                            onChat = { titleChat = true },
                         )
                         if (downloadNote) {
                             Text(
@@ -1477,7 +1479,6 @@ internal fun TitleStage(
                         preferEpisodeScope = true,
                         roomTitle = detail.title,
                         roomCoverUrl = detail.coverImageUrl,
-                        onOpenChat = { titleChat = true },
                         // 14dp inside the section plus 4dp here: the v3 18dp page gutter.
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
@@ -1771,7 +1772,6 @@ internal fun TitleStage(
                     preferEpisodeScope = true,
                     roomTitle = detail.title,
                     roomCoverUrl = detail.coverImageUrl,
-                    onOpenChat = { titleChat = true },
                     // 14dp inside the section plus 4dp here: the v3 18dp page gutter.
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -1893,7 +1893,6 @@ internal fun TitleStage(
                             .padding(horizontal = KittySpace.sm),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
-                        InfoCircleButton(FluentuiSystemIconsChatOutline, "Chat", { titleChat = true })
                         InfoCircleButton(FluentuiSystemIconsShareOutline, "Share", onShare)
                         InfoCircleButton(Icons.Outlined.Extension, "Sources", onSources)
                         InfoCircleButton(
@@ -1908,7 +1907,26 @@ internal fun TitleStage(
                 }
             }
         }
-        if (titleChat) {
+        if (!titleChat) {
+            ChatBubbleButton(
+                onClick = { titleChat = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = if (television) 24.dp else 108.dp),
+            )
+        }
+    }
+
+    if (titleChat) {
+        Dialog(
+            onDismissRequest = { titleChat = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
             TitleChatScreen(
                 anilistId = detail.id.toLong(),
                 title = detail.title,
@@ -1918,6 +1936,7 @@ internal fun TitleStage(
                 onBack = { titleChat = false },
                 onOpenAccount = onOpenAccount,
             )
+            }
         }
     }
 
@@ -2348,7 +2367,6 @@ private fun WatchActionRow(
     onDownload: () -> Unit,
     onList: () -> Unit,
     onShare: () -> Unit,
-    onChat: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -2361,7 +2379,6 @@ private fun WatchActionRow(
         WatchActionPill(label = "Download", icon = V3Icons.Download, onClick = onDownload)
         WatchActionPill(label = "List", icon = V3Icons.Plus, onClick = onList)
         WatchActionPill(label = "Share", icon = V3Icons.Share, onClick = onShare)
-        ChatBubbleButton(onClick = onChat)
     }
 }
 
@@ -2406,12 +2423,15 @@ private fun WatchActionPill(
     }
 }
 
-/** Message bubble for the title's chat. Same hairline as the action pills, icon only. */
+/** Floating message bubble. Opens the title's live chat over the whole screen. */
 @Composable
-private fun ChatBubbleButton(onClick: () -> Unit) {
+private fun ChatBubbleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
-            .size(48.dp)
+        modifier = modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, CircleShape)
             .semantics {
                 role = Role.Button
                 contentDescription = "Chat"
@@ -2419,21 +2439,12 @@ private fun ChatBubbleButton(onClick: () -> Unit) {
             .spacePress(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.03f))
-                .border(1.dp, KittyMono.Line, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                FluentuiSystemIconsChatOutline,
-                contentDescription = null,
-                tint = KittyMono.Silver,
-                modifier = Modifier.size(16.dp),
-            )
-        }
+        Icon(
+            FluentuiSystemIconsChatOutline,
+            contentDescription = null,
+            tint = KittyMono.White,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
