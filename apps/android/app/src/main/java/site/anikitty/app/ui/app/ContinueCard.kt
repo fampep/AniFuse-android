@@ -110,7 +110,7 @@ fun ContinueWatchRow(
     val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         items(entries.distinctBy { it.anilistId }, key = { it.anilistId }, contentType = { "continue" }) { entry ->
             ContinueWatchCard(
@@ -482,10 +482,10 @@ fun ContinueWatchCard(
         if (onMarkWatched != null) add(KittyMenuEntry("Mark watched") { onMarkWatched(shown.episode) })
         add(KittyMenuEntry("Go to title") { onOpenTitle() })
     }
-    // Home v2 card: #101010 with a hairline and 6dp radius; a 16:10 still with
-    // the EP chip on it, the green progress line on the still's bottom edge,
-    // then the title and "12m left". Springs on press.
-    val cardShape = RoundedCornerShape(6.dp)
+    // UI v3 card: #101010 with a #292929 hairline and a 12dp radius; a 16:9
+    // still with the EP chip on it, then the title, "12m left" and the green
+    // progress line inside the body. Springs on press.
+    val cardShape = RoundedCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
@@ -538,7 +538,7 @@ fun ContinueWatchCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 10f)
+                .aspectRatio(16f / 9f)
                 .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
         ) {
             if (image.isNullOrBlank()) {
@@ -562,25 +562,27 @@ fun ContinueWatchCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // Home v2: the episode rides on the still as a dark chip.
+            // UI v3: the episode rides on the still as a dark 9.5/650 chip.
             AnimatedContent(
                 targetState = shown.episode,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
                 label = "continueEpBadge",
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 8.dp, bottom = 8.dp),
+                    .padding(start = 6.dp, bottom = 6.dp),
             ) { ep ->
                 Text(
                     season?.takeIf { it > 0 }?.let { "S$it · EP $ep" } ?: "EP $ep",
-                    color = Color.White,
-                    style = site.anikitty.app.ui.theme.KittyType.chip,
+                    color = Color(0xFFDCDCDC),
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight(650),
                     maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF080808).copy(alpha = 0.78f))
+                        .background(Color(0xFF080808).copy(alpha = 0.8f))
                         .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                         .clearAndSetSemantics { },
                 )
             }
@@ -589,13 +591,7 @@ fun ContinueWatchCard(
                 KittyMenu(expanded = menu, onDismiss = { menu = false }, entries = entries)
             }
         }
-        // The green progress line runs along the still's bottom edge, full width.
-        StageProgressBar(
-            fraction = shown.progress,
-            barHeight = 3.dp,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
+        Column(modifier = Modifier.padding(start = 9.dp, end = 9.dp, top = 7.dp, bottom = 9.dp)) {
             Text(
                 entry.title,
                 color = palette.text,
@@ -613,14 +609,22 @@ fun ContinueWatchCard(
                     color = if (shown.next && shown.minutesLeft == null) {
                         site.anikitty.app.ui.theme.KittyGreen
                     } else {
-                        palette.muted
+                        palette.faint
                     },
                     style = site.anikitty.app.ui.theme.KittyType.meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+                    modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics { },
                 )
             }
+            // v3 keeps the progress line inside the body, under the fact line.
+            StageProgressBar(
+                fraction = shown.progress,
+                barHeight = 3.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
         }
     }
 }

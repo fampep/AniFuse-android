@@ -291,7 +291,8 @@ fun KittySectionHeading(
     onMore: (() -> Unit)? = null,
     /** Shown on the subtitle line when it fits, otherwise on a quieter line under it. */
     note: String? = null,
-    mark: Boolean = true,
+    /** UI v3 dropped the white mark bar in front of a section title. */
+    mark: Boolean = false,
     /** Home shelves put See all on the count line so the title does not lose width. */
     moreBesideSubtitle: Boolean = false,
 ) {
@@ -353,22 +354,29 @@ fun KittySectionHeading(
 
 @Composable
 private fun SeeAllAction(title: String, onMore: () -> Unit) {
-    // AniList-style "View all" link: quiet, right-aligned, springs on press.
-    IconTextAction(
-        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+    // UI v3 "See all" link: 12/600 in silver with a 13dp chevron, quiet and
+    // right-aligned, springing on press.
+    Row(
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clearAndSetSemantics { contentDescription = "View all $title" }
+            .clearAndSetSemantics { contentDescription = "See all $title" }
             .spacePress(onMore)
             .wrapContentHeight(Alignment.CenterVertically)
             .padding(start = 12.dp),
-        tint = LocalKittyPalette.current.muted,
-        trailing = true,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "View all",
+            "See all",
             color = LocalKittyPalette.current.muted,
-            style = site.anikitty.app.ui.theme.KittyType.chip
+            fontSize = 12.sp,
+            fontWeight = FontWeight(600),
+        )
+        Spacer(Modifier.width(3.dp))
+        Icon(
+            site.anikitty.app.ui.icons.V3Icons.ChevronRight,
+            contentDescription = null,
+            tint = LocalKittyPalette.current.muted,
+            modifier = Modifier.size(13.dp),
         )
     }
 }
