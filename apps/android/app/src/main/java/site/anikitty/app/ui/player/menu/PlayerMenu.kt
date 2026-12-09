@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.app.SpaceChromeIcon
 import site.anikitty.app.ui.app.SpaceChromePill
 import site.anikitty.app.ui.tv.awaitTvFocus
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -223,9 +225,9 @@ internal fun PlayerMenuFrame(
                 else -> maxWidth
             }
             val shape = if (side) {
-                RoundedCornerShape(26.dp)
+                RoundedCornerShape(14.dp)
             } else {
-                RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+                RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
             }
             Column(
                 modifier = Modifier
@@ -237,63 +239,79 @@ internal fun PlayerMenuFrame(
                     )
                     .then(if (side || tablet) Modifier.width(panelWidth) else Modifier.fillMaxWidth())
                     .then(if (side) Modifier.heightIn(max = maxHeight * 0.94f) else Modifier.heightIn(max = panelMax))
-                    .kittyFloatingChrome(shape = shape, elevation = 26.dp)
+                    // v3 sheet surface: the same glass the Sources & Quality
+                    // panel uses — rgba(14,14,15,.82) on a 10% white edge.
+                    .clip(shape)
+                    .background(Color(0xD10E0E0F))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
-                if (sheet) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 11.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .size(width = 44.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.28f)),
-                    )
-                }
                 if (page != PlayerMenuPage.None) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (compactHeight) 48.dp else 54.dp)
-                            .padding(end = 4.dp),
+                            .height(48.dp)
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (page != PlayerMenuPage.Root) {
-                            SpaceChromeIcon(
-                                onClick = onBack,
-                                size = if (compactHeight) 40.dp else 44.dp,
+                            Box(
                                 modifier = Modifier
-                                    .padding(start = 4.dp)
-                                    .playerFocusCue(CircleShape),
+                                    .size(48.dp)
+                                    .playerFocusCue(CircleShape)
+                                    .clickable(onClick = onBack),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Outlined.ArrowBack,
+                                    V3Icons.Back,
                                     contentDescription = "Back",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(if (compactHeight) 20.dp else 22.dp),
+                                    tint = Color(0xFFE8E8E8),
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         } else {
-                            Spacer(modifier = Modifier.width(16.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                         }
+                        // v3 heading: the same small caps label the Sources
+                        // & Quality sheet carries.
                         Text(
-                            playerMenuTitle(page),
-                            color = Color.White,
-                            fontSize = if (compactHeight) 16.sp else 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            playerMenuTitle(page).uppercase(),
+                            color = KittyMono.Silver,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight(750),
                             fontFamily = KittySans,
-                            letterSpacing = (-0.2).sp,
+                            letterSpacing = 1.1.sp,
                             maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                        SpaceChromePill(
-                            label = "Done",
-                            onClick = onDismiss,
                             modifier = Modifier
-                                .padding(end = 6.dp)
-                                .playerFocusCue(RoundedCornerShape(999.dp))
-                                .clearAndSetSemantics { contentDescription = "Close menu" },
+                                .weight(1f)
+                                .padding(start = 4.dp),
                         )
+                        // Ghost pill: 30dp visual inside a 48dp touch row.
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .playerFocusCue(RoundedCornerShape(999.dp))
+                                .clickable(onClick = onDismiss)
+                                .clearAndSetSemantics { contentDescription = "Close menu" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "Done",
+                                    color = KittyMono.Silver,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight(600),
+                                    fontFamily = KittySans,
+                                )
+                            }
+                        }
                     }
                 }
                 Column(
@@ -326,7 +344,7 @@ internal fun PlayerMenuRow(
     val compact = LocalMenuCompact.current
     val reduced = prefersReducedMotion()
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(9.dp)
     val scale by animateFloatAsState(
         targetValue = when {
             focused -> 1.02f
@@ -343,8 +361,8 @@ internal fun PlayerMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-            .height(if (compact) 48.dp else 56.dp)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .height(48.dp)
             .menuInitialFocus()
             .onFocusChanged { focused = it.hasFocus }
             .graphicsLayer {
@@ -352,21 +370,17 @@ internal fun PlayerMenuRow(
                 scaleY = scale
             }
             .clip(shape)
+            // v3 row: no box, the selected row is a 7% white wash, focus keeps
+            // a white outline for the remote.
             .background(
                 when {
                     focused -> Color.White.copy(alpha = 0.18f)
-                    selected -> Color.White.copy(alpha = 0.14f)
-                    else -> Color.White.copy(alpha = 0.05f)
+                    selected -> Color.White.copy(alpha = 0.07f)
+                    else -> Color.Transparent
                 },
-            )            .border(
-                0.5.dp,
-                Color.White.copy(
-                    alpha = when {
-                        focused || selected -> 0.34f
-                        else -> 0.10f
-                    },
-                ),
-                shape,
+            )
+            .then(
+                if (focused) Modifier.border(1.dp, Color.White, shape) else Modifier,
             )
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
@@ -375,18 +389,18 @@ internal fun PlayerMenuRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(modifier = Modifier.width(6.dp))
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             when {
                 icon != null -> Icon(
                     icon,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = if (selected) 1f else 0.92f),
-                    modifier = Modifier.size(if (compact) 20.dp else 22.dp),
+                    modifier = Modifier.size(if (compact) 16.dp else 18.dp),
                 )
                 glyph != null -> Text(
                     glyph,
                     color = Color.White,
-                    fontSize = if (compact) 16.sp else 18.sp,
+                    fontSize = if (compact) 14.sp else 16.sp,
                     fontFamily = KittySans,
                 )
             }
@@ -394,34 +408,41 @@ internal fun PlayerMenuRow(
         Text(
             label,
             color = Color.White,
-            fontSize = if (compact) 14.sp else 15.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight(700) else FontWeight(600),
             fontFamily = KittySans,
-            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 6.dp),
         )
         if (value.isNotEmpty()) {
+            // v3 value pill: 9.5sp Ash on a 1dp #292929 edge.
             Text(
                 value,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
-                fontSize = if (compact) 13.sp else 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) Color.White else KittyMono.Ash,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
                 fontFamily = KittySans,
-                modifier = Modifier.padding(end = 4.dp),
+                maxLines = 1,
+                modifier = Modifier
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
         if (showChevron) {
             Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                V3Icons.ChevronRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.42f),
-                modifier = Modifier.size(20.dp),
+                tint = Color(0xFF5E5E5E),
+                modifier = Modifier.padding(start = 4.dp).size(14.dp),
             )
         } else if (selected) {
             Icon(
                 Icons.Outlined.Check,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.padding(start = 4.dp).size(16.dp),
             )
         }
     }
@@ -495,8 +516,9 @@ internal fun PlayerDrawerTabs(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            // v3 chip strip: 2% white behind a 1dp #292929 edge, 11/600 labels.
+            .background(Color.White.copy(alpha = 0.02f))
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
             .padding(3.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
@@ -505,9 +527,9 @@ internal fun PlayerDrawerTabs(
             val shape = RoundedCornerShape(999.dp)
             Text(
                 label,
-                color = if (selected) Color.Black else Color.White.copy(alpha = 0.70f),
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) Color.Black else KittyMono.Silver,
+                fontSize = 11.sp,
+                fontWeight = FontWeight(600),
                 maxLines = 1,
                 modifier = Modifier
                     .clip(shape)
