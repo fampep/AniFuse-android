@@ -21,9 +21,23 @@ class NexusSigningInterceptor(
     private val lane: NexusVaultLane = NexusVaultLane.PHONE,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val state = NexusTokenVault.current(lane) ?: return chain.proceed(chain.request())
         val request = chain.request()
         val url = request.url
+        val state = NexusTokenVault.current(lane)
+        if (state == null) {
+            // Diagnostic for the "Nexus plays nothing" report: this is the exact
+            // point where a request that needs signing goes out unsigned, which
+            // 401s on every variant and segment while the pre-signed master
+            // still loads. Watch logcat for AniFuseNexus while playing a Nexus
+            // episode — if this fires, the vault is empty for this lane.
+            if (nexusNeedsSign(url)) {
+                android.util.Log.w(
+                    "AniFuseNexus",
+                    "unsigned $lane request: ${url.host}${url.encodedPath}",
+                )
+            }
+            return chain.proceed(request)
+        }
         if (!nexusNeedsSign(url)) return chain.proceed(request)
 
         val signedRequest = signRequest(request, state)
