@@ -29,6 +29,11 @@ class MangaReaderPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_FIT_WIDTH, true)
         set(value) = prefs.edit().putBoolean(KEY_FIT_WIDTH, value).apply()
 
+    /** One of [MODES]: auto, paged or vertical. */
+    var readingMode: String
+        get() = prefs.getString(KEY_MODE, MODE_AUTO) ?: MODE_AUTO
+        set(value) = prefs.edit().putString(KEY_MODE, value).apply()
+
     /** One of [BACKGROUNDS]. */
     var background: String
         get() = prefs.getString(KEY_BACKGROUND, BACKGROUND_BLACK) ?: BACKGROUND_BLACK
@@ -40,9 +45,15 @@ class MangaReaderPrefs(context: Context) {
         const val BACKGROUND_PAPER = "paper"
         val BACKGROUNDS = listOf(BACKGROUND_BLACK, BACKGROUND_WINE, BACKGROUND_PAPER)
 
+        const val MODE_AUTO = "auto"
+        const val MODE_PAGED = "paged"
+        const val MODE_VERTICAL = "vertical"
+        val MODES = listOf(MODE_AUTO, MODE_PAGED, MODE_VERTICAL)
+
         private const val PREFS = "anikitty_manga_reader"
         private const val KEY_RTL = "right_to_left"
         private const val KEY_FIT_WIDTH = "fit_width"
         private const val KEY_BACKGROUND = "background"
+        private const val KEY_MODE = "reading_mode"
     }
 }

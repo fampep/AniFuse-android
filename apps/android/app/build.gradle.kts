@@ -187,6 +187,7 @@ android {
             java.srcDir("../../../extensions/providers/mangadot")
             java.srcDir("../../../extensions/providers/comix")
             java.srcDir("../../../extensions/providers/mangafire")
+            java.srcDir("../../../extensions/providers/toonkotsu")
         }
     }
 }

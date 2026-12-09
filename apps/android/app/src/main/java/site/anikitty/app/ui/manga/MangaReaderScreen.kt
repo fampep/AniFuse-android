@@ -146,7 +146,12 @@ fun MangaReaderScreen(
             manga.origin.equals("CN", ignoreCase = true)
     }
     var stripOverride by remember(manga.id) { mutableStateOf<Boolean?>(null) }
-    val strip = stripOverride ?: autoStrip
+    var modeChoice by remember { mutableStateOf(prefs.readingMode) }
+    val strip = stripOverride ?: when (prefs.readingMode) {
+        MangaReaderPrefs.MODE_VERTICAL -> true
+        MangaReaderPrefs.MODE_PAGED -> false
+        else -> autoStrip
+    }
     var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
