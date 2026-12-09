@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Pause
@@ -32,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +59,9 @@ import site.anikitty.app.data.pair.postRemoteNow
 import site.anikitty.app.data.pair.postRemotePlay
 import site.anikitty.app.data.pair.remoteClock
 import site.anikitty.app.data.pair.thisDeviceName
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
 
 /**
  * Phone remote for an AniFuse TV on the same Wi-Fi. Finds the TV app, shows
@@ -118,7 +125,7 @@ fun PhoneTvRemote(onDismiss: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(KittyMono.Black),
     ) {
         Column(
             modifier = Modifier
@@ -127,17 +134,18 @@ fun PhoneTvRemote(onDismiss: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "TV remote",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                "TV REMOTE",
+                color = KittyMono.Silver,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight(700),
+                letterSpacing = 1.3.sp,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 note,
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = 14.sp,
+                color = KittyMono.Ash,
+                fontSize = 11.sp,
+                fontWeight = FontWeight(600),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -158,44 +166,68 @@ fun PhoneTvRemote(onDismiss: () -> Unit) {
             Text(
                 playing?.title ?: "Nothing playing",
                 color = Color.White,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 21.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight(800),
+                letterSpacing = (-0.55).sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (playing != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
                     "EP ${playing.episode} · ${remoteClock(playing.positionMs)} / ${remoteClock(playing.durationMs)}",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 14.sp,
+                    color = KittyMono.Silver,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight(600),
                 )
+                Spacer(Modifier.height(9.dp))
+                // The one accent on this screen: how far the TV has watched.
+                val fraction = if (playing.durationMs > 0L) {
+                    (playing.positionMs.toFloat() / playing.durationMs.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(KittyMono.Graphite),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fraction)
+                            .background(KittyGreen),
+                    )
+                }
             }
             Spacer(Modifier.weight(1f))
             RemoteKey(
                 label = if (playing?.playing == true) "Pause" else "Play",
-                icon = if (playing?.playing == true) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                icon = if (playing?.playing == true) V3Icons.Pause else V3Icons.Play,
                 filled = true,
                 onClick = { send("toggle") },
                 modifier = Modifier.fillMaxWidth(0.72f),
             )
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RemoteKey(label = "−10s", onClick = { send("seekBy", -10_000L) }, modifier = Modifier.weight(1f))
                 RemoteKey(label = "+10s", onClick = { send("seekBy", 10_000L) }, modifier = Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RemoteKey(
                     label = "Previous",
-                    icon = Icons.Outlined.SkipPrevious,
+                    icon = V3Icons.Back,
                     onClick = { send("previous") },
                     modifier = Modifier.weight(1f),
                 )
                 RemoteKey(
                     label = "Next",
-                    icon = Icons.Outlined.SkipNext,
+                    icon = V3Icons.ChevronRight,
                     onClick = { send("next") },
                     modifier = Modifier.weight(1f),
                 )
@@ -240,28 +272,31 @@ private fun RemoteKey(
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
-            .height(52.dp)
+            .height(48.dp)
             .spacePress(onClick)
-            .then(
-                if (filled) {
-                    Modifier.background(Color.White, shape)
-                } else {
-                    Modifier.border(1.dp, Color.White, shape)
-                },
-            )
+            .clip(shape)
+            // v3 pill: solid white for the one primary action, otherwise a 2%
+            // white wash on a 1dp #292929 edge.
+            .background(if (filled) Color.White else Color.White.copy(alpha = 0.02f))
+            .border(1.dp, if (filled) Color.White else KittyMono.Line, shape)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = if (filled) Color.Black else Color.White)
-            Spacer(Modifier.padding(4.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (filled) Color.Black else KittyMono.Silver,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(6.dp))
         }
         Text(
             label,
-            color = if (filled) Color.Black else Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            color = if (filled) Color.Black else KittyMono.Silver,
+            fontWeight = FontWeight(650),
+            fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
