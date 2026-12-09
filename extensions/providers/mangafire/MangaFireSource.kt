@@ -86,7 +86,7 @@ class MangaFireSource(
             urlMarker = "/api/v2/titles/$mangaId/chapters",
             origin = "$SITE/title/$mangaId",
         ) ?: error(BLOCKED)
-        JSONObject(body).firstArray().mapNotNull { row ->
+        JSONObject(body).firstArray().filterIsInstance<JSONObject>().mapNotNull { row ->
             val id = row.text("id") ?: row.text("hid") ?: return@mapNotNull null
             MangaChapter(
                 sourceId = ID,

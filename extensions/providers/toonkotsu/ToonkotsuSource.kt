@@ -186,7 +186,7 @@ class ToonkotsuSource(
         )
 
         /** `/read/{manga}~x~{key}~ch{num}` */
-        private val CHAPTER = Regex("""href="/read/([^"]+?~ch(\d+(?:\.\d+)?))"""")
+        private val CHAPTER = Regex("""href="/read/([^"]+?~ch(\d+(?:\.\d+)?))""")
 
         private fun defaultClient(): OkHttpClient = ProviderHttp.base.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
