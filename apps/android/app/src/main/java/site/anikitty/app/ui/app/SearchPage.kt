@@ -508,7 +508,8 @@ fun SearchFeed(
         SearchScope.CHARACTERS -> setOf(EntityKind.CHARACTERS)
         SearchScope.PEOPLE -> setOf(EntityKind.PEOPLE)
         SearchScope.STUDIOS -> setOf(EntityKind.STUDIOS)
-        SearchScope.ANIME -> emptySet()
+        // Manga answers from its own sources; AniList entities have no say.
+        SearchScope.ANIME, SearchScope.MANGA -> emptySet()
     }
     val entityLimit = if (searchScope == SearchScope.ALL) 4 else 25
     LaunchedEffect(q, searchScope, retryTick, online) {
