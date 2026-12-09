@@ -46,7 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         private val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE manga_progress ADD COLUMN readChapters TEXT")
+                db.execSQL("ALTER TABLE manga_progress ADD COLUMN readChapters TEXT NOT NULL DEFAULT ''")
             }
         }
 
