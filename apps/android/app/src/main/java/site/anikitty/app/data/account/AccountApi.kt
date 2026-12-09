@@ -509,6 +509,20 @@ class AccountApi(
         Unit
     }
 
+/**
+     * Manga reading progress. The server keeps whichever copy is newer, so an
+     * offline device can never roll a reader back to an older page.
+     */
+    suspend fun pushMangaProgress(token: String, rows: JSONArray) = withContext(Dispatchers.IO) {
+        postJson("/v1/manga/progress", JSONObject().put("progress", rows), token)
+        Unit
+    }
+
+    suspend fun pullMangaProgress(token: String, sinceMs: Long): JSONArray = withContext(Dispatchers.IO) {
+        val json = getJson("/v1/manga/progress?since=$sinceMs", token)
+        json.optJSONArray("progress") ?: JSONArray()
+    }
+
     suspend fun putVault(token: String, vaultJson: JSONObject) = withContext(Dispatchers.IO) {
         putJson("/v1/vault", vaultJson, token)
         Unit

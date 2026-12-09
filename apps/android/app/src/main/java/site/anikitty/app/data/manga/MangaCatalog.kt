@@ -31,9 +31,10 @@ class MangaCatalog(
     context: Context,
     database: site.anikitty.app.data.local.AppDatabase =
         site.anikitty.app.data.local.AppDatabase.create(context),
+    sync: MangaProgressSync? = null,
 ) {
     val store = MangaSourceStore(context)
-    val progress = MangaProgressStore(database.mangaProgressDao())
+    val progress = MangaProgressStore(database.mangaProgressDao()) { sync?.onProgressSaved() }
     val readerPrefs = MangaReaderPrefs(context)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -45,6 +46,8 @@ class MangaCatalog(
         scope.launch {
             store.adult.collect { adult -> bundled.forEach { it.includeAdult = adult } }
         }
+        // One pull at start; the reader pushes as pages are saved.
+        sync?.syncNow()
     }
 
     val entries: StateFlow<List<MangaEntry>> = combine(

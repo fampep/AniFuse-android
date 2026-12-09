@@ -52,7 +52,11 @@ data class MangaProgress(
  * newest first so the continue list and the manga library can both read the
  * same flow.
  */
-class MangaProgressStore(private val dao: MangaProgressDao) {
+class MangaProgressStore(
+    private val dao: MangaProgressDao,
+    /** Called after a save so a sync can mirror the row. */
+    private val onSaved: () -> Unit = {},
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _rows = MutableStateFlow<List<MangaProgress>>(emptyList())
@@ -85,6 +89,7 @@ class MangaProgressStore(private val dao: MangaProgressDao) {
             updatedAtEpochMs = System.currentTimeMillis(),
         )
         scope.launch { dao.upsert(entity) }
+        onSaved()
     }
 
     fun last(sourceId: String, mangaId: String): MangaProgress? =

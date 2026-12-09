@@ -32,6 +32,7 @@ import site.anikitty.app.data.server.DedicatedApiClient
 import site.anikitty.app.data.server.ServerConfig
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.data.manga.MangaCatalog
+import site.anikitty.app.data.manga.MangaProgressSync
 import site.anikitty.app.data.servers.SubtitleLibrary
 import site.anikitty.app.data.tenrai.TenraiHttp
 
@@ -158,7 +159,8 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         anifuseStore = AnifuseApiStore(this)
         anifuseApi = AnifuseApi(anifuseStore, java.io.File(filesDir, "anifuse-cache"))
         streamServers = ServerCatalog(this, anifuseStore, database)
-        manga = MangaCatalog(this, database)
+        val mangaSync = MangaProgressSync(this, accountApi, accountStore, database.mangaProgressDao())
+        manga = MangaCatalog(this, database, mangaSync)
         aniListSync = AniListSync(
             aniList,
             aniListAuth,
