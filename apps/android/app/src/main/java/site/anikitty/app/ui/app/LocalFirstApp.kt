@@ -156,6 +156,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsSearchSparkleFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsSearchSparkleOutline
+import site.anikitty.app.ui.icons.V3Icons
 import site.anikitty.app.ui.components.KittyBottomNav
 import site.anikitty.app.ui.components.LocalPosterFlight
 import site.anikitty.app.ui.components.LocalPosterMotion
@@ -1049,27 +1050,12 @@ fun LocalFirstApp(
 
     val tabs = remember {
         listOf(
-            KittyNavTab("home", "Home", FluentuiSystemIconsHomeOutline, FluentuiSystemIconsHomeFilled),
-            KittyNavTab(
-                "discover",
-                "Discover",
-                FluentuiSystemIconsMoviesAndTvOutline,
-                FluentuiSystemIconsMoviesAndTvFilled,
-            ),
-            KittyNavTab(
-                "search",
-                "Search",
-                FluentuiSystemIconsSearchSparkleOutline,
-                FluentuiSystemIconsSearchSparkleFilled,
-            ),
-            KittyNavTab(
-                "chat",
-                "Rooms",
-                Icons.Outlined.Forum,
-                Icons.Filled.Forum,
-            ),
-            KittyNavTab("library", "Library", FluentuiSystemIconsBookmarkOutline, FluentuiSystemIconsBookmarkFilled),
-            KittyNavTab("profile", "Profile", FluentuiSystemIconsPersonOutline, FluentuiSystemIconsPersonFilled),
+            KittyNavTab("home", "Home", V3Icons.Home, V3Icons.Home),
+            KittyNavTab("discover", "Discover", V3Icons.Compass, V3Icons.Compass),
+            KittyNavTab("search", "Search", V3Icons.Search, V3Icons.Search),
+            KittyNavTab("chat", "Chat", V3Icons.Chat, V3Icons.Chat),
+            KittyNavTab("library", "Library", V3Icons.Book, V3Icons.Book),
+            KittyNavTab("profile", "Profile", V3Icons.User, V3Icons.User),
         )
     }
 
@@ -2761,61 +2747,12 @@ private fun DockOverlay(
     onExpandCast: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val reduced = prefersReducedMotion()
-    val view = LocalView.current
     val castSnapshot = CastNowPlaying.snapshot
     val showCastBar = CastNowPlaying.miniBarVisible(playerOpen = false)
-    androidx.compose.runtime.LaunchedEffect(selectedId) { KittyDock.shown = true }
-    // One Tick per scroll-driven flip — tab reselect that forces shown=true
-    // without a flipEpoch bump stays quiet.
-    androidx.compose.runtime.LaunchedEffect(KittyDock.flipEpoch) {
-        if (KittyDock.flipEpoch > 0) {
-            KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-        }
-    }
-    val shift by animateDpAsState(
-        targetValue = if (KittyDock.shown) 0.dp else 112.dp,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(
-                dampingRatio = 0.74f,
-                stiffness = 380f,
-            )
-        },
-        label = "dock",
-    )
-    val veil by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (KittyDock.shown) 1f else 0f,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(
-                dampingRatio = 0.80f,
-                stiffness = 400f,
-            )
-        },
-        label = "dock-veil",
-    )
-    // Cast remote stays put when the dock hides on scroll — Netflix/YouTube pattern.
-    // The soft page scrim keeps fast-scrolling cards from showing through the
-    // glass dock and colliding with its labels.
+    // UI v3: the dock is glass that floats over the page and never hides on
+    // scroll — it only leaves in fullscreen playback. No plate behind it, so
+    // shelves scroll under the blur.
     Box(modifier = modifier.fillMaxWidth()) {
-        val palette = LocalKittyPalette.current
-        // Flat scrim, no gradient: a solid page-black plate with a hairline top edge
-        // keeps fast-scrolling cards from colliding with the dock labels.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(palette.page.copy(alpha = 0.94f)),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .align(Alignment.TopCenter)
-                .background(KittyMono.Hairline),
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2833,12 +2770,6 @@ private fun DockOverlay(
                 profileTabId = "profile",
                 profileImageUrl = profileImageUrl,
                 onSelect = onSelect,
-                modifier = Modifier.graphicsLayer {
-                    translationY = shift.toPx()
-                    alpha = 0.18f + 0.82f * veil
-                    scaleX = 0.94f + 0.06f * veil
-                    scaleY = 0.94f + 0.06f * veil
-                },
             )
         }
     }
