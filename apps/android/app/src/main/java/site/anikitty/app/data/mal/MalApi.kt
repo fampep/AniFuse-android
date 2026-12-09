@@ -86,6 +86,36 @@ internal class MalApi(
         return authed(okOn404 = true) { b -> b.url("$BASE/anime/$malId/my_list_status").delete() } != null
     }
 
+    /**
+     * MyAnimeList id for a manga title, or null. Only an exact title match is
+     * accepted, so a series is never pushed to the wrong entry.
+     */
+    suspend fun findManga(title: String): Int? {
+        val wanted = title.trim()
+        if (wanted.isEmpty()) return null
+        val query = java.net.URLEncoder.encode(wanted, Charsets.UTF_8.name())
+        val body = authed { b -> b.url("$BASE/manga?q=$query&limit=5&fields=id,title").get() } ?: return null
+        val root = runCatching { org.json.JSONObject(body) }.getOrNull() ?: return null
+        val rows = root.optJSONArray("data") ?: return null
+        for (index in 0 until rows.length()) {
+            val node = rows.optJSONObject(index)?.optJSONObject("node") ?: continue
+            val id = node.optInt("id", 0)
+            if (id > 0 && node.optString("title").trim().equals(wanted, ignoreCase = true)) return id
+        }
+        return null
+    }
+
+    /** PATCH a manga's my_list_status. Fields left null are not sent. */
+    suspend fun updateManga(malId: Int, status: String?, chapters: Int?): Boolean {
+        val fields = buildList {
+            status?.let { add("status" to it) }
+            chapters?.let { add("num_chapters_read" to it.coerceAtLeast(0).toString()) }
+        }
+        if (fields.isEmpty() || malId <= 0) return false
+        val body = MalOAuthCore.form(*fields.toTypedArray()).toRequestBody(FORM)
+        return authed { b -> b.url("$BASE/manga/$malId/my_list_status").patch(body) } != null
+    }
+
     /** Body text on success, null on a 404 that the caller accepts; throws otherwise. */
     private suspend fun authed(okOn404: Boolean = false, build: (Request.Builder) -> Request.Builder): String? {
         var token = gate.access() ?: throw MalSignedOutException()

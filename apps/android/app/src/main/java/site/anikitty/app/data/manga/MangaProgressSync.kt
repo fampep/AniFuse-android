@@ -18,6 +18,7 @@ import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.local.MangaProgressDao
 import site.anikitty.app.data.local.MangaProgressEntity
+import site.anikitty.app.data.mal.MalAccount
 import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
@@ -55,10 +56,15 @@ class MangaProgressSync(
     }
 
     private suspend fun push() {
-        val token = account.sessionToken ?: return
         val since = prefs.getLong(KEY_LAST_PUSH, 0L)
         val rows = dao.getAll().filter { it.updatedAtEpochMs > since }
         if (rows.isEmpty()) return
+        // MyAnimeList gets the same rows. A failure there never blocks the
+        // account push, and the reader never sees it.
+        runCatchingCancellable {
+            rows.forEach { row -> MalAccount.pushMangaProgress(row.key, row.title, row.chapterNumber) }
+        }
+        val token = account.sessionToken ?: return
         val payload = JSONArray()
         rows.forEach { payload.put(it.toJson()) }
         runCatchingCancellable { api.pushMangaProgress(token, payload) }

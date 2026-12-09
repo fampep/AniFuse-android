@@ -386,6 +386,30 @@ internal object MalAccount {
 
     suspend fun pushDelete(anilistId: Int, malId: Int? = null): Boolean = enqueue(anilistId, MalEdit(delete = true), malId)
 
+    /**
+     * Mirrors one manga row to MyAnimeList. The series is looked up by title
+     * once and the id remembered, so a later save is a single call. Nothing is
+     * pushed unless the title matches exactly, so a series never lands on the
+     * wrong entry.
+     */
+    suspend fun pushMangaProgress(key: String, title: String, chapter: Double): Boolean {
+        val a = api ?: return false
+        val ctx = appContext ?: return false
+        if (!isConfigured() || store?.tokens() == null) return false
+        if (key.isBlank() || title.isBlank()) return false
+        val prefs = ctx.getSharedPreferences("anikitty_mal_manga", Context.MODE_PRIVATE)
+        val known = prefs.getInt(key, 0)
+        val malId = if (known > 0) {
+            known
+        } else {
+            val found = runCatchingCancellable { a.findManga(title) }.getOrNull() ?: return false
+            prefs.edit().putInt(key, found).apply()
+            found
+        }
+        return runCatchingCancellable { a.updateManga(malId, "reading", chapter.toInt()) }
+            .getOrDefault(false)
+    }
+
     /** Titles that still have an unsent local change (pull must not overwrite them). */
     private fun pendingMalIds(): Set<Int> = queue.items.keys
 
