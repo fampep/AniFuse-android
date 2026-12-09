@@ -348,8 +348,9 @@ internal fun AniFusePlayerChrome(
             )
         }
 
-        // Centre transport (v3 spec): a 60dp play disc on the left third, about
-        // 10% in from the left edge and 56% down. -10 / +10 stay beside it.
+        // Centre transport (v3 spec): a single 60dp play disc on the left third,
+        // about 10% in from the left edge and 56% down. -10 / +10 live in the
+        // bottom controls row, so they are not repeated here.
         AnimatedVisibility(
             visible = showCenterTransport && !scrubbing,
             enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
@@ -358,24 +359,7 @@ internal fun AniFusePlayerChrome(
                 .align(Alignment.TopStart)
                 .offset(x = maxWidth * 0.10f, y = maxHeight * 0.56f - 30.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PlayerDiscButton(playing = playing, onClick = onPlayPause)
-                FlatCenterIcon(
-                    icon = seekBackIcon(seekStepSeconds),
-                    description = "Back ${seekStepSeconds}s",
-                    onClick = onSeekBack,
-                    iconSize = 22.dp,
-                )
-                FlatCenterIcon(
-                    icon = seekForwardIcon(seekStepSeconds),
-                    description = "Forward ${seekStepSeconds}s",
-                    onClick = onSeekForward,
-                    iconSize = 22.dp,
-                )
-            }
+            PlayerDiscButton(playing = playing, onClick = onPlayPause)
         }
 
         // Bottom block (v3 spec): 14dp sides, 14dp from the bottom. Time line
@@ -1025,17 +1009,29 @@ private fun PlayerOverflowButton(
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            shape = RoundedCornerShape(6.dp),
+            // UI v3 surface: 12dp card on a #292929 edge, 12.5/650 labels.
+            shape = RoundedCornerShape(12.dp),
             containerColor = Color(0xFF101010),
             border = BorderStroke(1.dp, Color(0xFF292929)),
         ) {
             items.forEach { item ->
                 DropdownMenuItem(
                     text = {
-                        Text(item.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            item.label,
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight(650),
+                            fontFamily = KittySans,
+                        )
                     },
                     leadingIcon = {
-                        Icon(overflowIcon(item), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(
+                            overflowIcon(item),
+                            contentDescription = null,
+                            tint = Color(0xFFE8E8E8),
+                            modifier = Modifier.size(18.dp),
+                        )
                     },
                     onClick = {
                         open = false
