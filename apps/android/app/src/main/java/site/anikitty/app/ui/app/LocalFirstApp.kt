@@ -241,6 +241,7 @@ import site.anikitty.app.ui.manga.MangaBrowsePage
 import site.anikitty.app.ui.manga.MangaDetailPage
 import site.anikitty.app.ui.manga.MangaReaderScreen
 import site.anikitty.app.ui.manga.MangaSourcesPage
+import site.anikitty.app.ui.manga.HomeMangaShelf
 
 private fun screenDepth(screen: Screen): Int = when (screen) {
     Screen.Tabs -> 0
@@ -1693,6 +1694,9 @@ fun LocalFirstApp(
                         }
                     },
                     onOpenBuilds = { screen = Screen.Changelog },
+                    manga = manga,
+                    onOpenManga = { summary -> screen = Screen.MangaDetail(summary) },
+                    onOpenMangaBrowse = { screen = Screen.Manga },
                 )
                 "discover" -> DiscoverFeed(
                     aniList = aniList,
@@ -2925,6 +2929,9 @@ private fun HomeFeed(
     onOpenContinueTitle: (WatchHistoryEntity) -> Unit,
     onFinishedEpisode: suspend (AnimeSummary, Int) -> Unit = { _, _ -> },
     onOpenBuilds: () -> Unit = {},
+    manga: MangaCatalog,
+    onOpenManga: (MangaSummary) -> Unit = {},
+    onOpenMangaBrowse: () -> Unit = {},
     profileAvatarUrl: String? = null,
     viewerName: String? = null,
 ) {
@@ -3563,6 +3570,13 @@ private fun HomeFeed(
                                         )
                                     }
                                 }
+                            }
+                            "manga" -> item(key = "manga", contentType = "manga") {
+                                HomeMangaShelf(
+                                    catalog = manga,
+                                    onOpen = onOpenManga,
+                                    onSeeAll = onOpenMangaBrowse,
+                                )
                             }
                             "airing" -> {
                                 // Home v2: a dense list with real air times breaks up the poster strips.

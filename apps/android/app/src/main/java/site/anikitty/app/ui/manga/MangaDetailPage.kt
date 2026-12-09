@@ -3,53 +3,109 @@
 
 package site.anikitty.app.ui.manga
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaDetail
 import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.data.net.runCatchingCancellable
-import site.anikitty.app.ui.app.SpacePageHeader
+import site.anikitty.app.ui.app.InfoChipFlow
+import site.anikitty.app.ui.app.InfoFactGrid
+import site.anikitty.app.ui.app.InfoPill
+import site.anikitty.app.ui.app.InfoSectionHead
+import site.anikitty.app.ui.app.InfoStatCallouts
+import site.anikitty.app.ui.app.InfoStoryline
+import site.anikitty.app.ui.app.InfoWatchButton
+import site.anikitty.app.ui.app.SpineFact
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyGreenSoft
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.prefersReducedMotion
+
+private enum class MangaTab(val label: String) { Chapters("Chapters"), Info("Info") }
+
+private val MangaCardShape = RoundedCornerShape(KittyRadius.sm)
+private val MangaPillShape = RoundedCornerShape(KittyRadius.pill)
 
 /**
- * One manga: cover, synopsis and the chapter list.
+ * One manga, laid out the way the anime title page is: banner fading into the
+ * page, an overlapping poster, title and stat pills, one primary action, the
+ * hairline action row, then a tab dock.
  *
- * Chapters are grouped by language because a series usually ships the same
- * numbers in several languages, and reading chapter 12 in English after 11 in
- * Spanish is not what anyone wants.
+ * The shared title-page pieces (watch button, storyline, chip flow, fact grid,
+ * stat callouts) are reused rather than re-drawn, so the two title pages stay
+ * the same page with different content.
  */
 @Composable
 fun MangaDetailPage(
@@ -59,9 +115,14 @@ fun MangaDetailPage(
     onOpenChapter: (MangaChapter, List<MangaChapter>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalKittyPalette.current
+    val context = LocalContext.current
+
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var chapters by remember { mutableStateOf<List<MangaChapter>>(emptyList()) }
     var language by remember { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable(manga.id) { mutableStateOf(MangaTab.Chapters) }
+    var descending by rememberSaveable(manga.id) { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -84,8 +145,11 @@ fun MangaDetailPage(
     }
 
     val languages = remember(chapters) { chapters.map { it.language }.distinct().sorted() }
-    val visible = remember(chapters, language) {
-        chapters.filter { language == null || it.language == language }.sortedBy { it.number }
+    val visible = remember(chapters, language, descending) {
+        chapters
+            .filter { language == null || it.language == language }
+            .sortedBy { it.number }
+            .let { rows -> if (descending) rows.reversed() else rows }
     }
     val summary = detail?.summary ?: manga
 
@@ -97,165 +161,157 @@ fun MangaDetailPage(
     val resumeChapter = remember(progress, visible) {
         progress?.let { saved -> visible.firstOrNull { it.id == saved.chapterId } }
     }
+    val firstChapter = visible.firstOrNull()
+    val target = resumeChapter ?: firstChapter
 
-    Column(modifier = modifier.fillMaxSize()) {
-        SpacePageHeader(
-            title = summary.title,
-            subtitle = summary.altTitle ?: summary.status ?: "Manga",
-            onBack = onBack,
-            eyebrow = "MANGA",
-        )
-
+    Box(modifier = modifier.fillMaxSize().background(palette.page)) {
         when {
-            loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                CircularProgressIndicator(color = KittyMono.White)
-            }
+            loading -> CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.Center),
+                color = KittyMono.White,
+            )
             error != null -> MangaEmpty(text = error.orEmpty(), modifier = Modifier.fillMaxSize())
             else -> LazyColumn(
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(bottom = 120.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "hero") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        KittyImage(
-                            url = summary.coverUrl,
-                            contentDescription = summary.title,
-                            widthPx = 360,
-                            heightPx = 540,
-                            modifier = Modifier
-                                .width(120.dp)
-                                .height(180.dp)
-                                .clip(RoundedCornerShape(KittyRadius.xs)),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = mangaMetaLine(summary),
-                                style = KittyType.meta,
-                                color = KittyMono.Silver,
-                            )
-                            if (summary.genres.isNotEmpty()) {
-                                Text(
-                                    text = summary.genres.joinToString(" · "),
-                                    style = KittyType.caption,
-                                    color = KittyMono.Ash,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            val first = visible.firstOrNull()
-                            val resume = resumeChapter
-                            if (resume != null) {
-                                Text(
-                                    text = "Continue ${chapterLabel(resume)}",
-                                    style = KittyType.button,
-                                    color = KittyMono.Black,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(KittyMono.White)
-                                        .spacePress { onOpenChapter(resume, visible) }
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                )
-                            }
-                            if (first != null && first.id != resume?.id) {
-                                Text(
-                                    text = "Read ${chapterLabel(first)}",
-                                    style = KittyType.button,
-                                    color = KittyMono.White,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .border(
-                                            1.dp,
-                                            KittyMono.Line,
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                        .spacePress { onOpenChapter(first, visible) }
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                )
-                            }
-                        }
-                    }
+                    MangaHero(
+                        summary = summary,
+                        bannerUrl = detail?.bannerUrl,
+                        pills = mangaPills(summary, detail),
+                        onBack = onBack,
+                    )
                 }
 
-                val description = detail?.description?.takeIf { it.isNotBlank() }
-                if (description != null) {
-                    item(key = "description") {
-                        Text(
-                            text = description,
-                            style = KittyType.bodySmall,
-                            color = KittyMono.Silver,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-
-                if (languages.size > 1) {
-                    item(key = "languages") {
-                        Row(
+                if (target != null) {
+                    item(key = "read") {
+                        InfoWatchButton(
+                            label = if (resumeChapter != null) "Continue" else "Read",
+                            subline = when {
+                                resumeChapter != null && progress != null && progress.pageCount > 0 ->
+                                    "${chapterLabel(resumeChapter)} · page ${progress.page + 1} of ${progress.pageCount}"
+                                else -> chapterLabel(target)
+                            },
+                            fraction = progress
+                                ?.takeIf { it.chapterId == target.id && it.pageCount > 0 }
+                                ?.let { (it.page + 1f) / it.pageCount }
+                                ?: 0f,
+                            busy = false,
+                            busyLabel = null,
+                            onClick = { onOpenChapter(target, visible) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            languages.forEach { code ->
-                                val selected = code == language
-                                Text(
-                                    text = code.uppercase(),
-                                    style = KittyType.chip,
-                                    color = if (selected) KittyMono.Black else KittyMono.Silver,
+                                .padding(horizontal = 18.dp)
+                                .padding(top = 14.dp),
+                        )
+                    }
+                }
+
+                item(key = "actions") {
+                    MangaActionRow(
+                        onShare = {
+                            val url = summary.webUrl ?: return@MangaActionRow
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, url)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
+                        },
+                        onSite = {
+                            val url = summary.webUrl ?: return@MangaActionRow
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        },
+                        siteEnabled = !summary.webUrl.isNullOrBlank(),
+                    )
+                }
+
+                item(key = "tabs") {
+                    MangaTabDock(
+                        selected = tab,
+                        onSelect = { tab = it },
+                        modifier = Modifier.padding(top = KittySpace.md),
+                    )
+                }
+
+                if (tab == MangaTab.Chapters) {
+                    item(key = "chapters-head") {
+                        Column {
+                            InfoSectionHead(
+                                title = chapterCountLabel(visible.size, chapters.size),
+                                action = if (descending) "Oldest first" else "Newest first",
+                                onAction = { descending = !descending },
+                            )
+                            if (languages.size > 1) {
+                                Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (selected) KittyMono.White else KittyMono.Coal)
-                                        .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
-                                        .spacePress { language = code }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
+                                        .fillMaxWidth()
+                                        .padding(horizontal = KittySpace.md)
+                                        .padding(bottom = KittySpace.sm),
+                                    horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                                ) {
+                                    languages.forEach { code ->
+                                        val selected = code == language
+                                        Text(
+                                            text = code.uppercase(),
+                                            style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (selected) Color.Black else KittyMono.Silver,
+                                            modifier = Modifier
+                                                .clip(MangaPillShape)
+                                                .background(if (selected) KittyMono.White else KittyMono.Coal)
+                                                .border(1.dp, KittyMono.Line, MangaPillShape)
+                                                .spacePress { language = code }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
 
-                if (visible.isEmpty()) {
-                    item(key = "no-chapters") {
-                        MangaEmpty(
-                            text = "No chapters in this language.",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-
-                items(items = visible, key = { "${it.readerSource}:${it.id}" }) { chapter ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .spacePress { onOpenChapter(chapter, visible) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = chapterLabel(chapter),
-                            style = KittyType.body,
-                            color = KittyMono.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val meta = chapterMeta(chapter)
-                        if (meta.isNotBlank()) {
-                            Text(
-                                text = meta,
-                                style = KittyType.caption,
-                                color = KittyMono.Ash,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    if (visible.isEmpty()) {
+                        item(key = "no-chapters") {
+                            MangaEmpty(
+                                text = "No chapters in this language.",
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
+                    }
+
+                    items(items = visible, key = { "${it.readerSource}:${it.id}" }) { chapter ->
+                        MangaChapterRow(
+                            chapter = chapter,
+                            reading = chapter.id == progress?.chapterId,
+                            onOpen = { onOpenChapter(chapter, visible) },
+                        )
+                    }
+                } else {
+                    val description = detail?.description?.takeIf { it.isNotBlank() }
+                    if (description != null) {
+                        item(key = "storyline") {
+                            InfoStoryline(text = description, maxLines = 6, onReadMore = null)
+                        }
+                    }
+                    if (summary.genres.isNotEmpty()) {
+                        item(key = "genres") {
+                            InfoChipFlow(title = "Genres", labels = summary.genres, onClick = null)
+                        }
+                    }
+                    val tags = detail?.tags.orEmpty()
+                    if (tags.isNotEmpty()) {
+                        item(key = "tags") {
+                            InfoChipFlow(title = "Tags", labels = tags, onClick = null)
+                        }
+                    }
+                    val stats = mangaStats(summary, detail)
+                    if (stats.isNotEmpty()) {
+                        item(key = "stats") { InfoStatCallouts(stats = stats) }
+                    }
+                    val facts = mangaFacts(summary, detail)
+                    if (facts.isNotEmpty()) {
+                        item(key = "facts") { InfoFactGrid(title = "Details", facts = facts) }
                     }
                 }
             }
@@ -263,14 +319,415 @@ fun MangaDetailPage(
     }
 }
 
-private fun mangaMetaLine(summary: MangaSummary): String {
-    val parts = listOfNotNull(
-        summary.status?.takeIf { it.isNotBlank() },
-        summary.year?.toString(),
-        summary.origin?.takeIf { it.isNotBlank() },
-        summary.chapterCount?.takeIf { it > 0 }?.let { "$it chapters" },
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MangaHero(
+    summary: MangaSummary,
+    bannerUrl: String?,
+    pills: List<InfoPill>,
+    onBack: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val bannerHeight = 280.dp
+    val overlap = 76.dp
+    Box(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(bannerHeight),
+        ) {
+            KittyImage(
+                url = bannerUrl ?: summary.coverUrl,
+                contentDescription = null,
+                widthPx = 900,
+                heightPx = 520,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // The one gradient the rules allow: the banner fading into the page.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.30f),
+                            0.30f to Color.Transparent,
+                            0.62f to palette.page.copy(alpha = 0.42f),
+                            1f to palette.page,
+                        ),
+                    ),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 14.dp)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .spacePress(onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            if (!summary.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = summary.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.08f)),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = summary.title,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .padding(top = bannerHeight - overlap)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.md),
+        ) {
+            KittyImage(
+                url = summary.coverUrl,
+                contentDescription = "${summary.title} cover",
+                widthPx = 360,
+                heightPx = 520,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(112.dp)
+                    .height(164.dp)
+                    .clip(MangaCardShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.72f), MangaCardShape),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(bottom = KittySpace.xs),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = summary.title,
+                    style = KittyType.heading.copy(
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight(800),
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    color = palette.text,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = summary.altTitle?.takeIf { it.isNotBlank() }
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = KittyType.meta.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = KittyMono.Silver,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (pills.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.padding(top = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        pills.forEach { MangaStatPill(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MangaStatPill(pill: InfoPill) {
+    val palette = LocalKittyPalette.current
+    val score = pill.kind == InfoPill.Kind.Score
+    Row(
+        modifier = Modifier
+            .clip(MangaPillShape)
+            .background(if (score) KittyGreenSoft else KittyMono.Coal)
+            .border(
+                1.dp,
+                if (score) KittyGreen.copy(alpha = 0.45f) else KittyMono.Line,
+                MangaPillShape,
+            )
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        when (pill.kind) {
+            InfoPill.Kind.Score -> Icon(
+                Icons.Rounded.Star,
+                contentDescription = "Score",
+                tint = KittyGreen,
+                modifier = Modifier.size(13.dp),
+            )
+            InfoPill.Kind.Airing, InfoPill.Kind.Ended -> Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (pill.kind == InfoPill.Kind.Airing) KittyGreen else KittyMono.Ash),
+            )
+            InfoPill.Kind.Plain -> Unit
+        }
+        Text(pill.text, style = KittyType.chip, color = palette.text, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MangaActionRow(
+    onShare: () -> Unit,
+    onSite: () -> Unit,
+    siteEnabled: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MangaActionPill(label = "Share", icon = Icons.Outlined.Share, onClick = onShare)
+        if (siteEnabled) {
+            MangaActionPill(label = "Site", icon = Icons.Outlined.OpenInNew, onClick = onSite)
+        }
+    }
+}
+
+/** One action pill: 32dp high, button radius, 1dp #292929 edge, 12sp Silver label. */
+@Composable
+private fun MangaActionPill(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(KittyRadius.button)
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .spacePress(onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.03f))
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = KittyMono.Silver,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                label,
+                color = KittyMono.Silver,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MangaTabDock(
+    selected: MangaTab,
+    onSelect: (MangaTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reduced = prefersReducedMotion()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
+            .clip(MangaCardShape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, MangaCardShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        MangaTab.entries.forEach { entry ->
+            val active = entry == selected
+            val fill by animateColorAsState(
+                targetValue = if (active) Color.White else Color.Transparent,
+                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                label = "mangaTabFill",
+            )
+            val ink by animateColorAsState(
+                targetValue = if (active) Color.Black else KittyMono.Silver,
+                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                label = "mangaTabInk",
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .clip(MangaPillShape)
+                    .background(fill)
+                    .spacePress { onSelect(entry) }
+                    .semantics {
+                        role = Role.Tab
+                        selected = active
+                        contentDescription = entry.label
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = entry.icon(),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    entry.label,
+                    style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold),
+                    color = ink,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+private fun MangaTab.icon(): ImageVector = when (this) {
+    MangaTab.Chapters -> Icons.Rounded.MenuBook
+    MangaTab.Info -> Icons.Outlined.Info
+}
+
+@Composable
+private fun MangaChapterRow(
+    chapter: MangaChapter,
+    reading: Boolean,
+    onOpen: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .spacePress(onOpen)
+            .padding(horizontal = KittySpace.md, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = chapterLabel(chapter),
+                style = KittyType.body.copy(fontWeight = FontWeight.SemiBold),
+                color = if (reading) KittyGreen else palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (reading) {
+                Text(
+                    text = "Reading",
+                    style = KittyType.chip,
+                    color = KittyGreen,
+                    modifier = Modifier
+                        .clip(MangaPillShape)
+                        .border(1.dp, KittyGreen.copy(alpha = 0.45f), MangaPillShape)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+        val meta = chapterMeta(chapter)
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                style = KittyType.caption,
+                color = palette.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun mangaPills(summary: MangaSummary, detail: MangaDetail?): List<InfoPill> {
+    val rating = detail?.rating?.takeIf { it > 0.0 }
+    val status = summary.status?.takeIf { it.isNotBlank() }
+    val ongoing = status?.equals("ongoing", ignoreCase = true) == true
+    return listOfNotNull(
+        rating?.let { InfoPill(String.format(java.util.Locale.US, "%.1f", it), InfoPill.Kind.Score) },
+        status?.let { InfoPill(it, if (ongoing) InfoPill.Kind.Airing else InfoPill.Kind.Ended) },
+        summary.year?.let { InfoPill(it.toString()) },
+        summary.origin?.takeIf { it.isNotBlank() }?.let { InfoPill(originLabel(it)) },
+        summary.chapterCount?.takeIf { it > 0 }?.let { InfoPill("$it chapters") },
     )
-    return parts.joinToString(" · ").ifBlank { "Manga" }
+}
+
+private fun mangaStats(summary: MangaSummary, detail: MangaDetail?): List<SpineFact> = listOfNotNull(
+    summary.chapterCount?.takeIf { it > 0 }?.let { SpineFact("Chapters", it.toString()) },
+    detail?.viewCount?.takeIf { it > 0 }?.let { SpineFact("Views", infoCount(it.toInt())) },
+    detail?.rating?.takeIf { it > 0.0 }?.let {
+        SpineFact("Rating", String.format(java.util.Locale.US, "%.1f", it))
+    },
+)
+
+private fun mangaFacts(summary: MangaSummary, detail: MangaDetail?): List<SpineFact> = listOfNotNull(
+    detail?.authors?.takeIf { it.isNotEmpty() }?.let { SpineFact("Author", it.joinToString(", ")) },
+    detail?.artists?.takeIf { it.isNotEmpty() }?.let { SpineFact("Artist", it.joinToString(", ")) },
+    summary.status?.takeIf { it.isNotBlank() }?.let { SpineFact("Status", it) },
+    summary.year?.let { SpineFact("Year", it.toString()) },
+    summary.origin?.takeIf { it.isNotBlank() }?.let { SpineFact("Origin", originLabel(it)) },
+    detail?.languages?.takeIf { it.isNotEmpty() }?.let {
+        SpineFact("Languages", it.joinToString(", ") { code -> code.uppercase() })
+    },
+)
+
+private fun chapterCountLabel(shown: Int, total: Int): String = when {
+    shown <= 0 -> "Chapters"
+    shown == total -> if (total == 1) "1 chapter" else "$total chapters"
+    else -> "$shown of $total chapters"
+}
+
+private fun originLabel(code: String): String = when (code.uppercase()) {
+    "JP" -> "Manga"
+    "KR" -> "Manhwa"
+    "CN" -> "Manhua"
+    "EN" -> "Comic"
+    else -> code
+}
+
+/** 1 234 — the same shape the title page uses for counts. */
+private fun infoCount(value: Int): String {
+    if (value < 1000) return value.toString()
+    return value.toString().reversed().chunked(3).joinToString(" ").reversed()
 }
 
 private fun chapterMeta(chapter: MangaChapter): String {

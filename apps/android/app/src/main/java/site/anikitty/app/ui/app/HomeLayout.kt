@@ -61,6 +61,7 @@ object HomeCatalog {
         HomeSection("featured", "Featured"),
         HomeSection("continue", "Continue watching"),
         HomeSection("fresh", "Latest Episodes"),
+        HomeSection("manga", "Manga"),
         HomeSection("airing", "Top Airing"),
         HomeSection("trending", "Trending Now"),
         HomeSection("popular", "Popular Anime"),
