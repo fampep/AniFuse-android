@@ -1,24 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AniFuse A — fused crossbar. Adaptive-safe. -->
+<!--
+  UI v3 icon: the white A. The glyph spans 43dp of the 108dp canvas, so its
+  corners sit inside the 66dp adaptive safe zone and survive every launcher
+  mask (circle, squircle, teardrop).
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#12FFFFFF"
-        android:pathData="M54,54m-36,0a36,36 0,1 1,72 0a36,36 0,1 1,-72 0" />
-    <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M54,22 L80,86 L66,86 L60.6,68.6 L47.4,68.6 L42,86 L28,86 Z M54,38.5 L48.2,56.2 L59.8,56.2 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M40.2,57.2 L51.4,57.2 L49.8,64.2 L41.8,64.2 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M56.6,57.2 L67.8,57.2 L66.2,64.2 L58.2,64.2 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,54.4 L57.6,60.7 L54,67 L50.4,60.7 Z" />
+        android:pathData="M49.78,32.41 H58.22 L75.59,75.59 H66.31 L62.94,67.23 H45.06 L41.69,75.59 H32.41 Z M54,45 L60.54,61.32 H47.46 Z" />
 </vector>
