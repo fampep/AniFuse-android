@@ -856,6 +856,7 @@ internal fun SettingsFeed(
     onOpenReminders: (() -> Unit)? = null,
     onOpenManga: (() -> Unit)? = null,
     onOpenMangaSources: (() -> Unit)? = null,
+    onOpenMangaLibrary: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
@@ -1500,6 +1501,7 @@ internal fun SettingsFeed(
                             onOpenReminders = if (splitProfile) onOpenReminders else null,
                             onOpenManga = onOpenManga,
                             onOpenMangaSources = onOpenMangaSources,
+                            onOpenMangaLibrary = onOpenMangaLibrary,
                             newsUnread = newsUnread,
                         )
                     }
@@ -2114,6 +2116,7 @@ private fun SettingsHubBody(
     /** Manga has its own catalogue and its own sources page. */
     onOpenManga: (() -> Unit)? = null,
     onOpenMangaSources: (() -> Unit)? = null,
+    onOpenMangaLibrary: (() -> Unit)? = null,
     newsUnread: Int = 0,
 ) {
     val palette = LocalKittyPalette.current
@@ -2365,6 +2368,17 @@ private fun SettingsHubBody(
                     icon = Icons.Outlined.MenuBook,
                     title = "Manga",
                     detail = "Read manga, manhwa and manhua",
+                    action = open,
+                ),
+            )
+        }
+        onOpenMangaLibrary?.let { open ->
+            add(
+                HubEntry(
+                    group = "Manga",
+                    icon = Icons.Outlined.MenuBook,
+                    title = "Manga library",
+                    detail = "Series you are reading, newest first",
                     action = open,
                 ),
             )

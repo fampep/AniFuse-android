@@ -1792,6 +1792,7 @@ fun LocalFirstApp(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
                     onOpenMangaLibrary = { screen = Screen.MangaLibrary },
+                    manga = manga,
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
                     onOpenChat = { tab = "chat" },
                     onOpenReminders = { screen = Screen.Reminders },
@@ -1864,6 +1865,7 @@ fun LocalFirstApp(
                     onOpenProviders = { screen = Screen.Providers },
                     onOpenManga = { screen = Screen.Manga },
                     onOpenMangaSources = { screen = Screen.MangaSources },
+                    onOpenMangaLibrary = { screen = Screen.MangaLibrary },
                     openAccountTick = openAccountTick,
                     onOpenLibrary = { filter ->
                         libraryFilter = filter

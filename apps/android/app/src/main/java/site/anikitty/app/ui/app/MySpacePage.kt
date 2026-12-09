@@ -141,6 +141,7 @@ import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
 import site.anikitty.app.data.anilist.pendingFavouriteLocalSummaries
 import site.anikitty.app.data.local.ContinueHidden
 import site.anikitty.app.data.local.WatchHistoryDao
+import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.continueQueue
 import site.anikitty.app.data.local.markEpisode
@@ -176,6 +177,7 @@ fun MySpaceFeed(
     onOpenAccount: () -> Unit,
     onOpenStats: () -> Unit = {},
     onOpenMangaLibrary: () -> Unit = {},
+    manga: MangaCatalog,
     onOpenHistory: () -> Unit = {},
     onOpenChat: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
@@ -611,6 +613,39 @@ fun MySpaceFeed(
             contentPadding = PaddingValues(bottom = if (selecting) 176.dp else 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item(key = "manga-library") {
+                val mangaRows by manga.progress.rows.collectAsState()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KittyMono.Coal)
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(12.dp))
+                        .spacePress(onOpenMangaLibrary)
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Manga & manhwa", style = KittyType.button, color = LocalKittyPalette.current.text)
+                        Text(
+                            text = if (mangaRows.isEmpty()) {
+                                "Nothing in progress yet"
+                            } else {
+                                "${mangaRows.size} in progress"
+                            },
+                            style = KittyType.meta,
+                            color = LocalKittyPalette.current.muted,
+                        )
+                    }
+                    Icon(
+                        V3Icons.ChevronRight,
+                        contentDescription = null,
+                        tint = LocalKittyPalette.current.muted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
             item {
                 // UI v3: title + count line with the sort/grid tools on the right,
                 // then the weekly goal card 2dp under it.
