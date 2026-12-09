@@ -95,7 +95,7 @@ private enum class ReaderSheet { Chapters, Settings, Help }
 private const val PRELOAD_AHEAD = 3
 
 private const val PAGE_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36  +
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 /**
