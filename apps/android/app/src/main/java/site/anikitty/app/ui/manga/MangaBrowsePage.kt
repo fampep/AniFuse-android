@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,13 +80,14 @@ fun MangaBrowsePage(
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var retryTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     val source: MangaSource? = remember(sources, selectedId) {
         sources.firstOrNull { it.info.id == selectedId } ?: sources.firstOrNull()
     }
 
-    LaunchedEffect(source?.info?.id, query) {
+    LaunchedEffect(source?.info?.id, query, retryTick) {
         val active = source ?: return@LaunchedEffect
         // Typing should not fire a request per keystroke.
         if (query.isNotBlank()) delay(350)
@@ -170,7 +173,24 @@ fun MangaBrowsePage(
             loading && results.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 CircularProgressIndicator(color = KittyMono.White)
             }
-            error != null -> MangaEmpty(text = error.orEmpty(), modifier = Modifier.fillMaxSize())
+error != null -> Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = error.orEmpty(), style = KittyType.body, color = KittyMono.Silver)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Try again",
+                    style = KittyType.button,
+                    color = KittyMono.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(KittyMono.White)
+                        .spacePress { retryTick++ }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
             results.isEmpty() -> MangaEmpty(
                 text = if (query.isBlank()) "Nothing to show yet." else "No results for “$query”.",
                 modifier = Modifier.fillMaxSize(),

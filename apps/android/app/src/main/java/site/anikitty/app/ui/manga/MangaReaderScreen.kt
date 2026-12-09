@@ -73,7 +73,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.graphics.painter.ColorPainter
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaPage
@@ -87,6 +90,9 @@ import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
 
 private enum class ReaderSheet { Chapters, Settings, Help }
+
+/** Pages fetched ahead of the one on screen. */
+private const val PRELOAD_AHEAD = 3
 
 /**
  * Horizontal page reader.
@@ -206,6 +212,16 @@ fun MangaReaderScreen(
         pan = Offset.Zero
     }
 
+    // A blank frame while a page decodes reads as a stall, so pages land on a
+    // matte and the next few are already in flight.
+    val matte = remember { ColorPainter(KittyMono.Coal) }
+    val context = LocalContext.current
+    LaunchedEffect(pages, currentPage) {
+        val loader = Coil.imageLoader(context)
+        pages.drop(currentPage + 1).take(PRELOAD_AHEAD).forEach { page ->
+            loader.enqueue(ImageRequest.Builder(context).data(page.url).build())
+        }
+    }
     val previous = remember(previousId, chapters) { chapters.firstOrNull { it.id == previousId } }
     val next = remember(nextId, chapters) { chapters.firstOrNull { it.id == nextId } }
 
@@ -287,6 +303,8 @@ fun MangaReaderScreen(
                     // so a page never gets letterboxed inside the column.
                     AsyncImage(
                         model = page.url,
+                        placeholder = matte,
+                        error = matte,
                         contentDescription = "Page ${page.index + 1}",
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth(),
@@ -316,6 +334,8 @@ fun MangaReaderScreen(
                         }
                         AsyncImage(
                             model = page.url,
+                        placeholder = matte,
+                        error = matte,
                             contentDescription = "Page ${index + 1}",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
