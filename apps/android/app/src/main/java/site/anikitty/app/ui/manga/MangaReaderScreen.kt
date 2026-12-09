@@ -225,6 +225,8 @@ fun MangaReaderScreen(
     // matte and the next few are already in flight.
     val matte = remember { ColorPainter(KittyMono.Coal) }
 
+    val context = LocalContext.current
+
     // Image hosts here answer 403 to a request without a browser user agent,
     // so every page goes out looking like one.
     fun pageModel(page: MangaPage): ImageRequest =
@@ -233,7 +235,6 @@ fun MangaReaderScreen(
             .setHeader("User-Agent", PAGE_USER_AGENT)
             .apply { page.referer?.let { setHeader("Referer", it) } }
             .build()
-    val context = LocalContext.current
     LaunchedEffect(pages, currentPage) {
         val loader = Coil.imageLoader(context)
         pages.drop(currentPage + 1).take(PRELOAD_AHEAD).forEach { page ->
