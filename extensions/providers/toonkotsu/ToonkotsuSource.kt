@@ -94,7 +94,7 @@ class ToonkotsuSource(
             if (pageExists("$base$mid")) low = mid else high = mid - 1
         }
         val pages = (0..low).map { index ->
-            MangaPage(index = index, url = "$base$index")
+            MangaPage(index = index, url = "$base$index", referer = SITE)
         }
         if (pages.isEmpty()) error(MISSING)
         MangaChapterPages(chapter = chapter, mangaId = chapter.mangaId, pages = pages)

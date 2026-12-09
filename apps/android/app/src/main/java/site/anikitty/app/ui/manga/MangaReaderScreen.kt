@@ -94,6 +94,10 @@ private enum class ReaderSheet { Chapters, Settings, Help }
 /** Pages fetched ahead of the one on screen. */
 private const val PRELOAD_AHEAD = 3
 
+private const val PAGE_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36  +
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
 /**
  * Horizontal page reader.
  *
@@ -220,11 +224,20 @@ fun MangaReaderScreen(
     // A blank frame while a page decodes reads as a stall, so pages land on a
     // matte and the next few are already in flight.
     val matte = remember { ColorPainter(KittyMono.Coal) }
+
+    // Image hosts here answer 403 to a request without a browser user agent,
+    // so every page goes out looking like one.
+    fun pageModel(page: MangaPage): ImageRequest =
+        ImageRequest.Builder(context)
+            .data(page.url)
+            .setHeader("User-Agent", PAGE_USER_AGENT)
+            .apply { page.referer?.let { setHeader("Referer", it) } }
+            .build()
     val context = LocalContext.current
     LaunchedEffect(pages, currentPage) {
         val loader = Coil.imageLoader(context)
         pages.drop(currentPage + 1).take(PRELOAD_AHEAD).forEach { page ->
-            loader.enqueue(ImageRequest.Builder(context).data(page.url).build())
+            loader.enqueue(pageModel(page))
         }
     }
     val previous = remember(previousId, chapters) { chapters.firstOrNull { it.id == previousId } }
@@ -307,7 +320,7 @@ fun MangaReaderScreen(
                     // Edge to edge: the strip's own aspect decides the height,
                     // so a page never gets letterboxed inside the column.
                     AsyncImage(
-                        model = page.url,
+                        model = pageModel(page),
                         placeholder = matte,
                         error = matte,
                         contentDescription = "Page ${page.index + 1}",
@@ -338,7 +351,7 @@ fun MangaReaderScreen(
                             0f
                         }
                         AsyncImage(
-                            model = page.url,
+                            model = pageModel(page),
                         placeholder = matte,
                         error = matte,
                             contentDescription = "Page ${index + 1}",

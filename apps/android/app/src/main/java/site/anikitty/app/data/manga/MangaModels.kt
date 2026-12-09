@@ -83,6 +83,8 @@ data class MangaPage(
     val url: String,
     val width: Int = 0,
     val height: Int = 0,
+    /** Some image hosts only answer a request that looks like a browser. */
+    val referer: String? = null,
 )
 
 /** A chapter plus the neighbour ids the reader uses for prev/next. */
