@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -49,8 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyAccentSoft
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 
 /** Lobby chips. Seasonal only shows when the server has the seasonal list. */
 internal enum class RoomsTab(val label: String) { Yours("Yours"), Live("Live"), Seasonal("Seasonal") }
@@ -148,17 +154,17 @@ internal fun RoomsDirectory(
                         Modifier.size(48.dp).clip(CircleShape).spacePress(onBack),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)
+                        Icon(V3Icons.Back, contentDescription = "Back", tint = KittyMono.White, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.width(4.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("ROOMS", color = KittyMono.Ash, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
-                    Text("Rooms", color = KittyMono.White, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+                    Text("ROOMS", style = KittyType.label, color = KittyMono.Ash)
+                    Text("Rooms", style = KittyType.title, color = KittyMono.White)
                     Text(
                         if (signedIn) roomsSubtitle(rooms.count { it.joined }, onlineTotal) else "Sign in to join rooms",
+                        style = KittyType.body,
                         color = KittyMono.Silver,
-                        fontSize = 14.sp,
                     )
                 }
                 if (onRetry != null) {
@@ -167,23 +173,26 @@ internal fun RoomsDirectory(
             }
         }
         item("search") {
+            // v3 field: 13dp radius, #101010 fill, #292929 edge.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 46.dp)
-                    .roomCard()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(KittyRadius.search))
+                    .background(KittyMono.Coal)
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.search))
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(20.dp))
+                Icon(V3Icons.Search, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Search rooms", color = KittyMono.Ash, fontSize = 15.sp)
+                    if (query.isEmpty()) Text("Search rooms", style = KittyType.body, color = KittyMono.Ash)
                     BasicTextField(
                         value = query,
                         onValueChange = { onQuery(it.take(60)) },
                         singleLine = true,
-                        textStyle = TextStyle(color = KittyMono.White, fontSize = 15.sp),
+                        textStyle = KittyType.body.copy(color = KittyMono.White),
                         cursorBrush = SolidColor(KittyMono.White),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search rooms" },
                     )
@@ -197,10 +206,10 @@ internal fun RoomsDirectory(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Join the conversation", color = KittyMono.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(statusLine, color = KittyMono.Silver, fontSize = 12.5.sp)
+                        Text("Join the conversation", style = KittyType.button, color = KittyMono.White)
+                        Text(statusLine, style = KittyType.meta, color = KittyMono.Ash)
                     }
-                    MonoWhitePill("Sign in", modifier = Modifier.height(40.dp).widthIn(min = 108.dp), icon = Icons.AutoMirrored.Outlined.Login, onClick = onSignIn)
+                    MonoWhitePill("Sign in", modifier = Modifier.height(48.dp).widthIn(min = 108.dp), icon = Icons.AutoMirrored.Outlined.Login, onClick = onSignIn)
                 }
             }
         } else if (onStartParty != null || onJoinParty != null) {
@@ -212,11 +221,17 @@ internal fun RoomsDirectory(
                     Icon(Icons.Outlined.Tv, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Watch together", color = KittyMono.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Start a party or join with a code", color = KittyMono.Silver, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Watch together", style = KittyType.button, color = KittyMono.White)
+                        Text(
+                            "Start a party or join with a code",
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (onStartParty != null) {
-                        MonoWhitePill("Start", modifier = Modifier.height(40.dp).widthIn(min = 92.dp), icon = Icons.Outlined.Add, onClick = onStartParty)
+                        MonoWhitePill("Start", modifier = Modifier.height(48.dp).widthIn(min = 92.dp), icon = V3Icons.Plus, onClick = onStartParty)
                     }
                     if (onJoinParty != null) {
                         Spacer(Modifier.width(8.dp))
@@ -229,17 +244,18 @@ internal fun RoomsDirectory(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 chips.forEach { c ->
                     val on = c == activeTab
+                    // v3 chip: white when selected, otherwise a 1dp #292929 edge over a 2% white wash.
                     Text(
                         c.label,
-                        color = if (on) KittyMono.Black else KittyMono.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = KittyType.chip,
+                        color = if (on) KittyMono.Black else KittyMono.Silver,
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(MonoPillShape)
-                            .background(if (on) KittyMono.White else Color.Transparent)
+                            .background(if (on) KittyMono.White else KittyMono.White.copy(alpha = 0.02f))
                             .border(1.dp, if (on) KittyMono.White else KittyMono.Line, MonoPillShape)
                             .spacePress { onTab(c) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 13.dp, vertical = 9.dp),
                     )
                 }
             }
@@ -288,10 +304,8 @@ internal fun RoomsDirectory(
 private fun LobbySection(label: String) {
     Text(
         label,
+        style = KittyType.label,
         color = KittyMono.Silver,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.4.sp,
         modifier = Modifier.padding(top = 6.dp),
     )
 }
@@ -299,9 +313,9 @@ private fun LobbySection(label: String) {
 @Composable
 private fun LobbyNote(text: String) {
     Row(Modifier.fillMaxWidth().roomCard().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Forum, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(20.dp))
+        Icon(V3Icons.Chat, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(text, color = KittyMono.Silver, fontSize = 13.sp)
+        Text(text, style = KittyType.body, color = KittyMono.Silver)
     }
 }
 
@@ -332,19 +346,18 @@ private fun LiveHero(room: RoomSummary, fallbackArt: String?, onJoin: () -> Unit
             Row(
                 Modifier
                     .clip(MonoPillShape)
-                    .background(KittyGreen.copy(alpha = 0.16f))
+                    .background(KittyAccentSoft)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(KittyGreen))
                 Spacer(Modifier.width(5.dp))
-                Text("LIVE NOW", color = KittyGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("LIVE NOW", style = KittyType.label, color = KittyMono.White)
             }
             Text(
                 room.name,
+                style = KittyType.heading,
                 color = KittyMono.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
@@ -352,24 +365,24 @@ private fun LiveHero(room: RoomSummary, fallbackArt: String?, onJoin: () -> Unit
             val sub = room.partyEpisode?.let { "Watch party · EP $it" }
                 ?: room.lastMessage?.let { msg -> room.lastAuthor?.let { "$it: $msg" } ?: msg }
             if (sub != null) {
-                Text(sub, color = KittyMono.Silver, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = KittyType.body, color = KittyMono.Silver, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                room.online?.let { OnlineDot("$it ${if (room.isParty) "watching" else "online"}") }
+                room.online?.let { OnlineDot("$it ${if (room.isParty) "watching" else "online"}", color = KittyMono.Silver) }
                 Spacer(Modifier.weight(1f))
-                MonoWhitePill("Join", modifier = Modifier.height(40.dp).widthIn(min = 92.dp), icon = Icons.AutoMirrored.Outlined.Login, onClick = onJoin)
+                MonoWhitePill("Join", modifier = Modifier.height(48.dp).widthIn(min = 92.dp), icon = Icons.AutoMirrored.Outlined.Login, onClick = onJoin)
             }
         }
     }
 }
 
 @Composable
-private fun OnlineDot(text: String) {
+private fun OnlineDot(text: String, color: Color = KittyMono.Ash) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(KittyGreen))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = KittyMono.Silver, fontSize = 13.sp)
+        Text(text, style = KittyType.meta, color = color)
     }
 }
 
@@ -380,7 +393,7 @@ private fun LobbyRoomRow(room: RoomSummary, fallbackArt: String?, onClick: () ->
             .fillMaxWidth()
             .roomCard()
             .spacePress(onClick)
-            .padding(8.dp)
+            .padding(12.dp)
             .semantics { contentDescription = "Open ${room.name}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -390,21 +403,20 @@ private fun LobbyRoomRow(room: RoomSummary, fallbackArt: String?, onClick: () ->
             widthPx = 200,
             heightPx = 200,
             placeholder = KittyMono.Graphite,
-            modifier = Modifier.size(64.dp).clip(RoomCardShape),
+            modifier = Modifier.size(64.dp).clip(RoomThumbShape),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     room.name,
+                    style = KittyType.button,
                     color = KittyMono.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                room.lastTime?.let { Text(it, color = KittyMono.Silver, fontSize = 12.sp) }
+                room.lastTime?.let { Text(it, style = KittyType.meta, color = KittyMono.Ash) }
             }
             val last = room.lastMessage
             Text(
@@ -413,8 +425,8 @@ private fun LobbyRoomRow(room: RoomSummary, fallbackArt: String?, onClick: () ->
                     room.lastAuthor != null -> "${room.lastAuthor}: $last"
                     else -> last
                 },
+                style = KittyType.body,
                 color = KittyMono.Silver,
-                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -422,7 +434,7 @@ private fun LobbyRoomRow(room: RoomSummary, fallbackArt: String?, onClick: () ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(KittyGreen))
                     Spacer(Modifier.width(5.dp))
-                    Text("Watching EP $it", color = KittyGreen, fontSize = 12.sp)
+                    Text("Watching EP $it", style = KittyType.meta, color = KittyMono.Silver)
                 }
             }
         }
@@ -434,7 +446,7 @@ private fun LobbyRoomRow(room: RoomSummary, fallbackArt: String?, onClick: () ->
                     Modifier.heightIn(min = 22.dp).clip(MonoPillShape).background(KittyMono.White).padding(horizontal = 7.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (it > 99) "99+" else "$it", color = KittyMono.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (it > 99) "99+" else "$it", style = KittyType.chip, color = KittyMono.Black)
                 }
             }
         }
@@ -456,21 +468,20 @@ private fun SeasonCard(room: RoomSummary, onClick: () -> Unit) {
             widthPx = 240,
             heightPx = 160,
             placeholder = KittyMono.Graphite,
-            modifier = Modifier.fillMaxWidth().height(80.dp).clip(RoomCardShape).border(1.dp, KittyMono.Line, RoomCardShape),
+            modifier = Modifier.fillMaxWidth().height(80.dp).clip(RoomThumbShape).border(1.dp, KittyMono.Line, RoomThumbShape),
         )
         Text(
             room.name,
+            style = KittyType.cardTitle,
             color = KittyMono.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
         )
         Text(
             room.online?.takeIf { it > 0 }?.let { "$it online" } ?: "Quiet",
-            color = KittyMono.Silver,
-            fontSize = 12.sp,
+            style = KittyType.meta,
+            color = KittyMono.Ash,
         )
     }
 }

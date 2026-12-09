@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import site.anikitty.app.ui.components.ButtonLeadingIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,10 @@ import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyFaint
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyMuted
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
@@ -132,21 +136,21 @@ fun AnifuseProvidersPage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // SpaceHeaderChrome cluster — same floating grammar as Home / Discover / Search.
                 SpaceHeaderChrome {
-                    SpaceChromeIcon(onClick = onBack, size = 40.dp) {
+                    SpaceChromeIcon(onClick = onBack, size = 48.dp) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             tint = palette.text,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("AniFuse API", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text("AniFuse API", style = KittyType.title, color = palette.text)
                     Text(
                         endpoint,
+                        style = KittyType.meta,
                         color = palette.muted,
-                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -154,7 +158,7 @@ fun AnifuseProvidersPage(
                 SpaceHeaderChrome {
                     SpaceChromeIcon(
                         onClick = { if (!refreshing) reload(force = true) },
-                        size = 40.dp,
+                        size = 48.dp,
                         selected = refreshing,
                     ) {
                         if (refreshing) {
@@ -179,9 +183,8 @@ fun AnifuseProvidersPage(
             Text(
                 "The resolver API fronts every anime site in parallel and ranks the streams it finds. " +
                     "Provider health decides which sites join each race.",
+                style = KittyType.body,
                 color = palette.muted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
             )
         }
         when {
@@ -215,26 +218,30 @@ fun AnifuseProvidersPage(
                     item {
                         Text(
                             "Live data · refreshed ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(refreshedAt!!))}",
-                            color = KittyFaint,
-                            fontSize = 11.sp,
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
                         )
                     }
                 }
                 item {
+                    // v3 field: 13dp radius, #101010 fill, #292929 edge.
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it.take(40) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        textStyle = KittyType.body,
+                        shape = RoundedCornerShape(KittyRadius.search),
                         placeholder = {
-                            Text("Search providers", color = palette.muted, fontSize = 14.sp)
+                            Text("Search providers", style = KittyType.body, color = KittyMono.Ash)
                         },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = palette.text,
                             unfocusedTextColor = palette.text,
-                            focusedBorderColor = palette.accent,
-                            unfocusedBorderColor = palette.hairline,
+                            focusedBorderColor = KittyMono.Line,
+                            unfocusedBorderColor = KittyMono.Line,
+                            focusedContainerColor = KittyMono.Coal,
+                            unfocusedContainerColor = KittyMono.Coal,
                             focusedLabelColor = palette.muted,
                             unfocusedLabelColor = palette.muted,
                         ),
@@ -261,9 +268,8 @@ fun AnifuseProvidersPage(
                         } else {
                             "Providers · ${shown.size} of ${providers.size}"
                         },
+                        style = KittyType.section,
                         color = palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
@@ -271,8 +277,8 @@ fun AnifuseProvidersPage(
                     item {
                         Text(
                             "No providers match that filter.",
+                            style = KittyType.body,
                             color = palette.muted,
-                            fontSize = 13.sp,
                             modifier = Modifier.padding(vertical = 12.dp),
                         )
                     }
@@ -299,10 +305,14 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
         ok -> KittyAccent
         else -> Color(0xFF707070)
     }
+    // v3 card: 12dp on a #292929 edge.
+    val cardShape = RoundedCornerShape(KittyRadius.sm)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 16.dp)
+            .clip(cardShape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, cardShape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -316,18 +326,19 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
             Spacer(modifier = Modifier.size(8.dp))
             Text(
                 statusLabel,
+                style = KittyType.button,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
                 modifier = Modifier.weight(1f),
             )
             if (health?.demo == true) {
                 Text(
                     "Demo deployment",
-                    color = palette.muted,
-                    fontSize = 11.sp,
+                    style = KittyType.chip,
+                    color = KittyMono.Silver,
                     modifier = Modifier
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .clip(RoundedCornerShape(KittyRadius.pill))
+                        .background(KittyMono.White.copy(alpha = 0.02f))
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -335,15 +346,15 @@ private fun HealthCard(health: AnifuseHealth?, providerCount: Int, demo: Boolean
         Row {
             Text(
                 "${providerCount} providers · up ${uptimeLabel(health?.uptimeSeconds ?: 0L)}",
-                color = palette.muted,
-                fontSize = 12.sp,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
             )
         }
         if (demo) {
             Text(
                 "Custom endpoint — streams resolve from this server, not the hosted demo.",
-                color = KittyFaint,
-                fontSize = 11.sp,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
             )
         }
     }
@@ -358,10 +369,14 @@ private fun ProviderRow(provider: AnifuseProvider) {
         else -> KittyAccent
     }
     val statusLabel = provider.status.uppercase().ifBlank { "OK" }
+    // v3 card: 12dp on a #292929 edge.
+    val cardShape = RoundedCornerShape(KittyRadius.sm)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .kittyFloatingChrome(shape = RoundedCornerShape(16.dp), elevation = 10.dp)
+            .clip(cardShape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, cardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -375,27 +390,27 @@ private fun ProviderRow(provider: AnifuseProvider) {
             Spacer(modifier = Modifier.size(8.dp))
             Text(
                 provider.name.ifBlank { provider.id },
+                style = KittyType.button,
                 color = palette.text,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 statusLabel,
+                style = KittyType.label,
                 color = statusColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
             )
             if (provider.bundled) {
                 Text(
                     "Bundled",
-                    color = palette.muted,
-                    fontSize = 10.sp,
+                    style = KittyType.chip,
+                    color = KittyMono.Silver,
                     modifier = Modifier
                         .padding(start = 8.dp)
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                        .clip(RoundedCornerShape(KittyRadius.pill))
+                        .background(KittyMono.White.copy(alpha = 0.02f))
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
@@ -413,15 +428,15 @@ private fun ProviderRow(provider: AnifuseProvider) {
                 } else {
                     "${rate}% success · ${provider.attempts} attempts"
                 },
-                color = palette.muted,
-                fontSize = 11.sp,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
                 modifier = Modifier.weight(1f),
             )
             if (provider.cooldownSeconds > 0) {
                 Text(
                     "cooldown ${provider.cooldownSeconds}s",
-                    color = palette.muted,
-                    fontSize = 11.sp,
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
                 )
             }
         }

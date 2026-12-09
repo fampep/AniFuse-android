@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -34,6 +33,7 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -82,7 +82,8 @@ internal fun ScheduleNextUpCard(
         }
     }
     val left = (slot.airingAtEpochSec - nowSec).coerceAtLeast(0L)
-    val shape = RoundedCornerShape(6.dp)
+    // UI v3 card: 12dp on a #292929 edge, 8dp art, 12.5/650 title, 10.5 Ash facts.
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -104,7 +105,7 @@ internal fun ScheduleNextUpCard(
             modifier = Modifier
                 .width(64.dp)
                 .height(92.dp)
-                .clip(RoundedCornerShape(4.dp)),
+                .clip(RoundedCornerShape(KittyRadius.poster)),
         )
         Column(
             Modifier
@@ -112,6 +113,7 @@ internal fun ScheduleNextUpCard(
                 .padding(start = KittySpace.smd),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // The one accent on this card: the dot marks the live / next state.
                 Box(
                     Modifier
                         .size(6.dp)
@@ -120,14 +122,14 @@ internal fun ScheduleNextUpCard(
                 )
                 Text(
                     if (onList) "NEXT FROM YOUR LIST" else "NEXT UP",
-                    style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.muted,
+                    style = KittyType.label,
+                    color = KittyMono.Silver,
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
             Text(
                 slot.anime.title,
-                style = KittyType.cardTitle,
+                style = KittyType.button,
                 color = palette.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -136,14 +138,14 @@ internal fun ScheduleNextUpCard(
             Text(
                 "EP ${slot.episode} · $timeLabel",
                 style = KittyType.meta,
-                color = palette.muted,
+                color = KittyMono.Ash,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
         Text(
             nextUpCountdown(left),
-            style = KittyType.section.copy(fontWeight = FontWeight.ExtraBold),
+            style = KittyType.section,
             color = palette.text,
             maxLines = 1,
             modifier = Modifier.padding(start = KittySpace.sm),

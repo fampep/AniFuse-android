@@ -107,6 +107,9 @@ import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.theme.KittyGlassShape
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -447,12 +450,13 @@ fun ExtensionStoreFeed(
             if (status != null) {
                 Text(
                     status!!,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.muted,
-                    fontWeight = FontWeight.Medium,
+                    style = KittyType.chip,
+                    color = KittyMono.Silver,
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
+                        .clip(RoundedCornerShape(KittyRadius.pill))
+                        .background(KittyMono.White.copy(alpha = 0.02f))
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
@@ -463,18 +467,13 @@ fun ExtensionStoreFeed(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "Race dock",
+                        style = KittyType.section,
                         color = palette.text,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 20.sp,
-                        letterSpacing = (-0.5).sp,
-                        modifier = Modifier
-                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                     Text(
                         "${liveDock.size} live on this phone · tap to lead",
-                        color = palette.muted,
-                        fontSize = 13.sp,
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
                         modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                     )
                     LazyRow(
@@ -498,6 +497,7 @@ fun ExtensionStoreFeed(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .kittyGlassRail(
                                         shape = RoundedCornerShape(999.dp),
                                         elevation = if (selected) 8.dp else 4.dp,
@@ -530,7 +530,7 @@ fun ExtensionStoreFeed(
                                     }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                             ) {
-                                ExtensionIcon(
+                                V3ExtensionIcon(
                                     iconUrl = server.iconUrl,
                                     contentDescription = server.name,
                                     size = 22.dp,
@@ -538,9 +538,8 @@ fun ExtensionStoreFeed(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     server.name,
+                                    style = KittyType.chip,
                                     color = palette.text,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.sp,
                                 )
                                 if (pulseKind != "none") {
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -618,22 +617,22 @@ fun ExtensionStoreFeed(
         }
 
         item {
+            // v3 field: 13dp radius, #101010 fill, #292929 edge.
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it.take(80) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Search extensions", color = palette.faint) },
+                textStyle = KittyType.body,
+                placeholder = { Text("Search extensions", style = KittyType.body, color = KittyMono.Ash) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = palette.text,
                     unfocusedTextColor = palette.text,
                     cursorColor = palette.accent,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
+                    focusedBorderColor = KittyMono.Line,
+                    unfocusedBorderColor = KittyMono.Line,
+                    focusedContainerColor = KittyMono.Coal,
+                    unfocusedContainerColor = KittyMono.Coal,
                 ),
                 leadingIcon = {
                     AnimatedSearchIcon(
@@ -648,7 +647,7 @@ fun ExtensionStoreFeed(
                         }
                     }
                 },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(KittyRadius.search),
             )
         }
 
@@ -678,14 +677,14 @@ fun ExtensionStoreFeed(
                 ) {
                     Text(
                         "${updates.size} update${if (updates.size == 1) "" else "s"} available",
-                        color = palette.muted,
-                        fontSize = 12.sp,
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
                     )
                     Button(
                         onClick = { updateAll() },
                         enabled = !busy,
-                        modifier = Modifier.height(40.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(KittyRadius.button),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.accent,
                             contentColor = palette.onAccent,
@@ -695,7 +694,7 @@ fun ExtensionStoreFeed(
                         ButtonLeadingIcon(Icons.Outlined.Update)
                         Text(
                             if (busy) "Updating…" else "Update all",
-                            fontWeight = FontWeight.Bold,
+                            style = KittyType.button,
                         )
                     }
                 }
@@ -757,24 +756,18 @@ fun ExtensionStoreFeed(
             val icon = listing.iconUrl
                 ?: resolvers.firstOrNull { it.server.id == listing.id }?.server?.iconUrl
 
+            // v3 card: 12dp on a #292929 edge. The active card keeps a white edge.
+            val cardShape = RoundedCornerShape(KittyRadius.sm)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .kittyFloatingChrome(
-                        shape = KittyGlassShape,
-                        elevation = if (selected) 14.dp else 8.dp,
-                    )
-                    .then(
-                        if (selected) {
-                            Modifier.border(0.5.dp, palette.accent, KittyGlassShape)
-                        } else {
-                            Modifier
-                        },
-                    )
+                    .clip(cardShape)
+                    .background(KittyMono.Coal)
+                    .border(1.dp, if (selected) KittyMono.White else KittyMono.Line, cardShape)
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ExtensionIcon(
+                    V3ExtensionIcon(
                         iconUrl = icon,
                         contentDescription = listing.name,
                         size = 44.dp,
@@ -784,54 +777,52 @@ fun ExtensionStoreFeed(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 listing.name,
+                                style = KittyType.button,
                                 color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                             if (cold && onDevice) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     "COLD",
+                                    style = KittyType.chip,
+                                    color = KittyMono.Silver,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(palette.text.copy(alpha = 0.12f))
+                                        .clip(RoundedCornerShape(KittyRadius.pill))
+                                        .background(KittyMono.White.copy(alpha = 0.02f))
+                                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    color = palette.faint,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
                                 )
                             }
                             if (selected) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     "ACTIVE",
+                                    style = KittyType.chip,
+                                    color = palette.onAccent,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(KittyRadius.pill))
                                         .background(palette.accent)
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    color = palette.onAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
                                 )
                             } else if (listing.deprecated) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     "DEPRECATED",
+                                    style = KittyType.chip,
+                                    color = KittyMono.Ash,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(palette.surface)
-                                        .border(1.dp, palette.hairline, RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(KittyRadius.pill))
+                                        .background(KittyMono.White.copy(alpha = 0.02f))
+                                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    color = palette.faint,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
                                 )
                             }
                         }
                         if (listing.description.isNotBlank()) {
                             Text(
                                 listing.description,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = KittyType.bodySmall,
                                 color = palette.muted,
                                 maxLines = 2,
                             )
@@ -879,8 +870,8 @@ fun ExtensionStoreFeed(
                                     }
                                 }
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.faint,
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
                         )
                     }
                 }
@@ -889,7 +880,10 @@ fun ExtensionStoreFeed(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (newer != null && !isBundled) {
+                    // Only one white pill per card: when Update is on screen it owns the
+                    // primary slot, so the role action drops to an outlined ghost.
+                    val updateCta = newer != null && !isBundled
+                    if (updateCta) {
                         Button(
                             onClick = {
                                 scope.launch {
@@ -909,7 +903,7 @@ fun ExtensionStoreFeed(
                             },
                             enabled = !busy,
                             modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.accent,
                                 contentColor = palette.onAccent,
@@ -919,7 +913,7 @@ fun ExtensionStoreFeed(
                             ButtonLeadingIcon(Icons.Outlined.Update)
                             Text(
                                 if (busy && busyId == listing.id) "Updating…" else "Update",
-                                fontWeight = FontWeight.Bold,
+                                style = KittyType.button,
                             )
                         }
                     }
@@ -932,22 +926,23 @@ fun ExtensionStoreFeed(
                         catalogSite = isCatalogSite(listing),
                     )
                     when (role) {
+                        // Ghost: 1dp #292929, 12.5/650 Silver label.
                         StoreCardRole.Selected -> OutlinedButton(
                             onClick = { status = "Already using ${listing.name}" },
                             enabled = !busy,
                             modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(0.5.dp, palette.accent),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.accent),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            border = BorderStroke(1.dp, KittyMono.Line),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             ButtonLeadingIcon(Icons.Outlined.CheckCircle)
-                            Text("Selected", fontWeight = FontWeight.Bold)
+                            Text("Selected", style = KittyType.button)
                         }
                         StoreCardRole.Deprecated -> Text(
                             "Not in the playback race",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.faint,
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
                             modifier = Modifier.padding(vertical = 12.dp),
                         )
                         StoreCardRole.OpenSite -> Button(
@@ -961,15 +956,16 @@ fun ExtensionStoreFeed(
                             },
                             enabled = !busy,
                             modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            border = if (updateCta) BorderStroke(1.dp, KittyMono.Line) else null,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.accent,
-                                contentColor = palette.onAccent,
+                                containerColor = if (updateCta) KittyMono.Coal else palette.accent,
+                                contentColor = if (updateCta) KittyMono.Silver else palette.onAccent,
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             ButtonLeadingIcon(Icons.AutoMirrored.Outlined.OpenInNew)
-                            Text("Open site", fontWeight = FontWeight.Bold)
+                            Text("Open site", style = KittyType.button)
                         }
                         else -> Button(
                             onClick = {
@@ -997,10 +993,11 @@ fun ExtensionStoreFeed(
                             },
                             enabled = !busy && role != StoreCardRole.Example,
                             modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            border = if (updateCta) BorderStroke(1.dp, KittyMono.Line) else null,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.accent,
-                                contentColor = palette.onAccent,
+                                containerColor = if (updateCta) KittyMono.Coal else palette.accent,
+                                contentColor = if (updateCta) KittyMono.Silver else palette.onAccent,
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
@@ -1012,7 +1009,7 @@ fun ExtensionStoreFeed(
                                     role == StoreCardRole.Example -> "Example"
                                     else -> "Install"
                                 },
-                                fontWeight = FontWeight.Bold,
+                                style = KittyType.button,
                             )
                         }
                     }
@@ -1026,9 +1023,12 @@ fun ExtensionStoreFeed(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            border = BorderStroke(1.dp, KittyMono.Line),
+                            colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
                         ) {
                             ButtonLeadingIcon(Icons.Outlined.Code)
-                            Text("Source", color = palette.muted, fontSize = 12.sp)
+                            Text("Source", style = KittyType.button)
                         }
                     }
                     if (listing.siteUrl != null) {
@@ -1039,9 +1039,12 @@ fun ExtensionStoreFeed(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            border = BorderStroke(1.dp, KittyMono.Line),
+                            colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
                         ) {
                             ButtonLeadingIcon(Icons.Outlined.Language)
-                            Text("Site", color = palette.muted, fontSize = 12.sp)
+                            Text("Site", style = KittyType.button)
                         }
                     }
                     if (installed && !isBundled) {
@@ -1052,9 +1055,12 @@ fun ExtensionStoreFeed(
                             },
                             enabled = !busy,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            border = BorderStroke(1.dp, KittyMono.Line),
+                            colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
                         ) {
                             ButtonLeadingIcon(Icons.Outlined.Delete)
-                            Text("Remove", color = palette.faint, fontSize = 12.sp)
+                            Text("Remove", style = KittyType.button)
                         }
                     }
                 }
@@ -1062,16 +1068,14 @@ fun ExtensionStoreFeed(
         }
 
         item {
+            // v3 card: 12dp on a #292929 edge.
+            val panelShape = RoundedCornerShape(KittyRadius.sm)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(KittyGlassShape)
-                    .background(if (showGithub) palette.text.copy(alpha = 0.08f) else palette.surface)
-                    .border(
-                        0.5.dp,
-                        if (showGithub) palette.accent.copy(alpha = 0.7f) else palette.hairline,
-                        KittyGlassShape,
-                    )
+                    .clip(panelShape)
+                    .background(KittyMono.Coal)
+                    .border(1.dp, KittyMono.Line, panelShape)
                     .clickable { showGithub = !showGithub }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
@@ -1079,13 +1083,13 @@ fun ExtensionStoreFeed(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Add from GitHub",
+                            style = KittyType.button,
                             color = palette.text,
-                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             "Paste a repo with anikitty-extension.json",
-                            color = palette.faint,
-                            style = MaterialTheme.typography.labelSmall,
+                            color = KittyMono.Ash,
+                            style = KittyType.meta,
                         )
                     }
                     Icon(
@@ -1102,22 +1106,26 @@ fun ExtensionStoreFeed(
                 ) {
                     Column {
                         Spacer(modifier = Modifier.height(10.dp))
+                        // v3 field: 13dp radius, #101010 fill, #292929 edge.
                         OutlinedTextField(
                             value = githubUrl,
                             onValueChange = { githubUrl = it.take(300) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            placeholder = { Text("https://github.com/owner/repo", color = palette.faint) },
+                            textStyle = KittyType.body,
+                            placeholder = {
+                                Text("https://github.com/owner/repo", style = KittyType.body, color = KittyMono.Ash)
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = palette.text,
                                 unfocusedTextColor = palette.text,
                                 cursorColor = palette.accent,
-                                focusedBorderColor = palette.accent,
-                                unfocusedBorderColor = palette.hairline,
-                                focusedContainerColor = palette.surface,
-                                unfocusedContainerColor = palette.surface,
+                                focusedBorderColor = KittyMono.Line,
+                                unfocusedBorderColor = KittyMono.Line,
+                                focusedContainerColor = KittyMono.Coal,
+                                unfocusedContainerColor = KittyMono.Coal,
                             ),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(KittyRadius.search),
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
@@ -1141,7 +1149,8 @@ fun ExtensionStoreFeed(
                                 }
                             },
                             enabled = !busy && githubUrl.trim().length >= 3,
-                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(KittyRadius.button),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.accent,
                                 contentColor = palette.onAccent,
@@ -1150,7 +1159,7 @@ fun ExtensionStoreFeed(
                             ButtonLeadingIcon(Icons.Outlined.FileDownload)
                             Text(
                                 if (busyId == "github") "Installing…" else "Install",
-                                fontWeight = FontWeight.Bold,
+                                style = KittyType.button,
                             )
                         }
                     }
@@ -1169,13 +1178,15 @@ fun ExtensionStoreFeed(
                         context.startActivity(Intent(Intent.ACTION_VIEW, fallback))
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.button),
+                border = BorderStroke(1.dp, KittyMono.Line),
+                colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
             ) {
                 ButtonLeadingIcon(Icons.AutoMirrored.Outlined.OpenInNew)
                 Text(
                     "Submit an extension",
-                    color = palette.muted,
-                    fontWeight = FontWeight.Medium,
+                    style = KittyType.button,
                 )
             }
         }

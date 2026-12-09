@@ -4,33 +4,27 @@
 package site.anikitty.app.ui.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,19 +34,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.data.anilist.AniListClient
 import site.anikitty.app.data.anilist.AnimeSummary
+import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.tenrai.TenraiSeasonStore
 import site.anikitty.app.data.tenrai.TenraiTopStore
 import site.anikitty.app.ui.components.KittyEmptyState
+import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.components.sharedPoster
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.data.net.runCatchingCancellable
 
@@ -135,48 +137,15 @@ internal fun BrowsePage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.page),
+            .background(palette.page)
+            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(palette.text.copy(alpha = 0.07f))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Back",
-                    tint = palette.text,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "MAL charts",
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    maxLines = 1,
-                )
-                Text(
-                    subtitle,
-                    color = palette.muted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        SpacePageHeader(
+            title = "MAL charts",
+            subtitle = subtitle,
+            onBack = onBack,
+            eyebrow = "CHARTS",
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -266,7 +235,7 @@ internal fun BrowsePage(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(items.distinctBy { it.id }, key = { it.id }) { anime ->
-                    SearchPoster(anime, null) { onOpen(anime) }
+                    BrowsePoster(anime) { onOpen(anime) }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
@@ -295,4 +264,71 @@ private fun BrowseNotice(text: String) {
         fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md),
     )
+}
+
+/**
+ * UI v3 poster cell for the chart grid: 8dp art on a 1dp #292929 edge, a
+ * 12/650 title and a 10.5sp Ash fact line. The shared search poster keeps the
+ * old 14dp plate, so Browse draws its own cell to match the v3 sheet.
+ */
+@Composable
+private fun BrowsePoster(anime: AnimeSummary, onClick: () -> Unit) {
+    val palette = LocalKittyPalette.current
+    val artShape = RoundedCornerShape(KittyRadius.poster)
+    val releasing = anime.status.equals("RELEASING", true)
+    Column(
+        modifier = Modifier
+            .spacePress(onClick)
+            .semantics {
+                contentDescription = browsePosterDescription(anime, releasing)
+            },
+    ) {
+        KittyImage(
+            url = anime.coverImageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            widthPx = 360,
+            heightPx = 540,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .sharedPoster(anime.id)
+                .clip(artShape)
+                .border(1.dp, KittyMono.Line, artShape),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            anime.title,
+            style = KittyType.cardTitle,
+            color = palette.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+        val facts = listOfNotNull(
+            anime.episodes?.takeIf { it > 0 }?.let { "$it ep" },
+            anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) ?: it },
+            anime.seasonYear?.toString(),
+        ).joinToString(" · ")
+        if (facts.isNotBlank()) {
+            Text(
+                facts,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clearAndSetSemantics { },
+            )
+        }
+    }
+}
+
+/** One spoken line per poster cell, so the grid does not read the art and the title twice. */
+private fun browsePosterDescription(anime: AnimeSummary, releasing: Boolean): String = buildString {
+    append(anime.title.trim())
+    anime.airedLabel()?.takeIf { it.isNotBlank() }?.let { append(". $it") }
+    mediaFormatLabel(anime.format)?.let { append(". $it") }
+    if (releasing) append(". Releasing")
 }

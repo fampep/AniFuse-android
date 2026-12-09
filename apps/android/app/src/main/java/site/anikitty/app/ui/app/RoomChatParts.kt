@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,11 +66,17 @@ import site.anikitty.app.data.account.PinnedMessageDto
 import site.anikitty.app.data.account.RoomMember
 import site.anikitty.app.data.account.slowModeLabel
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.icons.V3Icons
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 
-/** Hairline card used by the pinned bar, slow mode banner and sheets. */
-internal val RoomCardShape = RoundedCornerShape(6.dp)
+/** UI v3 card used by the pinned bar, slow mode banner, bubbles and sheets: 12dp on a #292929 edge. */
+internal val RoomCardShape = RoundedCornerShape(KittyRadius.sm)
+
+/** UI v3 thumbnail and avatar plate: 8dp. */
+internal val RoomThumbShape = RoundedCornerShape(KittyRadius.xs)
 
 internal fun Modifier.roomCard(): Modifier =
     this.clip(RoomCardShape).background(KittyMono.Coal).border(1.dp, KittyMono.Line, RoomCardShape)
@@ -112,15 +119,15 @@ internal fun ChatNameTags(level: Int, role: String?, modifier: Modifier = Modifi
     }
 }
 
-/** Round picture or initial. */
+/** 8dp picture plate or initial. */
 @Composable
 internal fun RoomAvatar(name: String, avatarUrl: String, size: Dp = 34.dp, ring: Color? = null) {
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(RoomThumbShape)
             .background(KittyMono.Graphite)
-            .then(if (ring != null) Modifier.border(2.dp, ring, CircleShape) else Modifier),
+            .then(if (ring != null) Modifier.border(2.dp, ring, RoomThumbShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (avatarUrl.isNotBlank()) {
@@ -129,7 +136,7 @@ internal fun RoomAvatar(name: String, avatarUrl: String, size: Dp = 34.dp, ring:
                 contentDescription = null,
                 widthPx = 96,
                 heightPx = 96,
-                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                modifier = Modifier.fillMaxSize().clip(RoomThumbShape),
             )
         } else {
             Text(
@@ -142,7 +149,7 @@ internal fun RoomAvatar(name: String, avatarUrl: String, size: Dp = 34.dp, ring:
     }
 }
 
-/** Round icon button with a hairline, 44dp touch target. */
+/** Round icon button with a hairline, 48dp touch target. */
 @Composable
 internal fun RoomIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -154,7 +161,7 @@ internal fun RoomIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(if (filled && enabled) KittyMono.White else Color.Transparent)
             .border(1.dp, if (filled) Color.Transparent else KittyMono.Line, CircleShape)
@@ -199,15 +206,14 @@ internal fun RoomChatHeader(
             Modifier.size(48.dp).clip(CircleShape).spacePress(onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = KittyMono.White)
+            Icon(V3Icons.Back, contentDescription = "Back", tint = KittyMono.White, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
+                    style = KittyType.heading,
                     color = KittyMono.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -215,13 +221,14 @@ internal fun RoomChatHeader(
                 Spacer(Modifier.width(8.dp))
                 LinkPill(link, onLink)
             }
-            Text(subtitle, color = KittyMono.Silver, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onlineCount > 0) {
             Row(
                 modifier = Modifier
                     .clip(MonoPillShape)
                     .spacePress(onMembers)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 6.dp, vertical = 6.dp)
                     .semantics { contentDescription = "$onlineCount online, show people" },
                 verticalAlignment = Alignment.CenterVertically,
@@ -235,7 +242,7 @@ internal fun RoomChatHeader(
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("$onlineCount", color = KittyMono.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("$onlineCount", style = KittyType.meta, color = KittyMono.White)
             }
         }
         RoomIconButton(Icons.Outlined.MoreVert, "Room options", onClick = onMore)
@@ -245,28 +252,33 @@ internal fun RoomChatHeader(
 @Composable
 private fun LinkPill(link: RoomLink, onClick: () -> Unit) {
     val live = link == RoomLink.Live
-    Row(
+    // The accent stays on the live dot only; the pill itself is a 1dp #292929 edge.
+    Box(
         modifier = Modifier
-            .clip(MonoPillShape)
-            .border(1.dp, if (live) KittyGreen.copy(alpha = 0.6f) else KittyMono.Line, MonoPillShape)
-            .spacePress(onClick)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .spacePress(onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        if (live) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(KittyGreen))
-            Spacer(Modifier.width(5.dp))
-        } else if (link == RoomLink.Offline) {
-            Icon(Icons.Outlined.Refresh, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(11.dp))
-            Spacer(Modifier.width(4.dp))
+        Row(
+            modifier = Modifier
+                .clip(MonoPillShape)
+                .border(1.dp, KittyMono.Line, MonoPillShape)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (live) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(KittyGreen))
+                Spacer(Modifier.width(5.dp))
+            } else if (link == RoomLink.Offline) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(11.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                link.label,
+                style = KittyType.label,
+                color = KittyMono.White,
+            )
         }
-        Text(
-            link.label,
-            color = if (live) KittyGreen else KittyMono.White,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-        )
     }
 }
 
@@ -285,15 +297,15 @@ internal fun PinnedBar(pinned: PinnedMessageDto, onOpen: () -> Unit, onUnpin: ((
         Icon(Icons.Outlined.PushPin, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("PINNED", color = KittyMono.Ash, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("PINNED", style = KittyType.label, color = KittyMono.Ash)
             Text(
                 buildString {
                     append(pinned.username)
                     append(" · ")
                     append(pinned.body.ifBlank { if (pinned.gif) "GIF" else "" })
                 },
+                style = KittyType.body,
                 color = KittyMono.White,
-                fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -320,14 +332,14 @@ internal fun SlowModeBanner(seconds: Int, waitLeft: Int, modifier: Modifier = Mo
         Spacer(Modifier.width(10.dp))
         Text(
             "Slow mode · ${slowModeLabel(seconds)} between messages",
+            style = KittyType.meta,
             color = KittyMono.Silver,
-            fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (waitLeft > 0) {
-            Text("${waitLeft}s", color = KittyMono.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("${waitLeft}s", style = KittyType.button, color = KittyMono.White)
         }
     }
 }
@@ -338,11 +350,11 @@ internal fun QuoteBlock(reply: ChatReplyDto, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
         Box(Modifier.width(2.dp).fillMaxHeight().background(KittyMono.Ash))
         Column(Modifier.padding(start = 10.dp, top = 2.dp, bottom = 2.dp)) {
-            Text(reply.username, color = KittyMono.Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(reply.username, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
             Text(
                 reply.body.ifBlank { if (reply.gif) "GIF" else "" },
+                style = KittyType.caption,
                 color = KittyMono.Ash,
-                fontSize = 12.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -353,6 +365,8 @@ internal fun QuoteBlock(reply: ChatReplyDto, modifier: Modifier = Modifier) {
 /**
  * One chat row. A continued row (same person, within minutes) drops the
  * avatar and name. Tap the avatar or name for the profile; long-press for actions.
+ * The body sits in a v3 bubble: 12dp, white with black text for your own
+ * messages, #101010 on a #292929 edge for everyone else's.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -374,9 +388,13 @@ internal fun RoomMessageRow(
         verticalAlignment = Alignment.Top,
     ) {
         if (row.continued) {
-            Spacer(Modifier.width(46.dp))
+            Spacer(Modifier.width(60.dp))
         } else {
-            Box(Modifier.clip(CircleShape).spacePress(onAuthor)) { RoomAvatar(name, msg.avatarUrl) }
+            // 48dp hit area around the 34dp plate; the gutter matches it on continued rows.
+            Box(
+                modifier = Modifier.size(48.dp).clip(RoomThumbShape).spacePress(onAuthor),
+                contentAlignment = Alignment.Center,
+            ) { RoomAvatar(name, msg.avatarUrl) }
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -384,30 +402,41 @@ internal fun RoomMessageRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (own) "You" else name,
+                        style = KittyType.button,
                         color = KittyMono.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(4.dp)).spacePress(onAuthor),
                     )
                     ChatNameTags(msg.authorLevel, msg.authorRole, Modifier.padding(start = 6.dp))
                     Spacer(Modifier.weight(1f))
-                    Text(roomClock(msg.createdAt), color = KittyMono.Ash, fontSize = 11.sp)
+                    Text(roomClock(msg.createdAt), style = KittyType.meta, color = KittyMono.Ash)
                 }
             }
             msg.replyTo?.let { QuoteBlock(it, Modifier.padding(top = 6.dp, bottom = 6.dp)) }
             if (msg.body.isNotBlank()) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(
-                        msg.body,
-                        color = KittyMono.White.copy(alpha = 0.94f),
-                        fontSize = 14.5.sp,
-                        lineHeight = 21.sp,
-                        modifier = Modifier.weight(1f).padding(top = if (row.continued) 0.dp else 2.dp),
-                    )
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = if (row.continued) 0.dp else 2.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(RoomCardShape)
+                            .background(if (own) KittyMono.White else KittyMono.Coal)
+                            .border(1.dp, if (own) KittyMono.White else KittyMono.Line, RoomCardShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            msg.body,
+                            style = KittyType.body,
+                            color = if (own) KittyMono.Black else KittyMono.White,
+                        )
+                    }
                     if (row.continued) {
-                        Text(roomClock(msg.createdAt), color = KittyMono.Ash, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
+                        Text(
+                            roomClock(msg.createdAt),
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
+                            modifier = Modifier.padding(start = 8.dp, top = 2.dp),
+                        )
                     }
                 }
             }
@@ -422,26 +451,35 @@ internal fun RoomMessageRow(
                         .padding(top = 6.dp)
                         .heightIn(min = 64.dp, max = 180.dp)
                         .fillMaxWidth(0.8f)
-                        .clip(RoomCardShape),
+                        .clip(RoomThumbShape),
                 )
             }
             if (reactions.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     reactions.entries.take(6).forEach { (emoji, count) ->
-                        Text(
-                            "$emoji $count",
-                            color = KittyMono.Silver,
-                            fontSize = 12.sp,
+                        // v3 chip: 11/600 on a 1dp #292929 edge over a 2% white wash.
+                        // The 48dp floor is the touch target; the pill stays compact.
+                        Box(
                             modifier = Modifier
-                                .clip(MonoPillShape)
-                                .border(1.dp, KittyMono.Line, MonoPillShape)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .spacePress { onReact(emoji) }
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
                                 .semantics { contentDescription = "$emoji $count, react" },
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "$emoji $count",
+                                style = KittyType.chip,
+                                color = KittyMono.White,
+                                modifier = Modifier
+                                    .clip(MonoPillShape)
+                                    .background(KittyMono.White.copy(alpha = 0.02f))
+                                    .border(1.dp, KittyMono.Line, MonoPillShape)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -454,10 +492,8 @@ internal fun RoomMessageRow(
 internal fun RoomDayLabel(label: String) {
     Text(
         label,
+        style = KittyType.label,
         color = KittyMono.Ash,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.4.sp,
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
@@ -491,7 +527,7 @@ internal fun TypingLine(names: Collection<String>) {
             )
         }
         Spacer(Modifier.width(6.dp))
-        Text(text, color = KittyMono.Silver, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -505,7 +541,7 @@ internal fun RoomEmojiRow(onPick: (String) -> Unit) {
         ROOM_EMOJI.forEach { e ->
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .border(1.dp, KittyMono.Line, CircleShape)
                     .spacePress { onPick(e) }
@@ -517,9 +553,9 @@ internal fun RoomEmojiRow(onPick: (String) -> Unit) {
 }
 
 /**
- * Pill field with mood and GIF icons inside and a round send button. While
- * replying, a quote bar sits on top; during a slow mode wait the send button
- * shows the seconds left.
+ * v3 field with mood and GIF icons inside and a round send button: 13dp
+ * radius, #101010 fill, #292929 edge. While replying, a quote card sits on
+ * top; during a slow mode wait the send button shows the seconds left.
  */
 @Composable
 internal fun RoomComposer(
@@ -564,21 +600,27 @@ internal fun RoomComposer(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(KittyRadius.search))
                     .background(KittyMono.Coal)
-                    .border(1.dp, KittyMono.Line, RoundedCornerShape(24.dp))
-                    .padding(start = 18.dp, end = 4.dp),
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.search))
+                    .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                     if (draft.isEmpty()) {
-                        Text(placeholder, color = KittyMono.Ash, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            placeholder,
+                            style = KittyType.body,
+                            color = KittyMono.Ash,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     BasicTextField(
                         value = draft,
                         onValueChange = { onDraft(it.take(500)) },
                         enabled = enabled,
-                        textStyle = TextStyle(color = KittyMono.White, fontSize = 15.sp, lineHeight = 20.sp),
+                        textStyle = KittyType.body.copy(color = KittyMono.White),
                         cursorBrush = SolidColor(KittyMono.White),
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -607,7 +649,7 @@ internal fun RoomComposer(
                 contentAlignment = Alignment.Center,
             ) {
                 if (waitLeft > 0) {
-                    Text("$waitLeft", color = KittyMono.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("$waitLeft", style = KittyType.button, color = KittyMono.White)
                 } else {
                     Icon(
                         Icons.AutoMirrored.Outlined.Send,

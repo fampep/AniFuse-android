@@ -63,6 +63,11 @@ import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyShimmerBox
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -188,46 +193,29 @@ fun ScheduleFeed(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp)
-                .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 8.dp)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             listOf("all" to "All", "sub" to "Sub", "dub" to "Dub").forEach { (id, label) ->
-                val on = audio == id
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(
-                            if (on) {
-                                Modifier.background(palette.text.copy(alpha = 0.12f))
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .spacePress { audio = id }
-                        .semantics { role = Role.Tab; this.selected = on }
-                        .padding(vertical = 10.dp),
-                ) {
-                    site.anikitty.app.ui.components.AudioTrackLabel(
-                        label = label,
-                        track = id,
-                        color = if (on) palette.text else palette.muted,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                    )
-                }
+                // UI v3 chip: 11/600, white when selected, otherwise a 1dp #292929
+                // outline over a 2% white wash. SpaceChip already carries the 48dp floor.
+                SpaceChip(
+                    label = label,
+                    selected = audio == id,
+                    icon = when (id) {
+                        "sub" -> V3Icons.Subtitles
+                        "dub" -> V3Icons.Mic
+                        else -> null
+                    },
+                    onClick = { audio = id },
+                )
             }
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .kittyGlassRail(shape = RoundedCornerShape(22.dp), elevation = 8.dp)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             days.forEachIndexed { index, day ->
                 val on = index == selected
@@ -236,20 +224,18 @@ fun ScheduleFeed(
                 val dayCount = displaySlots.count { slot ->
                     slot.airingAtEpochSec * 1000L in dayStart until dayEnd
                 }
+                // Each day is a v3 chip: white when selected, otherwise a 1dp
+                // #292929 outline over a 2% white wash, at 11/600.
+                val dayShape = RoundedCornerShape(999.dp)
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 56.dp)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(dayShape)
+                        .background(if (on) KittyMono.White else Color.White.copy(alpha = 0.02f))
+                        .border(1.dp, if (on) KittyMono.White else KittyMono.Line, dayShape)
                         .spacePress { selected = index }
-                        .then(
-                            if (on) {
-                                Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.White)
-                            } else {
-                                Modifier
-                            },
-                        )
+                        .semantics { role = Role.Tab; this.selected = on }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -261,21 +247,22 @@ fun ScheduleFeed(
                                 .orEmpty()
                                 .uppercase(Locale.getDefault())
                         },
-                        color = if (on) site.anikitty.app.ui.theme.KittyMono.Black else palette.muted,
-                        style = site.anikitty.app.ui.theme.KittyType.label,
+                        color = if (on) KittyMono.Black else KittyMono.Silver,
+                        style = KittyType.chip,
+                        maxLines = 1,
                     )
                     Text(
                         day.get(Calendar.DAY_OF_MONTH).toString(),
-                        color = if (on) site.anikitty.app.ui.theme.KittyMono.Black else palette.muted,
-                        style = site.anikitty.app.ui.theme.KittyType.chip,
+                        color = if (on) KittyMono.Black else KittyMono.White,
+                        style = KittyType.chip,
+                        maxLines = 1,
                     )
                     Text(
                         if (dayCount > 0) "$dayCount" else "–",
-                        color = if (on) site.anikitty.app.ui.theme.KittyMono.Ash else palette.faint,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = if (on) KittyMono.Black else KittyMono.Ash,
+                        style = KittyType.meta,
                         maxLines = 1,
-                        modifier = Modifier.padding(top = 3.dp),
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
@@ -294,7 +281,7 @@ fun ScheduleFeed(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(72.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(KittyRadius.sm),
                     )
                 }
             }
@@ -396,10 +383,8 @@ fun ScheduleFeed(
                             item(key = "section-$section") {
                                 Text(
                                     section,
-                                    color = LocalKittyPalette.current.muted,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 1.4.sp,
+                                    style = KittyType.label,
+                                    color = KittyMono.Silver,
                                     modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                                 )
                             }
@@ -498,13 +483,15 @@ private fun ScheduleRow(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
+        // UI v3 card: 12dp on a #292929 edge, 8dp art, 12/650 title, 10.5 Ash facts.
+        val cardShape = RoundedCornerShape(KittyRadius.sm)
         Row(
             modifier = Modifier
                 .weight(1f)
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(site.anikitty.app.ui.theme.KittyMono.Coal)
-                .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(6.dp))
+                .clip(cardShape)
+                .background(KittyMono.Coal)
+                .border(1.dp, KittyMono.Line, cardShape)
                 .spacePress { onOpen(slot.anime, slot.episode) }
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -518,13 +505,13 @@ private fun ScheduleRow(
                 modifier = Modifier
                     .width(48.dp)
                     .height(68.dp)
-                    .clip(RoundedCornerShape(4.dp)),
+                    .clip(RoundedCornerShape(KittyRadius.poster)),
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     slot.anime.title,
-                    style = site.anikitty.app.ui.theme.KittyType.cardTitle,
+                    style = KittyType.cardTitle,
                     color = palette.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -547,8 +534,8 @@ private fun ScheduleRow(
                                 append("$sources src")
                             }
                         }.ifBlank { if (hasTrack) "" else timeLabel },
-                        style = site.anikitty.app.ui.theme.KittyType.meta,
-                        color = palette.muted,
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -556,8 +543,9 @@ private fun ScheduleRow(
                 if (!listLabel.isNullOrBlank()) {
                     Text(
                         listLabel,
-                        style = site.anikitty.app.ui.theme.KittyType.meta,
-                        color = site.anikitty.app.ui.theme.KittyGreen,
+                        style = KittyType.meta,
+                        // The accent marks the fresh state only; everything else is Ash copy.
+                        color = if (listLabel == "New") KittyGreen else KittyMono.Ash,
                         maxLines = 1,
                     )
                 }

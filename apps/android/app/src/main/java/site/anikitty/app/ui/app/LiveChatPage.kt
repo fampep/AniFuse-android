@@ -83,6 +83,8 @@ import site.anikitty.app.data.account.roomSocketUrl
 import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import java.util.concurrent.TimeUnit
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
@@ -676,8 +678,8 @@ internal fun LiveChatPage(
                 item("empty") {
                     Text(
                         if (state == ChatState.SignedOut) "Sign in to read and join the room." else "No messages yet. Say hi.",
+                        style = KittyType.body,
                         color = KittyMono.Silver,
-                        fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
@@ -880,8 +882,8 @@ internal fun LiveChatPage(
             if (gifs.isEmpty()) {
                 Text(
                     "Loading trending GIFs…",
+                    style = KittyType.body,
                     color = KittyMono.Silver,
-                    fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 24.dp),
                 )
             } else {
@@ -900,7 +902,7 @@ internal fun LiveChatPage(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(92.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(KittyRadius.xs))
                                     .spacePress { sendGif(gif.url) },
                             )
                         }

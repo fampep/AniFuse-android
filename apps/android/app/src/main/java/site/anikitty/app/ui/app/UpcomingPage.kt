@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,13 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import site.anikitty.app.data.anilist.AnimeSummary
 import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.KittyType
@@ -269,6 +270,8 @@ private fun UpcomingRow(
     onPlan: (AnimeSummary) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    // UI v3 poster treatment: 8dp art on a 1dp #292929 edge.
+    val artShape = RoundedCornerShape(KittyRadius.poster)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -283,14 +286,15 @@ private fun UpcomingRow(
             heightPx = 340,
             modifier = Modifier
                 .size(width = 58.dp, height = 82.dp)
-                .clip(RoundedCornerShape(KittyRadius.sm)),
+                .clip(artShape)
+                .border(1.dp, KittyMono.Line, artShape),
         )
         Spacer(modifier = Modifier.width(KittySpace.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = anime.title,
                 color = palette.text,
-                style = KittyType.heading,
+                style = KittyType.cardTitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -298,8 +302,8 @@ private fun UpcomingRow(
             if (meta.isNotBlank()) {
                 Text(
                     text = meta,
-                    color = palette.muted,
-                    style = KittyType.body,
+                    color = KittyMono.Ash,
+                    style = KittyType.meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -311,7 +315,6 @@ private fun UpcomingRow(
             Text(
                 text = date,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
                 style = KittyType.label,
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -325,23 +328,24 @@ private fun UpcomingRow(
 
 @Composable
 private fun UpcomingPlanChip(planned: Boolean, onClick: () -> Unit) {
-    val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(KittyRadius.pill)
+    // UI v3 ghost: 1dp #292929, 12.5/650 Silver label, 48dp target. "Planned" is
+    // a state rather than an action, so it only lifts the label to white.
     Text(
         text = if (planned) "Planned" else "+ Plan",
-        color = if (planned) palette.accent else palette.muted,
-        style = KittyType.label,
+        color = if (planned) KittyMono.White else KittyMono.Silver,
+        style = KittyType.button,
         modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .border(0.5.dp, if (planned) palette.accent else palette.hairline, shape)
-            .clickable(enabled = !planned, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .border(1.dp, KittyMono.Line, shape)
+            .then(if (planned) Modifier else Modifier.spacePress(onClick))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }
 
 @Composable
 private fun UpcomingNote(text: String, action: (() -> Unit)? = null, actionLabel: String = "Try again") {
-    val palette = LocalKittyPalette.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -350,7 +354,7 @@ private fun UpcomingNote(text: String, action: (() -> Unit)? = null, actionLabel
     ) {
         Text(
             text = text,
-            color = palette.muted,
+            color = KittyMono.Silver,
             style = KittyType.body,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -361,12 +365,13 @@ private fun UpcomingNote(text: String, action: (() -> Unit)? = null, actionLabel
             val shape = RoundedCornerShape(KittyRadius.button)
             Text(
                 text = actionLabel,
-                color = palette.text,
-                style = KittyType.label,
+                color = KittyMono.Silver,
+                style = KittyType.button,
                 modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(shape)
-                    .border(0.5.dp, palette.hairline, shape)
-                    .clickable(onClick = action)
+                    .border(1.dp, KittyMono.Line, shape)
+                    .spacePress(action)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }

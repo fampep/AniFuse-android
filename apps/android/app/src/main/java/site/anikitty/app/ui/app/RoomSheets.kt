@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,31 +71,48 @@ import site.anikitty.app.data.account.SLOW_MODE_CHOICES
 import site.anikitty.app.data.account.memberSections
 import site.anikitty.app.data.account.slowModeLabel
 import site.anikitty.app.data.account.watchLine
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyGlassFillStrong
+import site.anikitty.app.ui.theme.KittyGlassStroke
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 
-/** Black sheet with a hairline handle; no eyebrow, the content brings its own heading. */
+/**
+ * UI v3 sheet: the glass surface (KittyGlassFillStrong) with a 1dp
+ * KittyGlassStroke and a 22dp top radius. No eyebrow — the content brings its
+ * own heading.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RoomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetShape = RoundedCornerShape(topStart = KittyRadius.feature, topEnd = KittyRadius.feature)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        containerColor = KittyMono.Black,
+        containerColor = KittyGlassFillStrong,
         contentColor = KittyMono.White,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        shape = sheetShape,
         dragHandle = {
             Box(
                 Modifier
                     .padding(vertical = 10.dp)
                     .size(width = 40.dp, height = 4.dp)
                     .clip(MonoPillShape)
-                    .background(KittyMono.Line),
+                    .background(KittyMono.Ash),
             )
         },
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .border(1.dp, KittyGlassStroke, sheetShape)
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
+        ) {
             content()
         }
     }
@@ -104,10 +122,8 @@ internal fun RoomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(
 private fun SheetSection(label: String) {
     Text(
         label,
+        style = KittyType.label,
         color = KittyMono.Ash,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.3.sp,
         modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
     )
 }
@@ -126,8 +142,8 @@ private fun ActionRow(icon: ImageVector, label: String, hint: String? = null, en
         Icon(icon, contentDescription = null, tint = if (enabled) KittyMono.White else KittyMono.Ash, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (enabled) KittyMono.White else KittyMono.Ash, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            if (hint != null) Text(hint, color = KittyMono.Silver, fontSize = 12.sp)
+            Text(label, style = KittyType.button, color = if (enabled) KittyMono.White else KittyMono.Ash)
+            if (hint != null) Text(hint, style = KittyType.meta, color = KittyMono.Ash)
         }
     }
 }
@@ -136,7 +152,16 @@ private fun ActionRow(icon: ImageVector, label: String, hint: String? = null, en
 private fun ActionGroup(rows: List<@Composable () -> Unit>) {
     Column(Modifier.fillMaxWidth().roomCard()) {
         rows.forEachIndexed { i, row ->
-            if (i > 0) MonoHairline(Modifier.padding(horizontal = 14.dp))
+            // Dividers inside a card use the #1F1F1F soft edge, never the card edge.
+            if (i > 0) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .height(1.dp)
+                        .background(KittyMono.LineSoft),
+                )
+            }
             row()
         }
     }
@@ -172,12 +197,18 @@ internal fun MessageActionsSheet(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(message.username, color = KittyMono.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                        Text(message.username, style = KittyType.button, color = KittyMono.White, maxLines = 1)
                         ChatNameTags(message.authorLevel, message.authorRole, Modifier.padding(start = 6.dp))
                         Spacer(Modifier.weight(1f))
-                        Text(roomClock(message.createdAt), color = KittyMono.Ash, fontSize = 11.sp)
+                        Text(roomClock(message.createdAt), style = KittyType.meta, color = KittyMono.Ash)
                     }
-                    Text(message.previewText(), color = KittyMono.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        message.previewText(),
+                        style = KittyType.body,
+                        color = KittyMono.White.copy(alpha = 0.9f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (canReply && message.id > 0) {
@@ -250,28 +281,28 @@ internal fun RoomMembersSheet(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(KittyGreen))
             Spacer(Modifier.width(10.dp))
-            Text("In this room", color = KittyMono.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${members.size} online", color = KittyMono.Silver, fontSize = 13.sp)
+            Text("In this room", style = KittyType.heading, color = KittyMono.White, modifier = Modifier.weight(1f))
+            Text("${members.size} online", style = KittyType.meta, color = KittyMono.Ash)
         }
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 46.dp)
-                .clip(MonoPillShape)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(KittyRadius.search))
                 .background(KittyMono.Coal)
-                .border(1.dp, KittyMono.Line, MonoPillShape)
-                .padding(horizontal = 16.dp),
+                .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.search))
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(20.dp))
+            Icon(V3Icons.Search, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Search people", color = KittyMono.Ash, fontSize = 15.sp)
+                if (query.isEmpty()) Text("Search people", style = KittyType.body, color = KittyMono.Ash)
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it.take(40) },
                     singleLine = true,
-                    textStyle = TextStyle(color = KittyMono.White, fontSize = 15.sp),
+                    textStyle = KittyType.body.copy(color = KittyMono.White),
                     cursorBrush = SolidColor(KittyMono.White),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search people" },
                 )
@@ -292,15 +323,22 @@ internal fun RoomMembersSheet(
                 item("empty") {
                     Text(
                         if (query.isBlank()) "Nobody else is here yet." else "No one called \"${query.trim()}\" here.",
+                        style = KittyType.body,
                         color = KittyMono.Silver,
-                        fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 20.dp),
                     )
                 }
             }
         }
         if (canShare) {
-            MonoHairline(Modifier.padding(top = 10.dp))
+            // Divider between two blocks on the glass sheet: the #1F1F1F soft edge.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .height(1.dp)
+                    .background(KittyMono.LineSoft),
+            )
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -312,8 +350,8 @@ internal fun RoomMembersSheet(
                 Icon(Icons.Outlined.Tv, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Share what I'm watching", color = KittyMono.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Title and episode, only in rooms you open", color = KittyMono.Silver, fontSize = 12.sp)
+                    Text("Share what I'm watching", style = KittyType.button, color = KittyMono.White)
+                    Text("Title and episode, only in rooms you open", style = KittyType.meta, color = KittyMono.Ash)
                 }
                 RoomSwitch(sharing)
             }
@@ -327,20 +365,20 @@ private fun MemberRow(m: RoomMember, line: String, own: Boolean, onClick: () -> 
         Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .roomCard()
             .spacePress(onClick)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoomAvatar(m.username, m.avatarUrl, size = 42.dp, ring = KittyGreen.copy(alpha = 0.8f))
+        // Presence ring stays monochrome: the accent is reserved for live dots.
+        RoomAvatar(m.username, m.avatarUrl, size = 42.dp, ring = KittyMono.Silver.copy(alpha = 0.35f))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (own) "${m.username} (you)" else m.username,
+                    style = KittyType.button,
                     color = KittyMono.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -348,10 +386,10 @@ private fun MemberRow(m: RoomMember, line: String, own: Boolean, onClick: () -> 
                 ChatNameTags(m.level, m.role, Modifier.padding(start = 8.dp))
             }
             if (line.isNotBlank()) {
-                Text(line, color = KittyMono.Silver, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line, style = KittyType.meta, color = KittyMono.Ash, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = KittyMono.Ash)
+        Icon(V3Icons.ChevronRight, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -386,7 +424,7 @@ internal fun RoomMenuSheet(
     onDismiss: () -> Unit,
 ) {
     RoomSheet(onDismiss) {
-        Text(roomName, color = KittyMono.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(roomName, style = KittyType.heading, color = KittyMono.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.size(12.dp))
         val rows = buildList<@Composable () -> Unit> {
             add { ActionRow(Icons.Outlined.Groups, "People in this room", onClick = onMembers) }

@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -68,15 +69,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import coil.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import site.anikitty.app.ui.components.ExtensionIcon
+import site.anikitty.app.ui.icons.V3Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -84,12 +87,51 @@ import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.KittySurfaces
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /** Lazy item key for one reorderable extension row. */
 internal fun extensionRowKey(id: String): String = "ext-row-$id"
+
+/**
+ * UI v3 extension icon: an 8dp plate on a #101010 fill with a #292929 edge.
+ * The shared ExtensionIcon plate clips at 10dp, so v3 rows use this one.
+ */
+@Composable
+internal fun V3ExtensionIcon(
+    iconUrl: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+) {
+    val shape = RoundedCornerShape(KittyRadius.xs)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!iconUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = iconUrl,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(size).clip(shape),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Icon(
+                V3Icons.Extensions,
+                contentDescription = contentDescription,
+                tint = KittyMono.Silver,
+                modifier = Modifier.size(size * 0.48f),
+            )
+        }
+    }
+}
 
 private const val ROW_KEY_PREFIX = "ext-row-"
 
@@ -256,7 +298,7 @@ internal fun ExtensionOrderRow(
     val reduced = prefersReducedMotion()
     val dragging = drag.draggingId == id
     val enabled = health != ExtensionHealth.Off
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(KittyRadius.sm)
     val lift by animateFloatAsState(
         targetValue = if (dragging && !reduced) 1.03f else 1f,
         animationSpec = if (reduced) snap() else KittySpring.press(),
@@ -288,7 +330,7 @@ internal fun ExtensionOrderRow(
                 if (dragging) {
                     drawRoundRect(
                         color = KittyMono.Ash,
-                        cornerRadius = CornerRadius(6.dp.toPx()),
+                        cornerRadius = CornerRadius(KittyRadius.sm.toPx()),
                         style = Stroke(
                             width = 1.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
@@ -342,12 +384,11 @@ internal fun ExtensionOrderRow(
             ) {
                 Text(
                     position.toString(),
+                    style = KittyType.section,
                     color = if (position <= 5) KittyMono.White else KittyMono.Silver,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 18.sp,
                     modifier = Modifier.width(28.dp),
                 )
-                ExtensionIcon(iconUrl = iconUrl, contentDescription = null, size = 48.dp)
+                V3ExtensionIcon(iconUrl = iconUrl, contentDescription = null, size = 48.dp)
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -355,9 +396,8 @@ internal fun ExtensionOrderRow(
                 ) {
                     Text(
                         name,
+                        style = KittyType.button,
                         color = KittyMono.White,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -368,8 +408,8 @@ internal fun ExtensionOrderRow(
                         StatusDot(filled = health == ExtensionHealth.Healthy)
                         Text(
                             listOfNotNull(statusText, kind, version?.let { "v$it" }).joinToString(" · "),
-                            color = KittyMono.Silver,
-                            fontSize = 14.sp,
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 8.dp),
@@ -387,7 +427,7 @@ internal fun ExtensionOrderRow(
                                         .spacePress(onRetry),
                                     tint = KittyMono.White,
                                 ) {
-                                    Text("Check again", color = KittyMono.White, style = KittyType.pill)
+                                    Text("Check again", color = KittyMono.White, style = KittyType.button)
                                 }
                             }
                             if (onUninstall != null) {
@@ -398,7 +438,7 @@ internal fun ExtensionOrderRow(
                                         .spacePress(onUninstall),
                                     tint = KittyMono.Ash,
                                 ) {
-                                    Text("Uninstall", color = KittyMono.Ash, style = KittyType.pill)
+                                    Text("Uninstall", color = KittyMono.Ash, style = KittyType.button)
                                 }
                             }
                         }
@@ -419,7 +459,7 @@ internal fun ExtensionOrderRow(
 /** Fixed last row for the hosted fallback. It is always checked after every other source. */
 @Composable
 internal fun ExtensionFallbackRow(name: String, iconUrl: String?, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -434,13 +474,13 @@ internal fun ExtensionFallbackRow(name: String, iconUrl: String?, modifier: Modi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(28.dp))
-        ExtensionIcon(iconUrl = iconUrl, contentDescription = null, size = 48.dp)
+        V3ExtensionIcon(iconUrl = iconUrl, contentDescription = null, size = 48.dp)
         Column(Modifier.padding(start = 12.dp)) {
-            Text(name, color = KittyMono.White, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(name, style = KittyType.button, color = KittyMono.White)
             Text(
                 "Fallback · always checked last",
-                color = KittyMono.Silver,
-                fontSize = 14.sp,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -459,7 +499,7 @@ internal fun ExtensionSummaryCard(
     off: Int,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -489,7 +529,7 @@ internal fun ExtensionSummaryCard(
                     Modifier
                         .fillMaxHeight()
                         .width(1.dp)
-                        .background(KittyMono.Line),
+                        .background(KittyMono.LineSoft),
                 )
             }
             Column(
@@ -531,7 +571,7 @@ private fun StatusDot(filled: Boolean) {
     )
 }
 
-/** Extension toggle: green track and white knob when on (spec-v2 extensions), #292929 track and grey knob when off. */
+/** Extension toggle: white track and black knob when on, #292929 track and grey knob when off. */
 @Composable
 private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val reduced = prefersReducedMotion()
@@ -542,12 +582,12 @@ private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         label = "monoKnob",
     )
     val track by animateColorAsState(
-        targetValue = if (checked) KittyGreen else KittyMono.Line,
+        targetValue = if (checked) KittyMono.White else KittyMono.Line,
         animationSpec = if (reduced) snap() else tween(160),
         label = "monoTrack",
     )
     val knob by animateColorAsState(
-        targetValue = if (checked) KittyMono.White else KittyMono.Silver,
+        targetValue = if (checked) KittyMono.Black else KittyMono.Silver,
         animationSpec = if (reduced) snap() else tween(160),
         label = "monoKnobColor",
     )
@@ -563,7 +603,8 @@ private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
                     onCheckedChange(it)
                 },
             )
-            .padding(vertical = 8.dp, horizontal = 4.dp)
+            // 30dp track + 9dp either side = a 48dp touch target.
+            .padding(vertical = 9.dp, horizontal = 4.dp)
             .size(width = 52.dp, height = 30.dp)
             .clip(CircleShape)
             .background(track)
@@ -590,7 +631,7 @@ private fun DragHandle(
 ) {
     Box(
         modifier = Modifier
-            .size(width = 44.dp, height = 48.dp)
+            .size(width = 48.dp, height = 48.dp)
             .alpha(if (enabled) 1f else 0.3f)
             .then(
                 if (enabled) {
@@ -634,9 +675,9 @@ internal fun AddExtensionPill(onClick: () -> Unit, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Add, contentDescription = null, tint = KittyMono.Black, modifier = Modifier.size(20.dp))
+            Icon(V3Icons.Plus, contentDescription = null, tint = KittyMono.Black, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Add extension", color = KittyMono.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text("Add extension", style = KittyType.button, color = KittyMono.Black)
         }
     }
 }
@@ -657,9 +698,8 @@ internal fun ExtensionTextAction(label: String, icon: ImageVector? = null, onCli
         }
         Text(
             label,
+            style = KittyType.button,
             color = KittyMono.Silver,
-            fontWeight = FontWeight.Medium,
-            fontSize = 15.sp,
         )
     }
 }
