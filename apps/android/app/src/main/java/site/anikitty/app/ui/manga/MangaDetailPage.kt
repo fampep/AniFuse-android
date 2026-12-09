@@ -76,6 +76,7 @@ import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaDetail
 import site.anikitty.app.data.manga.MangaSummary
+import site.anikitty.app.data.manga.isMature
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.ui.app.InfoChipFlow
 import site.anikitty.app.ui.app.InfoFactGrid
@@ -385,6 +386,7 @@ fun MangaDetailPage(
                                     read = chapter.id !in readIds,
                                     title = summary.title,
                                     coverUrl = summary.coverUrl,
+                                    isAdult = summary.isMature,
                                 )
                             },
                         )

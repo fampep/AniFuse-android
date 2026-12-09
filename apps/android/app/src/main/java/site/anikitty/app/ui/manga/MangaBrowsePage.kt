@@ -69,7 +69,8 @@ fun MangaBrowsePage(
     modifier: Modifier = Modifier,
 ) {
     val entries by catalog.entries.collectAsStateWithLifecycle()
-    val history by catalog.progress.rows.collectAsStateWithLifecycle()
+    val history by catalog.visibleProgress.collectAsStateWithLifecycle()
+    val adult by catalog.adult.collectAsStateWithLifecycle()
     val sources = remember(entries) { entries.filter { it.enabled }.map { it.source } }
 
     var selectedId by remember(sources) { mutableStateOf(sources.firstOrNull()?.info?.id) }
@@ -87,7 +88,7 @@ fun MangaBrowsePage(
         sources.firstOrNull { it.info.id == selectedId } ?: sources.firstOrNull()
     }
 
-    LaunchedEffect(source?.info?.id, query, retryTick) {
+    LaunchedEffect(source?.info?.id, query, retryTick, adult) {
         val active = source ?: return@LaunchedEffect
         // Typing should not fire a request per keystroke.
         if (query.isNotBlank()) delay(350)

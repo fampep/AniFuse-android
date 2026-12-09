@@ -51,7 +51,7 @@ fun MangaLibraryPage(
     onOpen: (MangaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows by catalog.progress.rows.collectAsStateWithLifecycle()
+    val rows by catalog.visibleProgress.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
         SpacePageHeader(

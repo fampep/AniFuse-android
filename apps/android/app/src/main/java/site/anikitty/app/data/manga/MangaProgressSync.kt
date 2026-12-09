@@ -107,6 +107,7 @@ class MangaProgressSync(
         .put("pageCount", pageCount)
         .put("title", title)
         .put("coverUrl", coverUrl ?: "")
+        .put("isAdult", isAdult)
         .put("updatedAtMs", updatedAtEpochMs)
 
     private fun JSONObject.toEntity(): MangaProgressEntity? {
@@ -125,6 +126,7 @@ class MangaProgressSync(
             pageCount = optInt("pageCount", 0),
             title = optString("title"),
             coverUrl = optString("coverUrl").takeIf { it.isNotBlank() },
+            isAdult = optBoolean("isAdult", false),
             updatedAtEpochMs = optLong("updatedAtMs", 0L),
         )
     }

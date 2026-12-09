@@ -58,10 +58,11 @@ fun HomeMangaShelf(
     onSeeAll: () -> Unit,
 ) {
     val entries by catalog.entries.collectAsStateWithLifecycle()
+    val adult by catalog.adult.collectAsStateWithLifecycle()
     val source = remember(entries) { entries.firstOrNull { it.enabled }?.source }
     var results by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
 
-    LaunchedEffect(source?.info?.id) {
+    LaunchedEffect(source?.info?.id, adult) {
         val active = source ?: return@LaunchedEffect
         results = emptyList()
         runCatchingCancellable { active.browse(1) }

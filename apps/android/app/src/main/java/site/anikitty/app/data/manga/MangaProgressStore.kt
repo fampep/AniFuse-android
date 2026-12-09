@@ -26,6 +26,8 @@ data class MangaProgress(
     val coverUrl: String?,
     /** Chapters the reader has finished, by chapter id. */
     val readChapters: Set<String> = emptySet(),
+    /** True when the series is rated 16+ or older, so the library can hide it. */
+    val isAdult: Boolean = false,
     val updatedAtMs: Long,
 ) {
     /** The series this row belongs to, ready for the detail page. */
@@ -34,7 +36,11 @@ data class MangaProgress(
         id = mangaId,
         title = title,
         coverUrl = coverUrl,
+        isAdult = isAdult,
     )
+
+    /** Hidden in the library while the 18+ switch is off. */
+    val isMature: Boolean get() = isMatureRating(null, isAdult)
 
     /** The chapter that was open, for a direct resume. */
     fun toChapter(): MangaChapter = MangaChapter(
@@ -76,6 +82,7 @@ class MangaProgressStore(
         pageCount: Int,
         title: String,
         coverUrl: String?,
+        isAdult: Boolean = false,
     ) {
         val entity = MangaProgressEntity(
             key = key(chapter.sourceId, chapter.mangaId),
@@ -90,6 +97,7 @@ class MangaProgressStore(
             coverUrl = coverUrl,
             readChapters = (last(chapter.sourceId, chapter.mangaId)?.readChapters.orEmpty() + chapter.id)
                 .joinToString(","),
+            isAdult = isAdult,
             updatedAtEpochMs = System.currentTimeMillis(),
         )
         scope.launch { dao.upsert(entity) }
@@ -108,7 +116,13 @@ class MangaProgressStore(
             ?: 0
 
     /** Mark one chapter read or unread without touching where the reader is. */
-    fun setRead(chapter: MangaChapter, read: Boolean, title: String, coverUrl: String?) {
+    fun setRead(
+        chapter: MangaChapter,
+        read: Boolean,
+        title: String,
+        coverUrl: String?,
+        isAdult: Boolean = false,
+    ) {
         val current = last(chapter.sourceId, chapter.mangaId)
         val ids = current?.readChapters.orEmpty().toMutableSet()
         if (read) ids += chapter.id else ids -= chapter.id
@@ -126,6 +140,7 @@ class MangaProgressStore(
                     title = title,
                     coverUrl = coverUrl,
                     readChapters = ids.joinToString(","),
+                    isAdult = isAdult,
                     updatedAtEpochMs = System.currentTimeMillis(),
                 ),
             )
@@ -149,6 +164,7 @@ class MangaProgressStore(
         title = title,
         coverUrl = coverUrl,
         readChapters = readChapters.split(',').filter { it.isNotBlank() }.toSet(),
+        isAdult = isAdult,
         updatedAtMs = updatedAtEpochMs,
     )
 }

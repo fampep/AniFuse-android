@@ -614,7 +614,7 @@ fun MySpaceFeed(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "manga-library") {
-                val mangaRows by manga.progress.rows.collectAsState()
+                val mangaRows by manga.visibleProgress.collectAsState()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

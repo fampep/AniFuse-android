@@ -81,6 +81,7 @@ import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaPage
 import site.anikitty.app.data.manga.MangaSummary
+import site.anikitty.app.data.manga.isMature
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import site.anikitty.app.data.manga.MangaReaderPrefs
 import site.anikitty.app.data.net.runCatchingCancellable
@@ -211,7 +212,7 @@ fun MangaReaderScreen(
     // overwrite the saved page with the pager's starting index.
     LaunchedEffect(currentPage, pages.size, positioned) {
         if (positioned && pages.isNotEmpty()) {
-            catalog.progress.save(chapter, currentPage, pages.size, manga.title, manga.coverUrl)
+            catalog.progress.save(chapter, currentPage, pages.size, manga.title, manga.coverUrl, manga.isMature)
         }
     }
     // A new page starts unzoomed: a zoom carried over would open the next page
