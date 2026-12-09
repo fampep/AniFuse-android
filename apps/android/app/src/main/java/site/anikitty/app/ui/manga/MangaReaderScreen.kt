@@ -44,7 +44,9 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.outlined.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -129,6 +131,16 @@ fun MangaReaderScreen(
     var fitWidth by remember { mutableStateOf(prefs.fitWidth) }
     var backgroundKey by remember { mutableStateOf(prefs.background) }
 
+    // Manhwa and manhua are webtoons: they read as one continuous column even
+    // when the source does not flag the title as a long strip. The rail can
+    // flip it either way for this chapter.
+    val autoStrip = remember(manga.id) {
+        manga.isLongStrip ||
+            manga.origin.equals("KR", ignoreCase = true) ||
+            manga.origin.equals("CN", ignoreCase = true)
+    }
+    var stripOverride by remember(manga.id) { mutableStateOf<Boolean?>(null) }
+    val strip = stripOverride ?: autoStrip
     var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
@@ -171,12 +183,12 @@ fun MangaReaderScreen(
     // A long strip (webtoon) reads as one continuous column, exactly as the
     // site renders it; everything else is paged.
     val stripState = rememberLazyListState()
-    val currentPage = if (manga.isLongStrip) stripState.firstVisibleItemIndex else pagerState.currentPage
+    val currentPage = if (strip) stripState.firstVisibleItemIndex else pagerState.currentPage
 
-    LaunchedEffect(chapter.id, pages.size, manga.isLongStrip) {
+    LaunchedEffect(chapter.id, pages.size, strip) {
         if (pages.isNotEmpty()) {
             val target = resumePage.coerceIn(0, pages.lastIndex)
-            if (manga.isLongStrip) stripState.scrollToItem(target) else pagerState.scrollToPage(target)
+            if (strip) stripState.scrollToItem(target) else pagerState.scrollToPage(target)
             positioned = true
         }
     }
@@ -212,11 +224,11 @@ fun MangaReaderScreen(
         modifier = modifier
             .fillMaxSize()
             .background(background)
-            .pointerInput(manga.isLongStrip) {
+            .pointerInput(strip) {
                 detectTapGestures(
                     onTap = { chrome = !chrome },
                     // A strip scrolls as one column; the site offers no zoom there.
-                    onDoubleTap = if (manga.isLongStrip) {
+                    onDoubleTap = if (strip) {
                         null
                     } else {
                         { scale = if (scale > 1f) 1f else 2f; pan = Offset.Zero }
@@ -224,7 +236,7 @@ fun MangaReaderScreen(
                 )
             }
             .then(
-                if (manga.isLongStrip) {
+                if (strip) {
                     Modifier
                 } else {
                     Modifier.pointerInput(Unit) {
@@ -266,7 +278,7 @@ fun MangaReaderScreen(
                 color = KittyMono.Silver,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
-            manga.isLongStrip -> LazyColumn(
+            strip -> LazyColumn(
                 state = stripState,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -404,8 +416,13 @@ fun MangaReaderScreen(
                     "Chapters",
                     onClick = { sheet = ReaderSheet.Chapters },
                 )
-                // A strip always fills the width, so there is nothing to toggle.
-                if (!manga.isLongStrip) {
+                ReaderRailButton(
+                    if (strip) Icons.Outlined.ViewCarousel else Icons.Outlined.SwapVert,
+                    if (strip) "Read page by page" else "Read as one column",
+                    onClick = { stripOverride = !strip },
+                )
+                // A strip always fills the width, so only paged chapters fit.
+                if (!strip) {
                     ReaderRailButton(
                         Icons.Outlined.ZoomOutMap,
                         if (fitWidth) "Fit the whole page" else "Fill the width",
