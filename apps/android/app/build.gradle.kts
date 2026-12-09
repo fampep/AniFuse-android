@@ -186,6 +186,7 @@ android {
             // Manga sources live in their own tree and their own package.
             java.srcDir("../../../extensions/providers/mangadot")
             java.srcDir("../../../extensions/providers/comix")
+            java.srcDir("../../../extensions/providers/mangafire")
         }
     }
 }

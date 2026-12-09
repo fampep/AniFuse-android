@@ -39,7 +39,7 @@ class MangaCatalog(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val bundled: List<MangaSource> = listOf(MangaDotSource(), ComixSource(context))
+    private val bundled: List<MangaSource> = listOf(MangaDotSource(), ComixSource(context), MangaFireSource(context))
 
     init {
         bundled.forEach { it.includeAdult = store.adult.value }
