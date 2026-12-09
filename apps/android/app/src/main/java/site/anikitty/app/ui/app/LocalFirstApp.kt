@@ -234,10 +234,18 @@ import site.anikitty.app.ui.theme.kittyPageBrush
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.flow.first
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.manga.MangaCatalog
+import site.anikitty.app.data.manga.MangaChapter
+import site.anikitty.app.data.manga.MangaSummary
+import site.anikitty.app.ui.manga.MangaBrowsePage
+import site.anikitty.app.ui.manga.MangaDetailPage
+import site.anikitty.app.ui.manga.MangaReaderScreen
+import site.anikitty.app.ui.manga.MangaSourcesPage
 
 private fun screenDepth(screen: Screen): Int = when (screen) {
     Screen.Tabs -> 0
     is Screen.Player -> 2
+    is Screen.MangaReader -> 2
     else -> 1
 }
 
@@ -272,6 +280,14 @@ private sealed class Screen {
     data class Character(val malId: Int) : Screen()
     data class TmdbPerson(val tmdbId: Int) : Screen()
     data class Browse(val chart: String) : Screen()
+    data object Manga : Screen()
+    data object MangaSources : Screen()
+    data class MangaDetail(val manga: MangaSummary) : Screen()
+    data class MangaReader(
+        val manga: MangaSummary,
+        val chapters: List<MangaChapter>,
+        val chapter: MangaChapter,
+    ) : Screen()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -282,6 +298,7 @@ fun LocalFirstApp(
     aniListSync: AniListSync,
     historyDao: WatchHistoryDao,
     streamServers: ServerCatalog,
+    manga: MangaCatalog,
     anifuseApi: AnifuseApi,
     anifuseStore: AnifuseApiStore,
     accountLabel: String,
@@ -1119,6 +1136,10 @@ fun LocalFirstApp(
         screen is Screen.Character ||
         screen is Screen.TmdbPerson ||
         screen is Screen.Browse ||
+        screen == Screen.Manga ||
+        screen == Screen.MangaSources ||
+        screen is Screen.MangaDetail ||
+        screen is Screen.MangaReader ||
         (screen == Screen.Tabs && tab != "home")
     LaunchedEffect(screen) {
         if (screen !is Screen.Person && screen !is Screen.Character && screen !is Screen.TmdbPerson) peopleTrail.clear()
@@ -1136,6 +1157,12 @@ fun LocalFirstApp(
             screen is Screen.Person || screen is Screen.Character || screen is Screen.TmdbPerson ->
                 screen = peopleBack(peopleTrail, screen, personBack, characterBack, tmdbPersonBack)
             screen is Screen.Browse -> screen = browseBack
+            screen is Screen.MangaReader -> {
+                val reader = screen as Screen.MangaReader
+                screen = Screen.MangaDetail(reader.manga)
+            }
+            screen is Screen.MangaDetail -> screen = Screen.Manga
+            screen == Screen.Manga || screen == Screen.MangaSources -> screen = Screen.Tabs
             screen == Screen.PeopleSearch -> screen = Screen.Tabs
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
@@ -1516,6 +1543,83 @@ fun LocalFirstApp(
             }
             shellHandled = true
         }
+        Screen.Manga -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                MangaBrowsePage(
+                    catalog = manga,
+                    onBack = { screen = Screen.Tabs },
+                    onOpen = { summary -> screen = Screen.MangaDetail(summary) },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        Screen.MangaSources -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                MangaSourcesPage(
+                    catalog = manga,
+                    onBack = { screen = Screen.Tabs },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        is Screen.MangaDetail -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                MangaDetailPage(
+                    catalog = manga,
+                    manga = current.manga,
+                    onBack = { screen = Screen.Manga },
+                    onOpenChapter = { chapter, chapters ->
+                        screen = Screen.MangaReader(current.manga, chapters, chapter)
+                    },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
+        is Screen.MangaReader -> {
+            // No dock: the reader owns the whole window.
+            MangaReaderScreen(
+                catalog = manga,
+                chapter = current.chapter,
+                chapters = current.chapters,
+                title = current.manga.title,
+                onBack = { screen = Screen.MangaDetail(current.manga) },
+                onOpenChapter = { chapter -> screen = current.copy(chapter = chapter) },
+            )
+            shellHandled = true
+        }
         else -> Unit
     }
 
@@ -1716,6 +1820,8 @@ fun LocalFirstApp(
                     onOpenStats = { screen = Screen.Stats },
                     onOpenSnapshots = { screen = Screen.Snapshots },
                     onOpenProviders = { screen = Screen.Providers },
+                    onOpenManga = { screen = Screen.Manga },
+                    onOpenMangaSources = { screen = Screen.MangaSources },
                     openAccountTick = openAccountTick,
                     onOpenLibrary = { filter ->
                         libraryFilter = filter

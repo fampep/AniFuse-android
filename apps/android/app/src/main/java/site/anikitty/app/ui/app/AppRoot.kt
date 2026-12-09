@@ -88,6 +88,7 @@ import site.anikitty.app.data.auth.SavedPassphraseStore
 import site.anikitty.app.data.auth.SessionStore
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.servers.ServerCatalog
+import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.ui.components.PrismMark
 import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyHaptics
@@ -140,6 +141,9 @@ fun AppRoot(
     var demo by rememberSaveable { mutableStateOf(false) }
     var browse by rememberSaveable { mutableStateOf(false) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
+    // Manga keeps its own sources, order and toggles, so it owns its own catalog.
+    val appContext = LocalContext.current.applicationContext
+    val manga = remember(appContext) { MangaCatalog(appContext) }
     LaunchedEffect(requestDemo) {
         if (requestDemo) demo = true
     }
@@ -234,6 +238,7 @@ fun AppRoot(
             aniListSync = aniListSync,
             historyDao = historyDao,
             streamServers = streamServers,
+            manga = manga,
             anifuseApi = anifuseApi,
             anifuseStore = anifuseStore,
             // MyAnimeList is the list sync; an AniFuse account alone still names the library.

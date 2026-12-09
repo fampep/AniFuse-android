@@ -98,6 +98,7 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Home
 import site.anikitty.app.ui.icons.FluentuiSystemIconsAlertOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
@@ -853,6 +854,8 @@ internal fun SettingsFeed(
     history: List<site.anikitty.app.data.local.WatchHistoryEntity> = emptyList(),
     onResume: (site.anikitty.app.data.local.WatchHistoryEntity) -> Unit = {},
     onOpenReminders: (() -> Unit)? = null,
+    onOpenManga: (() -> Unit)? = null,
+    onOpenMangaSources: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
     val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
@@ -1495,6 +1498,8 @@ internal fun SettingsFeed(
                                 else -> "Sign in or create an account"
                             },
                             onOpenReminders = if (splitProfile) onOpenReminders else null,
+                            onOpenManga = onOpenManga,
+                            onOpenMangaSources = onOpenMangaSources,
                             newsUnread = newsUnread,
                         )
                     }
@@ -2054,6 +2059,7 @@ private val hubGroupOrder = listOf(
     "Appearance",
     "Data",
     "Extensions",
+    "Manga",
     "Notifications",
     "Community",
     "About",
@@ -2105,6 +2111,9 @@ private fun SettingsHubBody(
     accountDetail: String = "",
     /** Phone only: the week of airing reminders. */
     onOpenReminders: (() -> Unit)? = null,
+    /** Manga has its own catalogue and its own sources page. */
+    onOpenManga: (() -> Unit)? = null,
+    onOpenMangaSources: (() -> Unit)? = null,
     newsUnread: Int = 0,
 ) {
     val palette = LocalKittyPalette.current
@@ -2349,6 +2358,28 @@ private fun SettingsHubBody(
             )
         }
         addAll(baseEntries)
+        onOpenManga?.let { open ->
+            add(
+                HubEntry(
+                    group = "Manga",
+                    icon = Icons.Outlined.MenuBook,
+                    title = "Manga",
+                    detail = "Read manga, manhwa and manhua",
+                    action = open,
+                ),
+            )
+        }
+        onOpenMangaSources?.let { open ->
+            add(
+                HubEntry(
+                    group = "Manga",
+                    icon = Icons.Outlined.Extension,
+                    title = "Manga sources",
+                    detail = "Order, toggles and adult titles for manga extensions",
+                    action = open,
+                ),
+            )
+        }
         onOpenReminders?.let { open ->
             add(
                 HubEntry(
