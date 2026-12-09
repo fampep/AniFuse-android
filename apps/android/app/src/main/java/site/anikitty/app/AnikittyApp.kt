@@ -31,6 +31,7 @@ import site.anikitty.app.data.net.ConnectivityMonitor
 import site.anikitty.app.data.server.DedicatedApiClient
 import site.anikitty.app.data.server.ServerConfig
 import site.anikitty.app.data.servers.ServerCatalog
+import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.servers.SubtitleLibrary
 import site.anikitty.app.data.tenrai.TenraiHttp
 
@@ -50,6 +51,8 @@ class AnikittyApp : Application(), ImageLoaderFactory {
     lateinit var accountSync: AccountSync
         private set
     lateinit var streamServers: ServerCatalog
+        private set
+    lateinit var manga: MangaCatalog
         private set
     lateinit var anifuseStore: AnifuseApiStore
         private set
@@ -155,6 +158,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
         anifuseStore = AnifuseApiStore(this)
         anifuseApi = AnifuseApi(anifuseStore, java.io.File(filesDir, "anifuse-cache"))
         streamServers = ServerCatalog(this, anifuseStore, database)
+        manga = MangaCatalog(this, database)
         aniListSync = AniListSync(
             aniList,
             aniListAuth,

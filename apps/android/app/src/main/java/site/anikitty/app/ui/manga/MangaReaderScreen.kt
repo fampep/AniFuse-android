@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +75,8 @@ import coil.compose.AsyncImage
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaPage
+import site.anikitty.app.data.manga.MangaSummary
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import site.anikitty.app.data.manga.MangaReaderPrefs
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.ui.app.spacePress
@@ -104,7 +107,7 @@ fun MangaReaderScreen(
     catalog: MangaCatalog,
     chapter: MangaChapter,
     chapters: List<MangaChapter>,
-    title: String,
+    manga: MangaSummary,
     onBack: () -> Unit,
     onOpenChapter: (MangaChapter) -> Unit,
     modifier: Modifier = Modifier,
@@ -159,28 +162,34 @@ fun MangaReaderScreen(
         }
     }
 
-    val resumePage = remember(chapter.id, chapter.readerSource) {
+    val progressRows by catalog.progress.rows.collectAsStateWithLifecycle()
+    val resumePage = remember(chapter.id, chapter.readerSource, progressRows) {
         catalog.progress.pageFor(chapter)
     }
     var positioned by remember(chapter.id) { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { pages.size })
+    // A long strip (webtoon) reads as one continuous column, exactly as the
+    // site renders it; everything else is paged.
+    val stripState = rememberLazyListState()
+    val currentPage = if (manga.isLongStrip) stripState.firstVisibleItemIndex else pagerState.currentPage
 
-    LaunchedEffect(chapter.id, pages.size) {
+    LaunchedEffect(chapter.id, pages.size, manga.isLongStrip) {
         if (pages.isNotEmpty()) {
-            pagerState.scrollToPage(resumePage.coerceIn(0, pages.lastIndex))
+            val target = resumePage.coerceIn(0, pages.lastIndex)
+            if (manga.isLongStrip) stripState.scrollToItem(target) else pagerState.scrollToPage(target)
             positioned = true
         }
     }
     // Only once the chapter is positioned, so opening a chapter does not
     // overwrite the saved page with the pager's starting index.
-    LaunchedEffect(pagerState.currentPage, pages.size, positioned) {
+    LaunchedEffect(currentPage, pages.size, positioned) {
         if (positioned && pages.isNotEmpty()) {
-            catalog.progress.save(chapter, pagerState.currentPage, pages.size)
+            catalog.progress.save(chapter, currentPage, pages.size, manga.title, manga.coverUrl)
         }
     }
     // A new page starts unzoomed: a zoom carried over would open the next page
     // on a crop the reader never asked for.
-    LaunchedEffect(pagerState.currentPage, chapter.id) {
+    LaunchedEffect(currentPage, chapter.id) {
         scale = 1f
         pan = Offset.Zero
     }
@@ -189,7 +198,7 @@ fun MangaReaderScreen(
     val next = remember(nextId, chapters) { chapters.firstOrNull { it.id == nextId } }
 
     fun clampPan(candidate: Offset): Offset {
-        val page = pages.getOrNull(pagerState.currentPage) ?: return Offset.Zero
+        val page = pages.getOrNull(currentPage) ?: return Offset.Zero
         val bounds = panBounds(pageSize, page, fitWidth, scale)
         return Offset(
             x = candidate.x.coerceIn(-bounds.x, bounds.x),
@@ -203,40 +212,48 @@ fun MangaReaderScreen(
         modifier = modifier
             .fillMaxSize()
             .background(background)
-            .pointerInput(Unit) {
+            .pointerInput(manga.isLongStrip) {
                 detectTapGestures(
                     onTap = { chrome = !chrome },
-                    onDoubleTap = {
-                        scale = if (scale > 1f) 1f else 2f
-                        pan = Offset.Zero
+                    // A strip scrolls as one column; the site offers no zoom there.
+                    onDoubleTap = if (manga.isLongStrip) {
+                        null
+                    } else {
+                        { scale = if (scale > 1f) 1f else 2f; pan = Offset.Zero }
                     },
                 )
             }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val pressed = event.changes.count { it.pressed }
-                        when {
-                            pressed >= 2 -> {
-                                // A pinch must never turn pages under the fingers.
-                                pinching = true
-                                scale = (scale * event.calculateZoom()).coerceIn(1f, 4f)
-                                pan = clampPan(pan + event.calculatePan())
-                                event.changes.forEach { it.consume() }
-                            }
-                            // One finger only pans a page that is already
-                            // zoomed; otherwise the pager keeps the swipe.
-                            pressed == 1 && scale > 1f -> {
-                                pan = clampPan(pan + event.calculatePan())
-                                event.changes.forEach { it.consume() }
-                            }
+            .then(
+                if (manga.isLongStrip) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.count { it.pressed }
+                                when {
+                                    pressed >= 2 -> {
+                                        // A pinch must never turn pages under the fingers.
+                                        pinching = true
+                                        scale = (scale * event.calculateZoom()).coerceIn(1f, 4f)
+                                        pan = clampPan(pan + event.calculatePan())
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    // One finger only pans a page that is already
+                                    // zoomed; otherwise the pager keeps the swipe.
+                                    pressed == 1 && scale > 1f -> {
+                                        pan = clampPan(pan + event.calculatePan())
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            pinching = false
                         }
-                    } while (event.changes.any { it.pressed })
-                    pinching = false
-                }
-            },
+                    }
+                },
+            ),
     ) {
         when {
             loading -> CircularProgressIndicator(
@@ -249,6 +266,21 @@ fun MangaReaderScreen(
                 color = KittyMono.Silver,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
+            manga.isLongStrip -> LazyColumn(
+                state = stripState,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(items = pages, key = { it.index }) { page ->
+                    // Edge to edge: the strip's own aspect decides the height,
+                    // so a page never gets letterboxed inside the column.
+                    AsyncImage(
+                        model = page.url,
+                        contentDescription = "Page ${page.index + 1}",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             else -> HorizontalPager(
                 state = pagerState,
                 reverseLayout = rightToLeft,
@@ -372,16 +404,19 @@ fun MangaReaderScreen(
                     "Chapters",
                     onClick = { sheet = ReaderSheet.Chapters },
                 )
-                ReaderRailButton(
-                    Icons.Outlined.ZoomOutMap,
-                    if (fitWidth) "Fit the whole page" else "Fill the width",
-                    onClick = {
-                        fitWidth = !fitWidth
-                        prefs.fitWidth = fitWidth
-                        scale = 1f
-                        pan = Offset.Zero
-                    },
-                )
+                // A strip always fills the width, so there is nothing to toggle.
+                if (!manga.isLongStrip) {
+                    ReaderRailButton(
+                        Icons.Outlined.ZoomOutMap,
+                        if (fitWidth) "Fit the whole page" else "Fill the width",
+                        onClick = {
+                            fitWidth = !fitWidth
+                            prefs.fitWidth = fitWidth
+                            scale = 1f
+                            pan = Offset.Zero
+                        },
+                    )
+                }
                 ReaderRailButton(
                     Icons.Outlined.KeyboardDoubleArrowUp,
                     "Previous chapter",
@@ -419,7 +454,7 @@ fun MangaReaderScreen(
                     .padding(12.dp),
             ) {
                 Text(
-                    text = readerProgressLabel(pagerState.currentPage, pages.size),
+                    text = readerProgressLabel(currentPage, pages.size),
                     style = KittyType.caption,
                     color = KittyMono.White,
                 )
@@ -450,7 +485,7 @@ fun MangaReaderScreen(
                 ) {
                     Text(
                         text = when (open) {
-                            ReaderSheet.Chapters -> title
+                            ReaderSheet.Chapters -> manga.title
                             ReaderSheet.Settings -> "Reader settings"
                             ReaderSheet.Help -> "How to read"
                         },

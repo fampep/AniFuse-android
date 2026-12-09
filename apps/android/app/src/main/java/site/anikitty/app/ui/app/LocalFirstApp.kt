@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
@@ -238,6 +239,7 @@ import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.ui.manga.MangaBrowsePage
+import site.anikitty.app.ui.manga.MangaLibraryPage
 import site.anikitty.app.ui.manga.MangaDetailPage
 import site.anikitty.app.ui.manga.MangaReaderScreen
 import site.anikitty.app.ui.manga.MangaSourcesPage
@@ -283,6 +285,7 @@ private sealed class Screen {
     data class Browse(val chart: String) : Screen()
     data object Manga : Screen()
     data object MangaSources : Screen()
+    data object MangaLibrary : Screen()
     data class MangaDetail(val manga: MangaSummary) : Screen()
     data class MangaReader(
         val manga: MangaSummary,
@@ -1071,6 +1074,7 @@ fun LocalFirstApp(
             KittyNavTab("home", "Home", V3Icons.Home, V3Icons.Home),
             KittyNavTab("discover", "Discover", V3Icons.Compass, V3Icons.Compass),
             KittyNavTab("search", "Search", V3Icons.Search, V3Icons.Search),
+            KittyNavTab("manga", "Manga", Icons.Outlined.MenuBook, Icons.Outlined.MenuBook),
             KittyNavTab("chat", "Chat", V3Icons.Chat, V3Icons.Chat),
             KittyNavTab("library", "Library", V3Icons.Book, V3Icons.Book),
             KittyNavTab("profile", "Profile", V3Icons.User, V3Icons.User),
@@ -1137,6 +1141,7 @@ fun LocalFirstApp(
         screen is Screen.Character ||
         screen is Screen.TmdbPerson ||
         screen is Screen.Browse ||
+        screen == Screen.MangaLibrary ||
         screen == Screen.Manga ||
         screen == Screen.MangaSources ||
         screen is Screen.MangaDetail ||
@@ -1163,7 +1168,8 @@ fun LocalFirstApp(
                 screen = Screen.MangaDetail(reader.manga)
             }
             screen is Screen.MangaDetail -> screen = Screen.Manga
-            screen == Screen.Manga || screen == Screen.MangaSources -> screen = Screen.Tabs
+            screen == Screen.MangaLibrary ||
+        screen == Screen.Manga || screen == Screen.MangaSources -> screen = Screen.Tabs
             screen == Screen.PeopleSearch -> screen = Screen.Tabs
             screen == Screen.Continue || screen == Screen.Schedule ||
                 screen == Screen.Providers || screen == Screen.Inbox ||
@@ -1565,6 +1571,27 @@ fun LocalFirstApp(
             }
             shellHandled = true
         }
+        Screen.MangaLibrary -> {
+            Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+                MangaLibraryPage(
+                    catalog = manga,
+                    onBack = { screen = Screen.Tabs },
+                    onOpen = { summary -> screen = Screen.MangaDetail(summary) },
+                )
+                DockOverlay(
+                    tabs = tabs,
+                    selectedId = if (tab == "store") "" else tab,
+                    profileImageUrl = profileAvatarUrl,
+                    onSelect = { id ->
+                        screen = Screen.Tabs
+                        tab = id
+                    },
+                    onExpandCast = { reopenCastTheater() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            shellHandled = true
+        }
         Screen.MangaSources -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 MangaSourcesPage(
@@ -1619,7 +1646,7 @@ fun LocalFirstApp(
                 catalog = manga,
                 chapter = state.chapter,
                 chapters = state.chapters,
-                title = state.manga.title,
+                manga = state.manga,
                 onBack = { screen = Screen.MangaDetail(state.manga) },
                 onOpenChapter = { chapter -> screen = state.copy(chapter = chapter) },
             )
@@ -1638,7 +1665,7 @@ fun LocalFirstApp(
                 if (reducedTabs) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    val order = listOf("home", "discover", "search", "chat", "library", "profile", "store")
+                    val order = listOf("home", "discover", "search", "manga", "chat", "library", "profile", "store")
                     val forward = order.indexOf(targetState).coerceAtLeast(0) >=
                         order.indexOf(initialState).coerceAtLeast(0)
                     val dir = if (forward) 1 else -1
@@ -1741,6 +1768,12 @@ fun LocalFirstApp(
                         characterBack = screen
                         screen = Screen.Character(id)
                     },
+                    manga = manga,
+                    onOpenManga = { summary -> screen = Screen.MangaDetail(summary) },
+                )
+                "manga" -> MangaBrowsePage(
+                    catalog = manga,
+                    onOpen = { summary -> screen = Screen.MangaDetail(summary) },
                 )
                 "store" -> ExtensionStoreFeed(
                     catalog = streamServers,
@@ -1758,6 +1791,7 @@ fun LocalFirstApp(
                 "library" -> MySpaceFeed(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
+                    onOpenMangaLibrary = { screen = Screen.MangaLibrary },
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
                     onOpenChat = { tab = "chat" },
                     onOpenReminders = { screen = Screen.Reminders },

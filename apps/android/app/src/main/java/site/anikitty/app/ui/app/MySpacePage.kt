@@ -175,6 +175,7 @@ fun MySpaceFeed(
     },
     onOpenAccount: () -> Unit,
     onOpenStats: () -> Unit = {},
+    onOpenMangaLibrary: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenChat: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
@@ -581,6 +582,7 @@ fun MySpaceFeed(
         })
         add(KittyMenuEntry("Watch history", onOpenHistory))
         add(KittyMenuEntry("Watch stats", onOpenStats))
+        add(KittyMenuEntry("Manga library", onOpenMangaLibrary))
         add(KittyMenuEntry("Airing reminders", onOpenReminders))
         if (!demo && site.anikitty.app.data.mal.MalAccount.isConnected) {
             add(KittyMenuEntry("Sync MyAnimeList") { site.anikitty.app.data.mal.MalAccount.pullNow() })

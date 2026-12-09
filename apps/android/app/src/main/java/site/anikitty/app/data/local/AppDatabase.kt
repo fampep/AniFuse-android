@@ -23,8 +23,9 @@ import site.anikitty.app.data.download.EpisodeDownloadEntity
         WatchEventEntity::class,
         WatchDailyEntity::class,
         GenreAffinityEntity::class,
+        MangaProgressEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -40,7 +41,34 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun sourceStateDao(): SourceStateDao
 
+    abstract fun mangaProgressDao(): MangaProgressDao
+
     companion object {
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS manga_progress (
+                        key TEXT NOT NULL PRIMARY KEY,
+                        sourceId TEXT NOT NULL,
+                        mangaId TEXT NOT NULL,
+                        chapterId TEXT NOT NULL,
+                        readerSource TEXT NOT NULL,
+                        chapterNumber REAL NOT NULL,
+                        page INTEGER NOT NULL,
+                        pageCount INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        coverUrl TEXT,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_manga_progress_updatedAtEpochMs ON manga_progress (updatedAtEpochMs)",
+                )
+            }
+        }
+
         private val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE watch_history ADD COLUMN repeatCount INTEGER")
@@ -263,6 +291,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
                 )
                 .fallbackToDestructiveMigration()
                 .build()

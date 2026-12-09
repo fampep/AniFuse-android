@@ -154,8 +154,8 @@ fun MangaDetailPage(
     val summary = detail?.summary ?: manga
 
     // Progress is written by the reader, so re-read it whenever it changes.
-    val progressStamp by catalog.progress.changes.collectAsStateWithLifecycle()
-    val progress = remember(manga.sourceId, manga.id, progressStamp) {
+    val progressRows by catalog.progress.rows.collectAsStateWithLifecycle()
+    val progress = remember(manga.sourceId, manga.id, progressRows) {
         catalog.progress.last(manga.sourceId, manga.id)
     }
     val resumeChapter = remember(progress, visible) {

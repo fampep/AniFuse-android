@@ -27,9 +27,13 @@ data class MangaEntry(
  * separate on purpose: manga sources have their own extensions page, their own
  * lookup order and their own toggles.
  */
-class MangaCatalog(context: Context) {
+class MangaCatalog(
+    context: Context,
+    database: site.anikitty.app.data.local.AppDatabase =
+        site.anikitty.app.data.local.AppDatabase.create(context),
+) {
     val store = MangaSourceStore(context)
-    val progress = MangaProgressStore(context)
+    val progress = MangaProgressStore(database.mangaProgressDao())
     val readerPrefs = MangaReaderPrefs(context)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

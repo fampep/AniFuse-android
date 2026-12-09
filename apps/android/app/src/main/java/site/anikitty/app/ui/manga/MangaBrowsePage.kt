@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,11 +62,12 @@ import site.anikitty.app.ui.theme.KittyType
 @Composable
 fun MangaBrowsePage(
     catalog: MangaCatalog,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpen: (MangaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val entries by catalog.entries.collectAsStateWithLifecycle()
+    val history by catalog.progress.rows.collectAsStateWithLifecycle()
     val sources = remember(entries) { entries.filter { it.enabled }.map { it.source } }
 
     var selectedId by remember(sources) { mutableStateOf(sources.firstOrNull()?.info?.id) }
@@ -175,11 +177,33 @@ fun MangaBrowsePage(
             )
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(16.dp),
+                // The dock floats over a tab, so the last row needs its own air.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (history.isNotEmpty()) {
+                    item(key = "history-head", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "Continue reading",
+                            style = KittyType.section,
+                            color = KittyMono.White,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
+                    items(items = history.take(9), key = { "h-${it.sourceId}:${it.mangaId}" }) { row ->
+                        MangaProgressCell(progress = row, onOpen = onOpen)
+                    }
+                    item(key = "history-gap", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "Latest updates",
+                            style = KittyType.section,
+                            color = KittyMono.White,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
                 items(items = results, key = { "${it.sourceId}:${it.id}" }) { manga ->
                     MangaCoverCard(manga = manga, onOpen = onOpen)
                 }
@@ -226,7 +250,7 @@ fun MangaBrowsePage(
 }
 
 @Composable
-private fun MangaCoverCard(
+internal fun MangaCoverCard(
     manga: MangaSummary,
     onOpen: (MangaSummary) -> Unit,
 ) {

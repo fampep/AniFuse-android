@@ -110,6 +110,10 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.touchFromCatalog
 import site.anikitty.app.data.mediaFormatLabel
 import site.anikitty.app.data.net.ConnectivityMonitor
+import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.manga.MangaCatalog
+import site.anikitty.app.data.manga.MangaSummary
+import site.anikitty.app.ui.manga.MangaCoverCard
 import site.anikitty.app.data.search.CatalogFilter
 import site.anikitty.app.data.search.LocalOrigin
 import site.anikitty.app.data.search.LocalSearchIndex
@@ -151,6 +155,7 @@ internal fun rememberSearchQuery(existing: List<String>, query: String): List<St
 internal enum class SearchScope(val label: String, val needsNetwork: Boolean) {
     ALL("All", false),
     ANIME("Anime", false),
+    MANGA("Manga", true),
     CHARACTERS("Characters", true),
     PEOPLE("People", true),
     STUDIOS("Studios", true),
@@ -187,6 +192,8 @@ fun SearchFeed(
     history: List<WatchHistoryEntity> = emptyList(),
     onOpenPerson: (Int) -> Unit = {},
     onOpenCharacter: (Int) -> Unit = {},
+    manga: MangaCatalog? = null,
+    onOpenManga: (MangaSummary) -> Unit = {},
 ) {
     val engine = remember(aniList) { SearchEngine(aniList) }
     val context = LocalContext.current
@@ -248,6 +255,17 @@ fun SearchFeed(
     var airingError by remember { mutableStateOf(false) }
     var airingTick by remember { mutableIntStateOf(0) }
 
+    // Manga has its own scope: AniList knows nothing about it, so the manga
+    // sources answer this query instead of the anime catalogue.
+    var mangaResults by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
+    var mangaLoading by remember { mutableStateOf(false) }
+    var mangaError by remember { mutableStateOf<String?>(null) }
+    var mangaPage by remember { mutableIntStateOf(1) }
+    var mangaEnd by remember { mutableStateOf(true) }
+    var mangaLoadingMore by remember { mutableStateOf(false) }
+    var mangaTick by remember { mutableIntStateOf(0) }
+    val mangaSource = manga?.activeSources()?.firstOrNull()
+
     var recentRaw by remember { mutableStateOf(prefs.getString(SEARCH_RECENTS_KEY, "").orEmpty()) }
     val recent = remember(recentRaw) { decodeSearchRecents(recentRaw) }
 
@@ -259,6 +277,48 @@ fun SearchFeed(
     val localHits = remember(localIndex, q) { if (q.isEmpty()) emptyList() else localIndex.search(q, 8) }
     val suggesting = focused && q.isNotEmpty()
     val emptyState = q.length < 2 && !filter.active()
+
+    LaunchedEffect(q, searchScope, mangaTick) {
+        if (searchScope != SearchScope.MANGA) return@LaunchedEffect
+        val source = mangaSource ?: return@LaunchedEffect
+        if (q.length < 2) {
+            mangaResults = emptyList()
+            return@LaunchedEffect
+        }
+        mangaLoading = true
+        mangaError = null
+        runCatchingCancellable { source.search(q, 1) }
+            .onSuccess { result ->
+                mangaResults = result.items
+                mangaPage = result.page
+                mangaEnd = result.page >= result.totalPages
+                mangaLoading = false
+            }
+            .onFailure { failure ->
+                mangaResults = emptyList()
+                mangaError = failure.message ?: "This manga source could not be reached."
+                mangaLoading = false
+            }
+    }
+
+    fun loadMoreManga() {
+        val source = mangaSource ?: return
+        if (mangaLoadingMore || mangaEnd) return
+        mangaLoadingMore = true
+        scope.launch {
+            runCatchingCancellable { source.search(q, mangaPage + 1) }
+                .onSuccess { result ->
+                    mangaResults = mangaResults + result.items
+                    mangaPage = result.page
+                    mangaEnd = result.page >= result.totalPages
+                    mangaLoadingMore = false
+                }
+                .onFailure { failure ->
+                    mangaError = failure.message
+                    mangaLoadingMore = false
+                }
+        }
+    }
 
     fun persistRecent(next: List<String>) {
         val encoded = encodeSearchRecents(next)
@@ -630,8 +690,14 @@ fun SearchFeed(
         // scroll before upgrading the light preview and loading more pages.
         if (nearEnd && (animeListShown || (suggesting && scrolling))) loadMore()
     }
-    val grid = layout == SearchLayout.GRID && !suggesting && searching &&
-        (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
+    // Manga is always a cover grid: the anime row layout has no meaning there.
+    val grid = !suggesting && searching && (
+        searchScope == SearchScope.MANGA ||
+            (
+                layout == SearchLayout.GRID &&
+                    (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
+                )
+        )
 
     Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
         Column(Modifier.fillMaxSize().widthIn(max = WideColumnCap).align(Alignment.TopCenter)) {
@@ -756,6 +822,21 @@ fun SearchFeed(
                                 filter = filter.copy(studioId = hit.malId, studioName = hit.name)
                             },
                         )
+                    searchScope == SearchScope.MANGA -> mangaResultItems(
+                        query = q,
+                        sourceName = mangaSource?.info?.name,
+                        results = mangaResults,
+                        loading = mangaLoading,
+                        error = mangaError,
+                        end = mangaEnd,
+                        loadingMore = mangaLoadingMore,
+                        onLoadMore = ::loadMoreManga,
+                        onRetry = { mangaTick++ },
+                        onOpen = { summary ->
+                            rememberQuery(q)
+                            onOpenManga(summary)
+                        },
+                    )
                     else -> {
                         if (searchScope == SearchScope.ALL && !entities.isEmpty()) {
                             entitySections(
@@ -827,6 +908,75 @@ fun SearchFeed(
 
 private fun LazyGridScope.full(key: Any, content: @Composable () -> Unit) {
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+/** Manga results for the Manga scope: covers from the first enabled source. */
+private fun LazyGridScope.mangaResultItems(
+    query: String,
+    sourceName: String?,
+    results: List<MangaSummary>,
+    loading: Boolean,
+    error: String?,
+    end: Boolean,
+    loadingMore: Boolean,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: (MangaSummary) -> Unit,
+) {
+    full("manga-head") {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
+            Text("Manga", style = KittyType.section, color = KittyMono.White)
+            Text(
+                text = sourceName?.let { "from $it" } ?: "No manga source is on",
+                style = KittyType.meta,
+                color = KittyMono.Ash,
+            )
+        }
+    }
+    when {
+        loading && results.isEmpty() -> full("manga-loading") {
+            Text(
+                text = "Searching manga…",
+                style = KittyType.body,
+                color = KittyMono.Silver,
+                modifier = Modifier.padding(vertical = 20.dp),
+            )
+        }
+        error != null -> full("manga-error") {
+            KittyEmptyState(
+                title = "Manga search didn't load",
+                body = error,
+                actionLabel = "Retry",
+                onAction = onRetry,
+            )
+        }
+        results.isEmpty() -> full("manga-none") {
+            KittyEmptyState(
+                title = "No manga matches",
+                body = "Nothing on ${sourceName ?: "this source"} for “$query”.",
+            )
+        }
+        else -> {
+            results.forEach { manga ->
+                item(key = "manga-${manga.sourceId}-${manga.id}") {
+                    MangaCoverCard(manga = manga, onOpen = onOpen)
+                }
+            }
+            if (!end) {
+                full("manga-more") {
+                    Text(
+                        text = if (loadingMore) "Loading…" else "Load more",
+                        style = KittyType.button,
+                        color = KittyMono.White,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .spacePress(onLoadMore)
+                            .padding(vertical = 16.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun LazyGridScope.sectionLabel(key: String, text: String, action: String? = null, onAction: (() -> Unit)? = null) {

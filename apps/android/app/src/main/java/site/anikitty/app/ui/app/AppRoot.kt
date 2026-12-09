@@ -119,6 +119,7 @@ fun AppRoot(
     accountSync: AccountSync,
     historyDao: WatchHistoryDao,
     streamServers: ServerCatalog,
+    manga: MangaCatalog,
     anifuseApi: AnifuseApi,
     anifuseStore: AnifuseApiStore,
     pendingAniListToken: String? = null,
@@ -141,9 +142,6 @@ fun AppRoot(
     var demo by rememberSaveable { mutableStateOf(false) }
     var browse by rememberSaveable { mutableStateOf(false) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    // Manga keeps its own sources, order and toggles, so it owns its own catalog.
-    val appContext = LocalContext.current.applicationContext
-    val manga = remember(appContext) { MangaCatalog(appContext) }
     LaunchedEffect(requestDemo) {
         if (requestDemo) demo = true
     }

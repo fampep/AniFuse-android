@@ -3,13 +3,17 @@
 
 package site.anikitty.app.data.manga
 
-import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONObject
+import kotlinx.coroutines.launch
+import site.anikitty.app.data.local.MangaProgressDao
+import site.anikitty.app.data.local.MangaProgressEntity
 
-/** Where the reader stopped on one manga. */
+/** Where the reader stopped on one manga, with enough cached to draw a row. */
 data class MangaProgress(
     val sourceId: String,
     val mangaId: String,
@@ -18,26 +22,57 @@ data class MangaProgress(
     val chapterNumber: Double,
     val page: Int,
     val pageCount: Int,
+    val title: String,
+    val coverUrl: String?,
     val updatedAtMs: Long,
-)
+) {
+    /** The series this row belongs to, ready for the detail page. */
+    fun toSummary(): MangaSummary = MangaSummary(
+        sourceId = sourceId,
+        id = mangaId,
+        title = title,
+        coverUrl = coverUrl,
+    )
+
+    /** The chapter that was open, for a direct resume. */
+    fun toChapter(): MangaChapter = MangaChapter(
+        sourceId = sourceId,
+        mangaId = mangaId,
+        id = chapterId,
+        readerSource = readerSource,
+        number = chapterNumber,
+    )
+}
 
 /**
- * Last chapter and page per manga.
+ * Reading progress, stored in the app database.
  *
- * Kept per manga rather than per chapter on purpose: reopening a series should
- * land on the chapter the reader was on, and only that chapter remembers which
- * page it stopped on.
+ * One row per series: reopening a series lands on the chapter the reader was
+ * on, and only that chapter remembers which page it stopped on. Rows come back
+ * newest first so the continue list and the manga library can both read the
+ * same flow.
  */
-class MangaProgressStore(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class MangaProgressStore(private val dao: MangaProgressDao) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _changes = MutableStateFlow(0L)
+    private val _rows = MutableStateFlow<List<MangaProgress>>(emptyList())
+    val rows: StateFlow<List<MangaProgress>> = _rows.asStateFlow()
 
-    /** Bumps on every save so an open page can re-read progress. */
-    val changes: StateFlow<Long> = _changes.asStateFlow()
+    init {
+        scope.launch {
+            dao.observeAll().collect { entities -> _rows.value = entities.map { it.toModel() } }
+        }
+    }
 
-    fun save(chapter: MangaChapter, page: Int, pageCount: Int) {
-        val progress = MangaProgress(
+    fun save(
+        chapter: MangaChapter,
+        page: Int,
+        pageCount: Int,
+        title: String,
+        coverUrl: String?,
+    ) {
+        val entity = MangaProgressEntity(
+            key = key(chapter.sourceId, chapter.mangaId),
             sourceId = chapter.sourceId,
             mangaId = chapter.mangaId,
             chapterId = chapter.id,
@@ -45,16 +80,15 @@ class MangaProgressStore(context: Context) {
             chapterNumber = chapter.number,
             page = page,
             pageCount = pageCount,
-            updatedAtMs = System.currentTimeMillis(),
+            title = title,
+            coverUrl = coverUrl,
+            updatedAtEpochMs = System.currentTimeMillis(),
         )
-        prefs.edit()
-            .putString(key(chapter.sourceId, chapter.mangaId), encode(progress))
-            .apply()
-        _changes.value = progress.updatedAtMs
+        scope.launch { dao.upsert(entity) }
     }
 
     fun last(sourceId: String, mangaId: String): MangaProgress? =
-        decode(prefs.getString(key(sourceId, mangaId), null))
+        _rows.value.firstOrNull { it.sourceId == sourceId && it.mangaId == mangaId }
 
     /** Page to resume [chapter] on, or 0 when it is not the chapter last read. */
     fun pageFor(chapter: MangaChapter): Int =
@@ -65,41 +99,21 @@ class MangaProgressStore(context: Context) {
             ?: 0
 
     fun clear(sourceId: String, mangaId: String) {
-        prefs.edit().remove(key(sourceId, mangaId)).apply()
-        _changes.value = System.currentTimeMillis()
+        scope.launch { dao.delete(key(sourceId, mangaId)) }
     }
 
     private fun key(sourceId: String, mangaId: String) = "$sourceId:$mangaId"
 
-    private fun encode(progress: MangaProgress): String = JSONObject()
-        .put("sourceId", progress.sourceId)
-        .put("mangaId", progress.mangaId)
-        .put("chapterId", progress.chapterId)
-        .put("readerSource", progress.readerSource)
-        .put("chapterNumber", progress.chapterNumber)
-        .put("page", progress.page)
-        .put("pageCount", progress.pageCount)
-        .put("updatedAtMs", progress.updatedAtMs)
-        .toString()
-
-    private fun decode(raw: String?): MangaProgress? {
-        if (raw.isNullOrBlank()) return null
-        return runCatching {
-            val json = JSONObject(raw)
-            MangaProgress(
-                sourceId = json.optString("sourceId"),
-                mangaId = json.optString("mangaId"),
-                chapterId = json.optString("chapterId"),
-                readerSource = json.optString("readerSource"),
-                chapterNumber = json.optDouble("chapterNumber", 0.0),
-                page = json.optInt("page", 0),
-                pageCount = json.optInt("pageCount", 0),
-                updatedAtMs = json.optLong("updatedAtMs", 0L),
-            )
-        }.getOrNull()
-    }
-
-    private companion object {
-        const val PREFS = "anikitty_manga_progress"
-    }
+    private fun MangaProgressEntity.toModel() = MangaProgress(
+        sourceId = sourceId,
+        mangaId = mangaId,
+        chapterId = chapterId,
+        readerSource = readerSource,
+        chapterNumber = chapterNumber,
+        page = page,
+        pageCount = pageCount,
+        title = title,
+        coverUrl = coverUrl,
+        updatedAtMs = updatedAtEpochMs,
+    )
 }

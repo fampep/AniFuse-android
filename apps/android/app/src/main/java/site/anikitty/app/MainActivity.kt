@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity() {
                     accountSync = app.accountSync,
                     historyDao = app.database.watchHistoryDao(),
                     streamServers = app.streamServers,
+            manga = app.manga,
                     anifuseApi = app.anifuseApi,
                     anifuseStore = app.anifuseStore,
                     pendingAniListToken = oauthToken,
