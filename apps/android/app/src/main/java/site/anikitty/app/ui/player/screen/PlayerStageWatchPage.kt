@@ -95,13 +95,18 @@ internal fun BoxScope.PlayerStageWatchPage(ctx: PlayerScreenContext, layout: Pla
     // Casting keeps the watch page: the 16:9 slot shows the cast status
     // and the flat dock drives the TV. Hiding it here made casting look
     // like an automatic jump to fullscreen.
+    //
+    // The end screen is drawn below this layer, so leaving the watch page up
+    // while autoplay counts down stacked its "UP NEXT" card on top of the end
+    // screen's own next-episode card. The end screen owns the screen until the
+    // countdown is dismissed or the next episode starts.
     if (
         phoneWatchPageVisible(
             television = television,
             theater = theater,
             inPip = inPip,
             casting = castScreenUp,
-        )
+        ) && !ctx.showEndAutoplay
     ) {
         // Menus live in fullscreen; the watch page opens it on the right page.
         fun openWatchMenu(page: PlayerMenuPage) {
