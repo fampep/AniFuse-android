@@ -151,7 +151,7 @@ fun MangaReaderScreen(
     }
     var stripOverride by remember(manga.id) { mutableStateOf<Boolean?>(null) }
     var modeChoice by remember { mutableStateOf(prefs.readingMode) }
-    val strip = stripOverride ?: when (prefs.readingMode) {
+    val strip = stripOverride ?: when (modeChoice) {
         MangaReaderPrefs.MODE_VERTICAL -> true
         MangaReaderPrefs.MODE_PAGED -> false
         else -> autoStrip
@@ -577,6 +577,25 @@ fun MangaReaderScreen(
                         ReaderSheet.Settings -> Column(
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
+                            ReaderChoice(
+                                label = "Reading mode",
+                                options = listOf(
+                                    "Auto" to MangaReaderPrefs.MODE_AUTO,
+                                    "Paged" to MangaReaderPrefs.MODE_PAGED,
+                                    "One column" to MangaReaderPrefs.MODE_VERTICAL,
+                                ),
+                                selected = modeChoice,
+                                onSelect = {
+                                    modeChoice = it
+                                    prefs.readingMode = it
+                                    // An explicit choice replaces the rail's
+                                    // per-chapter flip, and the new layout
+                                    // starts unzoomed.
+                                    stripOverride = null
+                                    scale = 1f
+                                    pan = Offset.Zero
+                                },
+                            )
                             ReaderChoice(
                                 label = "Direction",
                                 options = listOf("Left to right" to false, "Right to left" to true),
