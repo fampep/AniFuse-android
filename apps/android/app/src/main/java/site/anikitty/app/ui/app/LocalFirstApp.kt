@@ -2714,6 +2714,10 @@ fun LocalFirstApp(
                 accountStore = accountStore,
                 accountApi = accountApi,
                 accountSync = accountSync,
+                onOpenAccount = {
+                    screen = Screen.Tabs
+                    tab = "profile"
+                },
                 onPlay = { episode, sources, resolvedAnime ->
                     screen = Screen.Player(resolvedAnime, episode, sources)
                 },
@@ -4016,6 +4020,7 @@ private fun TitleDetailScreen(
     accountStore: site.anikitty.app.data.account.AccountStore? = null,
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
+    onOpenAccount: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -4577,10 +4582,7 @@ private fun TitleDetailScreen(
         accountApi = accountApi,
         accountSync = accountSync,
         openCommentsTab = openComments,
-        onOpenAccount = {
-            screen = Screen.Tabs
-            tab = "profile"
-        },
+        onOpenAccount = onOpenAccount,
         onMyList = {
             if (listStatus == null) applyListStatus("PLANNING") else removeFromList()
         },
