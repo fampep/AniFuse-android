@@ -569,7 +569,8 @@ internal fun RoomComposer(
     enabled: Boolean,
     waitLeft: Int,
     placeholder: String,
-    onMood: () -> Unit,
+    /** Null hides the emoji button, for a room that has no emoji row. */
+    onMood: (() -> Unit)?,
     onGif: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
@@ -631,10 +632,12 @@ internal fun RoomComposer(
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
                     )
                 }
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).spacePress { if (enabled) onMood() },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Mood, contentDescription = "Emoji", tint = KittyMono.White, modifier = Modifier.size(22.dp)) }
+                if (onMood != null) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).spacePress { if (enabled) onMood() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Mood, contentDescription = "Emoji", tint = KittyMono.White, modifier = Modifier.size(22.dp)) }
+                }
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).spacePress { if (enabled) onGif() },
                     contentAlignment = Alignment.Center,
