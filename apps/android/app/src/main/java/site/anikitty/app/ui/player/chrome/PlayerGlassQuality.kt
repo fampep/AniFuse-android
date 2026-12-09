@@ -8,14 +8,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.tv.isTelevision
@@ -574,28 +578,27 @@ internal fun GlassSourceCard(
     cardModifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(9.dp)
     var focused by remember { mutableStateOf(false) }
-    val plate = when {
-        selected -> Modifier
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.14f))
-            .border(2.dp, if (focused) Color.White else Color.White.copy(alpha = 0.28f), shape)
-        focused -> Modifier
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.12f))
-            .border(2.dp, Color.White, shape)
-        else -> Modifier
-            .kittyGlassRail(shape = shape, elevation = 6.dp)
-            .border(2.dp, Color.Transparent, shape)
+    // The right-hand pill is the resolution inside the meta line
+    // ("server · 1080p · Sub"). Rows with no resolution stay pill-less.
+    val quality = remember(meta) {
+        Regex("""(\d{3,4}p)""", RegexOption.IGNORE_CASE).find(meta)?.groupValues?.getOrNull(1)
     }
     Row(
         modifier = cardModifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            // The visual row is ~32dp; keep the tap target at 48dp.
+            .heightIn(min = 48.dp)
             .menuInitialFocus(enabled = glassChipRowClaimsInitialFocus(selected))
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
-            .then(plate)
+            .clip(shape)
+            .background(if (selected) Color.White.copy(alpha = 0.07f) else Color.Transparent)
+            .border(
+                width = if (focused) 1.dp else 0.dp,
+                color = if (focused) Color.White else Color.Transparent,
+                shape = shape,
+            )
             .clickable(role = Role.Button) {
                 KittyHaptics.perform(view, KittyHaptics.Kind.Confirm)
                 onClick()
@@ -608,22 +611,17 @@ internal fun GlassSourceCard(
                     if (selected) append(", selected")
                 }
             }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Outlined.Dns,
-            contentDescription = null,
-            tint = if (selected || focused) Color.White else Color.White.copy(alpha = 0.72f),
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
+        SourceRadio(selected = selected)
+        Spacer(modifier = Modifier.width(9.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                color = PlayerChrome.Paper,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                color = Color.White,
+                fontWeight = FontWeight(600),
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -631,7 +629,7 @@ internal fun GlassSourceCard(
                 Text(
                     meta,
                     color = PlayerChrome.Faint,
-                    fontSize = 12.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -641,24 +639,54 @@ internal fun GlassSourceCard(
         if (rttLabel != null) {
             Text(
                 rttLabel,
-                color = if (selected || focused) Color.White else Color.White.copy(alpha = 0.72f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = if (selected) 0.18f else 0.08f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                color = PlayerChrome.Faint,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
-        if (selected) {
-            Icon(
-                Icons.Outlined.Check,
-                contentDescription = null,
-                tint = Color.White,
+        if (quality != null) {
+            Text(
+                quality,
+                color = KittyMono.Ash,
+                fontSize = 9.5.sp,
+                maxLines = 1,
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .size(18.dp),
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/**
+ * v3 source radio: a 13dp circle with a 1.5dp #6A6A6A ring; the selected one
+ * is a white disc with a 3dp #141416 centre.
+ */
+@Composable
+private fun SourceRadio(selected: Boolean) {
+    Box(modifier = Modifier.size(13.dp), contentAlignment = Alignment.Center) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            )
+            Box(
+                modifier = Modifier
+                    .size(3.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF141416)),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .border(1.5.dp, Color(0xFF6A6A6A), CircleShape),
             )
         }
     }

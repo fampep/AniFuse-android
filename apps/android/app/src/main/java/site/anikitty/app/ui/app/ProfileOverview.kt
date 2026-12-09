@@ -5,7 +5,6 @@ package site.anikitty.app.ui.app
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,10 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,11 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,12 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -61,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.data.account.AccountUser
 import site.anikitty.app.data.account.LevelDto
-import site.anikitty.app.data.account.LevelRules
 import site.anikitty.app.data.account.XpHistoryDto
 import site.anikitty.app.data.account.shortAge
 import site.anikitty.app.data.account.xpKindLabel
@@ -70,16 +59,25 @@ import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.stats.computeWatchStats
 import site.anikitty.app.data.watchedAgo
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyGlassFill
+import site.anikitty.app.ui.theme.KittyGlassFillStrong
+import site.anikitty.app.ui.theme.KittyGlassStroke
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
 
+/** UI v3 bar fill: the grey behind the watching-now progress and the genre rows. */
+private val ProfileBarFill = Color(0xFF6F6F6F)
+
 /**
- * The top of the Profile tab, laid out after `profile.jpg`: banner with the
- * account actions, avatar over it, name and handle, four stat cards, a genre
- * distribution, what you're watching now, your most-watched shows and recent
- * activity. Everything numeric comes from local history, so it works signed
- * out and offline. AniFuse level, badges and XP show when an account is linked.
+ * The top of the Profile tab, laid out after the UI v3 `05-profile` render:
+ * 132dp banner with the account actions, avatar pulled over it, name and
+ * handle, three stat tiles, top genres, the watching-now pulse card, your
+ * most-watched shows and recent activity. Everything numeric comes from local
+ * history, so it works signed out and offline. AniFuse level, badges and XP
+ * show when an account is linked.
  */
 @Composable
 internal fun ProfileOverview(
@@ -106,17 +104,32 @@ internal fun ProfileOverview(
         xp = runCatchingCancellable { load() }.getOrDefault(emptyList())
     }
     val name = user?.username?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { "You" }
+    // UI v3 header line under the name: "@yukari · AniFuse ID 4821".
+    val handleLine = buildString {
+        append('@')
+        append(user?.username?.takeIf { it.isNotBlank() } ?: name)
+        if (user != null) {
+            append(" · AniFuse ID ")
+            append(user.id)
+        } else {
+            append(" · Local library")
+        }
+        if (level != null && level.level > 0) {
+            append(" · Lv ")
+            append(level.level)
+        }
+    }
     val banner = user?.bannerUrl?.takeIf { it.isNotBlank() }
         ?: watching?.bannerImageUrl
         ?: watching?.coverImageUrl
-    val mean = remember(history) { profileMeanScore(history) }
     val genres = remember(local.topGenres) { profileGenreShares(local.topGenres) }
     val recent = local.recent.take(4)
 
     Column(Modifier.fillMaxWidth()) {
         run {
             Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().height(150.dp)) {
+                // UI v3: 132dp banner, scrim landing on #080808 at ~98% so the name reads on black.
+                Box(Modifier.fillMaxWidth().height(132.dp)) {
                     if (banner != null) {
                         KittyImage(
                             url = banner,
@@ -132,8 +145,8 @@ internal fun ProfileOverview(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0f to KittyMono.Black.copy(alpha = 0.45f),
-                                    1f to KittyMono.Black,
+                                    0f to Color.Transparent,
+                                    1f to KittyMono.Black.copy(alpha = 0.98f),
                                 ),
                             ),
                     )
@@ -143,94 +156,45 @@ internal fun ProfileOverview(
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ProfileCircleButton(Icons.Outlined.NotificationsNone, "Airing reminders", onOpenReminders)
-                        ProfileCircleButton(Icons.Outlined.Share, "Share profile") {
+                        ProfileCircleButton(V3Icons.Bell, "Airing reminders", onOpenReminders)
+                        ProfileCircleButton(V3Icons.Share, "Share profile") {
                             shareProfile(context, name, level)
                         }
-                        ProfileCircleButton(Icons.Outlined.Settings, "Settings", onSettings)
+                        ProfileCircleButton(V3Icons.Settings, "Settings", onSettings)
                     }
                 }
+                // Avatar pulled 34dp up over the banner, name on the scrim, ghost pill on the right.
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .offset(y = (-36).dp)
-                        .padding(horizontal = 20.dp),
+                        .offset(y = (-34).dp)
+                        .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AvatarRing(user?.avatarUrl, name, level?.progress ?: 0f)
+                    AvatarRing(user?.avatarUrl, name)
                     Column(
                         Modifier
                             .weight(1f)
-                            .padding(start = 14.dp, top = 30.dp),
+                            .padding(start = 12.dp),
                     ) {
                         Text(
                             name,
-                            color = Color.White,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
+                            style = KittyType.heading,
+                            color = KittyMono.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(
-                            Modifier.padding(top = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(
-                                "@$name",
-                                style = KittyType.meta,
-                                color = KittyMono.Silver,
-                                maxLines = 1,
-                            )
-                            Text("·", style = KittyType.meta, color = KittyMono.Ash)
-                            Text(
-                                if (user != null || level != null) "AniFuse connected" else "Local library",
-                                style = KittyType.meta,
-                                color = KittyMono.Silver,
-                                maxLines = 1,
-                            )
-                            if (user != null || level != null) {
-                                Box(
-                                    Modifier
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(KittyGreen),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = KittyMono.Black,
-                                        modifier = Modifier.size(10.dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (level != null) {
-                            Row(
-                                Modifier.padding(top = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val role = level.role
-                                RolePill(
-                                    role.icon,
-                                    LevelRules.levelColor(level.level),
-                                    role.name,
-                                    description = "Role ${role.name}",
-                                    glow = LevelRules.glowTier(level.level),
-                                    rich = true,
-                                )
-                                Text(
-                                    levelLine(level),
-                                    style = KittyType.meta,
-                                    color = KittyMono.Silver,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                        Text(
+                            handleLine,
+                            color = KittyMono.Ash,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
                     }
+                    EditProfilePill(onSettings)
                 }
             }
         }
@@ -238,77 +202,97 @@ internal fun ProfileOverview(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .offset(y = (-20).dp)
-                    .padding(horizontal = 20.dp),
+                    // The header is drawn 34dp up, so everything after it rides the same offset.
+                    .offset(y = (-34).dp)
+                    .padding(start = 18.dp, end = 18.dp, top = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ProfileSummaryCard(peopleCount(local.shows), "Anime")
                 ProfileSummaryCard(peopleCount(local.episodes), "Episodes")
                 ProfileSummaryCard(if (local.minutes > 0) "%.1f".format(java.util.Locale.US, local.minutes / 1440f) else "—", "Days")
-                ProfileSummaryCard(mean ?: "—", "Mean")
             }
         }
         if (genres.isNotEmpty()) {
             run {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    ProfileHeading("Genre distribution")
+                Column(Modifier.fillMaxWidth().offset(y = (-34).dp)) {
+                    ProfileHeading("Top genres")
                     GenreDistribution(genres)
                 }
             }
         }
         watching?.let { entry ->
             run {
-                Column(Modifier.fillMaxWidth()) {
-                    ProfileHeading("Watching now")
-                    ProfileCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            KittyImage(
-                                url = entry.coverImageUrl,
-                                contentDescription = null,
-                                widthPx = 160,
-                                heightPx = 240,
-                                modifier = Modifier
-                                    .width(52.dp)
-                                    .height(74.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                            )
-                            Column(
+                // UI v3 pulse card: 12dp top, 18dp sides, glass fill, green live row, grey bar.
+                val shape = RoundedCornerShape(13.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset(y = (-34).dp)
+                        .padding(start = 18.dp, end = 18.dp, top = 12.dp)
+                        .clip(shape)
+                        .background(KittyGlassFillStrong)
+                        .border(1.dp, KittyMono.Line, shape)
+                        .spacePress { onResume(entry) }
+                        .semantics { contentDescription = "Play ${entry.title}" }
+                        .padding(11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    KittyImage(
+                        url = entry.bannerImageUrl?.takeIf { it.isNotBlank() } ?: entry.coverImageUrl,
+                        contentDescription = null,
+                        widthPx = 320,
+                        heightPx = 180,
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
                                 Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 12.dp),
-                            ) {
-                                Text(
-                                    entry.title,
-                                    style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(watchingLine(entry), style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
-                                val f = watchingFraction(entry)
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(KittyGreen),
+                            )
+                            Text(
+                                "WATCHING NOW",
+                                color = KittyGreen,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight(750),
+                                letterSpacing = 1.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            entry.title,
+                            style = KittyType.cardTitle,
+                            color = KittyMono.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        val f = watchingFraction(entry)
+                        Box(
+                            Modifier
+                                .padding(top = 6.dp)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(KittyMono.Graphite),
+                        ) {
+                            if (f > 0f) {
                                 Box(
                                     Modifier
-                                        .padding(top = 8.dp)
-                                        .fillMaxWidth()
+                                        .fillMaxWidth(f)
                                         .height(3.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(KittyMono.Line),
-                                ) {
-                                    if (f > 0f) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth(f)
-                                                .height(3.dp)
-                                                .background(KittyGreen),
-                                        )
-                                    }
-                                }
+                                        .background(ProfileBarFill),
+                                )
                             }
-                            MonoWhitePill(
-                                label = "Play",
-                                icon = Icons.Outlined.PlayArrow,
-                                onClick = { onResume(entry) },
-                            )
                         }
                     }
                 }
@@ -316,10 +300,10 @@ internal fun ProfileOverview(
         }
         if (local.topShows.isNotEmpty()) {
             run {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().offset(y = (-34).dp)) {
                     ProfileHeading("Most watched")
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(local.topShows.size, key = { "${it}-${local.topShows[it].title}" }) { index ->
@@ -328,9 +312,9 @@ internal fun ProfileOverview(
                                 modifier = Modifier
                                     .width(104.dp)
                                     .height(150.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(KittyRadius.poster))
                                     .background(KittyMono.Coal)
-                                    .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp)),
+                                    .border(1.dp, KittyMono.LineSoft, RoundedCornerShape(KittyRadius.poster)),
                             ) {
                                 if (show.coverUrl != null) {
                                     KittyImage(
@@ -358,15 +342,15 @@ internal fun ProfileOverview(
                                 ) {
                                     Text(
                                         show.title,
-                                        style = KittyType.meta.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color.White,
+                                        style = KittyType.cardTitle,
+                                        color = KittyMono.White,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         "${show.episodes} eps",
-                                        style = KittyType.label,
-                                        color = KittyMono.Silver,
+                                        style = KittyType.meta,
+                                        color = KittyMono.Ash,
                                         maxLines = 1,
                                     )
                                 }
@@ -378,18 +362,18 @@ internal fun ProfileOverview(
         }
         if (recent.isNotEmpty()) {
             run {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().offset(y = (-34).dp)) {
                     ProfileHeading("Recent activity")
                     ProfileCard(padded = false) {
                         recent.forEachIndexed { index, entry ->
                             if (index > 0) {
-                                Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.Line))
+                                Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.LineSoft))
                             }
                             Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .spacePress { onResume(entry) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 KittyImage(
@@ -400,7 +384,7 @@ internal fun ProfileOverview(
                                     modifier = Modifier
                                         .width(40.dp)
                                         .height(56.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
+                                        .clip(RoundedCornerShape(KittyRadius.xs)),
                                 )
                                 Column(
                                     Modifier
@@ -409,15 +393,15 @@ internal fun ProfileOverview(
                                 ) {
                                     Text(
                                         entry.title,
-                                        style = KittyType.cardTitle.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color.White,
+                                        style = KittyType.cardTitle,
+                                        color = KittyMono.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         profileActivityLine(entry),
                                         style = KittyType.meta,
-                                        color = KittyMono.Silver,
+                                        color = KittyMono.Ash,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -436,30 +420,42 @@ internal fun ProfileOverview(
         }
         if (onOpenList != null) {
             run {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().offset(y = (-34).dp)) {
                     ProfileHeading("Your lists")
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         lists.forEach { entry ->
                             Column(
                                 Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(KittyRadius.sm))
                                     .background(KittyMono.Coal)
-                                    .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp))
+                                    .border(1.dp, KittyMono.LineSoft, RoundedCornerShape(KittyRadius.sm))
                                     .spacePress { onOpenList(entry.key) }
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    .padding(horizontal = 10.dp, vertical = 11.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
                                     entry.count.toString(),
-                                    style = KittyType.cardTitle.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
+                                    color = KittyMono.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight(800),
+                                    letterSpacing = (-0.6).sp,
+                                    maxLines = 1,
                                 )
-                                Text(entry.label, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
+                                Text(
+                                    entry.label.uppercase(),
+                                    color = KittyMono.Ash,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight(700),
+                                    letterSpacing = 0.2.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
                             }
                         }
                     }
@@ -469,10 +465,10 @@ internal fun ProfileOverview(
         val badges = level?.badges.orEmpty()
         if (badges.isNotEmpty()) {
             run {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().offset(y = (-34).dp)) {
                     ProfileHeading("Badges")
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(badges.size, key = { "${it}-${badges[it].id}" }) { index ->
@@ -486,17 +482,17 @@ internal fun ProfileOverview(
                                 Box(
                                     Modifier
                                         .size(52.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(KittyRadius.sm))
                                         .background(KittyMono.Coal)
-                                        .border(1.dp, KittyMono.Line, RoundedCornerShape(12.dp)),
+                                        .border(1.dp, KittyMono.LineSoft, RoundedCornerShape(KittyRadius.sm)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(badgeIcon(badge.id), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                    Icon(badgeIcon(badge.id), contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(24.dp))
                                 }
                                 Text(
                                     badge.name,
                                     style = KittyType.meta,
-                                    color = KittyMono.Silver,
+                                    color = KittyMono.Ash,
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
                                     modifier = Modifier.padding(top = 6.dp),
@@ -509,22 +505,22 @@ internal fun ProfileOverview(
         }
         if (xp.isNotEmpty()) {
             run {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().offset(y = (-34).dp)) {
                     ProfileHeading("Recent")
                     ProfileCard(padded = false) {
                         xp.take(4).forEachIndexed { index, e ->
-                            if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.Line))
+                            if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.LineSoft))
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         recentXpTitle(e, history),
-                                        style = KittyType.cardTitle.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color.White,
+                                        style = KittyType.cardTitle,
+                                        color = KittyMono.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -532,8 +528,8 @@ internal fun ProfileOverview(
                                 }
                                 Text(
                                     (if (e.xp > 0) "+" else "") + "${e.xp} XP",
-                                    style = KittyType.chip.copy(fontWeight = FontWeight.Bold),
-                                    color = if (e.xp > 0) KittyGreen else KittyMono.Silver,
+                                    style = KittyType.chip,
+                                    color = if (e.xp > 0) KittyGreen else KittyMono.Ash,
                                 )
                             }
                         }
@@ -544,83 +540,103 @@ internal fun ProfileOverview(
     }
 }
 
-/** Section head: 17sp SemiBold with a chevron-free margin, matching profile.jpg. */
+/** UI v3 section head: 16sp/750/-0.35 at the 18dp gutter. */
 @Composable
 private fun ProfileHeading(title: String) {
     Text(
         title,
-        color = Color.White,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+        style = KittyType.section,
+        color = KittyMono.White,
+        modifier = Modifier
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 10.dp)
+            .sectionHeading(),
     )
 }
 
-/** One stat card: value over a muted label, 6dp radius and a #292929 edge. */
+/** UI v3 stat tile: 12dp radius on #101010, #1F1F1F edge, 17/800 value over a caps label. */
 @Composable
 private fun RowScope.ProfileSummaryCard(value: String, label: String) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Column(
         modifier = Modifier
             .weight(1f)
             .clip(shape)
             .background(KittyMono.Coal)
-            .border(1.dp, KittyMono.Line, shape)
-            .padding(vertical = 9.dp),
+            .border(1.dp, KittyMono.LineSoft, shape)
+            .padding(vertical = 11.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             value,
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = KittyMono.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight(800),
+            letterSpacing = (-0.6).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(label, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
+        Text(
+            label.uppercase(),
+            color = KittyMono.Ash,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight(700),
+            letterSpacing = 0.2.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 3.dp),
+        )
     }
 }
 
-/** Bars scaled to the largest genre; the leader is white, the rest silver. */
+/** UI v3 genre rows: name left, share right, 3dp grey bar on a Graphite track. */
 @Composable
 private fun GenreDistribution(rows: List<ProfileGenreShare>) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Bottom,
+            .padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        rows.forEachIndexed { index, row ->
+        rows.forEach { row ->
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .semantics { contentDescription = "${row.name} ${row.percent}%" },
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    "${row.percent}%",
-                    style = KittyType.label,
-                    color = KittyMono.Silver,
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        row.name,
+                        color = KittyMono.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight(600),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${row.percent}%",
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
+                        maxLines = 1,
+                    )
+                }
                 Box(
                     Modifier
-                        .padding(top = 4.dp)
+                        .padding(top = 5.dp)
                         .fillMaxWidth()
-                        .height((28 + 52 * row.ratio).dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (index == 0) Color.White else KittyMono.Silver),
-                )
-                Text(
-                    row.name,
-                    style = KittyType.label,
-                    color = KittyMono.Silver,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(KittyMono.Graphite),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(row.ratio.coerceIn(0.02f, 1f))
+                            .height(3.dp)
+                            .background(ProfileBarFill),
+                    )
+                }
             }
         }
     }
@@ -664,14 +680,23 @@ internal fun profileActivityLine(entry: WatchHistoryEntity): String {
     }
 }
 
+/** UI v3 avatar: 68dp circle, 2dp White 22% border, inside a 3dp ring of page colour. */
 @Composable
-private fun AvatarRing(url: String?, name: String, progress: Float) {
-    Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+private fun AvatarRing(url: String?, name: String) {
+    Box(
+        Modifier
+            .size(74.dp)
+            .clip(CircleShape)
+            .background(KittyMono.Black)
+            .padding(3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier
-                .size(84.dp)
+                .size(68.dp)
                 .clip(CircleShape)
-                .background(KittyMono.Graphite),
+                .background(KittyMono.Graphite)
+                .border(2.dp, KittyMono.Hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (!url.isNullOrBlank()) {
@@ -680,19 +705,39 @@ private fun AvatarRing(url: String?, name: String, progress: Float) {
                 Text(
                     name.trim().take(1).uppercase().ifBlank { "?" },
                     color = KittyMono.Silver,
-                    fontSize = 32.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
-        Canvas(Modifier.fillMaxSize()) {
-            val w = 4.dp.toPx()
-            val inset = w / 2
-            val arc = Size(size.width - w, size.height - w)
-            drawArc(KittyMono.Line, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
-            drawArc(
-                KittyGreen, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(inset, inset), arc,
-                style = Stroke(w, cap = StrokeCap.Round),
+    }
+}
+
+/** UI v3 ghost pill: 30dp tall, 11.5sp, 1dp border, inside a 48dp tap target. */
+@Composable
+private fun EditProfilePill(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(KittyRadius.pill)
+    Box(
+        Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .spacePress(onClick)
+            .semantics { contentDescription = "Edit profile" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .height(30.dp)
+                .clip(shape)
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Edit profile",
+                color = KittyMono.White,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight(600),
+                maxLines = 1,
             )
         }
     }
@@ -700,13 +745,14 @@ private fun AvatarRing(url: String?, name: String, progress: Float) {
 
 @Composable
 private fun ProfileCard(padded: Boolean = true, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .padding(horizontal = 18.dp)
+            .clip(shape)
             .background(KittyMono.Coal)
-            .border(1.dp, KittyMono.Line, RoundedCornerShape(6.dp))
+            .border(1.dp, KittyMono.LineSoft, shape)
             .then(if (padded) Modifier.padding(14.dp) else Modifier),
     ) { content() }
 }
@@ -715,15 +761,15 @@ private fun ProfileCard(padded: Boolean = true, content: @Composable () -> Unit)
 private fun ProfileCircleButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.56f))
-            .border(1.dp, KittyMono.Line, CircleShape)
+            .background(KittyGlassFill)
+            .border(1.dp, KittyGlassStroke, CircleShape)
             .spacePress(onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(20.dp))
     }
 }
 

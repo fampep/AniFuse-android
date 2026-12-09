@@ -105,7 +105,7 @@ fun ProfileMark(
     }
 }
 // Hairline card: 6dp radius, #292929 edge on #101010.
-private val SpaceShape = RoundedCornerShape(6.dp)
+private val SpaceShape = RoundedCornerShape(12.dp)
 
 /**
  * Press sinks the control, then a spring brings it back. Reduced motion stays still.
@@ -478,7 +478,7 @@ fun SpaceCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 18.dp)
             .then(if (onClick != null) Modifier.spacePress(onClick, grabFocus) else Modifier)
             .clip(SpaceShape)
             .background(site.anikitty.app.ui.theme.KittySurfaces.card)
@@ -501,22 +501,22 @@ fun SpaceChip(
         tween(KittyMotion.duration(180)),
         label = "chipText",
     )
+    // UI v3 chip: white when selected, otherwise a 1dp #292929 outline over a
+    // 2% white wash, at 11/600. The 48dp floor stays for the touch target.
+    val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .then(
-                if (selected) {
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.accent)
-                        .border(0.5.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                } else {
-                    Modifier.kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 4.dp)
-                },
+            .clip(shape)
+            .background(if (selected) palette.accent else Color.White.copy(alpha = 0.02f))
+            .border(
+                1.dp,
+                if (selected) palette.accent else site.anikitty.app.ui.theme.KittyMono.Line,
+                shape,
             )
             .spacePress(onClick)
             .semantics { role = Role.RadioButton; this.selected = selected }
-            .padding(start = if (icon != null) 12.dp else 15.dp, end = 15.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = if (icon != null) 12.dp else 13.dp, end = 13.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -526,9 +526,9 @@ fun SpaceChip(
         Text(
             text = label,
             color = text,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            fontSize = 13.sp,
-            letterSpacing = 0.1.sp,
+            fontWeight = FontWeight(600),
+            fontSize = 11.sp,
+            letterSpacing = 0.2.sp,
         )
     }
 }

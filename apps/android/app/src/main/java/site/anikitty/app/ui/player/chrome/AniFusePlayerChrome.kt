@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -79,7 +80,9 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +90,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -101,8 +105,14 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import kotlinx.coroutines.delay
 import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.components.stageFrosted
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
@@ -193,21 +203,7 @@ internal fun AniFusePlayerChrome(
             )
         }
         val wide = maxWidth >= 700.dp
-        val narrow = maxWidth < 480.dp
-        val shortLandscape = maxWidth > maxHeight && maxHeight < 460.dp
-        val playSize = when {
-            wide -> 56.dp
-            shortLandscape -> 44.dp
-            else -> 48.dp
-        }
-        val playIcon = when {
-            wide -> 44.dp
-            shortLandscape -> 32.dp
-            else -> 38.dp
-        }
-        val seekSize = if (wide) 44.dp else 36.dp
         val dockMax = if (wide) 760.dp else 10000.dp
-        val dockVPad = if (shortLandscape) 8.dp else 12.dp
         // Cinematic scrims — white chrome stays legible over bright scenes.
         Box(
             Modifier
@@ -240,20 +236,37 @@ internal fun AniFusePlayerChrome(
                 ),
         )
 
-        // Top row (approved fullscreen spec): back, title over
-        // "S1 · EP n · …", then cast, PiP, captions, settings and the
-        // outlined quality pill on the right. Flat white marks, no discs.
+        // Top row (v3 spec): 12dp from the top, 14dp sides, 12dp gaps. A back
+        // chevron, the one-line "title · episode" line, then PiP + Cast on the
+        // right. The overflow stays so settings / lock / download / speed /
+        // episodes / next stay reachable.
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FlatTopIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
-            Spacer(Modifier.width(8.dp))
+            FlatTopIcon(V3Icons.Back, "Back", onBack)
             Column(modifier = Modifier.weight(1f)) {
+                // Spec subtitle parts — speed / sleep / audio warnings append
+                // only when they are actually active. The whole line is one
+                // row so the top bar never grows a second line.
+                val speedPart = speedLabel.trim()
+                    .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
+                val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
+                val titleLine = listOfNotNull(
+                    title.trim().takeIf { it.isNotEmpty() },
+                    episodeLine.trim().takeIf { it.isNotEmpty() },
+                    // Which source is playing (Nero, Lunar, …). The cast pill
+                    // carries a longer sentence, so only a short name fits here.
+                    statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
+                    speedPart,
+                    sleepPart,
+                    audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
+                ).joinToString(" · ")
                 if (!titleLogoUrl.isNullOrBlank()) {
                     coil.compose.AsyncImage(
                         model = titleLogoUrl,
@@ -266,44 +279,15 @@ internal fun AniFusePlayerChrome(
                             ),
                     )
                 } else {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = if (wide) 22.sp else 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.then(
-                        if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
-                    ),
-                )
-                }
-                // Spec subtitle: "S1 · EP n · episode title" (season only when
-                // the caller knows it). Speed/sleep/audio warnings append only
-                // when they are actually active.
-                val speedPart = speedLabel.trim()
-                    .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
-                val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
-                val meta = listOfNotNull(
-                    episodeLine.trim().takeIf { it.isNotEmpty() },
-                    // Which source is playing (Nero, Lunar, …). The cast pill
-                    // carries a longer sentence, so only a short name fits here.
-                    statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
-                    speedPart,
-                    sleepPart,
-                    audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
-                ).joinToString(" · ")
-                Text(
-                    meta,
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .then(
+                    Text(
+                        text = titleLine,
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight(650),
+                        fontFamily = KittySans,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.then(
                             if (audioWarning && onAudio != null) {
                                 Modifier.spacePress(onClick = onAudio)
                             } else if (showEpisodes) {
@@ -312,28 +296,50 @@ internal fun AniFusePlayerChrome(
                                 Modifier
                             },
                         ),
+                    )
+                }
+            }
+            // Quiet top row: picture-in-picture, cast (system route picker) and
+            // one overflow for everything else.
+            if (onPip != null) {
+                FlatTopIcon(V3Icons.PictureInPicture, "Picture in picture") { onPip.invoke() }
+            }
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                // The real MediaRouteButton stays the tap target; it is drawn
+                // transparent so the v3 cast mark is the one that shows.
+                CastRouteButton(
+                    unavailable = castUnavailable,
+                    onUnavailable = onCastUnavailable,
+                    modifier = Modifier.alpha(0f),
+                )
+                Icon(
+                    V3Icons.Cast,
+                    contentDescription = null,
+                    tint = Color(0xFFE8E8E8),
+                    modifier = Modifier.size(19.dp),
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            // Quiet top row: cast (system route picker), captions, and one
-            // overflow for everything else.
-            CastRouteButton(
-                unavailable = castUnavailable,
-                onUnavailable = onCastUnavailable,
-                modifier = Modifier.size(48.dp),
-            )
-            FlatTopIcon(Icons.Outlined.ClosedCaption, "Subtitles", onSubtitles)
             PlayerOverflowButton(
                 items = playerOverflowItems(
                     hasPip = onPip != null,
                     hasDownload = onDownload != null,
                     hasFullscreen = onFullscreen != null,
-                ),
+                ).filter { item ->
+                    // Episode actions only appear when this show actually has them.
+                    when (item) {
+                        PlayerOverflowItem.Episodes -> showEpisodes
+                        PlayerOverflowItem.Next -> showNext
+                        else -> true
+                    }
+                },
                 onPick = { item ->
                     when (item) {
                         PlayerOverflowItem.Remote -> PhoneRemoteGate.open = true
                         PlayerOverflowItem.Pip -> onPip?.invoke()
                         PlayerOverflowItem.Settings -> onSettings()
+                        PlayerOverflowItem.Speed -> onSpeed()
+                        PlayerOverflowItem.Episodes -> onEpisodes()
+                        PlayerOverflowItem.Next -> onNext()
                         PlayerOverflowItem.Lock -> onLock()
                         PlayerOverflowItem.Download -> onDownload?.invoke()
                         PlayerOverflowItem.ExitFullscreen -> onFullscreen?.invoke()
@@ -342,49 +348,47 @@ internal fun AniFusePlayerChrome(
             )
         }
 
-        // Centre transport: flat white -10 / play-pause / +10, no glass.
+        // Centre transport (v3 spec): a 60dp play disc on the left third, about
+        // 10% in from the left edge and 56% down. -10 / +10 stay beside it.
         AnimatedVisibility(
             visible = showCenterTransport && !scrubbing,
             enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
             exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.94f),
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = maxWidth * 0.10f, y = maxHeight * 0.56f - 30.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (wide) 72.dp else 56.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                PlayerDiscButton(playing = playing, onClick = onPlayPause)
                 FlatCenterIcon(
                     icon = seekBackIcon(seekStepSeconds),
                     description = "Back ${seekStepSeconds}s",
                     onClick = onSeekBack,
-                    iconSize = seekSize,
-                )
-                FlatCenterIcon(
-                    icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    description = if (playing) "Pause" else "Play",
-                    onClick = onPlayPause,
-                    iconSize = playSize,
-                    ring = true,
+                    iconSize = 22.dp,
                 )
                 FlatCenterIcon(
                     icon = seekForwardIcon(seekStepSeconds),
                     description = "Forward ${seekStepSeconds}s",
                     onClick = onSeekForward,
-                    iconSize = seekSize,
+                    iconSize = 22.dp,
                 )
             }
         }
 
-        // Seek line + timestamps, then one flat black pill bar.
+        // Bottom block (v3 spec): 14dp sides, 14dp from the bottom. Time line
+        // 7dp above a 3dp seek bar, then the plain controls row.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = dockMax)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(horizontal = if (wide) 24.dp else 16.dp, vertical = dockVPad)
+                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
                 .graphicsLayer { alpha = barAlpha },
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (skipLabel != null && onSkip != null) {
                 Row(
@@ -405,6 +409,16 @@ internal fun AniFusePlayerChrome(
                     Text(skipLabel, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
             }
+            // "12:04 / 23:40" — tap to swap the total for time remaining.
+            ChromeTimeLine(
+                player = player,
+                scrubbing = scrubbing,
+                scrubValue = scrubValue,
+                durationMs = durationMs,
+                showRemaining = showRemaining,
+                onToggle = { showRemaining = !showRemaining },
+            )
+            Spacer(Modifier.height(7.dp))
             LiveTimeline(
                 player = player,
                 scrubbing = scrubbing,
@@ -449,78 +463,54 @@ internal fun AniFusePlayerChrome(
                             ),
                     )
                 }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LiveClockText(
-                    player = player,
-                    scrubbing = scrubbing,
-                    scrubValue = scrubValue,
-                    durationMs = durationMs,
-                    currentOnly = true,
-                )
-                Spacer(Modifier.weight(1f))
-                // Tap the clock to swap total duration for time remaining.
-                if (showRemaining) {
-                    LiveClockText(
-                        player = player,
-                        scrubbing = scrubbing,
-                        scrubValue = scrubValue,
-                        durationMs = durationMs,
-                        remainingOnly = true,
-                        modifier = Modifier.spacePress { showRemaining = false },
-                    )
-                } else {
-                    Text(
-                        formatPlayerClock(durationMs),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .spacePress { showRemaining = true }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                    )
-                }
             }
-            }
-            Spacer(Modifier.height(4.dp))
+            // Controls row: pause, -10s, +10s, CC, spacer, "1080p", "SUB",
+            // then fullscreen. Plain text buttons, no pill.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (shortLandscape) 44.dp else 52.dp)
-                    .flatPlayerDock(RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp),
+                    .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Quick settings on the left, episode actions on the right.
-                DockPill(
-                    speedLabel.trim().ifBlank { "1×" },
-                    onClick = onSpeed,
-                    icon = Icons.Outlined.Speed,
-                    onLongClick = onSpeedReset,
+                FlatCenterIcon(
+                    icon = if (playing) V3Icons.Pause else V3Icons.Play,
+                    description = if (playing) "Pause" else "Play",
+                    onClick = onPlayPause,
+                    iconSize = 19.dp,
                 )
-                DockPill(
-                    qualityLabel.trim().ifBlank { "Auto" },
-                    onClick = onQuality,
-                    icon = Icons.Outlined.Tune,
+                FlatCenterIcon(
+                    icon = seekBackIcon(seekStepSeconds),
+                    description = "Back ${seekStepSeconds}s",
+                    onClick = onSeekBack,
+                    iconSize = 19.dp,
                 )
-                if (!narrow) {
-                    DockPill("Subs", onClick = onSubtitles, icon = Icons.Outlined.Subtitles)
-                }
+                FlatCenterIcon(
+                    icon = seekForwardIcon(seekStepSeconds),
+                    description = "Forward ${seekStepSeconds}s",
+                    onClick = onSeekForward,
+                    iconSize = 19.dp,
+                )
+                FlatCenterIcon(
+                    icon = V3Icons.Subtitles,
+                    description = "Subtitles",
+                    onClick = onSubtitles,
+                    iconSize = 19.dp,
+                )
                 Spacer(Modifier.weight(1f))
-                if (showEpisodes) {
-                    DockPill("Episodes", onClick = onEpisodes, icon = Icons.Outlined.VideoLibrary)
-                }
-                if (showNext) {
-                    DockPill(
-                        nextEpisodeNumber?.let { "Next EP $it" } ?: "Next",
-                        onClick = onNext,
-                        icon = Icons.Outlined.SkipNext,
-                        accent = true,
-                    )
-                }
+                ChromeTextButton(
+                    label = qualityLabel.trim().ifBlank { "Auto" },
+                    onClick = onQuality,
+                )
+                ChromeTextButton(
+                    label = audioPill?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()?.take(4) ?: "SUB",
+                    onClick = onAudio ?: onSubtitles,
+                )
+                FlatCenterIcon(
+                    icon = V3Icons.Fullscreen,
+                    description = "Exit full screen",
+                    onClick = { onFullscreen?.invoke() },
+                    iconSize = 19.dp,
+                )
             }
         }
     }
@@ -534,8 +524,96 @@ private fun FlatTopIcon(icon: ImageVector, description: String, onClick: () -> U
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = description, tint = Color(0xFFE8E8E8), modifier = Modifier.size(19.dp))
     }
+}
+
+/**
+ * The v3 centre play disc: 60dp, rgba(12,12,12,.55), 1dp white 25% ring and a
+ * 24dp white glyph. Blurred when the stage exposes a haze source, and the
+ * plate colour is painted explicitly so it stays correct without one.
+ */
+@Composable
+private fun PlayerDiscButton(playing: Boolean, onClick: () -> Unit) {
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .size(60.dp)
+            .stageFrosted(
+                shape = shape,
+                style = ChromeFrost,
+                stroke = Color.Transparent,
+                strokeWidth = 0.dp,
+            )
+            .background(Color(0x8C0C0C0C), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.25f), shape)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (playing) V3Icons.Pause else V3Icons.Play,
+            contentDescription = if (playing) "Pause" else "Play",
+            tint = Color.White,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** Plain white text button (no pill) for the bottom controls row. */
+@Composable
+private fun ChromeTextButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .spacePress(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight(650),
+            fontFamily = KittySans,
+            maxLines = 1,
+        )
+    }
+}
+
+/** "12:04 / 23:40" — one line, 10.5sp/600 in #C9C9C9, tap swaps to remaining. */
+@Composable
+private fun ChromeTimeLine(
+    player: Player?,
+    scrubbing: Boolean,
+    scrubValue: Float,
+    durationMs: Long,
+    showRemaining: Boolean,
+    onToggle: () -> Unit,
+) {
+    var liveMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(player, scrubbing) {
+        val p = player ?: return@LaunchedEffect
+        while (true) {
+            if (!scrubbing) {
+                val next = p.currentPosition.coerceAtLeast(0L)
+                if (next != liveMs) liveMs = next
+            }
+            delay(200)
+        }
+    }
+    val shown = if (scrubbing) (scrubValue * durationMs).toLong() else liveMs
+    val total = if (showRemaining) (durationMs - shown).coerceAtLeast(0L) else durationMs
+    Text(
+        text = "${formatPlayerClock(shown)} / ${if (showRemaining) "-" else ""}${formatPlayerClock(total)}",
+        color = Color(0xFFC9C9C9),
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight(600),
+        fontFamily = KittySans,
+        maxLines = 1,
+        modifier = Modifier
+            .spacePress(onClick = onToggle)
+            .semantics { contentDescription = playbackClockDescription(shown, durationMs) },
+    )
 }
 
 @Composable
@@ -550,7 +628,8 @@ private fun FlatCenterIcon(
 ) {
     Box(
         modifier = modifier
-            .size(iconSize + if (ring) 28.dp else 16.dp)
+            // Always a 48dp touch target; the glyph inside stays small.
+            .size(48.dp)
             .then(
                 if (ring) {
                     Modifier
@@ -628,6 +707,19 @@ private fun Modifier.flatPlayerDock(shape: Shape): Modifier = this
     .clip(shape)
     .background(Color.Black)
     .border(0.5.dp, Color.White.copy(alpha = 0.28f), shape)
+
+/**
+ * Blur-only frost for the v3 glass plates. The plate colour and its hairline
+ * are painted by the caller on top, so the plate still reads correctly when
+ * the stage has no haze source registered under the chrome.
+ */
+private val ChromeFrost = HazeStyle(
+    backgroundColor = Color.Transparent,
+    tint = HazeTint(Color.Transparent),
+    blurRadius = 18.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(Color.Transparent),
+)
 
 /**
  * Controls for the 16:9 phone stage, laid flat under the video as in the
@@ -885,6 +977,9 @@ internal enum class PlayerOverflowItem(val label: String) {
     Remote("TV remote"),
     Pip("Picture in picture"),
     Settings("Player settings"),
+    Speed("Play speed"),
+    Episodes("Episodes"),
+    Next("Next episode"),
     Lock("Lock controls"),
     Download("Download episode"),
     ExitFullscreen("Exit full screen"),
@@ -898,6 +993,9 @@ internal fun playerOverflowItems(
 ): List<PlayerOverflowItem> = buildList {
     add(PlayerOverflowItem.Settings)
     if (hasPip) add(PlayerOverflowItem.Pip)
+    add(PlayerOverflowItem.Speed)
+    add(PlayerOverflowItem.Episodes)
+    add(PlayerOverflowItem.Next)
     add(PlayerOverflowItem.Remote)
     if (hasDownload) add(PlayerOverflowItem.Download)
     add(PlayerOverflowItem.Lock)
@@ -908,6 +1006,9 @@ private fun overflowIcon(item: PlayerOverflowItem): ImageVector = when (item) {
     PlayerOverflowItem.Remote -> Icons.Outlined.Tv
     PlayerOverflowItem.Pip -> Icons.Outlined.PictureInPicture
     PlayerOverflowItem.Settings -> Icons.Outlined.Settings
+    PlayerOverflowItem.Speed -> Icons.Outlined.Speed
+    PlayerOverflowItem.Episodes -> Icons.Outlined.VideoLibrary
+    PlayerOverflowItem.Next -> Icons.Outlined.SkipNext
     PlayerOverflowItem.Lock -> Icons.Outlined.Lock
     PlayerOverflowItem.Download -> Icons.Outlined.Download
     PlayerOverflowItem.ExitFullscreen -> Icons.Outlined.FullscreenExit

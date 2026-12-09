@@ -71,6 +71,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
+import site.anikitty.app.ui.icons.V3Icons
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import androidx.compose.material3.CircularProgressIndicator
@@ -177,6 +178,9 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittySectionHeading
 import site.anikitty.app.ui.components.QualityMarks
 import site.anikitty.app.ui.components.sharedPoster
+import site.anikitty.app.ui.theme.KittyAccentSoft
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.KittyType
@@ -259,6 +263,8 @@ internal fun TitleStage(
     var backdropIndex by remember(detail.id) { mutableStateOf(0) }
     var episodeSheet by remember(detail.id) { mutableStateOf<EpisodeSlide?>(null) }
     var listSheet by remember(detail.id) { mutableStateOf(false) }
+    // The v3 "Download" pill has no title-page download; it explains where saves live.
+    var downloadNote by remember(detail.id) { mutableStateOf(false) }
     var detailTab by rememberSaveable(detail.id) {
         mutableStateOf("episodes")
     }
@@ -839,7 +845,25 @@ internal fun TitleStage(
                     )
                 }
                 titleItem(spine, key = "spine-head", contentType = "copy") {
-                    Column(Modifier.fillMaxWidth()) {                        Row(
+                    Column(Modifier.fillMaxWidth()) {
+                        // v3 action row: Download / List / Share, 12dp under the title block.
+                        WatchActionRow(
+                            onDownload = { downloadNote = !downloadNote },
+                            onList = { if (canEditList) listSheet = true else onMyList() },
+                            onShare = onShare,
+                        )
+                        if (downloadNote) {
+                            Text(
+                                "Downloads live in the player — open an episode, then Download.",
+                                style = KittyType.meta,
+                                color = KittyMono.Silver,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp)
+                                    .padding(top = 4.dp),
+                            )
+                        }
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = KittySpace.md)
@@ -1255,7 +1279,14 @@ internal fun TitleStage(
             if (if (spine) infoTab == TitleInfoTab.Episodes else detailTab != "info") titleItem(spine, key = "episodes", contentType = "episodes") {
                 if (detailLoading && episodeSlides.size <= 1 && detail.streamingEpisodes.isEmpty()) {
                     Column {
-                        KittySectionHeading(title = "Episodes")
+                        // Same v3 head while the episode list is still loading.
+                        EpisodesSectionHead(
+                            subtitle = null,
+                            note = null,
+                            seasonLabel = null,
+                            seasons = emptyList(),
+                            onSeason = {},
+                        )
                         Spacer(Modifier.height(KittySpace.sm))
                         EpisodeCardSkeletonRow()
                     }
@@ -1442,6 +1473,8 @@ internal fun TitleStage(
                         preferEpisodeScope = true,
                         roomTitle = detail.title,
                         roomCoverUrl = detail.coverImageUrl,
+                        // 14dp inside the section plus 4dp here: the v3 18dp page gutter.
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
             }
@@ -1733,6 +1766,8 @@ internal fun TitleStage(
                     preferEpisodeScope = true,
                     roomTitle = detail.title,
                     roomCoverUrl = detail.coverImageUrl,
+                    // 14dp inside the section plus 4dp here: the v3 18dp page gutter.
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
@@ -2285,6 +2320,72 @@ private fun HeroGlassPill(label: String, emphasized: Boolean = false) {
     )
 }
 
+/**
+ * v3 action row under the title block: Download / List / Share as 32dp hairline
+ * pills, 8dp apart and 12dp under the meta line. Each pill is drawn at its spec
+ * size inside a 48dp clickable row so the touch target stays reachable.
+ */
+@Composable
+private fun WatchActionRow(
+    onDownload: () -> Unit,
+    onList: () -> Unit,
+    onShare: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WatchActionPill(label = "Download", icon = V3Icons.Download, onClick = onDownload)
+        WatchActionPill(label = "List", icon = V3Icons.Plus, onClick = onList)
+        WatchActionPill(label = "Share", icon = V3Icons.Share, onClick = onShare)
+    }
+}
+
+/** One action pill: 32dp high, 10dp radius, 1dp #292929 edge, White 3% fill, 12sp Silver label. */
+@Composable
+private fun WatchActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(KittyRadius.button)
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .spacePress(onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.03f))
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = KittyMono.Silver,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                label,
+                color = KittyMono.Silver,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PlayButton(
     label: String,
@@ -2530,6 +2631,95 @@ private fun TrailerRow(clips: List<VideoClip>, onOpenUrl: (String) -> Unit) {
     }
 }
 
+/**
+ * v3 "Episodes" head: the section title at 16/750 on the left, the season label
+ * and a down chevron at 12/600 Silver on the right. With more than one AniList
+ * season the label opens the season switcher; the 48dp row keeps the target
+ * reachable above the 12sp label.
+ */
+@Composable
+private fun EpisodesSectionHead(
+    subtitle: String?,
+    note: String?,
+    seasonLabel: String?,
+    seasons: List<SeasonChoice>,
+    onSeason: (AnimeRelation) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val line = listOfNotNull(
+        subtitle?.takeIf { it.isNotBlank() },
+        note?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Episodes",
+                style = KittyType.section,
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (line.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    line,
+                    style = KittyType.meta,
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!seasonLabel.isNullOrBlank()) {
+            Box {
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .then(
+                            if (seasons.size > 1) {
+                                Modifier.spacePress { menuOpen = true }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .semantics { contentDescription = "Season, $seasonLabel" },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        seasonLabel,
+                        color = KittyMono.Silver,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight(600),
+                        maxLines = 1,
+                    )
+                    Icon(
+                        V3Icons.ChevronDown,
+                        contentDescription = null,
+                        tint = KittyMono.Silver,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                if (seasons.size > 1) {
+                    KittyMenu(
+                        expanded = menuOpen,
+                        onDismiss = { menuOpen = false },
+                        entries = seasons.map { choice ->
+                            KittyMenuEntry(choice.label) { choice.relation?.let(onSeason) }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun EpisodeBlock(
     detail: AnimeSummary,
@@ -2643,10 +2833,13 @@ private fun EpisodeBlock(
         else -> "$maxEp$audioSuffix$fillerSuffix$watchedSuffix$matchSuffix"
     }
     Column {
-        KittySectionHeading(
-            title = "Episodes",
+        // v3 section head: "Episodes" at 16/750, season label and chevron on the right.
+        EpisodesSectionHead(
             subtitle = episodeFacts,
             note = activeServer?.name?.takeIf { it.isNotBlank() },
+            seasonLabel = currentLabel,
+            seasons = choices,
+            onSeason = onOpenRelation,
         )
         // One dock, then the numbers. Search, jump, and rare filters stay behind Filters.
         Spacer(Modifier.height(KittySpace.sm))
@@ -2908,6 +3101,87 @@ private fun EpisodeBlock(
                     .padding(horizontal = KittySpace.md, vertical = KittySpace.sm)
                     .kittyGlassRail(shape = RoundedCornerShape(16.dp), elevation = 4.dp)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+        // v3 next-episode card under the grid: still, title, meta and the autoplay chip.
+        val nextSlide = remember(slides, episode) {
+            slides.filter { it.number > episode }.minByOrNull { it.number }
+        }
+        nextSlide?.let { next ->
+            NextEpisodeCard(
+                slide = next,
+                fallbackArt = fallbackArt ?: detail.bannerImageUrl ?: detail.coverImageUrl,
+                onPlay = { onPlayEpisode(next.number) },
+            )
+        }
+    }
+}
+
+/**
+ * v3 next-episode card: 88x50 still, a 12.5/650 title, a 10.5 Ash fact line and
+ * an accent-soft chip. The card itself plays the episode, so the chip says what
+ * a tap does — the title page has no autoplay of its own (the player owns the
+ * real up-next countdown).
+ */
+@Composable
+private fun NextEpisodeCard(
+    slide: EpisodeSlide,
+    fallbackArt: String?,
+    onPlay: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .padding(top = 14.dp)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, shape)
+            .spacePress(onPlay)
+            .padding(9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        KittyImage(
+            url = slide.imageUrl?.takeIf { it.isNotBlank() } ?: fallbackArt,
+            contentDescription = null,
+            widthPx = 320,
+            heightPx = 180,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(88.dp)
+                .height(50.dp)
+                .clip(RoundedCornerShape(7.dp)),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                slide.title.ifBlank { "Episode ${slide.number}" },
+                color = Color.White,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight(650),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                episodeRowMeta(slide.number, slide.runtimeMinutes, null),
+                color = KittyMono.Ash,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            Text(
+                "Play next",
+                color = KittyGreen,
+                fontSize = 10.sp,
+                fontWeight = FontWeight(700),
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .background(KittyAccentSoft)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
     }

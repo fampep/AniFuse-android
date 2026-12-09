@@ -77,6 +77,8 @@ import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.account.CommentDto
 import site.anikitty.app.ui.components.KittySectionHeading
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
@@ -259,19 +261,17 @@ internal fun CommentsSection(
                 ScopeChip(label = "All", selected = scopeAll, onClick = { scopeAll = true })
             }
           } else {
+            // v3 head: "Comments" at 16/750 with the count beside it.
             Text(
                 "Comments",
+                style = KittyType.section,
                 color = palette.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                letterSpacing = (-0.3).sp,
             )
             if (comments.isNotEmpty()) {
                 Text(
                     "${comments.size}",
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    style = KittyType.section,
+                    color = palette.muted,
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
@@ -329,7 +329,7 @@ internal fun CommentsSection(
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
                 Icon(
-                    Icons.Rounded.KeyboardArrowDown,
+                    V3Icons.ChevronDown,
                     contentDescription = null,
                     tint = palette.text,
                     modifier = Modifier.size(16.dp),
