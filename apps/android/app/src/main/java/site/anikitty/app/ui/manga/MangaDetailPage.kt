@@ -37,10 +37,13 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,6 +128,7 @@ fun MangaDetailPage(
     var language by remember { mutableStateOf<String?>(null) }
     var tab by rememberSaveable(manga.id) { mutableStateOf(MangaTab.Chapters) }
     var descending by rememberSaveable(manga.id) { mutableStateOf(false) }
+    var chapterQuery by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -152,6 +156,17 @@ fun MangaDetailPage(
             .filter { language == null || it.language == language }
             .sortedBy { it.number }
             .let { rows -> if (descending) rows.reversed() else rows }
+    }
+    val shown = remember(visible, chapterQuery) {
+        val q = chapterQuery.trim()
+        if (q.isBlank()) {
+            visible
+        } else {
+            visible.filter {
+                chapterLabel(it).contains(q, ignoreCase = true) ||
+                    it.number.toString().contains(q)
+            }
+        }
     }
     val summary = detail?.summary ?: manga
 
@@ -276,6 +291,41 @@ fun MangaDetailPage(
                 }
 
                 if (tab == MangaTab.Chapters) {
+                    item(key = "chapter-search") {
+                        OutlinedTextField(
+                            value = chapterQuery,
+                            onValueChange = { chapterQuery = it },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = KittyMono.Silver,
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    "Search chapters",
+                                    style = KittyType.body,
+                                    color = KittyMono.Ash,
+                                )
+                            },
+                            textStyle = KittyType.body,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = KittyMono.White,
+                                unfocusedBorderColor = KittyMono.Line,
+                                focusedTextColor = KittyMono.White,
+                                unfocusedTextColor = KittyMono.White,
+                                cursorColor = KittyMono.White,
+                            ),
+                            shape = RoundedCornerShape(KittyRadius.button),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = KittySpace.md)
+                                .padding(top = KittySpace.md),
+                        )
+                    }
+
                     item(key = "chapters-head") {
                         Column {
                             InfoSectionHead(
@@ -310,16 +360,20 @@ fun MangaDetailPage(
                         }
                     }
 
-                    if (visible.isEmpty()) {
+                    if (shown.isEmpty()) {
                         item(key = "no-chapters") {
                             MangaEmpty(
-                                text = "No chapters in this language.",
+                                text = if (visible.isEmpty()) {
+                                    "No chapters in this language."
+                                } else {
+                                    "No chapters match “$chapterQuery”."
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
 
-                    items(items = visible, key = { "${it.readerSource}:${it.id}" }) { chapter ->
+                    items(items = shown, key = { "${it.readerSource}:${it.id}" }) { chapter ->
                         MangaChapterRow(
                             chapter = chapter,
                             reading = chapter.id == progress?.chapterId,
