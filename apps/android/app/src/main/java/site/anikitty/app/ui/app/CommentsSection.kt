@@ -98,8 +98,9 @@ internal fun CommentsSection(
     accountApi: AccountApi?,
     accountSync: AccountSync? = null,
     preferEpisodeScope: Boolean = true,
-    /** Title name for this title's chat room; null hides "Join room". */
+    /** Title name for this title's chat; null hides the Chat button. */
     roomTitle: String? = null,
+    onOpenChat: (() -> Unit)? = null,
     roomCoverUrl: String? = null,
     modifier: Modifier = Modifier,
     /** Watch page: visible This episode / All chips instead of the "Comments" title and funnel. */
@@ -125,7 +126,6 @@ internal fun CommentsSection(
     var modTarget by remember(anilistId, episode) { mutableStateOf<StaffTarget?>(null) }
     // Whose public card is open.
     var cardUser by remember(anilistId, episode) { mutableStateOf<String?>(null) }
-    var roomJoined by remember(anilistId) { mutableStateOf(false) }
     LaunchedEffect(draft) { if (draft.isBlank()) replyTo = null }
     val sortPrefs = remember {
         context.getSharedPreferences("anikitty_comments", Context.MODE_PRIVATE)
@@ -277,29 +277,16 @@ internal fun CommentsSection(
             }
           }
             Spacer(Modifier.weight(1f))
-            if (roomTitle != null && accountApi != null && accountStore?.signedIn == true) {
+            if (roomTitle != null && onOpenChat != null) {
                 Text(
-                    if (roomJoined) "In room" else "Join room",
+                    "Chat",
                     color = palette.text,
                     fontSize = 13.sp,
                     modifier = Modifier
                         .padding(end = 8.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
-                        .spacePress {
-                            val token = accountStore?.sessionToken ?: return@spacePress
-                            if (roomJoined) return@spacePress
-                            scope.launch {
-                                runCatchingCancellable {
-                                    accountApi.openAnimeRoom(token, anilistId, roomTitle, roomCoverUrl)
-                                }.onSuccess {
-                                    roomJoined = true
-                                    status = "Joined the ${it.name} room — find it under Rooms"
-                                }.onFailure {
-                                    status = userFailure(it, "Could not open the room")
-                                }
-                            }
-                        }
+                        .spacePress(onOpenChat)
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }

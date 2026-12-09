@@ -90,12 +90,32 @@ fun chatSendFrame(body: String, replyTo: ChatReplyDto?, mentionFallback: Boolean
     return o.toString()
 }
 
+/**
+ * A GIF or image. The server stores [kind] and [url] on the message and, for a
+ * gif, also fills gif_url so older clients still see it.
+ */
+fun chatAttachmentFrame(kind: String, url: String, replyTo: ChatReplyDto?): String {
+    val o = JSONObject().put(
+        "attachment",
+        JSONObject().put("kind", kind).put("url", url),
+    )
+    if (replyTo != null && replyTo.id > 0) o.put("reply_to_id", replyTo.id)
+    return o.toString()
+}
+
+/** URL to draw, whether the server sent an attachment or only gif_url. */
+fun ChatMessageDto.mediaUrl(): String =
+    attachment?.url?.takeIf { it.isNotBlank() } ?: gifUrl
+
+fun ChatMessageDto.mediaKind(): String =
+    attachment?.kind?.takeIf { it.isNotBlank() } ?: if (gifUrl.isNotBlank()) "gif" else ""
+
 /** The quote for a message about to be answered. */
 fun ChatMessageDto.asReply(): ChatReplyDto = ChatReplyDto(
     id = id,
     username = username,
     body = body.lines().joinToString(" ").trim().let { if (it.length > 140) it.take(139) + "…" else it },
-    gif = gifUrl.isNotBlank(),
+    gif = mediaUrl().isNotBlank(),
 )
 
 /** A refused message because of slow mode: wait [retryAfter] seconds. */
@@ -139,7 +159,7 @@ fun groupChat(messages: List<ChatMessageDto>): List<ChatRow> {
         val continued = p != null &&
             p.userId == m.userId && m.userId != 0L &&
             p.username.equals(m.username, ignoreCase = true) &&
-            m.replyTo == null && m.gifUrl.isBlank() &&
+            m.replyTo == null && m.mediaUrl().isBlank() &&
             run {
                 val a = epochMs(p.createdAt)
                 val b = epochMs(m.createdAt)

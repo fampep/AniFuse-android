@@ -252,6 +252,7 @@ internal fun TitleStage(
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
     openCommentsTab: Boolean = false,
+    onOpenAccount: () -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val reduced = prefersReducedMotion()
@@ -265,6 +266,7 @@ internal fun TitleStage(
     var listSheet by remember(detail.id) { mutableStateOf(false) }
     // The v3 "Download" pill has no title-page download; it explains where saves live.
     var downloadNote by remember(detail.id) { mutableStateOf(false) }
+    var titleChat by remember(detail.id) { mutableStateOf(false) }
     var detailTab by rememberSaveable(detail.id) {
         mutableStateOf("episodes")
     }
@@ -851,6 +853,7 @@ internal fun TitleStage(
                             onDownload = { downloadNote = !downloadNote },
                             onList = { if (canEditList) listSheet = true else onMyList() },
                             onShare = onShare,
+                            onChat = { titleChat = true },
                         )
                         if (downloadNote) {
                             Text(
@@ -1473,6 +1476,7 @@ internal fun TitleStage(
                         preferEpisodeScope = true,
                         roomTitle = detail.title,
                         roomCoverUrl = detail.coverImageUrl,
+                        onOpenChat = { titleChat = true },
                         // 14dp inside the section plus 4dp here: the v3 18dp page gutter.
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
@@ -1766,6 +1770,7 @@ internal fun TitleStage(
                     preferEpisodeScope = true,
                     roomTitle = detail.title,
                     roomCoverUrl = detail.coverImageUrl,
+                    onOpenChat = { titleChat = true },
                     // 14dp inside the section plus 4dp here: the v3 18dp page gutter.
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -1900,6 +1905,17 @@ internal fun TitleStage(
                     Spacer(Modifier.weight(1f))
                 }
             }
+        }
+        if (titleChat) {
+            TitleChatScreen(
+                anilistId = detail.id.toLong(),
+                title = detail.title,
+                coverUrl = detail.coverImageUrl,
+                accountStore = accountStore,
+                accountApi = accountApi,
+                onBack = { titleChat = false },
+                onOpenAccount = onOpenAccount,
+            )
         }
     }
 
@@ -2330,6 +2346,7 @@ private fun WatchActionRow(
     onDownload: () -> Unit,
     onList: () -> Unit,
     onShare: () -> Unit,
+    onChat: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -2342,6 +2359,7 @@ private fun WatchActionRow(
         WatchActionPill(label = "Download", icon = V3Icons.Download, onClick = onDownload)
         WatchActionPill(label = "List", icon = V3Icons.Plus, onClick = onList)
         WatchActionPill(label = "Share", icon = V3Icons.Share, onClick = onShare)
+        WatchActionPill(label = "Chat", icon = V3Icons.Chat, onClick = onChat)
     }
 }
 

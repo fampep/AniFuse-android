@@ -1224,7 +1224,7 @@ internal fun SettingsFeed(
                     item(key = "community-header") {
                         SpacePageHeader(
                             title = "Community",
-                            subtitle = "The live room, people you follow and what's happening on AniFuse.",
+                            subtitle = "People you follow and what's happening on AniFuse.",
                             onBack = { back() },
                             eyebrow = "PROFILE",
                         )
@@ -1240,14 +1240,6 @@ internal fun SettingsFeed(
                                     modifier = Modifier.padding(bottom = 8.dp),
                                 )
                             }
-                        }
-                        item(key = "community-chat") {
-                            LiveChatEntry(
-                                accountStore = accountStore,
-                                accountApi = accountApi,
-                                onOpen = onOpenChat,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
                         }
                         item(key = "community-pulse") {
                             AccountPulseCard(
@@ -1449,14 +1441,6 @@ internal fun SettingsFeed(
                                         modifier = Modifier.padding(bottom = 8.dp),
                                     )
                                 }
-                            }
-                            item {
-                                LiveChatEntry(
-                                    accountStore = accountStore,
-                                    accountApi = accountApi,
-                                    onOpen = onOpenChat,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
                             }
                         }
                     }

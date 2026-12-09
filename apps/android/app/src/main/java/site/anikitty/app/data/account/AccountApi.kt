@@ -74,6 +74,15 @@ data class TitleRatingSummary(
     val episodes: Map<Int, EpisodeRatingSummary>,
 )
 
+/**
+ * Media on a message. [kind] is "gif" or "image"; replies stay on [ChatMessageDto.replyTo].
+ * Old servers omit this and only send [ChatMessageDto.gifUrl].
+ */
+data class ChatAttachmentDto(
+    val kind: String,
+    val url: String,
+)
+
 data class ChatMessageDto(
     val id: Long,
     val userId: Long,
@@ -86,6 +95,7 @@ data class ChatMessageDto(
     val authorRole: String? = null,
     /** The quoted message when this is a reply; null on old servers or when the quote was hidden. */
     val replyTo: ChatReplyDto? = null,
+    val attachment: ChatAttachmentDto? = null,
 )
 
 /** Short preview of a quoted chat message. */
@@ -210,7 +220,20 @@ internal fun parseChatMessage(m: JSONObject) = ChatMessageDto(
     authorLevel = m.optInt("author_level"),
     authorRole = m.optStringOrNull("author_role"),
     replyTo = m.optJSONObject("reply_to")?.let(::parseReplyPreview),
+    attachment = parseChatAttachment(m),
 )
+
+/** Prefers the attachment object. A bare gif_url from an older server becomes a gif attachment. */
+internal fun parseChatAttachment(m: JSONObject): ChatAttachmentDto? {
+    val obj = m.optJSONObject("attachment")
+    if (obj != null) {
+        val kind = obj.optString("kind").trim()
+        val url = obj.optString("url").trim()
+        if (kind.isNotEmpty() && url.isNotEmpty()) return ChatAttachmentDto(kind, url)
+    }
+    val gif = m.optString("gif_url").trim()
+    return if (gif.isNotEmpty()) ChatAttachmentDto("gif", gif) else null
+}
 
 internal fun parseReplyPreview(o: JSONObject): ChatReplyDto? {
     val id = o.optLong("id")

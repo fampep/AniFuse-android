@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.data.account.ChatMessageDto
+import site.anikitty.app.data.account.mediaKind
+import site.anikitty.app.data.account.mediaUrl
 import site.anikitty.app.data.account.ChatReplyDto
 import site.anikitty.app.data.account.ChatRow
 import site.anikitty.app.data.account.LevelRules
@@ -440,10 +442,11 @@ internal fun RoomMessageRow(
                     }
                 }
             }
-            if (msg.gifUrl.isNotBlank()) {
+            val media = msg.mediaUrl()
+            if (media.isNotBlank()) {
                 KittyImage(
-                    url = msg.gifUrl,
-                    contentDescription = "GIF",
+                    url = media,
+                    contentDescription = if (msg.mediaKind() == "image") "Image" else "GIF",
                     widthPx = 480,
                     heightPx = 320,
                     contentScale = ContentScale.Crop,
@@ -677,4 +680,10 @@ internal fun roomClock(raw: String): String {
 
 /** The quote shown for a message (used by the action sheet header). */
 internal fun ChatMessageDto.previewText(): String =
-    body.ifBlank { if (gifUrl.isNotBlank()) "GIF" else "" }
+    body.ifBlank {
+        when (mediaKind()) {
+            "image" -> "Image"
+            "gif" -> "GIF"
+            else -> ""
+        }
+    }

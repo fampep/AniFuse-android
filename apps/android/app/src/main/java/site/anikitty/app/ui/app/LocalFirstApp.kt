@@ -266,7 +266,6 @@ private sealed class Screen {
         val sources: List<PlayableSource>,
     ) : Screen()
     data object Schedule : Screen()
-    data object Chat : Screen()
     data object Builds : Screen()
     data object Changelog : Screen()
     data object Continue : Screen()
@@ -328,6 +327,8 @@ fun LocalFirstApp(
     var tab by rememberSaveable {
         mutableStateOf("home")
     }
+    // The chat dock is gone; a restored "chat" tab would render nothing.
+    if (tab == "chat") tab = "home"
     var tvSettings by rememberSaveable { mutableStateOf(false) }
     var forumUrl by rememberSaveable {
         mutableStateOf("https://anikitty.moe/forum.html?ref=app")
@@ -1075,7 +1076,6 @@ fun LocalFirstApp(
             KittyNavTab("discover", "Discover", V3Icons.Compass, V3Icons.Compass),
             KittyNavTab("search", "Search", V3Icons.Search, V3Icons.Search),
             KittyNavTab("manga", "Manga", Icons.Outlined.MenuBook, Icons.Outlined.MenuBook),
-            KittyNavTab("chat", "Chat", V3Icons.Chat, V3Icons.Chat),
             KittyNavTab("library", "Library", V3Icons.Book, V3Icons.Book),
             KittyNavTab("profile", "Profile", V3Icons.User, V3Icons.User),
         )
@@ -1135,7 +1135,6 @@ fun LocalFirstApp(
         screen == Screen.Stats ||
         screen == Screen.Reminders ||
         screen == Screen.Snapshots ||
-        screen == Screen.Chat ||
         screen == Screen.PeopleSearch ||
         screen is Screen.Person ||
         screen is Screen.Character ||
@@ -1176,7 +1175,7 @@ fun LocalFirstApp(
                 screen == Screen.Upcoming || screen == Screen.Forum ||
                 screen == Screen.Diagnostics || screen == Screen.Stats ||
                 screen == Screen.Reminders ||
-                screen == Screen.Snapshots || screen == Screen.Chat -> screen = Screen.Tabs
+                screen == Screen.Snapshots -> screen = Screen.Tabs
             screen == Screen.Tabs && tab != "home" -> tab = "home"
             else -> Unit
         }
@@ -1236,22 +1235,6 @@ fun LocalFirstApp(
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            shellHandled = true
-        }
-        Screen.Chat -> {
-            LiveChatPage(
-                accountStore = accountStore,
-                accountApi = accountApi,
-                onBack = {
-                    screen = Screen.Tabs
-                    tab = "profile"
-                },
-                onOpenAccount = {
-                    screen = Screen.Tabs
-                    tab = "profile"
-                },
-                nowWatching = watchingNow(history)?.toSharedWatch(),
-            )
             shellHandled = true
         }
         Screen.Upcoming -> {
@@ -1665,7 +1648,7 @@ fun LocalFirstApp(
                 if (reducedTabs) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    val order = listOf("home", "discover", "search", "manga", "chat", "library", "profile", "store")
+                    val order = listOf("home", "discover", "search", "manga", "library", "profile", "store")
                     val forward = order.indexOf(targetState).coerceAtLeast(0) >=
                         order.indexOf(initialState).coerceAtLeast(0)
                     val dir = if (forward) 1 else -1
@@ -1779,22 +1762,12 @@ fun LocalFirstApp(
                     catalog = streamServers,
                     onBack = { tab = storeReturnTab },
                 )
-                "chat" -> LiveChatPage(
-                    accountStore = accountStore,
-                    accountApi = accountApi,
-                    onBack = { tab = "home" },
-                    onOpenAccount = { tab = "profile" },
-                    bottomInset = 92.dp,
-                    asTab = true,
-                    nowWatching = watchingNow(history)?.toSharedWatch(),
-                )
                 "library" -> MySpaceFeed(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
                     onOpenMangaLibrary = { screen = Screen.MangaLibrary },
                     manga = manga,
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
-                    onOpenChat = { tab = "chat" },
                     onOpenReminders = { screen = Screen.Reminders },
                     historyDao = historyDao,
                     aniList = aniList,
@@ -1877,7 +1850,6 @@ fun LocalFirstApp(
                         forumUrl = "https://anikitty.moe/forum.html?ref=settings"
                         screen = Screen.Forum
                     },
-                    onOpenChat = { tab = "chat" },
                     homeLayout = homeLayout,
                     accountStore = accountStore,
                     accountApi = accountApi,
@@ -2791,10 +2763,6 @@ fun LocalFirstApp(
                         onOpenInbox = {
                             tvSettings = false
                             screen = Screen.Inbox
-                        },
-                        onOpenChat = {
-                            tvSettings = false
-                            screen = Screen.Chat
                         },
                         homeLayout = homeLayout,
                         accountStore = accountStore,
@@ -4609,6 +4577,10 @@ private fun TitleDetailScreen(
         accountApi = accountApi,
         accountSync = accountSync,
         openCommentsTab = openComments,
+        onOpenAccount = {
+            screen = Screen.Tabs
+            tab = "profile"
+        },
         onMyList = {
             if (listStatus == null) applyListStatus("PLANNING") else removeFromList()
         },
