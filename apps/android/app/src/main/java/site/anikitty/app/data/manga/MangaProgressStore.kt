@@ -26,7 +26,7 @@ data class MangaProgress(
     val coverUrl: String?,
     /** Chapters the reader has finished, by chapter id. */
     val readChapters: Set<String> = emptySet(),
-    /** True when the series is rated 16+ or older, so the library can hide it. */
+    /** True when the series is rated 18+, so the library can hide it. */
     val isAdult: Boolean = false,
     val updatedAtMs: Long,
 ) {

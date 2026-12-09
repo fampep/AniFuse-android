@@ -77,7 +77,7 @@ class MangaCatalog(
     /** The 18+ switch, for pages that reload when it changes. */
     val adult: StateFlow<Boolean> = store.adult
 
-    /** Library rows with 16+ titles taken out while the switch is off. */
+    /** Library rows with 18+ titles taken out while the switch is off. */
     val visibleProgress: StateFlow<List<MangaProgress>> = combine(
         progress.rows,
         store.adult,
@@ -114,7 +114,7 @@ class MangaCatalog(
     }
 }
 
-/** Drops 16+ titles from every listing while the switch is off. Detail and chapters pass through. */
+/** Drops 18+ titles from every listing while the switch is off. Detail and chapters pass through. */
 private class AdultFilterSource(
     private val inner: MangaSource,
     private val adultAllowed: () -> Boolean,
