@@ -303,6 +303,7 @@ internal fun anivaultCaptions(rows: JSONArray?): List<SubtitleTrack> {
             url = src,
             label = label,
             language = language.takeIf { it.isNotBlank() },
+            mimeType = strmcxCaptionMime(src),
         )
     }
     return out.sortedBy { if (it.language == "en") 0 else 1 }
@@ -353,7 +354,12 @@ internal fun strmcxSubtitles(rows: JSONArray?): List<SubtitleTrack> {
         val lang = row.optString("lang").trim().lowercase()
         val label = row.optString("label").trim().ifBlank { lang.ifBlank { "Subtitles" } }
         if (out.any { it.url == file }) continue
-        out += SubtitleTrack(url = file, label = label, language = lang.takeIf { it.isNotBlank() })
+        out += SubtitleTrack(
+            url = file,
+            label = label,
+            language = lang.takeIf { it.isNotBlank() },
+            mimeType = strmcxCaptionMime(file),
+        )
     }
     return out.sortedBy { if (it.language == "en") 0 else 1 }
 }
@@ -366,4 +372,19 @@ private fun audioMode(audio: String): String = when {
     audio.equals("dub", ignoreCase = true) -> "dub"
     audio.equals("raw", ignoreCase = true) -> "raw"
     else -> "sub"
+}
+
+/**
+ * MIME for a strm.cx sidecar. The CDN serves SubStation Alpha (ASS) behind
+ * image-looking paths (`…/a/3596….jpeg`), so a suffix-based guess would hand
+ * the player a WebVTT parser for an ASS file and fail the whole source.
+ */
+internal fun strmcxCaptionMime(url: String): String {
+    val lower = url.lowercase()
+    return when {
+        ".srt" in lower -> "application/x-subrip"
+        ".ass" in lower || ".ssa" in lower -> "text/x-ssa"
+        ".vtt" in lower -> "text/vtt"
+        else -> "text/x-ssa"
+    }
 }

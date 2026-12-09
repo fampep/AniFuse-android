@@ -109,4 +109,19 @@ class AnivaultPlaybackTest {
         assertNotNull(session)
         assertEquals("DUB", strmcxSources(session!!, "dub").single().audio)
     }
+
+    @Test
+    fun captionsAreAssBehindTheirImageNames() {
+        // strm.cx serves SubStation Alpha from paths that end in .jpeg; the
+        // player must be told, or it parses ASS as WebVTT and fails the source.
+        assertEquals("text/x-ssa", strmcxCaptionMime("https://cdn.example/a/3596.jpeg"))
+        assertEquals("text/x-ssa", strmcxCaptionMime("https://cdn.example/a/ep.ass"))
+        assertEquals("text/vtt", strmcxCaptionMime("https://cdn.example/a/ep.vtt"))
+        assertEquals("application/x-subrip", strmcxCaptionMime("https://cdn.example/a/ep.srt"))
+        val session = strmcxRead(
+            """<script type="application/json" id="strmcx-stream">{"src":"https://v.example/m/x.m3u8","src_type":"application/x-mpegurl","tracks":[{"file":"https://v.example/a/en.jpeg","label":"English","lang":"en","kind":"subtitles"}]}</script>""",
+        )
+        assertNotNull(session)
+        assertEquals("text/x-ssa", strmcxSources(session!!, "sub").single().subtitles.single().mimeType)
+    }
 }
