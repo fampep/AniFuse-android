@@ -377,7 +377,16 @@ fun MangaDetailPage(
                         MangaChapterRow(
                             chapter = chapter,
                             reading = chapter.id == progress?.chapterId,
+                            read = chapter.id in readIds,
                             onOpen = { onOpenChapter(chapter, visible) },
+                            onToggleRead = {
+                                catalog.progress.setRead(
+                                    chapter = chapter,
+                                    read = chapter.id !in readIds,
+                                    title = summary.title,
+                                    coverUrl = summary.coverUrl,
+                                )
+                            },
                         )
                     }
                 } else {
