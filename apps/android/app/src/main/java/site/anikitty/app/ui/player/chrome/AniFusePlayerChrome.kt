@@ -747,13 +747,26 @@ internal fun PortraitStageDock(
         "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}"
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-    val inlineClock = dockClockInline(compact, maxWidth.value)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
+        // v3 order: the clock, then the seek line, then the tools row. The row
+        // is a left cluster and a right cluster around a spacer — not
+        // SpaceBetween, which spread the buttons unevenly across the width.
+        Text(
+            clock,
+            color = Color(0xFFC9C9C9),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight(600),
+            fontFamily = KittySans,
+            maxLines = 1,
+            modifier = Modifier
+                .spacePress { showRemaining = !showRemaining }
+                .padding(start = 14.dp, top = 6.dp, bottom = 7.dp),
+        )
         FlatScrubber(
             fraction = fraction,
             buffered = bufferedFraction,
@@ -763,81 +776,75 @@ internal fun PortraitStageDock(
             onScrubFinished = onScrubFinished,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (!inlineClock) {
-            Text(
-                clock,
-                color = site.anikitty.app.ui.theme.KittyMono.Silver,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .spacePress { showRemaining = !showRemaining }
-                    .padding(start = 14.dp, top = 6.dp, bottom = 10.dp),
-            )
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             DockIcon(
-                icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                icon = if (playing) V3Icons.Pause else V3Icons.Play,
                 description = if (playing) "Pause" else "Play",
                 onClick = onPlayPause,
-                iconSize = 26.dp,
+                iconSize = 19.dp,
             )
             DockIcon(
                 icon = seekBackIcon(seekStepSeconds),
                 description = "Back $seekStepSeconds seconds",
                 onClick = onSeekBack,
+                iconSize = 19.dp,
             )
             DockIcon(
                 icon = seekForwardIcon(seekStepSeconds),
                 description = "Forward $seekStepSeconds seconds",
                 onClick = onSeekForward,
+                iconSize = 19.dp,
             )
-            if (inlineClock) {
-                Text(
-                    clock,
-                    color = site.anikitty.app.ui.theme.KittyMono.Silver,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.spacePress { showRemaining = !showRemaining },
-                )
-            }
+            Spacer(Modifier.weight(1f))
             // Same marks as fullscreen: cast, outlined quality pill, fullscreen.
             CastRouteButton(
                 unavailable = castUnavailable,
                 onUnavailable = onCastUnavailable,
                 modifier = Modifier.size(48.dp),
             )
-            Text(
-                qualityLabel.trim().ifBlank { "Auto" },
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+            Box(
                 modifier = Modifier
-                    .spacePress(onClick = onQuality)
-                    .clip(RoundedCornerShape(999.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-            )
+                    .height(48.dp)
+                    .spacePress(onClick = onQuality),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        qualityLabel.trim().ifBlank { "Auto" },
+                        color = Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight(650),
+                        fontFamily = KittySans,
+                        maxLines = 1,
+                    )
+                }
+            }
             DockIcon(
                 icon = Icons.Outlined.Tv,
                 description = "TV remote",
                 onClick = { PhoneRemoteGate.open = true },
+                iconSize = 19.dp,
             )
             DockIcon(
-                icon = Icons.Rounded.Fullscreen,
+                icon = V3Icons.Fullscreen,
                 description = "Fullscreen",
                 onClick = onFullscreen,
+                iconSize = 19.dp,
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
     }
     }
 }
