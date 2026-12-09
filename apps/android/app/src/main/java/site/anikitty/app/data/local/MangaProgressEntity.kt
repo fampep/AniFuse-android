@@ -33,5 +33,7 @@ data class MangaProgressEntity(
     /** Cached so the continue list renders without refetching the series. */
     val title: String,
     val coverUrl: String?,
+    /** Comma separated chapter ids the reader has finished. */
+    val readChapters: String = "",
     val updatedAtEpochMs: Long,
 )

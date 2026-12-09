@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -161,6 +163,8 @@ fun MangaDetailPage(
     val resumeChapter = remember(progress, visible) {
         progress?.let { saved -> visible.firstOrNull { it.id == saved.chapterId } }
     }
+    val readIds = progress?.readChapters.orEmpty()
+    val readCount = visible.count { it.id in readIds }
     val firstChapter = visible.firstOrNull()
     val target = resumeChapter ?: firstChapter
 
@@ -205,6 +209,41 @@ fun MangaDetailPage(
                                 .padding(horizontal = 18.dp)
                                 .padding(top = 14.dp),
                         )
+                    }
+                }
+
+                if (visible.isNotEmpty()) {
+                    item(key = "progress") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
+                                .padding(top = 12.dp),
+                        ) {
+                            Text(
+                                text = "Read " + readCount + " of " + visible.size + " chapters",
+                                style = KittyType.meta,
+                                color = KittyMono.Silver,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(KittyMono.Line),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(
+                                            (readCount.toFloat() / visible.size).coerceIn(0f, 1f),
+                                        )
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(KittyGreen),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -637,44 +676,85 @@ private fun MangaTab.icon(): ImageVector = when (this) {
 private fun MangaChapterRow(
     chapter: MangaChapter,
     reading: Boolean,
+    read: Boolean,
     onOpen: () -> Unit,
+    onToggleRead: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .spacePress(onOpen)
-            .padding(horizontal = KittySpace.md, vertical = 12.dp),
+            .padding(horizontal = KittySpace.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = chapterLabel(chapter),
-                style = KittyType.body.copy(fontWeight = FontWeight.SemiBold),
-                color = if (reading) KittyGreen else palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (reading) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .spacePress(onOpen)
+                .padding(vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Reading",
-                    style = KittyType.chip,
-                    color = KittyGreen,
-                    modifier = Modifier
-                        .clip(MangaPillShape)
-                        .border(1.dp, KittyGreen.copy(alpha = 0.45f), MangaPillShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    text = chapterLabel(chapter),
+                    style = KittyType.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = when {
+                        reading -> KittyGreen
+                        read -> palette.muted
+                        else -> palette.text
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (reading) {
+                    Text(
+                        text = "Reading",
+                        style = KittyType.chip,
+                        color = KittyGreen,
+                        modifier = Modifier
+                            .clip(MangaPillShape)
+                            .border(1.dp, KittyGreen.copy(alpha = 0.45f), MangaPillShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                } else if (read) {
+                    Text(
+                        text = "Read",
+                        style = KittyType.chip,
+                        color = KittyMono.Ash,
+                        modifier = Modifier
+                            .clip(MangaPillShape)
+                            .border(1.dp, KittyMono.Line, MangaPillShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            val meta = chapterMeta(chapter)
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    style = KittyType.caption,
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        val meta = chapterMeta(chapter)
-        if (meta.isNotBlank()) {
-            Text(
-                text = meta,
-                style = KittyType.caption,
-                color = palette.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        // Read / unread, the same affordance the anime page has for episodes.
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .spacePress(onToggleRead),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (read) {
+                    Icons.Rounded.CheckCircle
+                } else {
+                    Icons.Outlined.RadioButtonUnchecked
+                },
+                contentDescription = if (read) "Mark unread" else "Mark read",
+                tint = if (read) KittyGreen else KittyMono.Ash,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

@@ -24,6 +24,8 @@ data class MangaProgress(
     val pageCount: Int,
     val title: String,
     val coverUrl: String?,
+    /** Chapters the reader has finished, by chapter id. */
+    val readChapters: Set<String> = emptySet(),
     val updatedAtMs: Long,
 ) {
     /** The series this row belongs to, ready for the detail page. */
@@ -86,6 +88,8 @@ class MangaProgressStore(
             pageCount = pageCount,
             title = title,
             coverUrl = coverUrl,
+            readChapters = (last(chapter.sourceId, chapter.mangaId)?.readChapters.orEmpty() + chapter.id)
+                .joinToString(","),
             updatedAtEpochMs = System.currentTimeMillis(),
         )
         scope.launch { dao.upsert(entity) }
@@ -103,6 +107,31 @@ class MangaProgressStore(
             ?.coerceAtLeast(0)
             ?: 0
 
+    /** Mark one chapter read or unread without touching where the reader is. */
+    fun setRead(chapter: MangaChapter, read: Boolean, title: String, coverUrl: String?) {
+        val current = last(chapter.sourceId, chapter.mangaId)
+        val ids = current?.readChapters.orEmpty().toMutableSet()
+        if (read) ids += chapter.id else ids -= chapter.id
+        scope.launch {
+            dao.upsert(
+                MangaProgressEntity(
+                    key = key(chapter.sourceId, chapter.mangaId),
+                    sourceId = chapter.sourceId,
+                    mangaId = chapter.mangaId,
+                    chapterId = current?.chapterId ?: chapter.id,
+                    readerSource = current?.readerSource ?: chapter.readerSource,
+                    chapterNumber = current?.chapterNumber ?: chapter.number,
+                    page = current?.page ?: 0,
+                    pageCount = current?.pageCount ?: 0,
+                    title = title,
+                    coverUrl = coverUrl,
+                    readChapters = ids.joinToString(","),
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+        onSaved()
+    }
     fun clear(sourceId: String, mangaId: String) {
         scope.launch { dao.delete(key(sourceId, mangaId)) }
     }
@@ -119,6 +148,7 @@ class MangaProgressStore(
         pageCount = pageCount,
         title = title,
         coverUrl = coverUrl,
+        readChapters = readChapters.split(',').filter { it.isNotBlank() }.toSet(),
         updatedAtMs = updatedAtEpochMs,
     )
 }
