@@ -332,28 +332,30 @@ private fun WatchTitleBlock(
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             episodeTitle ?: title,
-            color = palette.text,
-            fontSize = if (compact) 17.sp else 22.sp,
-            lineHeight = if (compact) 22.sp else 28.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.3).sp,
+            color = Color.White,
+            fontSize = if (compact) 17.sp else 19.sp,
+            lineHeight = if (compact) 21.sp else 24.sp,
+            fontWeight = FontWeight(800),
+            letterSpacing = (-0.5).sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (episodeTitle != null) {
             Text(
                 title,
-                color = palette.text.copy(alpha = 0.82f),
-                fontSize = if (compact) 13.sp else 15.sp,
+                color = KittyMono.Silver,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight(600),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
         Text(
             watchFactsLine(isMovie, episode, totalEpisodes, runtime, minutesLeft),
-            color = palette.muted,
-            fontSize = 13.sp,
+            color = KittyMono.Ash,
+            fontSize = 11.sp,
+            fontWeight = FontWeight(600),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp),
@@ -370,11 +372,12 @@ private fun WatchTitleBlock(
                     }
                     append(malParts.joinToString(" · "))
                 },
-                color = palette.muted,
-                fontSize = 13.sp,
+                color = KittyMono.Ash,
+                fontSize = 11.sp,
+                fontWeight = FontWeight(600),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
     }
@@ -487,9 +490,9 @@ private fun WatchTabs(
                 ) {
                     Text(
                         watchTabLabel(key, commentCount),
-                        color = if (on) palette.text else palette.muted,
-                        fontSize = 15.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (on) Color.White else KittyMono.Silver,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight(650),
                         modifier = Modifier.padding(vertical = 11.dp),
                     )
                     Box(
@@ -692,16 +695,22 @@ private fun WatchChip(label: String, icon: ImageVector? = null, onClick: (() -> 
     Row(
         modifier = Modifier
             .clip(shape)
+            .background(Color.White.copy(alpha = 0.02f))
             .border(1.dp, KittyMono.Line, shape)
             .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
         }
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            label,
+            color = KittyMono.Silver,
+            fontSize = 11.sp,
+            fontWeight = FontWeight(600),
+        )
     }
 }
 
@@ -713,19 +722,36 @@ private fun WatchActionPill(
     onClick: () -> Unit,
     description: String? = null,
 ) {
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(10.dp)
+    // v3 action pill: a 32dp visual inside a 48dp touch row, 1dp #292929 edge,
+    // 12sp Silver label — the same grammar as the title page's action row.
     Row(
         modifier = Modifier
+            .height(48.dp)
             .spacePress(onClick)
-            .clip(shape)
-            .border(1.dp, KittyMono.Ash, shape)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.03f))
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(14.dp))
+            Text(
+                label,
+                color = KittyMono.Silver,
+                fontSize = 12.sp,
+                fontWeight = FontWeight(650),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
