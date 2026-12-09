@@ -601,7 +601,9 @@ private fun MangaTabDock(
                     .spacePress { onSelect(entry) }
                     .semantics {
                         role = Role.Tab
-                        selected = active
+                        // `selected` is also this dock's parameter, so the
+                        // semantics property has to be reached through `this`.
+                        this.selected = active
                         contentDescription = entry.label
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
