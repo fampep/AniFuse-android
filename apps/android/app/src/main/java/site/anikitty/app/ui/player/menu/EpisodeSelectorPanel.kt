@@ -759,7 +759,7 @@ private fun EpisodeNumberGrid(
         numbers.chunked(EpisodeGridColumns).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 row.forEach { number ->
                     EpisodeNumberCell(
@@ -790,23 +790,24 @@ private fun EpisodeNumberCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Same "EP n" pill as the watch page: white when playing, green dot when watched.
-    val shape = RoundedCornerShape(999.dp)
+    // v3 episode cell: 10dp radius, 36dp high, white when playing, a 2% white
+    // wash on a #292929 edge otherwise.
+    val shape = RoundedCornerShape(10.dp)
     val reduced = prefersReducedMotion()
     val background by animateColorAsState(
-        if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.page,
+        if (selected) Color.White else Color.White.copy(alpha = 0.02f),
         if (reduced) snap() else tween(160),
         label = "epCellBg",
     )
-    val border = if (selected) Color.White else site.anikitty.app.ui.theme.KittySurfaces.hairline
+    val border = if (selected) Color.White else site.anikitty.app.ui.theme.KittyMono.Line
     val foreground = when {
         selected -> Color.Black
         filler -> PlayerChrome.Faint
-        else -> PlayerChrome.Paper
+        else -> site.anikitty.app.ui.theme.KittyMono.Silver
     }
     Box(
         modifier = modifier
-            .height(32.dp)
+            .height(36.dp)
             .menuInitialFocus(enabled = selected)
             .playerFocusCue(shape)
             .clip(shape)
@@ -831,8 +832,8 @@ private fun EpisodeNumberCell(
             Text(
                 "EP $number",
                 color = foreground,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight(750) else FontWeight(650),
+                fontSize = 12.sp,
                 maxLines = 1,
             )
         }

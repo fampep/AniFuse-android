@@ -193,15 +193,14 @@ internal fun GlassCaptionChip(
             .menuInitialFocus(enabled = claimInitialFocus)
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .defaultMinSize(minHeight = 48.dp)
-            .then(
-                if (selected) {
-                    Modifier
-                        .clip(shape)
-                        .background(Color.White)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.55f), shape)
-                } else {
-                    Modifier.kittyGlassRail(shape = shape, elevation = 0.dp)
-                },
+            // v3 chip: solid white when selected, otherwise a 2% white wash on a
+            // 1dp #292929 edge.
+            .clip(shape)
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.02f))
+            .border(
+                1.dp,
+                if (selected) Color.White else site.anikitty.app.ui.theme.KittyMono.Line,
+                shape,
             )
             .border(
                 width = if (focused && !selected) 2.dp else 0.dp,
@@ -221,9 +220,9 @@ internal fun GlassCaptionChip(
     ) {
         Text(
             label,
-            color = if (selected) Color.Black else Color.White,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) Color.Black else site.anikitty.app.ui.theme.KittyMono.Silver,
+            fontSize = 11.sp,
+            fontWeight = FontWeight(600),
             maxLines = 1,
         )
         if (!ageLabel.isNullOrBlank()) {

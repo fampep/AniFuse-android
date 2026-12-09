@@ -328,7 +328,12 @@ private fun SpeedStepButton(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.32f else 0.12f), CircleShape)
+            // v3 edge: 1dp #292929, glyph in #E8E8E8.
+            .border(
+                1.dp,
+                if (enabled) site.anikitty.app.ui.theme.KittyMono.Line else Color.White.copy(alpha = 0.12f),
+                CircleShape,
+            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -336,8 +341,8 @@ private fun SpeedStepButton(
         Icon(
             icon,
             contentDescription = null,
-            tint = Color.White.copy(alpha = if (enabled) 1f else 0.32f),
-            modifier = Modifier.size(20.dp),
+            tint = Color(0xFFE8E8E8).copy(alpha = if (enabled) 1f else 0.32f),
+            modifier = Modifier.size(19.dp),
         )
     }
 }
