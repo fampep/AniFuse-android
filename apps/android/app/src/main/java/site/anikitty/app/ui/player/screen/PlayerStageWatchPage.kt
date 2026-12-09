@@ -182,13 +182,6 @@ internal fun BoxScope.PlayerStageWatchPage(ctx: PlayerScreenContext, layout: Pla
                     if (durationMs > 0L) (p.bufferedPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
                 } ?: 0f,
                 compact = compactDock,
-                showNext = ctx.onNextEpisode != null && episode < totalEpisodes,
-                nextEpisodeNumber = if (ctx.onNextEpisode != null && episode < totalEpisodes) {
-                    episode + 1
-                } else {
-                    null
-                },
-                onNext = { ctx.actions.goNextEpisodeLocal() },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
