@@ -223,6 +223,7 @@ import site.anikitty.app.ui.components.stageBackPose
 import site.anikitty.app.ui.components.stageHazeSource
 import site.anikitty.app.ui.components.stagePredictive
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.components.stageDockGlass
 import site.anikitty.app.ui.icons.FluentuiSystemIconsChatOutline
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
@@ -2921,24 +2922,31 @@ fun LocalFirstApp(
     }
 }
 
-/** Small chat bubble, centered above the dock so the bar stays visible. */
+/**
+ * Small chat bubble, centered above the dock. It is drawn in the dock's own
+ * glass so it reads as part of the bar, and the 36dp circle sits inside a
+ * 48dp hit area.
+ */
 @Composable
 private fun ShellChatBubble(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(KittyMono.Coal)
-            .border(1.dp, KittyMono.Line, CircleShape)
-            .spacePress(onClick),
+        modifier = modifier.size(48.dp).spacePress(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            FluentuiSystemIconsChatOutline,
-            contentDescription = "Chat",
-            tint = KittyMono.White,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .stageDockGlass(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                FluentuiSystemIconsChatOutline,
+                contentDescription = "Chat",
+                tint = KittyMono.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
