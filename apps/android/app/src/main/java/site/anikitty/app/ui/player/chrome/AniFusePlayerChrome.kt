@@ -487,6 +487,9 @@ internal fun AniFusePlayerChrome(
                     label = audioPill?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()?.take(4) ?: "SUB",
                     onClick = onAudio ?: onSubtitles,
                 )
+                if (showNext) {
+                    ChromeNextButton(episode = nextEpisodeNumber, onClick = onNext)
+                }
                 FlatCenterIcon(
                     icon = V3Icons.Fullscreen,
                     description = "Exit full screen",
@@ -538,6 +541,49 @@ private fun PlayerDiscButton(playing: Boolean, onClick: () -> Unit) {
             tint = Color.White,
             modifier = Modifier.size(24.dp),
         )
+    }
+}
+
+/**
+ * Next-episode button for the right-hand cluster, the way streaming sites
+ * park it: a compact ghost pill with a skip glyph and the episode number,
+ * sitting just before fullscreen. 24dp visual inside a 48dp touch row.
+ */
+@Composable
+private fun ChromeNextButton(episode: Int?, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .spacePress(onClick = onClick)
+            .semantics { contentDescription = "Next episode" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(24.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                Icons.Outlined.SkipNext,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+            if (episode != null) {
+                Text(
+                    "EP $episode",
+                    color = Color.White,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight(650),
+                    fontFamily = KittySans,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -730,6 +776,10 @@ internal fun PortraitStageDock(
     bufferedFraction: Float = 0f,
     /** Sideways split: the clock moves into the button row when there is room. */
     compact: Boolean = false,
+    /** Next-episode button in the right-hand cluster, as on streaming sites. */
+    showNext: Boolean = false,
+    nextEpisodeNumber: Int? = null,
+    onNext: (() -> Unit)? = null,
 ) {
     val fraction = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -837,6 +887,9 @@ internal fun PortraitStageDock(
                 onClick = { PhoneRemoteGate.open = true },
                 iconSize = 19.dp,
             )
+            if (showNext && onNext != null) {
+                ChromeNextButton(episode = nextEpisodeNumber, onClick = onNext)
+            }
             DockIcon(
                 icon = V3Icons.Fullscreen,
                 description = "Fullscreen",
