@@ -34,9 +34,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +49,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -74,6 +69,7 @@ import site.anikitty.app.data.updates.formatReleaseDate
 import site.anikitty.app.data.updates.openDownload
 import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.data.updates.uninstallThisApp
+import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
@@ -190,7 +186,14 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(KittySpace.lg),
         ) {
-            item { ChangelogHeader(onBack = onBack) }
+            item {
+                SpacePageHeader(
+                    title = "Update & changelog",
+                    subtitle = "On this phone · $installed",
+                    onBack = onBack,
+                    eyebrow = "UPDATES",
+                )
+            }
             item {
                 UpdateCard(
                     state = card,
@@ -250,38 +253,6 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChangelogHeader(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = KittySpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(KittyRadius.pill))
-                .border(1.dp, KittySurfaces.hairline, RoundedCornerShape(KittyRadius.pill))
-                .spacePress(onBack)
-                .semantics { contentDescription = "Back" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = null,
-                tint = KittyMono.White,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(KittySpace.smd))
-        Column {
-            Text("UPDATES", style = KittyType.label, color = KittyMono.Ash)
-            Text("Update & changelog", style = KittyType.heading, color = KittyMono.White)
-        }
-    }
-}
-
-@Composable
 private fun UpdateCard(
     state: UpdateCardState,
     installed: String,
@@ -316,7 +287,23 @@ private fun UpdateCard(
                 UpdateCardState.UpToDate -> "Up to date"
                 else -> null
             }
-            if (status != null) Tag(status, filled = state is UpdateCardState.Available)
+            if (status != null) {
+                // Fresh state is the accent dot; the words themselves stay neutral.
+                if (state is UpdateCardState.Available) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(KittyRadius.pill))
+                            .background(KittyGreen),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    status,
+                    style = KittyType.meta,
+                    color = if (state is UpdateCardState.Available) KittyMono.Silver else KittyMono.Ash,
+                )
+            }
         }
         Text(installed, style = KittyType.title, color = KittyMono.White)
         Text(
@@ -324,7 +311,8 @@ private fun UpdateCard(
             style = KittyType.mono,
             color = KittyMono.Ash,
         )
-        Box(Modifier.fillMaxWidth().height(1.dp).background(KittySurfaces.hairline))
+        // Dividers inside a card are #1F1F1F, never the #292929 card edge.
+        Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.LineSoft))
 
         when (state) {
             UpdateCardState.Loading -> {
@@ -353,7 +341,7 @@ private fun UpdateCard(
                     horizontalArrangement = Arrangement.spacedBy(KittySpace.smd, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GreyAction("Later", enabled = !busy, onClick = onLater)
+                    OutlinedPill("Later", enabled = !busy, onClick = onLater)
                     WhitePill(
                         label = if (busy) {
                             if (progress > 0) "Downloading $progress%" else "Starting…"
@@ -399,16 +387,20 @@ private fun ReleaseRow(entry: ChangelogEntry, expanded: Boolean, onToggle: () ->
     val reduced = prefersReducedMotion()
     val notes = entry.notes(limit = if (expanded) Int.MAX_VALUE else ChangelogEntry.PREVIEW_LINES)
     val canExpand = entry.changes.size > ChangelogEntry.PREVIEW_LINES
+    val headline = notes.lines.firstOrNull()
+    val body = notes.lines.drop(1)
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .hairlineCard()
             .then(if (reduced) Modifier else Modifier.animateContentSize(animationSpec = KittySpring.layout()))
             .then(if (canExpand) Modifier.spacePress(onToggle) else Modifier)
-            .padding(horizontal = KittySpace.xs),
+            .padding(KittySpace.md),
         verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.versionName, style = KittyType.heading, color = KittyMono.White)
+            // Version kicker: the 9.5/700 label role.
+            Text(entry.versionName, style = KittyType.label, color = KittyMono.Ash)
             if (entry.current) {
                 Spacer(Modifier.width(KittySpace.sm))
                 Tag("Current", filled = false)
@@ -417,21 +409,28 @@ private fun ReleaseRow(entry: ChangelogEntry, expanded: Boolean, onToggle: () ->
             Text(
                 formatReleaseDate(entry.publishedAt),
                 style = KittyType.meta,
-                color = KittyMono.Silver,
+                color = KittyMono.Ash,
                 textAlign = TextAlign.End,
             )
         }
         if (notes.isEmpty) {
             Text(
                 "No release notes were published for this build.",
-                style = KittyType.meta,
+                style = KittyType.body,
                 color = KittyMono.Ash,
             )
         } else {
-            notes.lines.forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.smd)) {
-                    Text("•", style = KittyType.body, color = KittyMono.Ash)
-                    Text(line, style = KittyType.body, color = KittyMono.White, modifier = Modifier.weight(1f))
+            if (headline != null) {
+                Text(headline, style = KittyType.button, color = KittyMono.White)
+            }
+            if (body.isNotEmpty()) {
+                // Sections inside a card are split by #1F1F1F, never by the card edge.
+                Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.LineSoft))
+                body.forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.smd)) {
+                        Text("•", style = KittyType.body, color = KittyMono.Ash)
+                        Text(line, style = KittyType.body, color = KittyMono.Silver, modifier = Modifier.weight(1f))
+                    }
                 }
             }
             if (canExpand) {
@@ -442,8 +441,6 @@ private fun ReleaseRow(entry: ChangelogEntry, expanded: Boolean, onToggle: () ->
                 )
             }
         }
-        Spacer(Modifier.height(KittySpace.xs))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(KittySurfaces.hairline))
     }
 }
 
@@ -457,13 +454,16 @@ private fun AllReleasesRow() {
 
 @Composable
 private fun ReleaseSkeleton() {
-    Column(verticalArrangement = Arrangement.spacedBy(KittySpace.lg)) {
+    Column(verticalArrangement = Arrangement.spacedBy(KittySpace.smd)) {
         repeat(3) {
             Column(
-                modifier = Modifier.padding(horizontal = KittySpace.xs),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .hairlineCard()
+                    .padding(KittySpace.md),
                 verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
             ) {
-                SkeletonBar(widthFraction = 0.4f, height = 20.dp)
+                SkeletonBar(widthFraction = 0.4f, height = 12.dp)
                 SkeletonBar(widthFraction = 0.9f, height = 14.dp)
                 SkeletonBar(widthFraction = 0.7f, height = 14.dp)
             }
@@ -502,13 +502,14 @@ private fun DownloadBar(progress: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .height(2.dp)
-            .background(KittySurfaces.hairline),
+            .clip(RoundedCornerShape(KittyRadius.pill))
+            .background(KittyMono.LineSoft),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth((progress.coerceIn(0, 100)) / 100f)
                 .fillMaxHeight()
-                .background(KittyMono.White),
+                .background(KittyGreen),
         )
     }
 }
@@ -535,7 +536,7 @@ private fun Tag(label: String, filled: Boolean) {
 private fun WhitePill(label: String, enabled: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        style = KittyType.chip,
+        style = KittyType.button,
         color = KittyMono.Black,
         textAlign = TextAlign.Center,
         modifier = Modifier
@@ -547,45 +548,31 @@ private fun WhitePill(label: String, enabled: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Outlined grey secondary action. */
+/** Outlined ghost: 1dp #292929, 12.5/650 Silver label. Every non-primary action. */
 @Composable
 private fun OutlinedPill(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(KittyRadius.pill)
     Text(
         label,
-        style = KittyType.chip,
+        style = KittyType.button,
         color = if (enabled) KittyMono.Silver else KittyMono.Ash,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .border(1.dp, KittySurfaces.hairline, shape)
+            .border(1.dp, KittyMono.Line, shape)
             .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
             .padding(horizontal = KittySpace.md, vertical = KittySpace.smd),
     )
 }
 
-/** Plain grey text action, such as Later. */
-@Composable
-private fun GreyAction(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        style = KittyType.chip,
-        color = if (enabled) KittyMono.Silver else KittyMono.Ash,
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .then(if (enabled) Modifier.spacePress(onClick) else Modifier)
-            .padding(horizontal = KittySpace.smd, vertical = KittySpace.smd),
-    )
-}
-
-/** Hairline card: #101010 surface, 6dp corners, #292929 edge. Flat, no shadow. */
+/** UI v3 card: 12dp corners, #101010 surface, #292929 edge. Flat, no shadow. */
 private fun Modifier.hairlineCard(): Modifier {
-    val shape = RoundedCornerShape(KittyRadius.xs)
+    val shape = RoundedCornerShape(KittyRadius.sm)
     return this
         .clip(shape)
         .background(KittySurfaces.card)
-        .border(1.dp, KittySurfaces.hairline, shape)
+        .border(1.dp, KittyMono.Line, shape)
 }
 
 /** Settings row that opens the screen. */

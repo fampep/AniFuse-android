@@ -60,7 +60,9 @@ import site.anikitty.app.data.account.AnnouncementDto
 import site.anikitty.app.data.account.LevelRules
 import site.anikitty.app.data.account.announcementBody
 import site.anikitty.app.data.account.shortAge
+import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.data.net.runCatchingCancellable
 
@@ -68,7 +70,8 @@ import site.anikitty.app.data.net.runCatchingCancellable
 // Opening the list marks everything read. The admin can post, pin and
 // delete here; the server checks the role on every call.
 
-private val NewsShape = RoundedCornerShape(6.dp)
+// UI v3: cards are 12dp on a #292929 edge; thumbnails and icons stay at 8dp.
+private val NewsShape = RoundedCornerShape(KittyRadius.sm)
 
 @Composable
 internal fun AnnouncementsPage(
@@ -230,30 +233,39 @@ private fun AnnouncementCard(
             .fillMaxWidth()
             .clip(NewsShape)
             .background(KittyMono.Coal)
-            .border(1.dp, if (a.unread) KittyMono.White else KittyMono.Line, NewsShape)
+            .border(1.dp, KittyMono.Line, NewsShape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (a.pinned) {
-                Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = KittyMono.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = KittyMono.Silver, modifier = Modifier.size(14.dp))
             }
-            Text(a.author, style = KittyType.chip.copy(fontWeight = FontWeight.Bold), color = KittyMono.White, maxLines = 1)
+            Text(a.author, style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
             LevelRules.staffFor(a.authorRole)?.let { StaffPill(it) }
             Spacer(Modifier.weight(1f))
-            if (a.unread) Text("NEW", style = KittyType.label, color = KittyMono.White)
+            if (a.unread) {
+                // Fresh state is the accent dot; the word itself stays neutral.
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(KittyRadius.pill))
+                        .background(KittyGreen),
+                )
+                Text("NEW", style = KittyType.label, color = KittyMono.White)
+            }
             Text(shortAge(a.createdAt), style = KittyType.meta, color = KittyMono.Ash)
         }
         Text(a.title, style = KittyType.section, color = KittyMono.White)
-        Text(a.body, style = KittyType.body, color = KittyMono.White.copy(alpha = 0.9f))
+        Text(a.body, style = KittyType.body, color = KittyMono.Silver)
         a.poll?.let { NewsPoll(it, enabled = signedIn, onVote = onVote) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                     .spacePress { if (signedIn) onLike() }
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 12.dp)
                     .semantics { contentDescription = if (a.liked) "Unlike, ${a.likes} likes" else "Like, ${a.likes} likes" },
                 verticalAlignment = Alignment.CenterVertically,
@@ -261,11 +273,11 @@ private fun AnnouncementCard(
                 Icon(
                     if (a.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = null,
-                    tint = KittyMono.White,
+                    tint = KittyMono.Silver,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("${a.likes}", style = KittyType.chip, color = KittyMono.White)
+                Text("${a.likes}", style = KittyType.button, color = KittyMono.Silver)
             }
             Spacer(Modifier.weight(1f))
             if (isAdmin) {
@@ -280,14 +292,14 @@ private fun AnnouncementCard(
 private fun NewsPoll(poll: AnnPollDto, enabled: Boolean, onVote: (Long) -> Unit) {
     val voted = poll.myVote != null
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(poll.question, style = KittyType.chip.copy(fontWeight = FontWeight.Bold), color = KittyMono.White)
+        Text(poll.question, style = KittyType.button, color = KittyMono.White)
         poll.options.forEach { o ->
             val mine = poll.myVote == o.id
             val share = poll.share(o)
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(NewsShape)
                     .border(1.dp, if (mine) KittyMono.White else KittyMono.Line, NewsShape)
                     .spacePress { if (enabled) onVote(o.id) }
@@ -311,9 +323,9 @@ private fun NewsPoll(poll: AnnPollDto, enabled: Boolean, onVote: (Long) -> Unit)
                         Icon(Icons.Rounded.CheckCircle, null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(o.text, style = KittyType.chip, color = KittyMono.White, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(o.text, style = KittyType.body, color = KittyMono.White, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (voted) {
-                        Text("${(share * 100).toInt()}%", style = KittyType.chip.copy(fontWeight = FontWeight.Bold), color = KittyMono.Silver)
+                        Text("${(share * 100).toInt()}%", style = KittyType.meta, color = KittyMono.Silver)
                     }
                 }
             }
@@ -334,19 +346,19 @@ private fun NewsPoll(poll: AnnPollDto, enabled: Boolean, onVote: (Long) -> Unit)
 private fun NewsTextPill(label: String, onClick: () -> Unit, icon: ImageVector? = null) {
     Box(
         Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .border(1.dp, KittyMono.Ash, RoundedCornerShape(999.dp))
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(KittyRadius.pill))
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
             .spacePress(onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
+                Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(label, style = KittyType.chip, color = KittyMono.White)
+            Text(label, style = KittyType.button, color = KittyMono.Silver)
         }
     }
 }

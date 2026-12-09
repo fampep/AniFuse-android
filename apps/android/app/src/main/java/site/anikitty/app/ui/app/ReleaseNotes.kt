@@ -6,9 +6,11 @@ package site.anikitty.app.ui.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -23,9 +26,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
-import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.KittyType
 
 /**
  * One block of a Forgejo release body.
@@ -149,29 +153,25 @@ fun ReleaseNotes(
     body: String,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalKittyPalette.current
     val blocks = remember(body) { parseReleaseNotes(body) }
     if (blocks.isEmpty()) return
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
-        blocks.forEach { block ->
+        // UI v3: notes are 13sp, and a section inside a card is split from the
+        // one above it by #1F1F1F — never by the #292929 card edge.
+        blocks.forEachIndexed { index, block ->
             when (block) {
                 is ReleaseNoteBlock.Heading -> {
-                    val size = when (block.level) {
-                        1 -> 22.sp
-                        2 -> 19.sp
-                        3 -> 17.sp
-                        else -> 15.sp
+                    if (index > 0) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.LineSoft))
                     }
                     Text(
                         releaseNoteInline(block.text),
-                        color = palette.text,
-                        fontWeight = FontWeight.Black,
-                        fontSize = size,
-                        letterSpacing = (-0.4).sp,
-                        modifier = Modifier.padding(top = if (block.level <= 2) 6.dp else 2.dp),
+                        color = KittyMono.White,
+                        style = if (block.level <= 2) KittyType.section else KittyType.button,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 is ReleaseNoteBlock.Bullet -> {
@@ -181,15 +181,13 @@ fun ReleaseNotes(
                     ) {
                         Text(
                             "•",
-                            color = palette.faint,
-                            fontSize = 15.sp,
-                            lineHeight = 21.sp,
+                            color = KittyMono.Ash,
+                            style = KittyType.body,
                         )
                         Text(
                             releaseNoteInline(block.text),
-                            color = palette.muted,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
+                            color = KittyMono.Silver,
+                            style = KittyType.body,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -197,18 +195,18 @@ fun ReleaseNotes(
                 is ReleaseNoteBlock.Paragraph -> {
                     Text(
                         releaseNoteInline(block.text),
-                        color = palette.muted,
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
+                        color = KittyMono.Silver,
+                        style = KittyType.body,
                     )
                 }
                 is ReleaseNoteBlock.Callout -> {
-                    val shape = RoundedCornerShape(14.dp)
+                    val shape = RoundedCornerShape(KittyRadius.xs)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(shape)
                             .background(Color.White.copy(alpha = 0.04f), shape)
-                            .border(0.8.dp, Color.White.copy(alpha = 0.14f), shape)
+                            .border(1.dp, KittyMono.LineSoft, shape)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -216,9 +214,8 @@ fun ReleaseNotes(
                         if (!title.isNullOrBlank()) {
                             Text(
                                 releaseNoteInline(title),
-                                color = palette.text,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
+                                color = KittyMono.White,
+                                style = KittyType.button,
                             )
                         }
                         block.lines.forEach { line ->
@@ -228,21 +225,19 @@ fun ReleaseNotes(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.Top,
                                 ) {
-                                    Text("•", color = palette.faint, fontSize = 13.sp)
+                                    Text("•", color = KittyMono.Ash, style = KittyType.body)
                                     Text(
                                         releaseNoteInline(bullet.groupValues[1].trim()),
-                                        color = palette.muted,
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp,
+                                        color = KittyMono.Silver,
+                                        style = KittyType.body,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
                             } else {
                                 Text(
                                     releaseNoteInline(line),
-                                    color = palette.muted,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                    color = KittyMono.Silver,
+                                    style = KittyType.body,
                                 )
                             }
                         }

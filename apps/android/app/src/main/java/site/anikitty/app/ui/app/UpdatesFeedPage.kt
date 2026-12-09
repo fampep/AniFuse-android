@@ -9,12 +9,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -37,10 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,10 +69,12 @@ import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.data.updates.sideloadUpdate
 import site.anikitty.app.data.updates.uninstallThisApp
 import site.anikitty.app.ui.components.KittyErrorState
+import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySurfaces
 import site.anikitty.app.ui.theme.KittyType
-import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
-import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyPageBrush
 import java.io.File
 import java.time.OffsetDateTime
@@ -91,7 +95,6 @@ internal const val ANIFUSE_FLUXER_URL = "https://fluxer.gg/VqHYqMWy"
 fun UpdatesFeedPage(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
-    val palette = LocalKittyPalette.current
     LookState.ensure(context)
     val store = remember { BuildChannelStore(context) }
     val client = remember { AppReleaseClient() }
@@ -200,9 +203,9 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                 Text(
                     "â—",
                     color = when {
-                        loading -> palette.faint
-                        error == null -> Color.White
-                        else -> Color(0xFFA1A1A1)
+                        loading -> KittyMono.Ash
+                        error == null -> KittyGreen
+                        else -> KittyMono.Silver
                     },
                     fontSize = 9.sp,
                 )
@@ -214,15 +217,14 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                         checkedAt != null -> "Live Â· checked ${feedClock(checkedAt!!)}"
                         else -> "Live release feed"
                     },
-                    color = palette.muted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = KittyMono.Silver,
+                    style = KittyType.meta,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     "on $channelLabel",
-                    color = palette.faint,
-                    fontSize = 12.sp,
+                    color = KittyMono.Ash,
+                    style = KittyType.meta,
                 )
             }
         }
@@ -232,11 +234,11 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+                        .feedCardSurface()
                         .padding(vertical = 28.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    CircularProgressIndicator(color = palette.text, modifier = Modifier.size(28.dp))
+                    CircularProgressIndicator(color = KittyMono.White, modifier = Modifier.size(28.dp))
                 }
             }
             error != null && releases.isEmpty() -> item {
@@ -253,14 +255,13 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                         FeedCard {
                             Text(
                                 "You're on the newest $channelLabel build",
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
+                                color = KittyMono.White,
+                                style = KittyType.button,
                             )
                             Text(
                                 "$installed Â· ${if (installedChannel == BuildChannel.Dev) "dev" else "stable"}",
-                                color = palette.muted,
-                                fontSize = 13.sp,
+                                color = KittyMono.Ash,
+                                style = KittyType.meta,
                             )
                         }
                     }
@@ -293,32 +294,31 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             dev.versionName,
-                            color = palette.text,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            color = KittyMono.Ash,
+                            style = KittyType.label,
                         )
                         Spacer(Modifier.size(8.dp))
-                        Text("DEV", color = palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("DEV", color = KittyMono.Silver, style = KittyType.label)
                         Spacer(Modifier.weight(1f))
                         Text(
                             formatBuildDate(dev.publishedAt),
-                            color = palette.faint,
-                            fontSize = 12.sp,
+                            color = KittyMono.Ash,
+                            style = KittyType.meta,
                         )
                     }
                     releaseHeadline(dev.notes)?.let { line ->
                         Text(
                             line,
-                            color = palette.muted,
-                            fontSize = 13.sp,
+                            color = KittyMono.White,
+                            style = KittyType.button,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Text(
                         "Newer than your build Â· switch to Dev in App builds to install.",
-                        color = palette.faint,
-                        fontSize = 12.sp,
+                        color = KittyMono.Ash,
+                        style = KittyType.meta,
                     )
                 }
             }
@@ -336,15 +336,13 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
             FeedCard {
                 Text(
                     "Talk with other watchers",
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    color = KittyMono.White,
+                    style = KittyType.button,
                 )
                 Text(
                     "Release talk, clips and help â€” the AniFuse community is on Fluxer.",
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    color = KittyMono.Silver,
+                    style = KittyType.body,
                 )
                 Row(modifier = Modifier.padding(top = 4.dp)) {
                     AccentPill(
@@ -363,9 +361,8 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
         item {
             Text(
                 "Builds are published from git.anikitty.moe; missing notes mean the build shipped without them.",
-                color = palette.faint,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                color = KittyMono.Ash,
+                style = KittyType.meta,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
         }
@@ -385,66 +382,57 @@ private fun UpdateOfferCard(
     onDownloadReplacement: () -> Unit,
     onUninstall: () -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     val context = LocalContext.current
-    val shape = RoundedCornerShape(22.dp)
+    val headline = releaseHeadline(build.notes) ?: "New $channelLabel build is ready"
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        palette.accent.copy(alpha = 0.16f),
-                        Color.Transparent,
-                    ),
-                ),
-            )
-            .border(1.dp, palette.accent.copy(alpha = 0.42f), shape)
+            .feedCardSurface()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Fresh state is the accent dot; the kicker text itself stays neutral.
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .background(KittyGreen),
+            )
+            Spacer(Modifier.size(6.dp))
             Text(
-                "NEW $channelLabel BUILD",
-                color = palette.accent,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
+                build.versionName,
+                color = KittyMono.Ash,
+                style = KittyType.label,
             )
             Spacer(Modifier.weight(1f))
-            Text(formatBuildDate(build.publishedAt), color = palette.muted, fontSize = 12.sp)
+            Text(
+                formatBuildDate(build.publishedAt),
+                color = KittyMono.Ash,
+                style = KittyType.meta,
+            )
         }
         Text(
-            build.versionName,
-            color = palette.text,
-            fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
+            headline,
+            color = KittyMono.White,
+            style = KittyType.button,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             listOfNotNull(
                 build.apkSizeBytes?.takeIf { it > 0 }?.let(::formatBuildSize),
                 "stable/dev feed",
             ).joinToString(" Â· "),
-            color = palette.muted,
-            fontSize = 12.sp,
+            color = KittyMono.Ash,
+            style = KittyType.meta,
         )
         build.virustotalUrl?.let { vt ->
             Text(
                 "Scanned on VirusTotal · view results",
-                color = palette.muted,
-                fontSize = 12.sp,
+                color = KittyMono.Silver,
+                style = KittyType.meta,
                 modifier = Modifier.spacePress { openDownload(context, vt) },
-            )
-        }
-        releaseHeadline(build.notes)?.let { line ->
-            Text(
-                line,
-                color = palette.text,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Row(
@@ -460,15 +448,32 @@ private fun UpdateOfferCard(
                 enabled = !busy,
                 onClick = onInstall,
             )
-            SpaceChip("Later", selected = false) { if (!busy) onLater() }
+            GhostPill("Later", enabled = !busy) { onLater() }
+        }
+        if (busy && progress >= 0) {
+            // Progress is the only thing on this page that wears the accent.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .background(KittyMono.LineSoft),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0, 100) / 100f)
+                        .fillMaxHeight()
+                        .background(KittyGreen),
+                )
+            }
         }
         if (!notice.isNullOrBlank()) {
-            Text(notice, color = palette.muted, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(notice, color = KittyMono.Silver, style = KittyType.body)
         }
         if (replaceUrl != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpaceChip("Download", selected = false) { onDownloadReplacement() }
-                SpaceChip("Uninstall", selected = false) { onUninstall() }
+                GhostPill("Download") { onDownloadReplacement() }
+                GhostPill("Uninstall") { onUninstall() }
             }
         }
     }
@@ -476,38 +481,41 @@ private fun UpdateOfferCard(
 
 @Composable
 private fun ChangelogCard(release: PublishedBuild) {
-    val palette = LocalKittyPalette.current
     var open by rememberSaveable(release.tag) { mutableStateOf(false) }
     FeedCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                // Version kicker: the 9.5/700 label role.
                 Text(
                     release.versionName,
-                    color = palette.text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    color = KittyMono.Ash,
+                    style = KittyType.label,
                 )
-                Text(formatBuildDate(release.publishedAt), color = palette.faint, fontSize = 12.sp)
+                Text(
+                    formatBuildDate(release.publishedAt),
+                    color = KittyMono.Ash,
+                    style = KittyType.meta,
+                )
             }
             if (release.prerelease) {
-                Text("DEV", color = palette.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("DEV", color = KittyMono.Silver, style = KittyType.label)
             }
             if (release.notes.isNotBlank()) {
                 Spacer(Modifier.size(8.dp))
-                SpaceChip(if (open) "Hide" else "Read", selected = open) { open = !open }
+                GhostPill(if (open) "Hide" else "Read") { open = !open }
             }
         }
         if (release.notes.isBlank()) {
-            Text("No notes for this build.", color = palette.muted, fontSize = 13.sp)
+            Text("No notes for this build.", color = KittyMono.Ash, style = KittyType.body)
         } else if (open) {
+            // Notes at 13sp, with #1F1F1F dividers between sections.
             ReleaseNotes(release.notes, modifier = Modifier.fillMaxWidth())
         } else {
             releaseHeadline(release.notes)?.let { line ->
                 Text(
                     line,
-                    color = palette.muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    color = KittyMono.White,
+                    style = KittyType.button,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -521,9 +529,18 @@ private fun FeedLabel(text: String) {
     Text(
         text,
         style = KittyType.label,
-        color = LocalKittyPalette.current.muted,
+        color = KittyMono.Ash,
         modifier = Modifier.padding(start = 4.dp, top = 6.dp),
     )
+}
+
+/** UI v3 card: 12dp corners, #101010 fill, 1dp #292929 edge. Flat, no shadow. */
+private fun Modifier.feedCardSurface(): Modifier {
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    return this
+        .clip(shape)
+        .background(KittySurfaces.card)
+        .border(1.dp, KittyMono.Line, shape)
 }
 
 @Composable
@@ -531,30 +548,57 @@ private fun FeedCard(content: @Composable androidx.compose.foundation.layout.Col
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .kittyFloatingChrome(shape = RoundedCornerShape(18.dp), elevation = 10.dp)
+            .feedCardSurface()
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
 
+/** The one solid white pill on the screen. */
 @Composable
 private fun AccentPill(
     label: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     Text(
         label,
-        color = if (enabled) Color.White else palette.faint,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
+        color = if (enabled) KittyMono.Black else KittyMono.Ash,
+        style = KittyType.button,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (enabled) palette.accent else palette.accent.copy(alpha = 0.35f))
-            .padding(horizontal = 14.dp, vertical = 7.dp)
-            .then(if (enabled) Modifier.spacePress(onClick = onClick) else Modifier),
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(KittyRadius.pill))
+            .background(if (enabled) KittyMono.White else KittyMono.Graphite)
+            .then(if (enabled) Modifier.spacePress(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+/** Outlined ghost: 1dp #292929, 12.5/650 Silver label. Every other action. */
+@Composable
+private fun GhostPill(
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(KittyRadius.pill)
+    Text(
+        label,
+        color = if (enabled) KittyMono.Silver else KittyMono.Ash,
+        style = KittyType.button,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .border(1.dp, KittyMono.Line, shape)
+            .then(if (enabled) Modifier.spacePress(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     )
 }
 
