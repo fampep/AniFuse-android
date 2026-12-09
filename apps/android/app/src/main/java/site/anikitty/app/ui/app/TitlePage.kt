@@ -65,6 +65,7 @@ import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import site.anikitty.app.ui.icons.FluentuiSystemIconsChatOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsBookmarkFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsBookmarkOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartFilled
@@ -1892,6 +1893,7 @@ internal fun TitleStage(
                             .padding(horizontal = KittySpace.sm),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(KittySpace.sm)) {
+                        InfoCircleButton(FluentuiSystemIconsChatOutline, "Chat", { titleChat = true })
                         InfoCircleButton(FluentuiSystemIconsShareOutline, "Share", onShare)
                         InfoCircleButton(Icons.Outlined.Extension, "Sources", onSources)
                         InfoCircleButton(
@@ -2359,7 +2361,7 @@ private fun WatchActionRow(
         WatchActionPill(label = "Download", icon = V3Icons.Download, onClick = onDownload)
         WatchActionPill(label = "List", icon = V3Icons.Plus, onClick = onList)
         WatchActionPill(label = "Share", icon = V3Icons.Share, onClick = onShare)
-        WatchActionPill(label = "Chat", icon = V3Icons.Chat, onClick = onChat)
+        ChatBubbleButton(onClick = onChat)
     }
 }
 
@@ -2399,6 +2401,37 @@ private fun WatchActionPill(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Message bubble for the title's chat. Same hairline as the action pills, icon only. */
+@Composable
+private fun ChatBubbleButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = "Chat"
+            }
+            .spacePress(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.03f))
+                .border(1.dp, KittyMono.Line, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                FluentuiSystemIconsChatOutline,
+                contentDescription = null,
+                tint = KittyMono.Silver,
+                modifier = Modifier.size(16.dp),
             )
         }
     }

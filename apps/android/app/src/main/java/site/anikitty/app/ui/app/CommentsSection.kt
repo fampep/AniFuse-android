@@ -9,12 +9,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -29,9 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Icon
+import site.anikitty.app.ui.icons.FluentuiSystemIconsChatOutline
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
@@ -278,17 +284,26 @@ internal fun CommentsSection(
           }
             Spacer(Modifier.weight(1f))
             if (roomTitle != null && onOpenChat != null) {
-                Text(
-                    "Chat",
-                    color = palette.text,
-                    fontSize = 13.sp,
+                Box(
                     modifier = Modifier
-                        .padding(end = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, Color(0xFF292929), RoundedCornerShape(999.dp))
+                        .padding(end = 4.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, Color(0xFF292929), CircleShape)
                         .spacePress(onOpenChat)
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                )
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Chat"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        FluentuiSystemIconsChatOutline,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             // Sort pill from the preview: sort icon, label, chevron.
             Row(
