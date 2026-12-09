@@ -392,6 +392,8 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
             player = activePlayer,
             durationMs = durationMs,
             busy = nextTriggered,
+            nextTitle = episodeSlides.firstOrNull { it.number == episode + 1 }?.title,
+            nextArt = episodeSlides.firstOrNull { it.number == episode + 1 }?.imageUrl ?: fallbackArt,
             onPlayNow = { goNextEpisode() },
             playNowFocus = if (television && showEndAutoplay) playNowFocus else null,
             onDismiss = {

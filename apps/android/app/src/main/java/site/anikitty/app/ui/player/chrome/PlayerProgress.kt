@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -314,6 +315,9 @@ internal fun NextEpisodePrompt(
     onPlayNow: () -> Unit,
     onDismiss: () -> Unit,
     playNowFocus: FocusRequester? = null,
+    /** Next episode's title and still, so the offer names the episode, not just its number. */
+    nextTitle: String? = null,
+    nextArt: String? = null,
 ) {
     var remainSec by remember { mutableIntStateOf(secondsLeft) }
     LaunchedEffect(player, ended, durationMs) {
@@ -326,41 +330,51 @@ internal fun NextEpisodePrompt(
         }
     }
     val countdown = if (ended) secondsLeft else remainSec
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
             .widthIn(max = 360.dp)
-            .kittyFloatingChrome(shape = shape, elevation = 22.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            // v3 sheet surface: the same glass the Sources panel and the menu use.
+            .clip(shape)
+            .background(Color(0xD10E0E0F))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(11.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            site.anikitty.app.ui.components.KittyFace(
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(22.dp)
-                    .clearAndSetSemantics { },
-            )
-            Text(
-                "Up next",
-                color = site.anikitty.app.ui.theme.KittyGreen,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-            )
+        Row(modifier = Modifier.fillMaxWidth()) {
+            if (nextArt != null) {
+                coil.compose.AsyncImage(
+                    model = nextArt,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .width(88.dp)
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(site.anikitty.app.ui.theme.KittyMono.Graphite),
+                )
+                Spacer(modifier = Modifier.width(11.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "UP NEXT",
+                    color = site.anikitty.app.ui.theme.KittyGreen,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight(750),
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    nextTitle?.takeIf { it.isNotBlank() } ?: "Episode $nextEpisode",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight(650),
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            "Episode $nextEpisode",
-            color = PlayerChrome.Paper,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         // Animate kind only — ticking seconds live outside AnimatedContent so
         // the cached slot cannot freeze the first countdown snapshot.
         val statusKind = when {
@@ -389,15 +403,17 @@ internal fun NextEpisodePrompt(
                         "ending" -> "Episode ends in "
                         else -> "Episode $nextEpisode is ready"
                     },
-                    color = PlayerChrome.Graphite,
-                    fontSize = 13.sp,
+                    color = site.anikitty.app.ui.theme.KittyMono.Ash,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight(600),
                 )
             }
             if (statusKind == "ended" || statusKind == "ending") {
                 Text(
                     "${if (ended) secondsLeft else countdown}s",
-                    color = PlayerChrome.Graphite,
-                    fontSize = 13.sp,
+                    color = site.anikitty.app.ui.theme.KittyMono.Ash,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight(600),
                 )
             }
         }
@@ -438,8 +454,8 @@ internal fun NextEpisodePrompt(
                 Text(
                     if (ended) "Play now" else "Next episode",
                     color = Color.Black,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    fontWeight = FontWeight(650),
+                    fontSize = 12.5.sp,
                 )
             }
             Box(
@@ -460,9 +476,9 @@ internal fun NextEpisodePrompt(
             ) {
                 Text(
                     if (ended) "Cancel" else "Not now",
-                    color = if (dismissFocused) Color.Black else PlayerChrome.Paper,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
+                    color = if (dismissFocused) Color.Black else site.anikitty.app.ui.theme.KittyMono.Silver,
+                    fontWeight = FontWeight(650),
+                    fontSize = 12.5.sp,
                 )
             }
         }
