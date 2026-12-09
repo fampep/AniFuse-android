@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +65,6 @@ import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import site.anikitty.app.ui.icons.FluentuiSystemIconsChatOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsBookmarkFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsBookmarkOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsHeartFilled
@@ -89,8 +87,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -256,7 +252,6 @@ internal fun TitleStage(
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
     openCommentsTab: Boolean = false,
-    onOpenAccount: () -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val reduced = prefersReducedMotion()
@@ -270,7 +265,6 @@ internal fun TitleStage(
     var listSheet by remember(detail.id) { mutableStateOf(false) }
     // The v3 "Download" pill has no title-page download; it explains where saves live.
     var downloadNote by remember(detail.id) { mutableStateOf(false) }
-    var titleChat by remember(detail.id) { mutableStateOf(false) }
     var detailTab by rememberSaveable(detail.id) {
         mutableStateOf("episodes")
     }
@@ -1907,37 +1901,6 @@ internal fun TitleStage(
                 }
             }
         }
-        if (!titleChat) {
-            ChatBubbleButton(
-                onClick = { titleChat = true },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = if (television) 24.dp else 108.dp),
-            )
-        }
-    }
-
-    if (titleChat) {
-        Dialog(
-            onDismissRequest = { titleChat = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-        ) {
-            Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
-            TitleChatScreen(
-                anilistId = detail.id.toLong(),
-                title = detail.title,
-                coverUrl = detail.coverImageUrl,
-                accountStore = accountStore,
-                accountApi = accountApi,
-                onBack = { titleChat = false },
-                onOpenAccount = onOpenAccount,
-            )
-            }
-        }
     }
 
     if (posterOpen) {
@@ -2420,31 +2383,6 @@ private fun WatchActionPill(
                 maxLines = 1,
             )
         }
-    }
-}
-
-/** Floating message bubble. Opens the title's live chat over the whole screen. */
-@Composable
-private fun ChatBubbleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(KittyMono.Coal)
-            .border(1.dp, KittyMono.Line, CircleShape)
-            .semantics {
-                role = Role.Button
-                contentDescription = "Chat"
-            }
-            .spacePress(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            FluentuiSystemIconsChatOutline,
-            contentDescription = null,
-            tint = KittyMono.White,
-            modifier = Modifier.size(24.dp),
-        )
     }
 }
 

@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,6 +86,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -219,6 +223,7 @@ import site.anikitty.app.ui.components.stageBackPose
 import site.anikitty.app.ui.components.stageHazeSource
 import site.anikitty.app.ui.components.stagePredictive
 import site.anikitty.app.ui.theme.KittyHaptics
+import site.anikitty.app.ui.icons.FluentuiSystemIconsChatOutline
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -2714,10 +2719,6 @@ fun LocalFirstApp(
                 accountStore = accountStore,
                 accountApi = accountApi,
                 accountSync = accountSync,
-                onOpenAccount = {
-                    screen = Screen.Tabs
-                    tab = "profile"
-                },
                 onPlay = { episode, sources, resolvedAnime ->
                     screen = Screen.Player(resolvedAnime, episode, sources)
                 },
@@ -2829,6 +2830,9 @@ fun LocalFirstApp(
             }
         }
         val television = isTelevision()
+        var chatOpen by remember { mutableStateOf(false) }
+        val settingsOpen = tvSettings || (screen is Screen.Tabs && tab == "profile")
+        val dockUp = !television && (screen is Screen.Tabs || screen is Screen.Detail)
         if (!television && (screen is Screen.Tabs || screen is Screen.Detail)) {
             DockOverlay(
                 tabs = tabs,
@@ -2847,6 +2851,63 @@ fun LocalFirstApp(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        val showChatBubble = screen !is Screen.Player && !settingsOpen && !chatOpen
+        if (showChatBubble) {
+            ShellChatBubble(
+                onClick = { chatOpen = true },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (dockUp) 86.dp else 16.dp),
+            )
+        }
+        if (chatOpen && screen !is Screen.Player && !settingsOpen) {
+            val openTitle = (screen as? Screen.Detail)?.anime
+            val recent = history.maxByOrNull { it.updatedAtEpochMs }
+            val chatId = openTitle?.id?.toLong() ?: recent?.anilistId?.toLong() ?: 0L
+            val chatTitle = openTitle?.title ?: recent?.title.orEmpty()
+            val chatCover = openTitle?.coverImageUrl ?: recent?.coverImageUrl
+            Dialog(
+                onDismissRequest = { chatOpen = false },
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
+                ),
+            ) {
+                Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
+                    if (chatId <= 0L) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(16.dp),
+                        ) {
+                            Text(
+                                "Back",
+                                color = KittyMono.White,
+                                modifier = Modifier.spacePress { chatOpen = false }.padding(12.dp),
+                            )
+                            Text(
+                                "Open a title to start a chat.",
+                                color = KittyMono.Silver,
+                                modifier = Modifier.padding(top = 24.dp),
+                            )
+                        }
+                    } else {
+                        TitleChatScreen(
+                            anilistId = chatId,
+                            title = chatTitle.ifBlank { "Chat" },
+                            coverUrl = chatCover,
+                            accountStore = accountStore,
+                            accountApi = accountApi,
+                            onBack = { chatOpen = false },
+                            onOpenAccount = {
+                                chatOpen = false
+                                screen = Screen.Tabs
+                                tab = "profile"
+                            },
+                        )
+                    }
+                }
+            }
+        }
         if (!television && screen !is Screen.Player) {
             // Clears the floating dock on tab screens; hugs the edge elsewhere.
             UndoBarHost(
@@ -2857,6 +2918,27 @@ fun LocalFirstApp(
         if (!demo) LevelMomentHost(suppressed = television || screen is Screen.Player)
     }
     }
+    }
+}
+
+/** Small chat bubble, centered above the dock so the bar stays visible. */
+@Composable
+private fun ShellChatBubble(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, CircleShape)
+            .spacePress(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            FluentuiSystemIconsChatOutline,
+            contentDescription = "Chat",
+            tint = KittyMono.White,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -4020,7 +4102,6 @@ private fun TitleDetailScreen(
     accountStore: site.anikitty.app.data.account.AccountStore? = null,
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
-    onOpenAccount: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -4582,7 +4663,6 @@ private fun TitleDetailScreen(
         accountApi = accountApi,
         accountSync = accountSync,
         openCommentsTab = openComments,
-        onOpenAccount = onOpenAccount,
         onMyList = {
             if (listStatus == null) applyListStatus("PLANNING") else removeFromList()
         },
