@@ -6,26 +6,59 @@
 package site.anikitty.app.ui.player
 
 import android.media.AudioManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.servers.SubtitleTrack
 import site.anikitty.app.data.servers.playableHost
+import site.anikitty.app.ui.components.stageFrosted
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittySans
+
+/**
+ * Blur-only frost for the Sources & Quality sheet. The plate colour and its
+ * hairline are painted by the caller, so the sheet still reads correctly when
+ * the stage has no haze source registered behind the menu.
+ */
+private val SourcesSheetFrost = HazeStyle(
+    backgroundColor = Color.Transparent,
+    tint = HazeTint(Color.Transparent),
+    blurRadius = 18.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(Color.Transparent),
+)
+
+/** v3 Sources & Quality sheet geometry: 262dp wide, radius 14dp, 11dp x 12dp. */
+private val SourcesSheetWidth = 262.dp
+private val SourcesSheetShape = RoundedCornerShape(14.dp)
 
 /** The page the settings sheet shows for the current menu panel. */
 @Composable
@@ -159,9 +192,6 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                 theaterFallback = castTheaterVideoOptions(),
             )
             val resolutionBlock = @Composable {
-                PlayerMenuSectionLabel(
-                    if (isCasting) "Resolution · TV lock" else "Resolution",
-                )
                 GlassResolutionChipRow(
                     options = resolutions.map { opt ->
                         val raw = if (isCasting && opt.id != "auto") {
@@ -184,16 +214,6 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
             }
             val sourcesBlock = @Composable {
                 if (playlist.isNotEmpty()) {
-                    val playlistHosts = glassSourceProbeHosts(
-                        urls = playlist.map { it.url },
-                        extraHost = shadowHost,
-                    )
-                    PlayerMenuSectionLabel(
-                        glassSourcesSectionLabel(
-                            playlistHostCount = playlistHosts.size,
-                            affinityWarm = affinitySeedHosts().isNotEmpty(),
-                        ),
-                    )
                     // Playing row stays LEAD on top; mirrors race-dock by live score.
                     val sourceRows = remember(playlist, sourceIndex, hostHealthTick) {
                         glassSourceRowsOrdered(
@@ -266,13 +286,45 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                     }
                 }
             }
+            // v3 Sources & Quality sheet: one 262dp floating glass panel.
             // Source chip lands on CDN picks first; Quality chip keeps resolution first.
-            if (sourcePanelFocus) {
-                sourcesBlock()
-                resolutionBlock()
-            } else {
-                resolutionBlock()
-                sourcesBlock()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(SourcesSheetWidth)
+                        .stageFrosted(
+                            shape = SourcesSheetShape,
+                            style = SourcesSheetFrost,
+                            stroke = Color.Transparent,
+                            strokeWidth = 0.dp,
+                        )
+                        .background(Color(0xD10E0E0F), SourcesSheetShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), SourcesSheetShape)
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                ) {
+                    Text(
+                        text = "SOURCES & QUALITY",
+                        color = KittyMono.Silver,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight(750),
+                        fontFamily = KittySans,
+                        letterSpacing = 1.1.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 9.dp),
+                    )
+                    if (sourcePanelFocus) {
+                        sourcesBlock()
+                        resolutionBlock()
+                    } else {
+                        resolutionBlock()
+                        sourcesBlock()
+                    }
+                }
             }
         }
         PlayerMenuPage.Subs -> {

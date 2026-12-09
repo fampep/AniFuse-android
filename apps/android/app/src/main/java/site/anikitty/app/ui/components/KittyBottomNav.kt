@@ -4,10 +4,8 @@
 package site.anikitty.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +14,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,10 +47,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import site.anikitty.app.ui.app.spacePress
+import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyMotion
@@ -76,11 +74,17 @@ data class KittyNavTab(
     val selectedIcon: ImageVector,
 )
 
+/** Idle dock ink. v3 keeps the whole dock quiet so the white chip can lead. */
+private val DockIdle = Color(0xFF8F8F8F)
+
 /**
- * The one dock on every screen: a flat #080808 bar with a 0.5dp white hairline.
- * The active tab is a solid white pill with black icon and label; idle tabs are
- * #A1A1A1. The white pill slides between tabs on a spring and each tab dips on
- * press. Reduced motion snaps.
+ * The one dock on every screen, in the UI v3 shape: a floating 22dp glass
+ * capsule that blurs whatever scrolls under it, six roots, and a small white
+ * chip behind the selected icon instead of a full-height pill. Labels are
+ * 9.5sp; idle roots are #8F8F8F, the selected root is white.
+ *
+ * The dock never hides on scroll — v3 keeps it on top of every screen except
+ * fullscreen playback — so callers should not drive [KittyDock] here.
  */
 @Composable
 fun KittyBottomNav(
@@ -90,74 +94,59 @@ fun KittyBottomNav(
     modifier: Modifier = Modifier,
     profileTabId: String? = null,
     profileImageUrl: String? = null,
+    badgeTabId: String? = null,
 ) {
     val view = LocalView.current
     val reduced = prefersReducedMotion()
     val wide = LocalConfiguration.current.screenWidthDp >= 700
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .then(if (wide) Modifier.width(560.dp) else Modifier.fillMaxWidth())
-                .height(68.dp)
+                .height(62.dp)
                 .shadow(
-                    elevation = 12.dp,
+                    elevation = 18.dp,
                     shape = shape,
                     clip = false,
                     ambientColor = Color.Black.copy(alpha = 0.6f),
-                    spotColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.5f),
                 )
-                .clip(shape)
-                .background(KittyMono.Black)
-                .border(0.5.dp, KittyMono.Hairline, shape)
-                .padding(6.dp),
+                .stageDockGlass(shape)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
         ) {
-            val count = tabs.size.coerceAtLeast(1)
-            val tabWidth = maxWidth / count
-            if (tabs.isNotEmpty()) {
-                val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-                val slide by animateFloatAsState(
-                    targetValue = selectedIndex.toFloat(),
-                    animationSpec = if (reduced) snap() else KittySpring.layout(),
-                    label = "dockSlide",
-                )
-                Box(
-                    Modifier
-                        .graphicsLayer { translationX = tabWidth.toPx() * slide }
-                        .width(tabWidth)
-                        .fillMaxHeight()
-                        .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(KittyMono.White),
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEach { tab ->
                     val selected = tab.id == selectedId
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) KittyMono.Black else KittyMono.Silver,
+                    val chip by animateColorAsState(
+                        targetValue = if (selected) Color.White else Color.Transparent,
                         animationSpec = if (reduced) snap() else tween(160),
-                        label = "navTint",
+                        label = "dockChip",
+                    )
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) KittyMono.Black else DockIdle,
+                        animationSpec = if (reduced) snap() else tween(160),
+                        label = "dockTint",
                     )
                     val tabInteraction = remember { MutableInteractionSource() }
                     val pressed by tabInteraction.collectIsPressedAsState()
                     val scale by animateFloatAsState(
                         targetValue = if (pressed && !reduced) KittyMotion.chipPressScale else 1f,
                         animationSpec = if (reduced) snap() else KittySpring.press(),
-                        label = "navScale",
+                        label = "dockScale",
                     )
                     Box(
                         modifier = Modifier
-                            .width(tabWidth)
+                            .weight(1f)
                             .fillMaxHeight()
                             .semantics {
                                 role = Role.Tab
@@ -182,30 +171,49 @@ fun KittyBottomNav(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            if (tab.id == profileTabId && !profileImageUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current)
-                                        .data(profileImageUrl)
-                                        .size(64)
-                                        .build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .border(
-                                            width = 1.5.dp,
-                                            color = if (selected) KittyMono.Black else KittyMono.Line,
-                                            shape = CircleShape,
-                                        ),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (selected) tab.selectedIcon else tab.icon,
-                                    contentDescription = null,
-                                    tint = tint,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 30.dp, height = 26.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(chip),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (tab.id == profileTabId && !profileImageUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(LocalContext.current)
+                                            .data(profileImageUrl)
+                                            .size(64)
+                                            .build(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (selected) KittyMono.Black else KittyMono.Line,
+                                                shape = CircleShape,
+                                            ),
+                                    )
+                                } else {
+                                    Icon(
+                                        // v3 uses one line icon per root; the white
+                                        // chip carries the selected state.
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (tab.id == badgeTabId) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(7.dp)
+                                            .border(1.5.dp, Color(0xFF141416), CircleShape)
+                                            .background(KittyGreen, CircleShape),
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -213,11 +221,11 @@ fun KittyBottomNav(
                                 // The tab already announces its label; the visible text
                                 // would be read a second time by screen readers.
                                 modifier = Modifier.clearAndSetSemantics {},
-                                color = tint,
-                                fontSize = 10.sp,
+                                color = if (selected) Color.White else DockIdle,
+                                fontSize = 9.5.sp,
                                 lineHeight = 12.sp,
                                 letterSpacing = 0.1.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = FontWeight(600),
                                 maxLines = 1,
                             )
                         }

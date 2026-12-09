@@ -83,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import site.anikitty.app.data.anilist.AnimeRelation
@@ -317,7 +318,8 @@ internal fun InfoHero(
             modifier = Modifier
                 .widthIn(max = columnCap)
                 .fillMaxWidth()
-                .padding(horizontal = KittySpace.md),
+                // v3 watch page gutter: 18dp.
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(KittySpace.md),
         ) {
@@ -340,7 +342,8 @@ internal fun InfoHero(
                 modifier = Modifier
                     .weight(1f)
                     .padding(bottom = KittySpace.xs),
-                verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                // v3: the meta line sits 5dp under the title; the stat pills keep 8dp.
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 if (!logoUrl.isNullOrBlank()) {
                     // TMDB title logo (white treatment) in place of the text title.
@@ -359,8 +362,16 @@ internal fun InfoHero(
                 } else {
                     Text(
                         detail.title,
-                        style = (if (compact) KittyType.cardTitle else KittyType.heading)
-                            .copy(fontWeight = FontWeight.ExtraBold),
+                        // v3 watch title: 19sp / 800 / -0.5. The short landscape row stays small.
+                        style = if (compact) {
+                            KittyType.cardTitle.copy(fontWeight = FontWeight.ExtraBold)
+                        } else {
+                            KittyType.heading.copy(
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight(800),
+                                letterSpacing = (-0.5).sp,
+                            )
+                        },
                         color = palette.text,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -369,14 +380,16 @@ internal fun InfoHero(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         subtitle,
-                        style = KittyType.meta,
-                        color = palette.muted,
+                        // v3 meta line: 11.5sp in Silver, 5dp under the title.
+                        style = KittyType.meta.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = KittyMono.Silver,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (pills.isNotEmpty()) {
                     FlowRow(
+                        modifier = Modifier.padding(top = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

@@ -3,14 +3,15 @@ package site.anikitty.app.ui.app
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +36,8 @@ import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.ActivityDto
 import site.anikitty.app.data.account.GenreCountDto
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import java.time.Duration
 import java.time.OffsetDateTime
 import site.anikitty.app.data.net.runCatchingCancellable
@@ -86,20 +90,18 @@ internal fun ProfileCommunityCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .padding(horizontal = 18.dp)
+            .clip(RoundedCornerShape(KittyRadius.sm))
             .background(KittyMono.Coal)
-            .border(1.dp, KittyMono.Line, RoundedCornerShape(18.dp))
+            .border(1.dp, KittyMono.LineSoft, RoundedCornerShape(KittyRadius.sm))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "TOP GENRES",
-                color = KittyMono.Silver,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                style = KittyType.label,
+                color = KittyMono.Ash,
             )
             Spacer(Modifier.weight(1f))
             HairlinePill(if (share) "Shared" else "Private", selected = share) {
@@ -119,26 +121,60 @@ internal fun ProfileCommunityCard(
         if (genres.isEmpty()) {
             Text(
                 if (loadGenres == null) "Genre stats need a connected list." else "No genre stats yet.",
+                style = KittyType.bodySmall,
                 color = KittyMono.Ash,
-                fontSize = 13.sp,
             )
         } else {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            // UI v3 genre rows: name left, share right, 3dp grey bar on a Graphite track.
+            val total = genres.sumOf { it.count }.coerceAtLeast(1)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 genres.forEach { g ->
-                    HairlinePill(if (g.count > 0) "${g.name} ${g.count}" else g.name, selected = false, onClick = null)
+                    val fraction = (g.count.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                g.name,
+                                color = KittyMono.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight(600),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${Math.round(fraction * 100f)}%",
+                                style = KittyType.meta,
+                                color = KittyMono.Ash,
+                                maxLines = 1,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .padding(top = 5.dp)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(KittyMono.Graphite),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                                    .height(3.dp)
+                                    .background(Color(0xFF6F6F6F)),
+                            )
+                        }
+                    }
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "ACTIVITY",
-                color = KittyMono.Silver,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                style = KittyType.label,
+                color = KittyMono.Ash,
             )
             Spacer(Modifier.weight(1f))
             activityPublic?.let { isPublic ->
@@ -154,11 +190,11 @@ internal fun ProfileCommunityCard(
         }
         val rows = activity
         when {
-            rows == null -> Text("Loading…", color = KittyMono.Ash, fontSize = 13.sp)
-            rows.isEmpty() -> Text("Nothing yet — comments, forum posts and room messages show here.", color = KittyMono.Ash, fontSize = 13.sp)
+            rows == null -> Text("Loading…", style = KittyType.bodySmall, color = KittyMono.Ash)
+            rows.isEmpty() -> Text("Nothing yet — comments, forum posts and room messages show here.", style = KittyType.bodySmall, color = KittyMono.Ash)
             else -> rows.forEach { item -> ActivityRow(item) }
         }
-        note?.let { Text(it, color = KittyMono.Ash, fontSize = 12.sp) }
+        note?.let { Text(it, style = KittyType.caption, color = KittyMono.Ash) }
     }
 }
 
@@ -166,8 +202,16 @@ internal fun ProfileCommunityCard(
 private fun ActivityRow(item: ActivityDto) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(activityLabel(item), color = KittyMono.Silver, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(activityAge(item.createdAt), color = KittyMono.Ash, fontSize = 12.sp)
+            Text(
+                activityLabel(item),
+                color = KittyMono.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight(600),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(activityAge(item.createdAt), style = KittyType.meta, color = KittyMono.Ash)
         }
         val body = when {
             item.spoiler -> "Spoiler"
@@ -175,7 +219,14 @@ private fun ActivityRow(item: ActivityDto) {
             else -> item.title.orEmpty()
         }
         if (body.isNotBlank()) {
-            Text(body, color = KittyMono.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                body,
+                style = KittyType.cardTitle,
+                color = KittyMono.Silver,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
@@ -199,19 +250,33 @@ private fun activityAge(raw: String): String {
     }
 }
 
+/** UI v3 chip pill: 11sp/600, hairline edge; clickable pills keep a 48dp tap target. */
 @Composable
 private fun HairlinePill(label: String, selected: Boolean, onClick: (() -> Unit)?) {
-    val shape = RoundedCornerShape(999.dp)
-    Text(
-        label,
-        color = if (selected) KittyMono.Black else KittyMono.White,
-        fontSize = 13.sp,
-        maxLines = 1,
+    val shape = RoundedCornerShape(KittyRadius.pill)
+    Box(
         modifier = Modifier
-            .clip(shape)
-            .background(if (selected) KittyMono.White else KittyMono.Black)
-            .border(1.dp, KittyMono.Line, shape)
-            .then(if (onClick != null) Modifier.spacePress { onClick() } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
-    )
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .spacePress { onClick() }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = KittyType.chip,
+            color = if (selected) KittyMono.Black else KittyMono.White,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(shape)
+                .background(if (selected) KittyMono.White else KittyMono.Black)
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        )
+    }
 }

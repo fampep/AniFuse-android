@@ -22,108 +22,110 @@ import androidx.compose.ui.unit.sp
 val LocalDemoMode = staticCompositionLocalOf { false }
 
 /**
- * One type scale for the whole app. Screens pick a role instead of passing
- * raw `fontSize` values, so headings and labels stay the same everywhere.
+ * One type scale for the whole app, set to the UI v3 render sheet. Screens pick
+ * a role instead of passing raw `fontSize` values, so headings and labels stay
+ * the same everywhere. v3 is a dense scale: a screen title is 24/800, a section
+ * head 16/750, a card title 12/650 and a fact line 10.5/600.
  */
 object KittyType {
-    /** Page hero: "Continue watching". */
+    /** Screen header title: "Discover", "Library", "Profile". */
     val display = TextStyle(
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        fontWeight = FontWeight.Black,
-        letterSpacing = (-1.0).sp,
-    )
-
-    /** Screen header title. */
-    val title = TextStyle(
-        fontSize = 30.sp,
-        lineHeight = 35.sp,
-        fontWeight = FontWeight.Black,
+        fontSize = 24.sp,
+        lineHeight = 29.sp,
+        fontWeight = FontWeight(800),
         letterSpacing = (-0.9).sp,
     )
 
-    /** Card and sheet titles. */
+    /** Screen header title on pushed pages. */
+    val title = TextStyle(
+        fontSize = 24.sp,
+        lineHeight = 29.sp,
+        fontWeight = FontWeight(800),
+        letterSpacing = (-0.9).sp,
+    )
+
+    /** Card and sheet titles: the watch-page title, the profile name. */
     val heading = TextStyle(
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.35).sp,
+        fontSize = 17.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight(800),
+        letterSpacing = (-0.4).sp,
     )
 
     /** Row and body copy. */
     val body = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.Normal,
     )
 
-    /** Eyebrows, section labels, chips. */
+    /** Eyebrows, section labels, chips: SPOTLIGHT, WATCHING NOW. */
     val label = TextStyle(
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.7.sp,
+        fontSize = 9.5.sp,
+        lineHeight = 12.sp,
+        fontWeight = FontWeight(700),
+        letterSpacing = 1.3.sp,
     )
 
     /** Section heads: "Continue watching", "Popular this season". */
     val section = TextStyle(
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.3).sp,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight(750),
+        letterSpacing = (-0.35).sp,
     )
 
-    /** Card titles under posters; two lines max. */
+    /** Card titles under posters and in rows; two lines max. */
     val cardTitle = TextStyle(
-        fontSize = 13.sp,
-        lineHeight = 17.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.05).sp,
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight(650),
+        letterSpacing = (-0.1).sp,
     )
 
     /** Facts under a card title: "TV • 12 eps", studio, airing countdown. */
     val meta = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.Medium,
+        fontSize = 10.5.sp,
+        lineHeight = 13.sp,
+        fontWeight = FontWeight(600),
         letterSpacing = 0.1.sp,
     )
 
     /** Chips and pills: EP n, genre, sub/dub. */
     val chip = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight(600),
         letterSpacing = 0.2.sp,
     )
 
-    /** Secondary copy under titles and in lists: 13sp, regular weight. */
+    /** Secondary copy under titles and in lists. */
     val caption = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Normal,
+    )
+
+    /** Compact body copy: synopses, bios and notes. */
+    val bodySmall = TextStyle(
         fontSize = 13.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Normal,
     )
 
-    /** Compact body copy: synopses, bios and notes at 14sp. */
-    val bodySmall = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        fontWeight = FontWeight.Normal,
-    )
-
-    /** Button and dock-pill labels at 14sp. */
+    /** Button and dock-pill labels. */
     val button = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight(650),
         letterSpacing = (-0.1).sp,
     )
 
-    /** Filter chips, tabs and small pills at 12sp; [chip] is the bolder EP n form. */
+    /** Filter chips, tabs and small pills; [chip] is the bolder EP n form. */
     val pill = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight(600),
     )
 
     /** Times, counts, sizes — pair with tabular figures. */
@@ -155,17 +157,28 @@ object KittySpace {
     val section = 28.dp
 }
 
-/** Corner radii. Chips and badges use [pill]. */
+/**
+ * Corner radii, set to the UI v3 sheet: cards are 12dp, the hero and the
+ * "door" tiles 14dp, poster covers 8dp, the dock 22dp. Chips and badges use
+ * [pill].
+ */
 object KittyRadius {
-    val xs = 6.dp
-    val poster = 10.dp
+    /** Thumbnails, list-row art, small plates. */
+    val xs = 8.dp
+    /** Poster covers. */
+    val poster = 8.dp
+    /** Cards, rows, stat tiles, empty states. */
     val sm = 12.dp
-    val md = 16.dp
-    val lg = 20.dp
+    /** Hero, door tiles, larger cards. */
+    val md = 14.dp
+    val lg = 18.dp
+    /** The floating dock. */
     val feature = 22.dp
-    val button = 16.dp
+    /** Buttons and episode-grid cells. */
+    val button = 10.dp
     val sheet = 24.dp
-    val search = 16.dp
+    /** The search field. */
+    val search = 13.dp
     val pill = 999.dp
 }
 

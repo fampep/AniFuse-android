@@ -97,7 +97,11 @@ import site.anikitty.app.ui.components.HeroBanner
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
+import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyGlassFillStrong
+import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittySurfaces
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
@@ -380,22 +384,16 @@ fun DiscoverFeed(
                 modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        "Discover",
-                        color = palette.text,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 30.sp,
-                        letterSpacing = (-0.8).sp,
-                    )
-                    Text(
-                        "Pick a lane, or let For You decide.",
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
+                // UI v3: the title alone at 24/800, the tools on the right.
+                Text(
+                    "Discover",
+                    color = palette.text,
+                    fontWeight = FontWeight(800),
+                    fontSize = 24.sp,
+                    lineHeight = 29.sp,
+                    letterSpacing = (-0.9).sp,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
                 SpaceHeaderChrome {
                     SpaceChromeAction(
                         "For You",
@@ -445,6 +443,18 @@ fun DiscoverFeed(
                         )
                     }
                     return@LazyColumn
+                }
+                item(key = "search") {
+                    DiscoverSearchField(onClick = onOpenSearch)
+                }
+                item(key = "surprise") {
+                    DiscoverDoor(
+                        icon = V3Icons.Sparkle,
+                        title = "Surprise me",
+                        subtitle = "A random pick from your library",
+                        modifier = Modifier.padding(horizontal = 16.dp, top = 12.dp),
+                        onClick = { heroOverride = grid.randomOrNull() ?: pool.randomOrNull() },
+                    )
                 }
                 if (hero != null) {
                     item(key = "hero-${hero.id}") {
@@ -949,65 +959,60 @@ private fun discoverFormatLabel(raw: String): String =
 @Composable
 private fun TopRankRow(rank: Int, anime: AnimeSummary, onOpen: () -> Unit) {
     val palette = LocalKittyPalette.current
-    val top = rank <= 3
+    // UI v3 rank row: a card on a soft hairline, a big quiet numeral, the title
+    // and its facts, then the score. No cover — the numeral carries the row.
+    val shape = RoundedCornerShape(11.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp)
+            .clip(shape)
+            .background(KittySurfaces.card)
+            .border(1.dp, KittyMono.LineSoft, shape)
             .spacePress(onOpen)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         Text(
             rank.toString(),
-            color = if (top) palette.accent else palette.muted,
-            fontWeight = FontWeight.Black,
-            fontSize = if (top) 20.sp else 16.sp,
+            color = Color(0xFF5F5F5F),
+            fontWeight = FontWeight(850),
+            fontSize = 19.sp,
+            letterSpacing = (-1.2).sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(34.dp),
+            modifier = Modifier.width(22.dp),
         )
-        KittyImage(
-            url = anime.coverImageUrl,
-            contentDescription = anime.title,
-            widthPx = 160,
-            heightPx = 226,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(46.dp)
-                .height(64.dp)
-                .clip(RoundedCornerShape(9.dp)),
-        )
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 anime.title,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight(650),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
             val bits = listOfNotNull(
                 anime.format?.let { discoverFormatLabel(it) }?.takeIf { it.isNotBlank() },
                 anime.seasonYear?.toString(),
-                anime.scoreLabel()?.let { "★ $it" },
             )
             Text(
                 bits.joinToString(" · "),
-                color = palette.muted,
+                color = palette.faint,
                 fontSize = 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
-        Icon(
-            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = palette.faint,
-            modifier = Modifier.size(18.dp),
-        )
+        anime.scoreLabel()?.let { score ->
+            Text(
+                score,
+                color = palette.muted,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight(750),
+            )
+        }
     }
 }
 
@@ -1073,6 +1078,53 @@ private fun DiscoverGenreGrid(onOpenGenre: (String) -> Unit) {
     }
 }
 
+/** UI v3 search field: a 42dp glass bar that hands off to the Search tab. */
+@Composable
+private fun DiscoverSearchField(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(KittyRadius.search)
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, top = 2.dp)
+            .fillMaxWidth()
+            .height(48.dp)
+            .spacePress(onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .clip(shape)
+                .background(KittyGlassFillStrong)
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Icon(
+                V3Icons.Search,
+                contentDescription = null,
+                tint = Color(0xFF7A7A7A),
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                "Search titles, genres, people",
+                color = Color(0xFF6F6F6F),
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                V3Icons.Mic,
+                contentDescription = null,
+                tint = Color(0xFF7A7A7A),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+/** UI v3 door: a 66dp card with a 40dp icon tile, a title, a fact line and a chevron. */
 @Composable
 private fun DiscoverDoor(
     icon: ImageVector,
@@ -1082,27 +1134,51 @@ private fun DiscoverDoor(
     onClick: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(KittyRadius.md)
     Row(
         modifier = modifier
-            .kittyFloatingChrome(shape = shape, elevation = 12.dp)
+            .fillMaxWidth()
+            .height(66.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.04f))
+            .border(1.dp, KittyMono.Line, shape)
             .spacePress(onClick)
-            .padding(14.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
                 color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                fontWeight = FontWeight(700),
+                fontSize = 13.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(subtitle, color = palette.muted, fontSize = 11.sp, maxLines = 1)
+            Text(
+                subtitle,
+                color = palette.faint,
+                fontSize = 11.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 3.dp),
+            )
         }
+        Icon(
+            V3Icons.ChevronRight,
+            contentDescription = null,
+            tint = Color(0xFF7A7A7A),
+            modifier = Modifier.size(15.dp),
+        )
     }
 }
 

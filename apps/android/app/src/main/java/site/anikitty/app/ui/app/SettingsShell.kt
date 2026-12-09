@@ -105,6 +105,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowTrending
 import site.anikitty.app.ui.icons.FluentuiSystemIconsMoviesAndTvOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPlayFilled
 import site.anikitty.app.ui.icons.FluentuiSystemIconsShareOutline
+import site.anikitty.app.ui.icons.V3Icons
 import site.anikitty.app.ui.theme.KittyGlass
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassSoft
@@ -707,7 +708,7 @@ internal fun AniListProfileCard(
     }
 }
 
-/** profile.jpg section heading: 17sp SemiBold with a 20dp chevron when it opens. */
+/** UI v3 section heading: 16sp/750/-0.35 with a chevron when it opens. */
 @Composable
 private fun ProfileSectionHeading(title: String, onMore: (() -> Unit)? = null) {
     Row(
@@ -719,52 +720,51 @@ private fun ProfileSectionHeading(title: String, onMore: (() -> Unit)? = null) {
     ) {
         Text(
             title,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
+            style = KittyType.section,
+            color = KittyMono.White,
             modifier = Modifier.weight(1f).sectionHeading(),
         )
         if (onMore != null) {
             Icon(
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                V3Icons.ChevronRight,
                 contentDescription = "Open $title",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp),
+                tint = KittyMono.Ash,
+                modifier = Modifier.size(16.dp),
             )
         }
     }
 }
 
-/** Profile stat card: #101010 with a hairline, value over a muted label. */
+/** UI v3 stat tile: 12dp radius on #101010, #1F1F1F edge, 17/800 value over a caps label. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ProfileStatCard(value: String, label: String) {
-    // profile.jpg stat card: 42dp, 6dp radius, #292929 hairline, 18sp
-    // SemiBold value over a 13sp #A1A1A1 label.
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Column(
         modifier = Modifier
             .weight(1f)
             .clip(shape)
-            .background(KittySurfaces.card)
-            .border(1.dp, KittyMono.Line, shape)
-            .padding(vertical = 6.dp),
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.LineSoft, shape)
+            .padding(vertical = 11.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             value,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 18.sp,
-            lineHeight = 22.sp,
+            color = KittyMono.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight(800),
+            letterSpacing = (-0.6).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            label,
-            color = KittyMono.Silver,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            label.uppercase(),
+            color = KittyMono.Ash,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight(700),
+            letterSpacing = 0.2.sp,
             maxLines = 1,
+            modifier = Modifier.padding(top = 3.dp),
         )
     }
 }
@@ -2448,53 +2448,44 @@ private fun SettingsHubBody(
 }
 
 /**
- * Spec grouping: an uppercase #707070 label, then one #101010 card with a
- * #292929 hairline. Rows inside are split by [SettingsDivider].
+ * UI v3 grouping: a 16sp/750 section head at the 18dp gutter, then the rows as
+ * their own #101010 cards, split by [SettingsDivider].
  */
 @Composable
 internal fun SettingsGroup(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    // settings.jpg: 13sp #A1A1A1 caps label 3dp in, 6dp above a #101010 card
-    // with a 6dp radius and #292929 edge, 14dp page gutter.
-    Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 18.dp)) {
         Text(
-            title.uppercase(),
-            color = site.anikitty.app.ui.theme.KittyMono.Silver,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.8.sp,
-            modifier = Modifier.padding(start = 3.dp, bottom = 6.dp),
-        )
-        val shape = RoundedCornerShape(6.dp)
-        Column(
+            title,
+            style = KittyType.section,
+            color = KittyMono.White,
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(site.anikitty.app.ui.theme.KittySurfaces.card)
-                .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, shape),
+                .padding(bottom = 8.dp)
+                .sectionHeading(),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
             content = { content() },
         )
     }
 }
 
-/** Hairline between rows of a [SettingsGroup], inset past the icon column. */
+/** The 8dp gap between the row cards of a [SettingsGroup]. */
 @Composable
 internal fun SettingsDivider() {
-    // Spec rows are split edge to edge.
-    Box(
+    Spacer(
         Modifier
             .fillMaxWidth()
-            .height(1.dp)
-            .background(site.anikitty.app.ui.theme.KittyMono.Graphite),
+            .height(8.dp),
     )
 }
 
 /**
- * One settings row: bare 22dp outline icon, title, a muted detail line, and a
- * chevron. The row springs on press and fills #1C1C1C while held.
+ * One UI v3 settings row: a 28dp icon tile, a 12sp/600 label, a 10.5sp Ash
+ * value and a chevron, on its own 11dp-radius #101010 card with a #1F1F1F
+ * edge. The row springs on press.
  */
 @Composable
 internal fun SettingsHubRow(
@@ -2511,75 +2502,72 @@ internal fun SettingsHubRow(
     /** Plain rows hide their detail line unless it is a warning. */
     alert: Boolean = false,
 ) {
-    val palette = LocalKittyPalette.current
-    val row: @Composable () -> Unit = {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (useAvatar) {
-                ProfileMark(imageUrl = avatarUrl, size = 40.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-            } else {
-                Box(modifier = Modifier.width(31.dp), contentAlignment = Alignment.CenterStart) {
-                    Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
-                }
+    val shape = RoundedCornerShape(11.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.LineSoft, shape)
+            .spacePress(onClick, grabFocus)
+            .semantics(mergeDescendants = true) {
+                role = androidx.compose.ui.semantics.Role.Button
+                if (detail.isNotBlank()) stateDescription = detail
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    color = palette.text,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    letterSpacing = (-0.1).sp,
-                )
-                if (detail.isNotBlank() && (!plain || alert)) {
-                    Text(
-                        detail,
-                        color = palette.faint,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            // 10dp padding + a 28dp tile came out at ~48dp; keep the floor explicit.
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (useAvatar) {
+            ProfileMark(imageUrl = avatarUrl, size = 28.dp)
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White.copy(alpha = 0.05f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
             }
-            if (plain && value != null) {
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                color = KittyMono.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight(600),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (detail.isNotBlank() && (!plain || alert)) {
                 Text(
-                    value,
-                    color = site.anikitty.app.ui.theme.KittyMono.Silver,
-                    fontSize = 15.sp,
+                    detail,
+                    color = KittyMono.Ash,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = site.anikitty.app.ui.theme.KittyMono.Silver,
-                modifier = Modifier.size(18.dp),
+        }
+        if (plain && value != null) {
+            Text(
+                value,
+                color = KittyMono.Ash,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
             )
         }
-    }
-    if (plain) {
-        // settings.jpg row: 12dp inset, 20dp icon, 16sp title at 43dp, value
-        // and chevron on the right. Detail text is kept for screen readers.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .spacePress(onClick, grabFocus)
-                .semantics(mergeDescendants = true) {
-                    role = androidx.compose.ui.semantics.Role.Button
-                    if (detail.isNotBlank()) stateDescription = detail
-                }
-                // 20dp icon + 16sp title came out at ~42dp; keep the 48dp floor.
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-        ) {
-            row()
-        }
-    } else {
-        SpaceCard(onClick = onClick) { row() }
+        Icon(
+            V3Icons.ChevronRight,
+            contentDescription = null,
+            tint = KittyMono.Ash,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 

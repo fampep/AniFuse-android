@@ -36,6 +36,15 @@ private val NightFrost = HazeStyle(
     fallbackTint = HazeTint(Color(0xE6101010)),
 )
 
+/** UI v3 dock glass: rgba(19,19,20,.66) over a 22dp blur, no sheen. */
+private val DockFrost = HazeStyle(
+    backgroundColor = Color(0xFF131314),
+    tint = HazeTint(Color(0xA8131314)),
+    blurRadius = 22.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(Color(0xE6131314)),
+)
+
 /**
  * One haze source and one predictive-back pose for the shell under this call.
  * Inline so screen `return`s inside [content] still leave the host composable.
@@ -67,18 +76,37 @@ internal fun Modifier.stageHazeSource(): Modifier {
  * device is not low-RAM; otherwise a solid #080808 scrim. No sheen, no light variant.
  */
 @Composable
-internal fun Modifier.stageFrosted(shape: androidx.compose.ui.graphics.Shape): Modifier {
+internal fun Modifier.stageFrosted(
+    shape: androidx.compose.ui.graphics.Shape,
+    style: HazeStyle = NightFrost,
+    stroke: Color = StageGlassStroke,
+    strokeWidth: androidx.compose.ui.unit.Dp = 0.5.dp,
+): Modifier {
     val state = LocalStageHaze.current
     val blur = frostBlurEnabled()
     val frosted = if (state != null) {
-        this.clip(shape).hazeEffect(state, NightFrost) {
+        this.clip(shape).hazeEffect(state, style) {
             blurEnabled = blur
         }
     } else {
         this.clip(shape).background(StageGlassFill)
     }
-    return frosted.border(0.5.dp, StageGlassStroke, shape)
+    return frosted.border(strokeWidth, stroke, shape)
 }
+
+/**
+ * The UI v3 floating dock surface: blurred glass at 66% over whatever scrolls
+ * underneath, with a 9% white hairline. Falls back to a solid plate on API < 31
+ * or a low-RAM device.
+ */
+@Composable
+internal fun Modifier.stageDockGlass(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    stageFrosted(
+        shape = shape,
+        style = DockFrost,
+        stroke = Color.White.copy(alpha = 0.09f),
+        strokeWidth = 1.dp,
+    )
 
 @Composable
 internal fun Modifier.stagePredictive(): Modifier {

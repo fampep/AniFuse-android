@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,19 +57,26 @@ fun EpisodeNumberGrid(
     communityRatings: Map<Int, EpisodeRatingSummary> = emptyMap(),
 ) {
     val palette = LocalKittyPalette.current
-    val pill = RoundedCornerShape(999.dp)
+    val cell = RoundedCornerShape(10.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = KittySpace.md),
-        verticalArrangement = Arrangement.spacedBy(KittySpace.sm),
+            // v3 grid: 18dp side gutters, 10dp under the section head.
+            .padding(horizontal = 18.dp)
+            .padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Spec: four "EP n" pills per row. The playing one is the solid white
-        // pill; the green dot marks watched episodes only.
+        // Spec: four "EP n" cells per row, 36dp high, 8dp apart. The playing one
+        // is the solid white cell; the green dot marks watched episodes only.
         slides.chunked(EpisodeGridColumns).forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                // The row keeps the 36dp cell pitch; each cell's clickable box is
+                // 48dp tall and overflows 6dp into the gap above and below it.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 row.forEach { slide ->
                     val selected = slide.number == current
@@ -78,18 +86,11 @@ fun EpisodeNumberGrid(
                     val filler = slide.marker == "FILLER"
                     val dub = slide.number in dubEpisodes
                     val rating = communityRatings[slide.number]?.takeIf { it.count > 0 }
-                    Row(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(32.dp)
+                            .requiredHeight(48.dp)
                             .spacePress { onPick(slide.number) }
-                            .clip(pill)
-                            .background(if (selected) KittyMono.White else KittySurfaces.page)
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) KittyMono.White else KittySurfaces.hairline,
-                                shape = pill,
-                            )
                             .semantics(mergeDescendants = true) {
                                 contentDescription = buildString {
                                     append("Episode ${slide.number}")
@@ -100,46 +101,66 @@ fun EpisodeNumberGrid(
                                     rating?.let { append(", rated ${it.average} out of 5 by ${it.count}") }
                                 }
                             },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (watched) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(KittyGreen),
-                            )
-                        }
-                        Text(
-                            "EP ${slide.number}",
-                            color = when {
-                                selected -> KittyMono.Black
-                                filler -> palette.faint
-                                else -> palette.text
-                            },
-                            style = KittyType.chip.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (dub) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .clip(cell)
+                                .background(
+                                    if (selected) KittyMono.White else Color.White.copy(alpha = 0.02f),
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) KittyMono.White else KittyMono.Line,
+                                    shape = cell,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            if (watched) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(KittyGreen),
+                                )
+                            }
                             Text(
-                                "D",
-                                color = if (selected) KittyMono.Ash else palette.faint,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 4.dp),
+                                "EP ${slide.number}",
+                                color = when {
+                                    selected -> KittyMono.Black
+                                    filler -> palette.faint
+                                    else -> KittyMono.Silver
+                                },
+                                style = KittyType.chip.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = if (selected) FontWeight(750) else FontWeight(650),
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                        if (rating != null) {
-                            Text(
-                                "★",
-                                color = if (selected) KittyMono.Black else KittyGreen,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
+                            if (dub) {
+                                Text(
+                                    "D",
+                                    color = if (selected) KittyMono.Ash else palette.faint,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                            if (rating != null) {
+                                Text(
+                                    "★",
+                                    color = if (selected) KittyMono.Black else KittyGreen,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
                         }
                     }
                 }

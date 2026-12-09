@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import site.anikitty.app.R
@@ -30,8 +31,11 @@ object KittyMono {
     val Carbon = Color(0xFF151515)
     val Graphite = Color(0xFF1C1C1C)
     val Line = Color(0xFF292929)
-    val Ash = Color(0xFF707070)
-    val Silver = Color(0xFFA1A1A1)
+
+    /** UI v3 soft edge: dividers inside a card, never a card border. */
+    val LineSoft = Color(0xFF1F1F1F)
+    val Ash = Color(0xFF6B6B6B)
+    val Silver = Color(0xFFA6A6A6)
     val White = Color(0xFFFFFFFF)
 
     /** Hairline on a solid black dock or control bar. */
@@ -47,6 +51,14 @@ val KittyGreen = Color(0xFF5DB98A)
 
 /** Green at low alpha for a focus ring or a score badge backing. */
 val KittyGreenSoft = Color(0x295DB98A)
+
+/** UI v3 `accent-soft`: the autoplay / live chip backing. */
+val KittyAccentSoft = Color(0x245DB98A)
+
+/** UI v3 glass surfaces — the floating dock and the chrome that sits on art. */
+val KittyGlassFill = Color(0xA8131314)
+val KittyGlassFillStrong = Color(0xB81C1C1E)
+val KittyGlassStroke = Color.White.copy(alpha = 0.09f)
 
 /**
  * Layered surfaces. Page → card → raised → pressed, split by #292929 hairlines.
@@ -171,14 +183,27 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = KittyGlassStrong,
 )
 
-/** Brand type — the same Plus Jakarta Sans family the website uses. */
+/**
+ * Brand type — Inter, the family the UI v3 renders are set in. The bundled
+ * `inter.ttf` is a variable font, so each step pins the `wght` axis instead of
+ * shipping a static cut per weight. 650 and 750 are the v3 "semibold+" steps
+ * used by card titles and section heads.
+ */
+private fun inter(weight: Int): Font = Font(
+    R.font.inter,
+    FontWeight(weight),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+)
+
 val KittySans = FontFamily(
-    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
-    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
-    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.Black),
+    inter(400),
+    inter(500),
+    inter(600),
+    inter(650),
+    inter(700),
+    inter(750),
+    inter(800),
+    inter(900),
 )
 
 private val KittyTypography = Typography(
