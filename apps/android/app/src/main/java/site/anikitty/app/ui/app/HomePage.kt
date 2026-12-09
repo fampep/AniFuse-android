@@ -1401,20 +1401,24 @@ internal fun HomeGenreRow(
     onOpen: (String) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         items(names, key = { it }, contentType = { "genre" }) { name ->
+            // UI v3 chip: 11/600 on a 1dp #292929 outline, white 2% behind it.
             Text(
                 name,
                 color = palette.text,
-                style = KittyType.cardTitle,
+                style = KittyType.chip,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.02f))
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
                     .spacePress { onOpen(name) }
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
     }
@@ -1457,14 +1461,13 @@ internal fun HomeRankRow(
                             .background(KittySurfaces.raised)
                             .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
                     )
-                    // Big tight Miro numeral; the dark shadow keeps it legible over bright art.
+                    // UI v3 numeral: 19/850, tight and quiet, no shadow.
                     Text(
                         "${index + 1}",
-                        color = palette.text,
-                        style = KittyType.display.copy(
-                            letterSpacing = (-2.0).sp,
-                            shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 10f),
-                        ),
+                        color = Color(0xFF5F5F5F),
+                        fontWeight = FontWeight(850),
+                        fontSize = 19.sp,
+                        letterSpacing = (-1.2).sp,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .clearAndSetSemantics { },

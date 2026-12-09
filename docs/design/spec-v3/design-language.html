@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Inter';src:url('fonts/Inter.ttf') format('truetype');font-weight:100 900;}
+:root{--page:#080808;--card:#101010;--raised:#151515;--pressed:#1c1c1c;--line:#292929;--faint:#6b6b6b;--silver:#a6a6a6;--accent:#5DB98A;--accent-soft:rgba(93,185,138,.14);}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#000;color:#fff;font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased;padding:44px;}
+.sheet{width:1120px;background:linear-gradient(180deg,#0d0d0e,#080808);border:1px solid #262626;border-radius:20px;padding:36px 38px 40px;}
+h1{font-size:26px;font-weight:800;letter-spacing:-.9px;}
+h1 span{color:#5DB98A;}
+.sub{font-size:12.5px;color:var(--faint);margin-top:7px;}
+.rule{height:1px;background:#1f1f1f;margin:26px 0 22px;}
+h2{font-size:11px;font-weight:750;letter-spacing:1.6px;text-transform:uppercase;color:var(--silver);margin-bottom:14px;}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:38px;}
+.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+.sw .b{border-radius:10px;overflow:hidden;border:1px solid #262626;}
+.sw .c{height:56px;}
+.sw .l{padding:7px 8px;background:#111;font-size:9.5px;color:#8d8d8d;line-height:13px;}
+.sw .l b{display:block;color:#e6e6e6;font-size:10.5px;font-weight:600;}
+.rule2{height:1px;background:#1f1f1f;margin:12px 0 12px;}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px;}
+.chip{height:26px;padding:0 11px;border-radius:999px;border:1px solid var(--line);display:flex;align-items:center;font-size:10.5px;font-weight:600;color:var(--silver);}
+.chip.on{background:#fff;color:#000;border-color:#fff;}
+.chip.acc{border-color:rgba(93,185,138,.5);color:var(--accent);}
+.types{font-size:12px;color:#cfcfcf;}
+.types div{padding:7px 0;border-bottom:1px solid #191919;display:flex;align-items:baseline;gap:12px;}
+.types span{color:#7a7a7a;font-size:10px;margin-left:auto;font-family:monospace;}
+.demo{display:flex;flex-direction:column;gap:12px;}
+.demo .row{display:flex;align-items:center;gap:12px;}
+.pill{height:34px;padding:0 14px;border-radius:999px;background:#fff;color:#000;font-size:12px;font-weight:650;display:flex;align-items:center;gap:6px;}
+.pill.g{background:rgba(12,12,12,.6);border:1px solid rgba(255,255,255,.22);color:#fff;}
+.pill.o{background:transparent;border:1px solid #292929;color:#a6a6a6;}
+.bar{width:150px;height:3px;border-radius:2px;background:#1c1c1c;overflow:hidden;}
+.bar i{display:block;height:100%;background:var(--accent);}
+.ep{height:34px;min-width:62px;padding:0 12px;border-radius:10px;border:1px solid #292929;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;font-weight:650;color:#a6a6a6;}
+.ep .w{width:6px;height:6px;border-radius:50%;background:var(--accent);}
+.ep.now{background:#fff;color:#000;border-color:#fff;}
+.nav{display:flex;align-items:center;gap:5px;padding:6px;border-radius:18px;background:rgba(19,19,20,.8);border:1px solid rgba(255,255,255,.09);width:330px;}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:8px;color:#7f7f7f;font-weight:600;}
+.nav a .i{width:28px;height:24px;border-radius:10px;display:flex;align-items:center;justify-content:center;}
+.nav a.on{color:#fff;}
+.nav a.on .i{background:#fff;color:#000;}
+.nav svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.notes{font-size:11.5px;color:#9a9a9a;line-height:19px;}
+.notes b{color:#e8e8e8;font-weight:600;}
+.notes li{margin-bottom:7px;}
+.acc{display:flex;align-items:center;gap:10px;margin-bottom:9px;}
+.acc i{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);border:1px solid rgba(93,185,138,.45);display:flex;align-items:center;justify-content:center;flex:none;}
+.acc i b{width:8px;height:8px;border-radius:50%;background:var(--accent);display:block;}
+.acc span{font-size:11.5px;color:#b9b9b9;}
+.acc span b{color:#fff;}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.kv{background:#101010;border:1px solid #1f1f1f;border-radius:10px;padding:10px 12px;}
+.kv b{display:block;font-size:11px;font-weight:650;color:#e9e9e9;}
+.kv span{font-size:10px;color:#767676;display:block;margin-top:3px;font-family:monospace;}
+</style></head>
+<body><div class="sheet">
+<h1>AniFuse <span>UI v3</span> — design language</h1>
+<div class="sub">Monochrome glass chrome · one accent reserved for progress and status · colour lives only in the artwork</div>
+<div class="rule"></div>
+<div class="cols">
+  <div>
+    <h2>Palette</h2>
+    <div class="sw">
+      <div class="b"><div class="c" style="background:#080808"></div><div class="l"><b>Page</b>#080808</div></div>
+      <div class="b"><div class="c" style="background:#101010"></div><div class="l"><b>Card</b>#101010</div></div>
+      <div class="b"><div class="c" style="background:#151515"></div><div class="l"><b>Raised</b>#151515</div></div>
+      <div class="b"><div class="c" style="background:#292929"></div><div class="l"><b>Border</b>#292929</div></div>
+      <div class="b"><div class="c" style="background:#a6a6a6"></div><div class="l"><b>Silver</b>#a6a6a6</div></div>
+      <div class="b"><div class="c" style="background:#6b6b6b"></div><div class="l"><b>Faint</b>#6b6b6b</div></div>
+      <div class="b"><div class="c" style="background:#ffffff"></div><div class="l"><b>Selected</b>#ffffff</div></div>
+      <div class="b"><div class="c" style="background:#5DB98A"></div><div class="l"><b>Accent</b>#5DB98A</div></div>
+    </div>
+    <div class="rule2"></div>
+    <h2>Accent discipline — status &amp; progress only</h2>
+    <div class="acc"><i><b></b></i><span><b>Watch progress</b> — bars, arcs, scrubber fill</span></div>
+    <div class="acc"><i><b></b></i><span><b>Fresh state</b> — NEW badges, live pulse dots</span></div>
+    <div class="acc"><i><b></b></i><span><b>Goal rings</b> — weekly target only</span></div>
+    <div class="acc"><i><b></b></i><span>Never used for buttons, chrome, icons or text</span></div>
+    <div class="rule2"></div>
+    <h2>Radii &amp; spacing</h2>
+    <div class="grid3">
+      <div class="kv"><b>4 / 8 / 12</b><span>micro gap</span></div>
+      <div class="kv"><b>16 / 18</b><span>screen gutter</span></div>
+      <div class="kv"><b>22 / 999</b><span>dock / pill</span></div>
+    </div>
+  </div>
+  <div>
+    <h2>Type scale</h2>
+    <div class="types">
+      <div style="font-size:24px;font-weight:800;letter-spacing:-.9px">Discover<span>24 / 800 / -0.9</span></div>
+      <div style="font-size:19px;font-weight:800;letter-spacing:-.5px">Frieren: Beyond Journey's End<span>19 / 800 / -0.5</span></div>
+      <div style="font-size:16px;font-weight:750;letter-spacing:-.35px">Continue watching<span>16 / 750 / -0.35</span></div>
+      <div style="font-size:12.5px;font-weight:650">Kaiju No. 8<span>12.5 / 650 body</span></div>
+      <div style="font-size:11px;font-weight:600;color:#a6a6a6">EP 4 · 12m left<span>11 / 600 meta</span></div>
+      <div style="font-size:9.5px;font-weight:700;letter-spacing:1.3px;color:#cfcfcf">SPOTLIGHT<span>9.5 / 700 kicker</span></div>
+    </div>
+    <div class="rule2"></div>
+    <h2>Controls</h2>
+    <div class="demo">
+      <div class="row">
+        <span class="pill">Watch EP 8</span><span class="pill g">Add to list</span><span class="pill o">Browse seasonal</span>
+      </div>
+      <div class="row"><span class="chip on">Action</span><span class="chip">Comedy</span><span class="chip">Fantasy</span><span class="chip acc">Accent</span></div>
+      <div class="row"><span class="ep"><span class="w"></span>EP 1</span><span class="ep now">EP 5</span><span class="ep">EP 6</span><span class="bar" style="width:120px"><i style="width:62%"></i></span></div>
+      <div class="row">
+        <div class="nav">
+          <a class="on"><span class="i"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/></svg></span>Home</a>
+          <a><span class="i"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8 13.4 13.4 8.8 15.2 10.6 10.6z"/></svg></span>Discover</a>
+          <a><span class="i"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span>Search</a>
+          <a><span class="i"><svg viewBox="0 0 24 24"><path d="M20.5 12c0 4.1-3.8 7.4-8.5 7.4-1 0-2-.15-2.9-.43L4 20.5l1.5-4.2C4.2 15 3.5 13.6 3.5 12 3.5 7.9 7.3 4.6 12 4.6s8.5 3.3 8.5 7.4z"/></svg></span>Chat</a>
+          <a><span class="i"><svg viewBox="0 0 24 24"><path d="M5 4.5h5.5A2.5 2.5 0 0 1 13 7v13a2 2 0 0 0-2-2H5zM19 4.5h-5.5A2.5 2.5 0 0 0 11 7v13a2 2 0 0 1 2-2h6z"/></svg></span>Library</a>
+          <a><span class="i"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.4-4 4-6 7.5-6s6.1 2 7.5 6"/></svg></span>Profile</a>
+        </div>
+      </div>
+    </div>
+    <div class="rule2"></div>
+    <h2>Principles</h2>
+    <ul class="notes">
+      <li><b>One accent.</b> Chrome stays black and white; green only reports progress and state.</li>
+      <li><b>Art carries the colour.</b> Posters and stills are the only saturated surfaces on the device.</li>
+      <li><b>Floating dock.</b> Six roots — Home, Discover, Search, Chat, Library, Profile — glass, blurred, always on top.</li>
+      <li><b>One action per card.</b> Primary pill is solid white; everything else is an outlined ghost.</li>
+      <li><b>Push, don't replace.</b> Title and player screens open above the dock; the dock never disappears except in fullscreen playback.</li>
+    </ul>
+  </div>
+</div>
+</div></body></html>

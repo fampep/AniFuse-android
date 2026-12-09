@@ -20,9 +20,9 @@ Push AniFuse to GitHub. Forgejo is a cold archive, updated after releases.
 
 Black-and-white base with small, restrained green accents. Artwork carries the colour. One muted green token, `KittyGreen` `#5DB98A`, used sparingly and only for: progress fills, score badges, `Next episode` labels, and focus/active indicators. No purple, blue, pink, orange or other hues, and no colourful gradients. No light theme.
 
-- Glass only on some chrome. Docks, control bars, range chips, and pills are flat: a solid white pill, or solid black with a white hairline. No frosted Video.js pill. No mirror sheen.
-- One dock on every screen: flat #080808 bar, 0.5dp white hairline, active tab = solid white pill with black icon and label. The playing episode is a white pill with black type, the same chip as `EP n`; the green dot marks watched episodes only.
-- The approved previews in `docs/design/spec-v2/` (home, library, watch, player-fullscreen, sign-in, profile, settings, extensions, rooms, comments) are the target spec. `player-fullscreen.jpg` is locked: fullscreen matches it exactly and the inline player uses the same seek line, icons, quality pill and flat bar. Only show data the app really has.
+- Glass is the dock and the chrome that floats over artwork: rgba(19,19,20,.66) with a real backdrop blur and a 9% white hairline. Pills and chips stay flat — solid white when selected, otherwise a 1dp #292929 outline. No mirror sheen.
+- One dock on every screen: a floating 22dp glass capsule with six roots, the selected root marked by a small white chip behind its icon. It stays on top and never hides on scroll. The playing episode is a white pill with black type, the same chip as `EP n`; the green dot marks watched episodes only.
+- The target spec is the UI v3 render set in `docs/design/spec-v3/` (design language, home, discover, watch, library, profile, player). The player render is locked: fullscreen matches it exactly and the inline player uses the same seek line, icons, quality pill and glass bar. Only show data the app really has.
 - Presses spring. Reduced motion stays still.
 - Borrow layout, spacing, type, cards, navigation and motion from ReAnimate, AniList and Miro:
   - Colour from these sites never comes along except the one muted green above.
@@ -30,10 +30,10 @@ Black-and-white base with small, restrained green accents. Artwork carries the c
   - AniList: dense poster cards with score %, `Ep n airing in …`, studio, `Format • n eps`, genre chips; section heads with a `View all` link; ranked lists.
   - Miro: big tight display type, generous 20–24dp rounded cards, chunky pill buttons, one primary action per view, stat callouts.
 - Phone playback stays on the portrait watch page. Fullscreen is a button. It must not open theater by itself.
-- Theater controls are the same flat black dock, not a frosted overlay.
-- Palette (nothing else): `#080808` `#101010` `#151515` `#1C1C1C` `#292929` `#707070` `#A1A1A1` `#FFFFFF`, plus the one green accent `#5DB98A`.
-- Surfaces layer page `#080808` → card `#101010` → raised `#151515` → pressed/selected `#1C1C1C`, separated by `#292929` hairlines.
-- Spacing is a 4/8dp scale (4, 8, 12, 16, 24, 32). Type steps come from `KittyType`; no raw font sizes in new code.
+- Theater controls use the same glass language as the dock: a blurred sheet, an accent seek line and a glass play disc.
+- Palette (nothing else): `#080808` `#101010` `#151515` `#1C1C1C` `#292929` `#1F1F1F` `#6B6B6B` `#A6A6A6` `#FFFFFF`, plus the one green accent `#5DB98A` and its 14% soft form.
+- Surfaces layer page `#080808` → card `#101010` → raised `#151515` → pressed/selected `#1C1C1C`. Cards sit on `#292929` edges and use `#1F1F1F` for dividers inside them. Cards are 12dp, poster art 8dp, the hero 14dp, the dock 22dp.
+- Spacing is a 4/8dp scale (4, 8, 12, 16, 24, 32). Type steps come from `KittyType` (the v3 scale) and the brand family is Inter; no raw font sizes in new code.
 - Every list and grid has a skeleton loading state, an empty state and an error state with a retry.
 - Presses, toggles, tabs and chips spring (`KittySpring`). Reduced motion stays still.
 
