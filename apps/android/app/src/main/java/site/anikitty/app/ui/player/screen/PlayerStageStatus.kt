@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -346,64 +348,52 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
         LaunchedEffect(television, showEndAutoplay) {
             if (television && showEndAutoplay) awaitTvFocus(playNowFocus)
         }
-        if (showEndAutoplay && !television) {
-            val signedIn = accountStore?.signedIn == true
-            EpisodeEndScreen(
-                title = title,
-                anilistId = anilistId,
-                finishedEpisode = episode,
-                nextEpisode = if (onNextEpisode != null) episode + 1 else 0,
-                nextSlide = if (onNextEpisode != null) {
-                    episodeSlides.firstOrNull { it.number == episode + 1 }
-                } else {
-                    null
-                },
-                art = fallbackArt,
+        if (television) {
+            // TV has no bottom bar to sit above, so it keeps the centred prompt.
+            NextEpisodePrompt(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(28.dp),
+                nextEpisode = episode + 1,
+                ended = showEndAutoplay,
                 secondsLeft = autoplaySecLeft,
-                totalSeconds = AUTOPLAY_COUNTDOWN_SEC,
+                player = activePlayer,
+                durationMs = durationMs,
                 busy = nextTriggered,
-                xpLine = if (signedIn) {
-                    "+${site.anikitty.app.data.account.LevelRules.XP_EPISODE} XP for finishing EP $episode"
-                } else {
-                    null
-                },
+                nextTitle = episodeSlides.firstOrNull { it.number == episode + 1 }?.title,
+                nextArt = episodeSlides.firstOrNull { it.number == episode + 1 }?.imageUrl ?: fallbackArt,
                 onPlayNow = { goNextEpisode() },
-                onStay = { autoplayCancelled = true },
-                onClose = onClose,
-                accountStore = accountStore,
-                accountApi = accountApi,
+                playNowFocus = playNowFocus,
+                onDismiss = {
+                    if (showEndAutoplay) {
+                        autoplayCancelled = true
+                    } else {
+                        nearEndDismissed = true
+                    }
+                },
             )
         } else {
-        NextEpisodePrompt(
-            modifier = Modifier
-                .align(if (showEndAutoplay) Alignment.Center else Alignment.BottomStart)
-                .then(
+            // Phone: one pill over the seek bar, bottom right. No end banner and
+            // no offer card covering the picture — the next episode is offered
+            // where the controls already are.
+            NextEpisodePill(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(
+                        WindowInsets.navigationBars.union(WindowInsets.displayCutout),
+                    )
+                    .padding(end = 14.dp, bottom = 118.dp),
+                secondsLeft = if (showEndAutoplay) autoplaySecLeft else null,
+                busy = nextTriggered,
+                onPlayNow = { goNextEpisode() },
+                onDismiss = {
                     if (showEndAutoplay) {
-                        Modifier.padding(28.dp)
+                        autoplayCancelled = true
                     } else {
-                        Modifier
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(start = 18.dp, bottom = 128.dp, end = 160.dp)
-                    },
-                ),
-            nextEpisode = episode + 1,
-            ended = showEndAutoplay,
-            secondsLeft = autoplaySecLeft,
-            player = activePlayer,
-            durationMs = durationMs,
-            busy = nextTriggered,
-            nextTitle = episodeSlides.firstOrNull { it.number == episode + 1 }?.title,
-            nextArt = episodeSlides.firstOrNull { it.number == episode + 1 }?.imageUrl ?: fallbackArt,
-            onPlayNow = { goNextEpisode() },
-            playNowFocus = if (television && showEndAutoplay) playNowFocus else null,
-            onDismiss = {
-                if (showEndAutoplay) {
-                    autoplayCancelled = true
-                } else {
-                    nearEndDismissed = true
-                }
-            },
-        )
+                        nearEndDismissed = true
+                    }
+                },
+            )
         }
     }
 

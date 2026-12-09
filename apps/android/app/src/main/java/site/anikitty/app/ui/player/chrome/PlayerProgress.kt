@@ -58,6 +58,7 @@ import kotlinx.coroutines.isActive
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import site.anikitty.app.data.skip.SkipTimes
+import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.PlayerChrome
 
 internal class Playhead {
@@ -299,6 +300,79 @@ internal fun LiveTimeline(
                 modifier = Modifier.fillMaxWidth(),
                 spread = true,
             )
+        }
+    }
+}
+
+/**
+ * The phone next-episode control: one solid white pill sitting over the seek
+ * bar at the bottom right, the way streaming sites do it. It replaces the
+ * full-screen end banner and the left-hand offer card — the next episode is
+ * offered where the controls already are, and nothing covers the picture.
+ *
+ * [secondsLeft] is set while autoplay counts down, so the pill doubles as the
+ * countdown. The small × beside it keeps autoplay cancellable.
+ */
+@Composable
+internal fun NextEpisodePill(
+    modifier: Modifier = Modifier,
+    secondsLeft: Int? = null,
+    busy: Boolean = false,
+    onPlayNow: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xD10E0E0F))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+                .clickable(role = Role.Button, onClick = onDismiss)
+                .clearAndSetSemantics { contentDescription = "Dismiss next episode" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "×",
+                color = Color(0xFFE8E8E8),
+                fontSize = 16.sp,
+                fontWeight = FontWeight(600),
+                fontFamily = KittySans,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .height(48.dp)
+                .clickable(enabled = !busy, role = Role.Button, onClick = onPlayNow)
+                .clearAndSetSemantics { contentDescription = "Play next episode" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    when {
+                        busy -> "Loading…"
+                        secondsLeft != null -> "Next Episode · ${secondsLeft}s"
+                        else -> "Next Episode"
+                    },
+                    color = Color.Black,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight(650),
+                    fontFamily = KittySans,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
