@@ -196,8 +196,15 @@ class ToonkotsuSource(
 
         /** `data-card="id"` … title … cover. */
         private val CARD = Regex(
-            """data-card="([^"]+)"[\s\S]{0,2000}?title="([^"]*)"[\s\S]{0,1200}?src="(https://img\.toonkotsu\.com/api/cover/[^"]+)"""",
+            """data-card="([^"]+)"[\s\S]{0,1500}?src="(https://img\.toonkotsu\.com/api/cover/[^"]+)"[\s\S]{0,2500}?<span class="name-en">([^<]*)</span>""",
         )
+
+        /**
+         * A list page carries links and title spans instead of cards. The
+         * `title=` attributes on a card hold read counts and ratings, never
+         * the name, so the name always comes from `span.name-en`.
+         */
+        private val LINK = Regex("""href="/manga/([^"/]+)"[\s\S]{0,800}?<span class="name-en">([^<]*)</span>""")
 
         /** `/read/{manga}~x~{key}~ch{num}` */
         private val CHAPTER = Regex("""href="/read/([^"]+?~ch(\d+(?:\.\d+)?))""")
