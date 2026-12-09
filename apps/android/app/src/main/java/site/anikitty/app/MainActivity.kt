@@ -25,6 +25,7 @@ import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.data.account.ACCOUNT_PAIR_HOST
 import site.anikitty.app.data.account.parseAccountPairCode
 import site.anikitty.app.data.pair.PairOffer
+import site.anikitty.app.data.pair.parseIntroDbKeyUri
 import site.anikitty.app.data.pair.parsePairUri
 import site.anikitty.app.R
 import site.anikitty.app.ui.tv.selectsTelevision
@@ -41,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var requestDemo by mutableStateOf(false)
     private var requestBrowse by mutableStateOf(false)
     private var pendingPair by mutableStateOf<PairOffer?>(null)
+    private var pendingIntroDb by mutableStateOf<PairOffer?>(null)
     private var pendingAccountPair by mutableStateOf<String?>(null)
     private var pendingTitleId by mutableStateOf<Int?>(null)
     private var pendingEpisode by mutableStateOf<Int?>(null)
@@ -64,6 +66,7 @@ class MainActivity : AppCompatActivity() {
         requestDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true
         requestBrowse = intent?.getBooleanExtra(EXTRA_BROWSE, false) == true
         consumePairIntent(intent)
+        consumeIntroDbIntent(intent)
         consumeAccountPairIntent(intent)
         consumeOAuthIntent(intent)
         consumeMalIntent(intent)
@@ -98,6 +101,8 @@ class MainActivity : AppCompatActivity() {
                     requestBrowse = requestBrowse,
                     pendingPair = pendingPair,
                     onConsumedPair = { pendingPair = null },
+                    pendingIntroDbOffer = pendingIntroDb,
+                    onConsumedIntroDbOffer = { pendingIntroDb = null },
                     pendingAccountPairCode = pendingAccountPair,
                     onConsumedAccountPair = { pendingAccountPair = null },
                     pendingTitleId = pendingTitleId,
@@ -135,10 +140,24 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra(EXTRA_DEMO, false)) requestDemo = true
         if (intent.getBooleanExtra(EXTRA_BROWSE, false)) requestBrowse = true
         consumePairIntent(intent)
+        consumeIntroDbIntent(intent)
         consumeAccountPairIntent(intent)
         consumeOAuthIntent(intent)
         consumeMalIntent(intent)
         consumeTitleIntent(intent)
+    }
+
+    private fun consumeIntroDbIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "anikitty" || data.host != "introdb") return
+        val television = selectsTelevision(
+            resourceFlag = resources.getBoolean(R.bool.is_television),
+            uiMode = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK,
+        )
+        if (!television) {
+            pendingIntroDb = parseIntroDbKeyUri(data.toString())
+        }
+        intent.data = null
     }
 
     private fun consumeMalIntent(intent: Intent?) {

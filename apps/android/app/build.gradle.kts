@@ -74,6 +74,10 @@ android {
         val fanartApiKey = configValue("fanartApiKey", "FANART_API_KEY")
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         buildConfigField("String", "FANART_API_KEY", "\"$fanartApiKey\"")
+        // Optional TheIntroDB app key for GET lookups. Personal submit keys live in
+        // prefs + sealed vault settings.keys.introdb — never share one submit key.
+        val theIntroDbApiKey = configValue("theIntroDbApiKey", "THEINTRODB_API_KEY")
+        buildConfigField("String", "THEINTRODB_API_KEY", "\"$theIntroDbApiKey\"")
         // Public MyAnimeList client id (PKCE, no secret) from the MAL_CLIENT_ID CI secret
         // or local.properties. Blank hides the MyAnimeList account row.
         val malClientId = configValue("malClientId", "MAL_CLIENT_ID")

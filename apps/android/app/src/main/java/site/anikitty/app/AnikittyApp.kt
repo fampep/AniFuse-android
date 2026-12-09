@@ -149,6 +149,7 @@ class AnikittyApp : Application(), ImageLoaderFactory {
             aniListAuth,
             AccountOfflineQueue(this),
             historyResetStore,
+            this,
         )
         site.anikitty.app.data.account.AccountLevels.install(this, accountApi, accountStore)
         anifuseStore = AnifuseApiStore(this)

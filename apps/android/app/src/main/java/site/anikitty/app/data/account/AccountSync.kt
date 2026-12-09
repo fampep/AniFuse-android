@@ -3,6 +3,7 @@
 
 package site.anikitty.app.data.account
 
+import android.content.Context
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
 import kotlinx.coroutines.CoroutineScope
@@ -26,12 +27,13 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.mal.MalAccount
 import site.anikitty.app.data.mal.MalLinkRecord
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.skip.IntroDbKeys
 
 /**
  * Sealed vault sync — pull-first on login, debounced push on every playhead write,
  * AniList link seal, offline comment flush. The vault also carries the
- * MyAnimeList link (so it follows the account to every device) and the time the
- * watch history was last reset.
+ * MyAnimeList link (so it follows the account to every device), portable API
+ * keys under `settings.keys`, and the time the watch history was last reset.
  */
 class AccountSync(
     private val api: AccountApi,
@@ -40,6 +42,7 @@ class AccountSync(
     private val aniListAuth: AniListAuthStore,
     private val offlineQueue: AccountOfflineQueue,
     private val resetStore: HistoryResetStore,
+    private val appContext: Context,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -278,15 +281,22 @@ class AccountSync(
 
     /**
      * Store a portable settings export in the sealed vault so a new phone can
-     * be configured in one tap. Only the `settings` block is replaced; watch
-     * history keeps its own merge rules.
+     * be configured in one tap. Preserves `settings.keys` when the export
+     * omitted them. Watch history keeps its own merge rules.
      */
     suspend fun saveSetup(settings: JSONObject): String = mutex.withLock {
         val token = account.sessionToken ?: return "Sign in to keep your setup"
         runCatchingCancellable {
-            settingsVault = JSONObject(settings.toString())
+            ensureSettingsLoaded(token)
+            val priorKeys = settingsVault?.optJSONObject(IntroDbKeys.VAULT_KEYS)
+            val next = JSONObject(settings.toString())
+            if (!next.has(IntroDbKeys.VAULT_KEYS) && priorKeys != null) {
+                next.put(IntroDbKeys.VAULT_KEYS, JSONObject(priorKeys.toString()))
+            }
+            settingsVault = seedLocalIntroDbKey(next)
             settingsLoaded = true
             pushLocalLocked(token)
+            applyVaultKeysToDevice(settingsVault)
             stamp("Setup saved")
         }.getOrElse { it.message ?: "Couldn't save setup" }
     }
@@ -297,12 +307,46 @@ class AccountSync(
         runCatchingCancellable {
             val remote = api.getVault(token)
             absorbRemote(remote)
+            applyVaultKeysToDevice(settingsVault)
             settingsVault
         }.getOrNull()
     }
 
+    /**
+     * Persist a personal TheIntroDB key locally and in the sealed vault so
+     * every signed-in device (including TV) picks it up on the next pull.
+     */
+    suspend fun saveIntroDbKey(raw: String): String = mutex.withLock {
+        val clean = IntroDbKeys.sanitize(raw)
+        IntroDbKeys.save(appContext, clean)
+        val token = account.sessionToken
+            ?: return if (clean.isEmpty()) "Key cleared on this device" else "Key saved on this device · sign in to sync"
+        runCatchingCancellable {
+            ensureSettingsLoaded(token)
+            settingsVault = IntroDbKeys.withVaultIntroDbKey(settingsVault, clean)
+            settingsLoaded = true
+            pushLocalLocked(token)
+            stamp(if (clean.isEmpty()) "TheIntroDB key cleared" else "TheIntroDB key synced")
+        }.getOrElse { it.message ?: "Couldn't sync TheIntroDB key" }
+    }
+
+    private var introDbKeyJob: Job? = null
+
+    /** Debounced vault write after Settings paste / Send-to-TV. */
+    fun scheduleIntroDbKeySync(raw: String, debounceMs: Long = 900L) {
+        if (account.sessionToken.isNullOrBlank()) return
+        introDbKeyJob?.cancel()
+        introDbKeyJob = scope.launch {
+            delay(debounceMs)
+            runCatchingCancellable { saveIntroDbKey(raw) }
+                .onFailure { AppLog.warn(LogCategory.ACCOUNT, "TheIntroDB key sync failed", it) }
+        }
+    }
+
     private suspend fun pushLocalLocked(token: String) {
         ensureSettingsLoaded(token)
+        settingsVault = seedLocalIntroDbKey(settingsVault ?: JSONObject())
+        settingsLoaded = true
         val floor = effectiveFloorMs()
         val local = historyDao.getAll().filter { rowSurvivesReset(it.updatedAtEpochMs, floor) }
         val vault = JSONObject().put(
@@ -331,8 +375,21 @@ class AccountSync(
     private fun absorbRemote(remote: JSONObject?) {
         settingsVault = remote?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
         settingsLoaded = true
+        applyVaultKeysToDevice(settingsVault)
         remoteMal = MalLinkRecord.fromJson(remote?.optJSONObject("mal"))
         knownRemoteResetMs = maxOf(knownRemoteResetMs, remote?.optLong("history_reset_at_ms", 0L) ?: 0L)
+    }
+
+    private fun applyVaultKeysToDevice(settings: JSONObject?) {
+        val remote = IntroDbKeys.keyFromVaultSettings(settings)
+        if (remote.isNotEmpty()) IntroDbKeys.save(appContext, remote)
+    }
+
+    private fun seedLocalIntroDbKey(settings: JSONObject): JSONObject {
+        val local = IntroDbKeys.userKey(appContext)
+        if (local.isEmpty()) return settings
+        if (IntroDbKeys.keyFromVaultSettings(settings).isNotEmpty()) return settings
+        return IntroDbKeys.withVaultIntroDbKey(settings, local)
     }
 
     /** A newer reset from another phone: clear what this phone synced before it. */
@@ -358,6 +415,12 @@ class AccountSync(
     private suspend fun mergeRemote(token: String): Int {
         val remote = api.getVault(token) ?: return 0
         absorbRemote(remote)
+        val localKey = IntroDbKeys.userKey(appContext)
+        val remoteKey = IntroDbKeys.keyFromVaultSettings(settingsVault)
+        if (localKey.isNotEmpty() && remoteKey.isEmpty()) {
+            settingsVault = IntroDbKeys.withVaultIntroDbKey(settingsVault, localKey)
+            pushLocalLocked(token)
+        }
         val userId = account.userId
         val decision = decideHistoryReset(
             localFloorMs = resetStore.floorMs(userId),

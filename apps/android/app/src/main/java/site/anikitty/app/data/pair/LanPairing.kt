@@ -283,6 +283,17 @@ fun postPair(offer: PairOffer, handoff: PairHandoff): PairReply =
 fun postUnpair(host: String, port: Int, secret: String): PairReply =
     postJson(host, port, "/unpair", unpairJson(secret))
 
+/** Phone → TV personal TheIntroDB key. Never logs the Bearer. */
+fun postIntroDbKey(host: String, port: Int, handoff: IntroDbKeyHandoff): IntroDbKeyReply {
+    if (!isPrivateLanHost(host) || port !in 1..65535) {
+        return IntroDbKeyReply(false, "The TV address is not on this network")
+    }
+    val raw = postRaw(host, port, "/introdb-key", introDbKeyHandoffJson(handoff))
+        ?: return IntroDbKeyReply(false, "Could not reach the TV. Use the same Wi-Fi.")
+    return parseIntroDbKeyReply(raw)
+        ?: IntroDbKeyReply(false, "The TV sent an unexpected reply")
+}
+
 fun postRemoteNow(host: String, port: Int): RemoteReply =
     postRemote(host, port, "/now", "{}")
 

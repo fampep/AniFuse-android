@@ -329,7 +329,167 @@ internal fun LookSettings(
                 )
             }
         }
+        SpaceCard {
+            val accountSync = remember(context) {
+                (context.applicationContext as? site.anikitty.app.AnikittyApp)?.accountSync
+            }
+            var introDbKey by remember {
+                mutableStateOf(site.anikitty.app.data.skip.IntroDbKeys.userKey(context))
+            }
+            Text("TheIntroDB", color = palette.text, style = KittyType.cardTitle)
+            Text(
+                "Personal key for skip contributions. Syncs with your AniFuse account and can be sent to the TV over Wi-Fi.",
+                color = palette.muted,
+                style = KittyType.caption,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+            OutlinedTextField(
+                value = introDbKey,
+                onValueChange = {
+                    introDbKey = it
+                    site.anikitty.app.data.skip.IntroDbKeys.save(context, it)
+                    accountSync?.scheduleIntroDbKeySync(it)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("TheIntroDB API key") },
+                supportingText = {
+                    Text(
+                        if (introDbKey.isBlank()) {
+                            "Create a key at theintrodb.org"
+                        } else {
+                            "Saved ${site.anikitty.app.data.skip.IntroDbKeys.mask(introDbKey)} · syncs with your account"
+                        },
+                        color = palette.muted,
+                        style = KittyType.caption,
+                    )
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.text,
+                    unfocusedTextColor = palette.text,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.hairline,
+                    focusedLabelColor = palette.muted,
+                    unfocusedLabelColor = palette.muted,
+                ),
+            )
+            IntroDbSendToTvRow(introDbKey = introDbKey)
+        }
     }
+}
+
+/** Phone → TV TheIntroDB key over Wi-Fi (paired peer or receive code). */
+@Composable
+private fun IntroDbSendToTvRow(introDbKey: String) {
+    val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { site.anikitty.app.data.pair.PairedDeviceStore(context) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+        Text(
+            "Send to TV — paste the key here, never on the remote.",
+            color = palette.muted,
+            style = KittyType.caption,
+        )
+        OutlinedTextField(
+            value = code,
+            onValueChange = { code = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(6) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("TV receive code (if not paired)") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = palette.text,
+                unfocusedTextColor = palette.text,
+                focusedBorderColor = palette.accent,
+                unfocusedBorderColor = palette.hairline,
+                focusedLabelColor = palette.muted,
+                unfocusedLabelColor = palette.muted,
+            ),
+        )
+        OutlinedButton(
+            onClick = {
+                if (busy) return@OutlinedButton
+                val key = site.anikitty.app.data.skip.IntroDbKeys.sanitize(introDbKey)
+                if (key.isEmpty()) {
+                    note = "Paste your TheIntroDB key above first."
+                    return@OutlinedButton
+                }
+                busy = true
+                note = "Sending to TV…"
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        sendIntroDbKeyToTv(context, store, key, code)
+                    }
+                    busy = false
+                    note = result
+                }
+            },
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            enabled = !busy,
+            shape = RoundedCornerShape(KittyRadius.pill),
+            border = BorderStroke(1.dp, palette.hairline),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+        ) {
+            Text(if (busy) "Sending…" else "Send key to TV", style = KittyType.button)
+        }
+        note?.let { Text(it, color = palette.text, style = KittyType.caption) }
+    }
+}
+
+private fun sendIntroDbKeyToTv(
+    context: android.content.Context,
+    store: site.anikitty.app.data.pair.PairedDeviceStore,
+    key: String,
+    receiveCode: String,
+): String {
+    val deviceName = site.anikitty.app.data.pair.thisDeviceName(context)
+    val peers = store.peers()
+    if (peers.isNotEmpty()) {
+        for (peer in peers) {
+            val reply = site.anikitty.app.data.pair.postIntroDbKey(
+                peer.host,
+                peer.port,
+                site.anikitty.app.data.pair.IntroDbKeyHandoff(
+                    key = key,
+                    deviceName = deviceName,
+                    secret = peer.secret,
+                ),
+            )
+            if (reply.ok) {
+                return "Sent to ${peer.name}" + (reply.masked?.let { " · $it" } ?: "")
+            }
+        }
+    }
+    val code = receiveCode.trim().uppercase()
+    if (!site.anikitty.app.data.pair.isPairCode(code)) {
+        return if (peers.isEmpty()) {
+            "On the TV: Contribute → Receive, or Account → Receive from phone, then type that code here."
+        } else {
+            "TV unreachable. Open Receive from phone on the TV and enter the code."
+        }
+    }
+    val tvs = site.anikitty.app.data.pair.discoverTvs(context)
+    if (tvs.isEmpty()) return "No TV found on this Wi-Fi."
+    var lastError = "Could not send"
+    for (tv in tvs) {
+        val reply = site.anikitty.app.data.pair.postIntroDbKey(
+            tv.host,
+            tv.port,
+            site.anikitty.app.data.pair.IntroDbKeyHandoff(
+                key = key,
+                deviceName = deviceName,
+                code = code,
+            ),
+        )
+        if (reply.ok) {
+            return "Sent to ${tv.name}" + (reply.masked?.let { " · $it" } ?: "")
+        }
+        lastError = reply.error ?: lastError
+    }
+    return lastError
 }
 
 // Mirrors the clamp in LookState.setWeekGoal so the steppers dim at the ends.

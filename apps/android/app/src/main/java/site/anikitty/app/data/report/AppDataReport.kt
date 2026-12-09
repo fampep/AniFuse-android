@@ -15,6 +15,7 @@ import site.anikitty.app.data.extensions.ExtensionManifestParser
 import site.anikitty.app.data.extensions.ExtensionSnapshot
 import site.anikitty.app.data.local.AppDatabase
 import site.anikitty.app.data.servers.ServerCatalog
+import site.anikitty.app.data.skip.IntroDbKeys
 import site.anikitty.app.ui.app.HomeLayoutStore
 import site.anikitty.app.ui.theme.LookState
 import java.text.SimpleDateFormat
@@ -259,6 +260,13 @@ fun exportSettingsJson(
                 .put("weekGoalMinutes", lookPrefs.getInt("week_goal_minutes", 120))
                 .put("abandonedReminders", lookPrefs.getBoolean("abandoned_reminders", false)),
         )
+    val introDb = IntroDbKeys.userKey(context)
+    if (introDb.isNotEmpty()) {
+        root.put(
+            IntroDbKeys.VAULT_KEYS,
+            JSONObject().put(IntroDbKeys.VAULT_INTRODB, introDb),
+        )
+    }
     return root.toString(2)
 }
 
@@ -334,11 +342,20 @@ fun importSettingsJson(
     val selected = root.optString("selectedSource").takeIf { it.isNotBlank() }
     if (selected != null) catalog.select(selected)
 
+    val introDb = IntroDbKeys.keyFromVaultSettings(root)
+    var restoredIntroDb = false
+    if (introDb.isNotEmpty()) {
+        IntroDbKeys.save(context, introDb)
+        restoredIntroDb = true
+    }
+
     return buildString {
         append("Restored")
         if (manifests.isNotEmpty()) append(" ${manifests.size} extension${if (manifests.size == 1) "" else "s"},")
         if (disabledIds.isNotEmpty()) append(" ${disabledIds.size} disabled source${if (disabledIds.size == 1) "" else "s"},")
-        append(" player defaults, appearance and home layout.")
+        append(" player defaults, appearance and home layout")
+        if (restoredIntroDb) append(", TheIntroDB key")
+        append(".")
     }
 }
 

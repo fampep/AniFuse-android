@@ -72,6 +72,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="anikitty" android:host="pair" />
             </intent-filter>
+            <!-- TV Receive-from-phone QR for a personal TheIntroDB key (host/port/code only). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anikitty" android:host="introdb" />
+            </intent-filter>
             <!-- TV sign-in by QR: the TV shows https://account.anikitty.moe/pair?c=CODE;
                  the pair page's "Open in AniFuse" link uses anikitty://tvpair?c=CODE. -->
             <intent-filter>

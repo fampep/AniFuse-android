@@ -127,6 +127,8 @@ fun AppRoot(
     requestBrowse: Boolean = false,
     pendingPair: PairOffer? = null,
     onConsumedPair: () -> Unit = {},
+    pendingIntroDbOffer: PairOffer? = null,
+    onConsumedIntroDbOffer: () -> Unit = {},
     pendingAccountPairCode: String? = null,
     onConsumedAccountPair: () -> Unit = {},
     pendingTitleId: Int? = null,
@@ -170,6 +172,10 @@ fun AppRoot(
     var pairRequest by remember { mutableStateOf(pendingPair) }
     LaunchedEffect(pendingPair) {
         if (pendingPair != null) pairRequest = pendingPair
+    }
+    var introDbOffer by remember { mutableStateOf(pendingIntroDbOffer) }
+    LaunchedEffect(pendingIntroDbOffer) {
+        if (pendingIntroDbOffer != null) introDbOffer = pendingIntroDbOffer
     }
     var accountPairCode by remember { mutableStateOf(pendingAccountPairCode) }
     LaunchedEffect(pendingAccountPairCode) {
@@ -314,6 +320,20 @@ fun AppRoot(
                 },
             )
         }
+        val introDbRequest = introDbOffer
+        if (introDbRequest != null && !television) {
+            IntroDbKeySendSheet(
+                offer = introDbRequest,
+                onDismiss = {
+                    introDbOffer = null
+                    onConsumedIntroDbOffer()
+                },
+                onSent = {
+                    introDbOffer = null
+                    onConsumedIntroDbOffer()
+                },
+            )
+        }
         if (!television && PhoneRemoteGate.open) {
             PhoneTvRemote(onDismiss = { PhoneRemoteGate.open = false })
         }
@@ -352,6 +372,99 @@ private fun PairNotice(
             ) { ButtonLeadingIcon(Icons.Outlined.Check); Text(confirm) }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onDismiss) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Not now") }
+        }
+    }
+}
+
+/**
+ * Phone scanned the TV TheIntroDB receive QR. Paste (or reuse the vault key)
+ * and POST /introdb-key — the secret never rides in the deep link.
+ */
+@Composable
+private fun IntroDbKeySendSheet(
+    offer: PairOffer,
+    onDismiss: () -> Unit,
+    onSent: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var key by remember {
+        mutableStateOf(site.anikitty.app.data.skip.IntroDbKeys.userKey(context))
+    }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(28.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(KittySurface)
+                .padding(24.dp),
+        ) {
+            Text(
+                "Send TheIntroDB key to TV",
+                color = KittyText,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                error
+                    ?: "Code ${offer.code}. Paste your personal key here — the TV never types it.",
+                color = KittyMuted,
+            )
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = key,
+                onValueChange = { key = it },
+                singleLine = true,
+                label = { Text("TheIntroDB API key") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = {
+                    if (sending) return@Button
+                    val clean = site.anikitty.app.data.skip.IntroDbKeys.sanitize(key)
+                    if (clean.isEmpty()) {
+                        error = "Paste your TheIntroDB key first."
+                        return@Button
+                    }
+                    sending = true
+                    error = null
+                    scope.launch {
+                        site.anikitty.app.data.skip.IntroDbKeys.save(context, clean)
+                        (context.applicationContext as? site.anikitty.app.AnikittyApp)
+                            ?.accountSync
+                            ?.scheduleIntroDbKeySync(clean, debounceMs = 0L)
+                        val reply = withContext(Dispatchers.IO) {
+                            site.anikitty.app.data.pair.postIntroDbKey(
+                                offer.host,
+                                offer.port,
+                                site.anikitty.app.data.pair.IntroDbKeyHandoff(
+                                    key = clean,
+                                    deviceName = thisDeviceName(context),
+                                    code = offer.code,
+                                ),
+                            )
+                        }
+                        if (reply.ok) {
+                            onSent()
+                        } else {
+                            sending = false
+                            error = reply.error ?: "Could not reach the TV"
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = KittyAccent, contentColor = KittyOnAccent),
+            ) { Text(if (sending) "Sending…" else "Send to TV") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { if (!sending) onDismiss() }) { Text("Not now") }
         }
     }
 }
