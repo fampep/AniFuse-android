@@ -452,7 +452,7 @@ fun DiscoverFeed(
                         icon = V3Icons.Sparkle,
                         title = "Surprise me",
                         subtitle = "A random pick from your library",
-                        modifier = Modifier.padding(horizontal = 16.dp, top = 12.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                         onClick = { heroOverride = grid.randomOrNull() ?: pool.randomOrNull() },
                     )
                 }
@@ -1084,7 +1084,7 @@ private fun DiscoverSearchField(onClick: () -> Unit) {
     val shape = RoundedCornerShape(KittyRadius.search)
     Row(
         modifier = Modifier
-            .padding(horizontal = 16.dp, top = 2.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp)
             .fillMaxWidth()
             .height(48.dp)
             .spacePress(onClick),

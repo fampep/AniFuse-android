@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -188,7 +189,11 @@ private val DarkColors = darkColorScheme(
  * `inter.ttf` is a variable font, so each step pins the `wght` axis instead of
  * shipping a static cut per weight. 650 and 750 are the v3 "semibold+" steps
  * used by card titles and section heads.
+ *
+ * The `variationSettings` overload of [Font] is still behind [ExperimentalTextApi]
+ * in Compose 1.7, hence the opt-in.
  */
+@OptIn(ExperimentalTextApi::class)
 private fun inter(weight: Int): Font = Font(
     R.font.inter,
     FontWeight(weight),
