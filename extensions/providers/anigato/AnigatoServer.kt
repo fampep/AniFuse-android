@@ -4,6 +4,9 @@
 package site.anikitty.app.data.servers
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,6 +40,12 @@ class AnigatoServer(
         .retryOnConnectionFailure(true)
         .build(),
 ) : StreamResolver {
+    /** Short deadlines for playlist probes: a dead link must not stall the resolve. */
+    private val probeHttp: OkHttpClient = http.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .build()
     override val server = StreamServer(
         id = ID,
         name = "AniGato",
@@ -63,15 +72,16 @@ class AnigatoServer(
         // The API answers partial first (mainPending/loadingMore). The first
         // row is the segment CDN; the site masters arrive a moment later and
         // some of them are tokens, not playlists. Keep polling while nothing
-        // we accepted actually opens.
+        // we accepted actually opens, and never probe the same dead link twice.
+        val dead = HashSet<String>()
         var attempts = 0
-        var ranked = playableOf(streams, page, dub)
-        while (ranked.isEmpty() && anigatoStillLoading(payload) && attempts < 4) {
+        var ranked = playableOf(streams, page, dub, dead)
+        while (ranked.isEmpty() && anigatoStillLoading(payload) && attempts < 3) {
             attempts++
             kotlinx.coroutines.delay(300L)
             payload = open(watchUrl, page)
             streams = anigatoStreams(payload, dub) ?: error(BLOCKED)
-            ranked = playableOf(streams, page, dub)
+            ranked = playableOf(streams, page, dub, dead)
         }
         if (streams.isEmpty()) error(MISSING)
         if (ranked.isEmpty()) error(UNPLAYABLE)
@@ -120,38 +130,53 @@ class AnigatoServer(
         return body.text
     }
 
-    private fun playableOf(
+    /**
+     * Probes every candidate at once with a short deadline, so one dead link
+     * cannot hold the whole resolve while the player waits. Links that answer
+     * with a token instead of a playlist are remembered in [dead] and skipped
+     * on the next round.
+     */
+    private suspend fun playableOf(
         streams: List<AnigatoStream>,
         page: String,
         dub: Boolean,
-    ): List<PlayableSource> {
-        val ranked = ArrayList<Pair<PlayableSource, Int>>()
-        for (stream in streams) {
-            val playlist = playlistOf(stream.url, page) ?: continue
-            val source = anigatoPlayable(
-                url = stream.url,
-                playlist = playlist,
-                dub = dub,
-                tracks = stream.subtitles,
-                userAgent = USER_AGENT,
-            ) ?: continue
-            ranked += source to anigatoHeight(playlist)
-        }
-        return ranked.sortedByDescending { it.second }.map { it.first }
+        dead: MutableSet<String>,
+    ): List<PlayableSource> = coroutineScope {
+        val candidates = streams.filter { it.url !in dead }.take(MAX_PROBES)
+        val probed = candidates.map { stream ->
+            async {
+                val playlist = playlistOf(stream.url, page)
+                if (playlist == null) {
+                    stream.url to null
+                } else {
+                    val source = anigatoPlayable(
+                        url = stream.url,
+                        playlist = playlist,
+                        dub = dub,
+                        tracks = stream.subtitles,
+                        userAgent = USER_AGENT,
+                    )
+                    stream.url to source?.let { it to anigatoHeight(playlist) }
+                }
+            }
+        }.awaitAll()
+        probed.forEach { (url, hit) -> if (hit == null) dead += url }
+        probed.mapNotNull { it.second }.sortedByDescending { it.second }.map { it.first }
     }
 
     private fun playlistOf(url: String, referer: String): String? {
-        val body = read(url, mediaHeaders(referer)) ?: return null
+        val body = read(url, mediaHeaders(referer), probe = true) ?: return null
         if (anigatoChallenge(body.code, body.text)) return null
         if (body.code !in 200..299) return null
         if (!anigatoPlaylistBody(body.text)) return null
         return body.text
     }
 
-    private fun read(url: String, headers: Map<String, String>): HttpText? {
+    private fun read(url: String, headers: Map<String, String>, probe: Boolean = false): HttpText? {
         val builder = Request.Builder().url(url).get()
         headers.forEach { (name, value) -> builder.header(name, value) }
-        val response = runCatching { http.newCall(builder.build()).execute() }.getOrNull() ?: return null
+        val client = if (probe) probeHttp else http
+        val response = runCatching { client.newCall(builder.build()).execute() }.getOrNull() ?: return null
         response.use { return HttpText(it.code, it.body?.string().orEmpty()) }
     }
 
@@ -173,6 +198,8 @@ class AnigatoServer(
 
     companion object {
         const val ID = "anigato"
+        /** Never probe more than this many links in one round. */
+        private const val MAX_PROBES = 6
         const val MISSING = "AniGato does not have this episode."
         const val BLOCKED = "AniGato could not be reached."
         const val UNPLAYABLE = "AniGato does not serve a playlist this player can open."
