@@ -9,9 +9,12 @@ import android.media.AudioManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -286,37 +289,34 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                     }
                 }
             }
-            // v3 Sources & Quality sheet: one 262dp floating glass panel.
-            // Source chip lands on CDN picks first; Quality chip keeps resolution first.
+            // v3 Sources & Quality sheet: one 262dp floating glass panel. The host
+            // anchors it bottom-right over the video; a long mirror list scrolls
+            // inside the panel instead of growing off the top of the screen.
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(SourcesSheetWidth)
-                        .stageFrosted(
-                            shape = SourcesSheetShape,
-                            style = SourcesSheetFrost,
-                            stroke = Color.Transparent,
-                            strokeWidth = 0.dp,
-                        )
-                        .background(Color(0xD10E0E0F), SourcesSheetShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), SourcesSheetShape)
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                ) {
-                    Text(
-                        text = "SOURCES & QUALITY",
-                        color = KittyMono.Silver,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight(750),
-                        fontFamily = KittySans,
-                        letterSpacing = 1.1.sp,
-                        maxLines = 1,
-                        modifier = Modifier.padding(bottom = 9.dp),
+                    .width(SourcesSheetWidth)
+                    .heightIn(max = 320.dp)
+                    .stageFrosted(
+                        shape = SourcesSheetShape,
+                        style = SourcesSheetFrost,
+                        stroke = Color.Transparent,
+                        strokeWidth = 0.dp,
                     )
+                    .background(Color(0xD10E0E0F), SourcesSheetShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), SourcesSheetShape)
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+            ) {
+                Text(
+                    text = "SOURCES & QUALITY",
+                    color = KittyMono.Silver,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight(750),
+                    fontFamily = KittySans,
+                    letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 9.dp),
+                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     if (sourcePanelFocus) {
                         sourcesBlock()
                         resolutionBlock()

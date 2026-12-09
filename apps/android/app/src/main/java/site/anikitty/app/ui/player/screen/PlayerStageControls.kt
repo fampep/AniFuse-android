@@ -8,6 +8,7 @@ package site.anikitty.app.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -636,17 +637,57 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
             }
 
             if (panel != PlayerMenuPage.None) {
-                PlayerMenuFrame(
-                    theater = true,
-                    page = panel,
-                    onBack = { panel = PlayerMenuPage.Root },
-                    onDismiss = { panel = PlayerMenuPage.None },
-                    focusGate = menuFocusGate,
-                ) {
-                    if (!television && panel != PlayerMenuPage.Root) {
-                        PlayerDrawerTabs(page = panel, onSelect = { panel = it })
+                if (!television && panel == PlayerMenuPage.Quality) {
+                    // v3: Sources & Quality is a floating glass sheet over the
+                    // video, bottom-right — not a page inside the settings menu.
+                    // Tapping the video around it closes it.
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { panel = PlayerMenuPage.None },
+                                ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .windowInsetsPadding(
+                                    WindowInsets.navigationBars.union(WindowInsets.displayCutout),
+                                )
+                                .padding(end = 14.dp, bottom = 70.dp),
+                        ) {
+                            PlayerPanelContents(ctx, menuActions)
+                        }
                     }
-                    PlayerPanelContents(ctx, menuActions)
+                } else {
+                    PlayerMenuFrame(
+                        theater = true,
+                        page = panel,
+                        onBack = { panel = PlayerMenuPage.Root },
+                        onDismiss = { panel = PlayerMenuPage.None },
+                        focusGate = menuFocusGate,
+                    ) {
+                        if (!television && panel != PlayerMenuPage.Root) {
+                            PlayerDrawerTabs(page = panel, onSelect = { panel = it })
+                        }
+                        if (television && panel == PlayerMenuPage.Quality) {
+                            // The sheet is a fixed 262dp panel; centre it in the
+                            // wider TV menu body.
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                PlayerPanelContents(ctx, menuActions)
+                            }
+                        } else {
+                            PlayerPanelContents(ctx, menuActions)
+                        }
+                    }
                 }
             }
         }
