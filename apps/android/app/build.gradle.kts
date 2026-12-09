@@ -183,6 +183,8 @@ android {
             java.srcDir("../../../extensions/providers/miruro")
             java.srcDir("../../../extensions/providers/lunarx")
             java.srcDir("../../../extensions/providers/uniquestream")
+            // Manga sources live in their own tree and their own package.
+            java.srcDir("../../../extensions/providers/mangadot")
         }
     }
 }
