@@ -32,7 +32,16 @@ import java.util.concurrent.atomic.AtomicReference
  * the URL changes.
  */
 @OptIn(UnstableApi::class)
-internal class PlaybackPipeline {
+internal class PlaybackPipeline(
+    /**
+     * Only the live player owns the PHONE vault lane. The shadow prefetcher and
+     * the scrub-preview engine build their own pipelines and apply sources from
+     * other providers, which used to call clear(PHONE) and wipe the tokens the
+     * live episode was still signing with — Nexus then played the master
+     * playlist (its URL is pre-signed) and 401'd on every variant and segment.
+     */
+    private val ownsVault: Boolean = true,
+) {
     private val stripBytes = AtomicInteger(SegmentStripDataSource.DEFAULT_STRIP_BYTES)
     private val pngXor = AtomicBoolean(false)
     private val obf = AtomicReference(null as site.anikitty.app.data.servers.GotakuObf?)
@@ -62,15 +71,18 @@ internal class PlaybackPipeline {
         pngXor.set(playing.pngXor)
         stripBytes.set(resolvedStripBytes(playing))
         // PHONE-lane vault only — CastRelay owns CAST so leaving the player
-        // cannot rewrite tokens the TV relay is still signing with.
-        if (playing.nexus != null ||
-            playing.url.contains("anime.nexus", ignoreCase = true) ||
-            playing.url.contains("cdn.nexus", ignoreCase = true) ||
-            playing.url.contains("anime.delivery", ignoreCase = true)
-        ) {
-            NexusTokenVault.applyFromSource(playing, NexusVaultLane.PHONE)
-        } else {
-            NexusTokenVault.clear(NexusVaultLane.PHONE)
+        // cannot rewrite tokens the TV relay is still signing with. Only the
+        // live pipeline writes this lane; see ownsVault.
+        if (ownsVault) {
+            if (playing.nexus != null ||
+                playing.url.contains("anime.nexus", ignoreCase = true) ||
+                playing.url.contains("cdn.nexus", ignoreCase = true) ||
+                playing.url.contains("anime.delivery", ignoreCase = true)
+            ) {
+                NexusTokenVault.applyFromSource(playing, NexusVaultLane.PHONE)
+            } else {
+                NexusTokenVault.clear(NexusVaultLane.PHONE)
+            }
         }
     }
 }

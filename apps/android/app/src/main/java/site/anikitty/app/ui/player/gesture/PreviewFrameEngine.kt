@@ -41,7 +41,7 @@ internal class PreviewFrameEngine(context: Context) {
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private val pipeline = PlaybackPipeline()
+    private val pipeline = PlaybackPipeline(ownsVault = false)
     private val trackSelector = DefaultTrackSelector(appContext).apply {
         parameters = buildUponParameters()
             .setMaxVideoSize(PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT)

@@ -153,7 +153,7 @@ internal class ShadowStandbyPrefetcher(
 ) {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private val pipeline = PlaybackPipeline()
+    private val pipeline = PlaybackPipeline(ownsVault = false)
     private val loadTargets = java.util.concurrent.atomic.AtomicReference(shadowPrefetchLoadControlMs())
     private val loadControl = LiveAbrLoadControl(loadTargets)
     private val trackSelector = DefaultTrackSelector(appContext).apply {
