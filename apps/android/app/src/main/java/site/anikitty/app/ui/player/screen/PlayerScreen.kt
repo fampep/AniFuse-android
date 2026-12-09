@@ -952,6 +952,11 @@ fun PlayerScreen(
             .apply {
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
                 playbackParameters = PlaybackParameters(playbackSpeed)
+                // Upscaling seam: empty until a pass is ported, so this is a
+                // no-op today. See PlayerUpscale.
+                setVideoEffects(
+                    PlayerUpscale.effects(context.getSharedPreferences("anikitty_player", 0)),
+                )
             }
         PlayerBundle(exo, selector, pipeline, bandwidth, network, loadControl)
     }
