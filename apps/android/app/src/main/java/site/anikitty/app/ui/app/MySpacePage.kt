@@ -67,14 +67,11 @@ import androidx.compose.material.icons.rounded.Check
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowSync
 import site.anikitty.app.ui.icons.FluentuiSystemIconsArrowTrending
 import site.anikitty.app.ui.icons.FluentuiSystemIconsCalendarClockOutline
-import site.anikitty.app.ui.icons.FluentuiSystemIconsStarFilled
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.StageProgressBar
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,10 +85,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import site.anikitty.app.ui.components.KittyImage
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.runtime.key
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -106,7 +103,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -150,6 +146,7 @@ import site.anikitty.app.data.local.continueQueue
 import site.anikitty.app.data.local.markEpisode
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittyGlassFillStrong
+import site.anikitty.app.ui.theme.KittyGlassStroke
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMotion
 import site.anikitty.app.ui.theme.KittyMono
@@ -839,22 +836,37 @@ private fun CloudSyncBlock(
     toolsMarked: Boolean = false,
     tools: List<KittyMenuEntry> = emptyList(),
 ) {
-    val palette = LocalKittyPalette.current
     val mal by site.anikitty.app.data.mal.MalAccount.state.collectAsState()
     val malPending by site.anikitty.app.data.mal.MalAccount.pendingCount.collectAsState()
     val malReady = site.anikitty.app.data.mal.MalAccount.isConfigured()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!linked && (demo || malReady)) {
             // Honest state: MyAnimeList sync status, or local shelf until it is
-            // connected. Flat card, 8dp radius, #292929 hairline like library.jpg.
-            val cardShape = RoundedCornerShape(8.dp)
+            // connected. UI v3 card: 12dp on a #292929 edge, a 12.5sp/650 title
+            // over a 10.5sp Ash detail line and a v3 chevron.
+            val cardShape = RoundedCornerShape(12.dp)
+            val title = when {
+                demo -> "Demo library"
+                mal.connected && mal.busy -> "Syncing with MyAnimeList…"
+                mal.connected && malPending > 0 -> "MyAnimeList"
+                mal.connected -> "Synced with MyAnimeList"
+                else -> "Local shelf"
+            }
+            val detail = when {
+                demo -> "Not your MyAnimeList account."
+                mal.connected && mal.busy -> mal.name?.let { "@$it" } ?: "MyAnimeList"
+                mal.connected && malPending > 0 -> "$malPending to send"
+                mal.connected -> mal.name?.let { "@$it" }
+                else -> "Connect MyAnimeList to sync"
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LibraryGutter)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(cardShape)
-                    .background(Color(0xFF101010))
-                    .border(1.dp, Color(0xFF292929), cardShape)
+                    .background(KittyMono.Coal)
+                    .border(1.dp, KittyMono.Line, cardShape)
                     .then(
                         when {
                             demo -> Modifier
@@ -865,25 +877,34 @@ private fun CloudSyncBlock(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = when {
-                        demo -> "Demo library. Not your MyAnimeList account."
-                        mal.connected && mal.busy -> "Syncing with MyAnimeList…"
-                        mal.connected && malPending > 0 -> "MyAnimeList · $malPending to send"
-                        mal.connected -> "Synced with MyAnimeList" + (mal.name?.let { " · @$it" } ?: "")
-                        else -> "Local shelf · Connect MyAnimeList to sync"
-                    },
-                    color = palette.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = KittyMono.White,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight(650),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!detail.isNullOrBlank()) {
+                        Text(
+                            text = detail,
+                            color = KittyMono.Ash,
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
                 if (!demo) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        V3Icons.ChevronRight,
                         contentDescription = null,
-                        tint = Color(0xFFA1A1A1),
-                        modifier = Modifier.size(18.dp),
+                        tint = KittyMono.Ash,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1501,11 +1522,13 @@ private fun SpacePoster(
     widthOverride: Dp? = null,
     heightOverride: Dp? = null,
 ) {
-    val palette = LocalKittyPalette.current
+    // UI v3 grid cell: no card behind the poster — 8dp art on a 1dp #292929
+    // edge (white while selected), a 12sp/650 title and a 10.5sp Ash fact line.
     val width = widthOverride ?: if (wide) 180.dp else 140.dp
     val height = heightOverride ?: if (wide) 102.dp else 80.dp
+    val artShape = RoundedCornerShape(8.dp)
     val frame by animateColorAsState(
-        if (selected) palette.text else Color.Transparent,
+        if (selected) KittyMono.White else KittyMono.Line,
         tween(KittyMotion.duration(160)),
         label = "posterFrame",
     )
@@ -1518,39 +1541,21 @@ private fun SpacePoster(
                 onLongClick = {
                     if (selecting) onLongClick?.invoke() else menu = true
                 },
-            )
-            .border(1.5.dp, frame, RoundedCornerShape(10.dp))
-            .padding(2.dp),
+            ),
     ) {
-        val artShape = RoundedCornerShape(8.dp)
         Box(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .then(
-                    if (progress > 0f) {
-                        Modifier.kittyFloatingChrome(shape = artShape, elevation = 14.dp)
-                    } else {
-                        Modifier
-                            .clip(artShape)
-                            .background(palette.text.copy(alpha = 0.05f))
-                    },
-                ),
+                .clip(artShape)
+                .background(KittyMono.Coal)
+                .border(1.dp, frame, artShape),
         ) {
             AsyncImage(
                 model = imageUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)),
-                        ),
-                    ),
             )
             if (progress > 0f) {
                 StageProgressBar(
@@ -1583,23 +1588,18 @@ private fun SpacePoster(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = title,
-            color = palette.text,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-            ),
+            color = KittyMono.White,
+            style = KittyType.cardTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
         )
         Text(
             text = subtitle,
-            color = palette.muted,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+            color = KittyMono.Ash,
+            style = KittyType.meta,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            modifier = Modifier.padding(top = 2.dp),
         )
     }
 }
@@ -1612,10 +1612,12 @@ private fun FavoriteRow(
     selecting: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val palette = LocalKittyPalette.current
+    // UI v3 row: 12dp card on a #292929 edge (white while selected), 8dp cover,
+    // a 12.5sp/650 title, a 10.5sp Ash fact line and v3 genre chips.
     val score = anime.shownScore
+    val shape = RoundedCornerShape(12.dp)
     val stroke by animateColorAsState(
-        if (selected) palette.text else palette.text.copy(alpha = 0.08f),
+        if (selected) KittyMono.White else KittyMono.Line,
         tween(KittyMotion.duration(160)),
         label = "favStroke",
     )
@@ -1629,9 +1631,9 @@ private fun FavoriteRow(
                     if (selecting) onLongClick?.invoke() else menu = true
                 },
             )
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.surface)
-            .border(if (selected) 1.5.dp else 0.5.dp, stroke, RoundedCornerShape(12.dp)),
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, stroke, shape),
     ) {
         if (!anime.bannerImageUrl.isNullOrBlank()) {
             AsyncImage(
@@ -1663,7 +1665,7 @@ private fun FavoriteRow(
                     .width(72.dp)
                     .aspectRatio(0.7f)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(palette.surface),
+                    .background(KittyMono.Carbon),
             ) {
                 AsyncImage(
                     model = anime.coverImageUrl,
@@ -1680,36 +1682,32 @@ private fun FavoriteRow(
                     )
                 }
                 if (score != null) {
-                    val scoreColor = when {
-                        score > 75 -> site.anikitty.app.ui.theme.KittyGreen
-                        score > 50 -> Color(0xFFA1A1A1)
-                        else -> Color(0xFF707070)
-                    }
-                    Box(
+                    // Monochrome score plate: the accent never tints an icon.
+                    Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(4.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .background(Color.Black.copy(alpha = 0.8f))
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = FluentuiSystemIconsStarFilled,
-                                contentDescription = "Score",
-                                tint = scoreColor,
-                                modifier = Modifier.size(8.dp),
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = "$score%",
-                                color = palette.text,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                            )
-                        }
+                        Text(
+                            text = "$score%",
+                            color = KittyMono.Silver,
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight(600),
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = V3Icons.Star,
+                            contentDescription = "Score",
+                            tint = KittyMono.Ash,
+                            modifier = Modifier
+                                .padding(start = 3.dp)
+                                .size(9.5.dp),
+                        )
                     }
                 }
             }
@@ -1717,12 +1715,10 @@ private fun FavoriteRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = anime.title,
-                    color = palette.text,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        letterSpacing = (-0.1).sp,
-                    ),
+                    color = KittyMono.White,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight(650),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1731,8 +1727,9 @@ private fun FavoriteRow(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = formatText,
-                        color = palette.text.copy(alpha = 0.6f),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = KittyMono.Ash,
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1741,17 +1738,22 @@ private fun FavoriteRow(
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         anime.genres.take(3).forEach { genre ->
+                            // UI v3 chip: 11/600, 1dp #292929 over a 2% white wash.
+                            val chipShape = RoundedCornerShape(999.dp)
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(palette.text.copy(alpha = 0.05f))
-                                    .border(0.5.dp, palette.text.copy(alpha = 0.06f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    .clip(chipShape)
+                                    .background(KittyMono.White.copy(alpha = 0.02f))
+                                    .border(1.dp, KittyMono.Line, chipShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
                             ) {
                                 Text(
                                     text = genre,
-                                    color = palette.text.copy(alpha = 0.7f),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = KittyMono.Silver,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight(600),
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -2004,12 +2006,17 @@ private fun WatchSelectBar(
     modifier: Modifier = Modifier,
     onMove: ((String) -> Unit)? = null,
 ) {
-    val palette = LocalKittyPalette.current
     val ready = count > 0 && !busy
+    // UI v3 glass bar: KittyGlassFillStrong, 1dp KittyGlassStroke, 22dp radius.
+    val barShape = RoundedCornerShape(22.dp)
+    val pill = RoundedCornerShape(999.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .kittyFloatingChrome(shape = RoundedCornerShape(22.dp), elevation = 16.dp)
+            .shadow(elevation = 14.dp, shape = barShape)
+            .clip(barShape)
+            .background(KittyGlassFillStrong)
+            .border(1.dp, KittyGlassStroke, barShape)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -2023,55 +2030,97 @@ private fun WatchSelectBar(
                     count == 1 -> "1 selected"
                     else -> "$count selected"
                 },
-                color = palette.text,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                color = KittyMono.White,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight(650),
+                maxLines = 1,
                 modifier = Modifier.weight(1f).padding(start = 6.dp),
             )
-            SpaceHeaderChrome {
-                SpaceChromeAction(
-                    "All",
-                    onClick = if (busy) null else onAll,
-                    enabled = !busy,
-                )
+            // Outlined ghost: 1dp #292929, 12.5/650 Silver label, 48dp target.
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .then(if (busy) Modifier else Modifier.spacePress(onAll)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(pill)
+                        .border(1.dp, KittyMono.Line, pill)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "All",
+                        color = if (busy) KittyMono.Ash else KittyMono.Silver,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight(650),
+                        maxLines = 1,
+                    )
+                }
             }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Not watched",
-                color = if (ready) palette.text else palette.faint,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
+            // Ghost: "Not watched" — 1dp #292929, 12.5/650 Silver label.
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
-                    .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
-                    .then(if (ready) Modifier.spacePress(onNotWatched) else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-            )
-            Text(
-                text = "Watched",
-                color = if (ready) Color.Black else palette.faint,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (ready) Color.White else palette.text.copy(alpha = 0.12f))
-                    .border(
-                        0.5.dp,
-                        if (ready) Color.White.copy(alpha = 0.55f) else Color.Transparent,
-                        RoundedCornerShape(999.dp),
+                    .then(if (ready) Modifier.spacePress(onNotWatched) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(pill)
+                        .border(1.dp, if (ready) KittyMono.Line else KittyMono.LineSoft, pill),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Not watched",
+                        color = if (ready) KittyMono.Silver else KittyMono.Ash,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight(650),
+                        maxLines = 1,
                     )
-                    .then(if (ready) Modifier.spacePress(onWatched) else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-            )
+                }
+            }
+            // The one primary action: a solid white pill with an ink label.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .then(if (ready) Modifier.spacePress(onWatched) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(pill)
+                        .background(
+                            if (ready) KittyMono.White else KittyMono.White.copy(alpha = 0.12f),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Watched",
+                        color = if (ready) KittyMono.Black else KittyMono.Ash,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight(650),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         if (onMove != null) {
             // Quick status change for the whole selection.
@@ -2083,38 +2132,55 @@ private fun WatchSelectBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Move to",
-                    color = palette.muted,
-                    fontSize = 12.sp,
+                    text = "Move to",
+                    color = KittyMono.Ash,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight(600),
                     modifier = Modifier.padding(start = 6.dp, end = 2.dp),
                 )
                 LibraryMoveTargets.forEach { (status, label) ->
-                    IconTextAction(
-                        Icons.AutoMirrored.Outlined.DriveFileMove,
+                    // Outlined ghost pill inside a 48dp touch target.
+                    Box(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .defaultMinSize(minHeight = 36.dp)
-                            .kittyGlassRail(shape = RoundedCornerShape(999.dp), elevation = 0.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .then(if (ready) Modifier.spacePress { onMove(status) } else Modifier)
-                            .semantics { contentDescription = "Move selected to $label" }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        tint = if (ready) palette.text else palette.faint,
+                            .semantics { contentDescription = "Move selected to $label" },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = label,
-                            color = if (ready) palette.text else palette.faint,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(pill)
+                                .border(1.dp, KittyMono.Line, pill)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IconTextAction(
+                                Icons.AutoMirrored.Outlined.DriveFileMove,
+                                iconSize = 14.dp,
+                                tint = if (ready) KittyMono.Silver else KittyMono.Ash,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (ready) KittyMono.Silver else KittyMono.Ash,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight(650),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
         if (!note.isNullOrBlank()) {
             Text(
-                note,
-                color = palette.muted,
-                fontSize = 12.sp,
+                text = note,
+                color = KittyMono.Silver,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
         }

@@ -890,27 +890,16 @@ internal fun HomeSeasonalSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(seasons, key = { "${it.season}:${it.year}" }) { pick ->
-                    val active = pick == selected
-                    Text(
-                        pick.label(),
-                        color = if (active) Color.Black else Color.White,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
-                            .border(
-                                0.5.dp,
-                                Color.White.copy(alpha = if (active) 0.55f else 0.16f),
-                                RoundedCornerShape(999.dp),
-                            )
-                            .spacePress {
-                                KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
-                                onSelectSeason(pick)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    // UI v3 season chip: 11/600, solid white when active, otherwise
+                    // a 1dp #292929 outline over a 2% white wash. The visual pill is
+                    // small; the 48dp row around it carries the touch target.
+                    HomeV3Chip(
+                        label = pick.label(),
+                        selected = pick == selected,
+                        onClick = {
+                            KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                            onSelectSeason(pick)
+                        },
                     )
                 }
             }
@@ -977,6 +966,8 @@ private fun HomeSeasonalPoster(
     val palette = LocalKittyPalette.current
     val view = LocalView.current
     val homeAdaptive = LocalHomeAdaptive.current
+    // UI v3 poster art: 8dp corners on a 1dp #292929 edge, flat — no floating chrome.
+    val posterShape = RoundedCornerShape(KittyRadius.poster)
     Column(
         modifier = Modifier
             .width(homeAdaptive.posterWidth)
@@ -994,7 +985,9 @@ private fun HomeSeasonalPoster(
                 .sharedPoster(anime.id)
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .kittyFloatingChrome(shape = RoundedCornerShape(14.dp), elevation = 12.dp),
+                .clip(posterShape)
+                .background(KittySurfaces.raised)
+                .border(1.dp, KittyMono.Line, posterShape),
         )
         Row(
             modifier = Modifier
@@ -1014,7 +1007,7 @@ private fun HomeSeasonalPoster(
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     episodeCountLabel(total),
-                    color = palette.faint,
+                    color = KittyMono.Ash,
                     style = KittyType.meta,
                     maxLines = 1,
                 )
@@ -1291,9 +1284,11 @@ internal fun HomeAiringRow(cards: List<HomeAiringCard>) {
 }
 
 /**
- * Home v2 "Airing today": a dense grouped hairline card instead of another
- * poster strip. Each row is a poster thumb, title, "EP n · Studio", and the
- * real local air time with a countdown. Only episodes still to air today.
+ * UI v3 "Airing today": a 12dp #101010 card on a #292929 edge instead of another
+ * poster strip, rows split by #1F1F1F dividers. Each row is an 8dp poster thumb,
+ * the title at 12.5/650, "EP n · Studio" in 10.5 Ash, and the real local air time
+ * on the right in 11.5/750 Silver with a quiet countdown under it.
+ * Only episodes still to air today.
  */
 @Composable
 internal fun HomeAiringTodayList(
@@ -1306,7 +1301,8 @@ internal fun HomeAiringTodayList(
     if (upcoming.isEmpty()) return
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
-    val shape = RoundedCornerShape(KittyRadius.xs)
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    val thumbShape = RoundedCornerShape(KittyRadius.xs)
     val timeFormat = remember {
         java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
     }
@@ -1320,7 +1316,8 @@ internal fun HomeAiringTodayList(
     ) {
         upcoming.forEachIndexed { index, slot ->
             if (index > 0) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(KittySurfaces.pressed))
+                // Dividers inside a card are #1F1F1F, never the #292929 card edge.
+                Box(Modifier.fillMaxWidth().height(1.dp).background(KittyMono.LineSoft))
             }
             val clock = remember(slot.airingAtEpochSec) {
                 java.time.Instant.ofEpochSecond(slot.airingAtEpochSec)
@@ -1349,7 +1346,7 @@ internal fun HomeAiringTodayList(
                     modifier = Modifier
                         .width(40.dp)
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(thumbShape)
                         .background(KittySurfaces.raised),
                 )
                 Column(
@@ -1366,7 +1363,7 @@ internal fun HomeAiringTodayList(
                     )
                     Text(
                         detail,
-                        color = palette.muted,
+                        color = KittyMono.Ash,
                         style = KittyType.meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1374,11 +1371,19 @@ internal fun HomeAiringTodayList(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(clock, color = palette.text, style = KittyType.chip)
+                    Text(
+                        clock,
+                        color = KittyMono.Silver,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight(750),
+                        maxLines = 1,
+                    )
                     Text(
                         countdown,
-                        color = palette.muted,
+                        color = KittyMono.Ash,
                         style = KittyType.meta,
+                        maxLines = 1,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -1433,6 +1438,8 @@ internal fun HomeRankRow(
     if (shown.isEmpty()) return
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
+    // UI v3 poster art: 8dp corners on a 1dp #292929 edge.
+    val posterShape = RoundedCornerShape(KittyRadius.poster)
     LazyRow(
         contentPadding = PaddingValues(horizontal = homeAdaptive.gutter),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1457,9 +1464,9 @@ internal fun HomeRankRow(
                             .sharedPoster(anime.id)
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(KittyRadius.xs))
+                            .clip(posterShape)
                             .background(KittySurfaces.raised)
-                            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
+                            .border(1.dp, KittyMono.Line, posterShape),
                     )
                     // UI v3 numeral: 19/850, tight and quiet, no shadow.
                     Text(
@@ -1484,8 +1491,10 @@ internal fun HomeRankRow(
                 anime.studios.firstOrNull()?.takeIf { it.isNotBlank() }?.let { studio ->
                     Text(
                         studio,
-                        color = palette.muted,
-                        style = KittyType.meta,
+                        color = KittyMono.Ash,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 20.dp, top = 2.dp),
@@ -2153,25 +2162,53 @@ internal fun HomeTopWindowChips(
     selected: HomeTopWindow,
     onSelect: (HomeTopWindow) -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     Row(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         HomeTopWindow.entries.forEach { window ->
-            val on = window == selected
-            Text(
-                window.label,
-                color = if (on) palette.text else palette.muted,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .spacePress { onSelect(window) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            HomeV3Chip(
+                label = window.label,
+                selected = window == selected,
+                onClick = { onSelect(window) },
             )
         }
+    }
+}
+
+/**
+ * UI v3 chip: 11/600, solid white with ink when selected, otherwise a 1dp
+ * #292929 outline over a 2% white wash. The pill is the visual only — the 48dp
+ * clickable row around it carries the touch target.
+ */
+@Composable
+private fun HomeV3Chip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(KittyRadius.pill)
+    // Read the flag into a local first: inside the semantics block the receiver
+    // carries its own `selected` property, which would shadow the parameter.
+    val selectedState = selected
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .spacePress(onClick)
+            .semantics { role = Role.RadioButton; this.selected = selectedState },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = if (selected) KittyMono.Black else KittyMono.White,
+            style = KittyType.chip,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(shape)
+                .background(if (selected) KittyMono.White else Color.White.copy(alpha = 0.02f))
+                .border(1.dp, KittyMono.Line, shape)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
