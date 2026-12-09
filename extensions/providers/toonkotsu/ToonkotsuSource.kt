@@ -39,7 +39,7 @@ class ToonkotsuSource(
     override var includeAdult: Boolean = false
 
     override suspend fun browse(page: Int): MangaPageResult = withContext(Dispatchers.IO) {
-        listing("$SITE/latest")
+        listing(SITE)
     }
 
     override suspend fun search(query: String, page: Int): MangaPageResult = withContext(Dispatchers.IO) {
@@ -102,16 +102,30 @@ class ToonkotsuSource(
 
     private suspend fun listing(url: String): MangaPageResult {
         val html = get(url)
-        val items = CARD.findAll(html).mapNotNull { match ->
+        val items = CARD.findAll(html).map { match ->
             val id = match.groupValues[1]
             MangaSummary(
                 sourceId = ID,
                 id = id,
-                title = match.groupValues[2].trim(),
-                coverUrl = match.groupValues[3].takeIf { it.isNotBlank() },
+                title = match.groupValues[3].trim(),
+                coverUrl = match.groupValues[2],
                 webUrl = "$SITE/manga/$id",
             )
-        }.toList()
+        }.toList().ifEmpty {
+            // A list page has no cards, so fall back to its links and titles.
+            val seen = LinkedHashSet<String>()
+            LINK.findAll(html).mapNotNull { match ->
+                val id = match.groupValues[1]
+                if (!seen.add(id)) return@mapNotNull null
+                MangaSummary(
+                    sourceId = ID,
+                    id = id,
+                    title = match.groupValues[2].trim(),
+                    coverUrl = null,
+                    webUrl = "$SITE/manga/$id",
+                )
+            }.toList()
+        }
         return MangaPageResult(items = items, page = 1, totalPages = 1, totalResults = items.size)
     }
 
