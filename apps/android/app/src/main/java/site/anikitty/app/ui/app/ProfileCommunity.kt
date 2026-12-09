@@ -26,10 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
@@ -93,7 +91,7 @@ internal fun ProfileCommunityCard(
             .padding(horizontal = 18.dp)
             .clip(RoundedCornerShape(KittyRadius.sm))
             .background(KittyMono.Coal)
-            .border(1.dp, KittyMono.LineSoft, RoundedCornerShape(KittyRadius.sm))
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.sm))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -137,9 +135,8 @@ internal fun ProfileCommunityCard(
                         ) {
                             Text(
                                 g.name,
+                                style = KittyType.button,
                                 color = KittyMono.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight(600),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -204,9 +201,8 @@ private fun ActivityRow(item: ActivityDto) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 activityLabel(item),
+                style = KittyType.button,
                 color = KittyMono.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight(600),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -221,8 +217,8 @@ private fun ActivityRow(item: ActivityDto) {
         if (body.isNotBlank()) {
             Text(
                 body,
-                style = KittyType.cardTitle,
-                color = KittyMono.Silver,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -250,7 +246,10 @@ private fun activityAge(raw: String): String {
     }
 }
 
-/** UI v3 chip pill: 11sp/600, hairline edge; clickable pills keep a 48dp tap target. */
+/**
+ * UI v3 chip pill: 11sp/600, solid white when selected, otherwise a 1dp #292929
+ * outline over a 2% white wash. Clickable pills keep a 48dp tap target.
+ */
 @Composable
 private fun HairlinePill(label: String, selected: Boolean, onClick: (() -> Unit)?) {
     val shape = RoundedCornerShape(KittyRadius.pill)
@@ -274,8 +273,8 @@ private fun HairlinePill(label: String, selected: Boolean, onClick: (() -> Unit)
             maxLines = 1,
             modifier = Modifier
                 .clip(shape)
-                .background(if (selected) KittyMono.White else KittyMono.Black)
-                .border(1.dp, KittyMono.Line, shape)
+                .background(if (selected) KittyMono.White else Color.White.copy(alpha = 0.02f))
+                .border(1.dp, if (selected) KittyMono.White else KittyMono.Line, shape)
                 .padding(horizontal = 12.dp, vertical = 5.dp),
         )
     }

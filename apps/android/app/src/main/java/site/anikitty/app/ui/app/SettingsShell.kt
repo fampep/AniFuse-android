@@ -2663,7 +2663,6 @@ private fun AnifuseApiSettingsCard(
     onOpenProviders: () -> Unit,
 ) {
     val context = LocalContext.current
-    val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
     val savedEndpoint by store.baseUrl.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf(savedEndpoint) }
@@ -2693,13 +2692,13 @@ private fun AnifuseApiSettingsCard(
         SpaceCard {
             Text(
                 "Base URL",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Text(
                 "On-device scrapers lead. This hosted API is the last-seat parachute (and powers Latest / provider health). Default is https://anikitty.moe — plain HTTP is only for local testing.",
-                color = palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                color = KittyMono.Silver,
+                style = KittyType.caption,
                 modifier = Modifier.padding(top = 4.dp),
             )
             OutlinedTextField(
@@ -2708,18 +2707,18 @@ private fun AnifuseApiSettingsCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = palette.text,
-                    unfocusedTextColor = palette.text,
-                    focusedBorderColor = palette.accent,
-                    unfocusedBorderColor = palette.hairline,
-                    cursorColor = palette.accent,
+                    focusedTextColor = KittyMono.White,
+                    unfocusedTextColor = KittyMono.White,
+                    focusedBorderColor = KittyMono.White,
+                    unfocusedBorderColor = KittyMono.Line,
+                    cursorColor = KittyMono.White,
                 ),
             )
             if (draft.trim().startsWith("http://", ignoreCase = true)) {
                 Text(
                     "Warning: this endpoint is not encrypted. Anyone on the network can see the requests.",
-                    color = palette.accent,
-                    style = MaterialTheme.typography.labelSmall,
+                    color = KittyMono.White,
+                    style = KittyType.caption,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -2727,6 +2726,7 @@ private fun AnifuseApiSettingsCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // The one primary action on this page: a solid white pill.
                 Button(
                     onClick = {
                         store.setBaseUrl(draft)
@@ -2734,12 +2734,13 @@ private fun AnifuseApiSettingsCard(
                         note = "Endpoint updated. Streams now resolve from ${store.baseUrl.value}."
                     },
                     enabled = draft.trim().isNotEmpty() && draft.trim() != savedEndpoint,
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(KittyRadius.pill),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accent,
-                        contentColor = palette.onAccent,
+                        containerColor = KittyMono.White,
+                        contentColor = KittyMono.Black,
                     ),
-                ) { ButtonLeadingIcon(Icons.Outlined.Check); Text("Save", fontWeight = FontWeight.Bold) }
+                ) { ButtonLeadingIcon(Icons.Outlined.Check); Text("Save", style = KittyType.button) }
                 if (store.isCustom) {
                     OutlinedButton(
                         onClick = {
@@ -2748,8 +2749,11 @@ private fun AnifuseApiSettingsCard(
                             draft = store.baseUrl.value
                             note = "Back to the hosted demo API."
                         },
-                        shape = RoundedCornerShape(12.dp),
-                    ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Use demo API") }
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        shape = RoundedCornerShape(KittyRadius.pill),
+                        border = BorderStroke(1.dp, KittyMono.Line),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
+                    ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Use demo API", style = KittyType.button) }
                 }
             }
         }
@@ -2758,45 +2762,46 @@ private fun AnifuseApiSettingsCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Connection test",
-                        color = palette.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = KittyMono.White,
+                        style = KittyType.cardTitle,
                     )
                     Text(
                         note ?: "Checks /healthz on the saved endpoint.",
-                        color = if (note?.contains("Online") == true) palette.accent else palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
+                        color = if (note?.contains("Online") == true) KittyMono.White else KittyMono.Silver,
+                        style = KittyType.caption,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                Button(
+                OutlinedButton(
                     onClick = { test() },
                     enabled = !testing,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.surface.copy(),
-                        contentColor = palette.text,
-                    ),
-                ) { ButtonLeadingIcon(Icons.Outlined.NetworkCheck); Text(if (testing) "Testing…" else "Test") }
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(KittyRadius.pill),
+                    border = BorderStroke(1.dp, KittyMono.Line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
+                ) {
+                    ButtonLeadingIcon(Icons.Outlined.NetworkCheck)
+                    Text(if (testing) "Testing…" else "Test", style = KittyType.button)
+                }
             }
         }
         SpaceCard(onClick = onOpenProviders) {
             Text(
                 "Provider health",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Text(
                 "Live status, success rates, and cooldowns for every site the resolver fronts.",
-                color = palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                color = KittyMono.Silver,
+                style = KittyType.caption,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
         Text(
             "AniFuse resolves streams from third-party sites and hosts nothing itself. Availability is best-effort and the sites control the streams.",
-            color = palette.faint,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            color = KittyMono.Ash,
+            style = KittyType.caption,
         )
     }
 }
@@ -2819,7 +2824,6 @@ private fun uptimeShort(seconds: Long): String {
 @Composable
 private fun AiringAlertsCard() {
     val context = LocalContext.current
-    val palette = LocalKittyPalette.current
     var enabled by remember { mutableStateOf(AiringAlerts.isEnabled(context)) }
     var note by remember { mutableStateOf<String?>(null) }
     val permission = rememberLauncherForActivityResult(
@@ -2845,13 +2849,13 @@ private fun AiringAlertsCard() {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "New episode alerts",
-                    color = palette.text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = KittyMono.White,
+                    style = KittyType.cardTitle,
                 )
                 Text(
                     "Alerts at airing time for shows you're watching, planned from the AniList schedule. Works with the app closed; no account needed.",
-                    color = palette.muted,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = KittyMono.Silver,
+                    style = KittyType.caption,
                 )
                 if (enabled && !site.anikitty.app.data.alerts.AiringAlarms.canExact(context)) {
                     IconTextAction(
@@ -2868,20 +2872,20 @@ private fun AiringAlertsCard() {
                                     )
                                 }
                             },
-                        tint = palette.text,
+                        tint = KittyMono.Silver,
                     ) {
                         Text(
                             "Allow exact timing",
-                            color = palette.text,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                            color = KittyMono.Silver,
+                            style = KittyType.button,
                         )
                     }
                 }
                 note?.let { message ->
                     Text(
                         message,
-                        color = palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
+                        color = KittyMono.Ash,
+                        style = KittyType.caption,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -2923,7 +2927,6 @@ private fun AiringAlertsCard() {
 @Composable
 private fun ServerPushRow() {
     val context = LocalContext.current
-    val palette = LocalKittyPalette.current
     val push = site.anikitty.app.data.alerts.ServerPush
     val distributors = remember { push.distributors(context) }
     val signedIn = remember {
@@ -2931,7 +2934,14 @@ private fun ServerPushRow() {
     }
     var on by remember { mutableStateOf(push.isOn(context)) }
     var label by remember { mutableStateOf(push.distributorLabel(context)) }
-    MonoHairline(modifier = Modifier.padding(vertical = 12.dp))
+    // Dividers inside a card use the soft #1F1F1F edge, never the card border.
+    Box(
+        Modifier
+            .padding(vertical = 12.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(KittyMono.LineSoft),
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -2940,8 +2950,8 @@ private fun ServerPushRow() {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "Server push",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             val detail = when {
                 distributors.isEmpty() ->
@@ -2950,7 +2960,7 @@ private fun ServerPushRow() {
                 on -> "On via ${label ?: "UnifiedPush"}. Alarms on this phone still work without it."
                 else -> "Optional. Uses your UnifiedPush app (such as ntfy); no Google services."
             }
-            Text(detail, color = palette.muted, style = MaterialTheme.typography.bodySmall)
+            Text(detail, color = KittyMono.Silver, style = KittyType.caption)
         }
         if (distributors.isNotEmpty() && signedIn) {
             KittySwitch(
@@ -2978,7 +2988,6 @@ private fun ServerPushRow() {
 @Composable
 private fun PlayerSettingsCard() {
     val context = LocalContext.current
-    val palette = LocalKittyPalette.current
     val playerPrefs = remember { context.getSharedPreferences("anikitty_player", 0) }
     val watchPrefs = remember { context.getSharedPreferences("anikitty_watch", 0) }
     var autoNext by remember { mutableStateOf(playerPrefs.getBoolean("auto_next", true)) }
@@ -3012,20 +3021,20 @@ private fun PlayerSettingsCard() {
                 append(" · ")
                 append("${seekStep}s seek")
             },
-            color = palette.muted,
-            style = MaterialTheme.typography.bodySmall,
+            color = KittyMono.Ash,
+            style = KittyType.meta,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         SpaceCard {
             Text(
                 "Default audio",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Text(
                 "The Sub / Dub mode a title opens with. Multi-audio streams can still switch in the player.",
-                color = palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                color = KittyMono.Silver,
+                style = KittyType.caption,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Row(
@@ -3044,8 +3053,8 @@ private fun PlayerSettingsCard() {
         SpaceCard {
             Text(
                 "Playback speed",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Row(
                 modifier = Modifier.padding(top = 10.dp),
@@ -3060,13 +3069,13 @@ private fun PlayerSettingsCard() {
         SpaceCard {
             Text(
                 "Seek step",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Text(
                 "How far double-tap and the seek buttons jump.",
-                color = palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                color = KittyMono.Silver,
+                style = KittyType.caption,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Row(
@@ -3085,13 +3094,13 @@ private fun PlayerSettingsCard() {
         SpaceCard {
             Text(
                 "Streaming quality",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Text(
                 "Caps the adaptive ladder. Data saver is kind to mobile data; no limit lets the stream climb.",
-                color = palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                color = KittyMono.Silver,
+                style = KittyType.caption,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Row(
@@ -3121,13 +3130,13 @@ private fun PlayerSettingsCard() {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Autoplay next episode",
-                        color = palette.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = KittyMono.White,
+                        style = KittyType.cardTitle,
                     )
                     Text(
                         "Starts the next episode after a short countdown.",
-                        color = palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
+                        color = KittyMono.Silver,
+                        style = KittyType.caption,
                     )
                 }
                 KittySwitch(
@@ -3148,13 +3157,13 @@ private fun PlayerSettingsCard() {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Skip intro and outro",
-                        color = palette.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = KittyMono.White,
+                        style = KittyType.cardTitle,
                     )
                     Text(
                         "Jumps past openings and credits when real timestamps exist.",
-                        color = palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
+                        color = KittyMono.Silver,
+                        style = KittyType.caption,
                     )
                 }
                 KittySwitch(
@@ -3169,13 +3178,13 @@ private fun PlayerSettingsCard() {
         SpaceCard {
             Text(
                 "Volume boost · ${boostLabel(boost)}",
-                color = palette.text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
             )
             Text(
                 "Extra gain for quiet streams. Off by default.",
-                color = palette.muted,
-                style = MaterialTheme.typography.bodySmall,
+                color = KittyMono.Silver,
+                style = KittyType.caption,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Row(
@@ -3200,13 +3209,13 @@ private fun PlayerSettingsCard() {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Reset player defaults",
-                        color = palette.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = KittyMono.White,
+                        style = KittyType.cardTitle,
                     )
                     Text(
                         "Autoplay on · 1.0× · no quality cap · 10 s seek · sub audio.",
-                        color = palette.muted,
-                        style = MaterialTheme.typography.bodySmall,
+                        color = KittyMono.Silver,
+                        style = KittyType.caption,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -3229,40 +3238,42 @@ private fun PlayerSettingsCard() {
                             .apply()
                         watchPrefs.edit().putString("audio", "sub").apply()
                     },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
-                ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Reset") }
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(KittyRadius.pill),
+                    border = BorderStroke(1.dp, KittyMono.Line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
+                ) { ButtonLeadingIcon(Icons.Outlined.RestartAlt); Text("Reset", style = KittyType.button) }
             }
         }
     }
 }
 
 /**
- * Option pill for the Player page: solid white when selected, hairline otherwise.
- * 48dp tall, springs on press, announced as a radio button.
+ * Option pill for the Player page: a UI v3 chip — 11sp/600, solid white when
+ * selected, otherwise a 1dp #292929 outline over a 2% white wash. 48dp tall,
+ * springs on press, announced as a radio button.
  */
 @Composable
 private fun PlayerOptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val palette = LocalKittyPalette.current
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(KittyRadius.pill)
     Box(
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .background(if (selected) palette.text else Color.Transparent)
-            .border(1.dp, if (selected) palette.text else palette.hairline, shape)
+            .background(if (selected) KittyMono.White else Color.White.copy(alpha = 0.02f))
+            .border(1.dp, if (selected) KittyMono.White else KittyMono.Line, shape)
             .spacePress(onClick)
             .semantics {
                 role = androidx.compose.ui.semantics.Role.RadioButton
                 this.selected = selected
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
         site.anikitty.app.ui.components.AudioTrackLabel(
             label = label,
-            color = if (selected) palette.page else palette.text,
-            style = KittyType.pill,
+            color = if (selected) KittyMono.Black else KittyMono.White,
+            style = KittyType.chip,
         )
     }
 }
@@ -3286,7 +3297,6 @@ private fun boostLabel(level: Int): String = when (level) {
 @Composable
 private fun ImageCacheCard() {
     val context = LocalContext.current
-    val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -3300,10 +3310,10 @@ private fun ImageCacheCard() {
         }
     }
     SpaceCard {
-        Text("Image cache", color = palette.text, style = KittyType.cardTitle)
+        Text("Image cache", color = KittyMono.White, style = KittyType.cardTitle)
         Text(
             "Posters and backdrops stored on this phone. Clearing it frees space; images reload as you browse.",
-            color = palette.muted,
+            color = KittyMono.Silver,
             style = KittyType.caption,
             modifier = Modifier.padding(top = 4.dp),
         )
@@ -3314,8 +3324,8 @@ private fun ImageCacheCard() {
         ) {
             Text(
                 note.orEmpty(),
-                color = palette.muted,
-                style = KittyType.caption,
+                color = KittyMono.Ash,
+                style = KittyType.meta,
                 modifier = Modifier.weight(1f),
             )
             OutlinedButton(
@@ -3343,8 +3353,8 @@ private fun ImageCacheCard() {
                     }
                 },
                 shape = RoundedCornerShape(KittyRadius.pill),
-                border = BorderStroke(1.dp, palette.hairline),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                border = BorderStroke(1.dp, KittyMono.Line),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
                 enabled = !busy,
             ) {
                 ButtonLeadingIcon(Icons.Outlined.DeleteSweep)
@@ -3379,7 +3389,10 @@ private fun stripAniListAbout(raw: String?): String {
 }
 
 /**
- * One settings row with the switch on the row itself, as in `settings.jpg`. The whole row
+ * One settings row with the switch on the row itself, as in `settings.jpg`. It is
+ * the same standalone UI v3 row card as [SettingsHubRow] — 11dp radius, #101010
+ * fill, #1F1F1F edge, a 28dp icon tile at 5% white, a 12sp/600 label and a
+ * 10.5sp Ash detail — so the hub reads as one list of cards. The whole row
  * toggles, the switch only shows the state, and the row is announced as a switch.
  */
 @Composable
@@ -3390,37 +3403,49 @@ internal fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     detail: String? = null,
 ) {
-    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(11.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.LineSoft, shape)
             .spacePress { onCheckedChange(!checked) }
             .semantics(mergeDescendants = true) {
                 role = androidx.compose.ui.semantics.Role.Switch
                 toggleableState = ToggleableState(checked)
                 if (detail != null) stateDescription = detail
             }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            // 10dp padding + a 28dp tile came out at ~48dp; keep the floor explicit.
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(modifier = Modifier.width(31.dp), contentAlignment = Alignment.CenterStart) {
-            Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.05f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                color = palette.text,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                letterSpacing = (-0.1).sp,
+                color = KittyMono.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight(600),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (detail != null) {
                 Text(
                     detail,
-                    color = palette.faint,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    color = KittyMono.Ash,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -3432,55 +3457,74 @@ internal fun SettingsToggleRow(
 }
 
 
-/** The "Storage used" row from the spec: label, size, and a hairline bar of the free space it takes. */
+/**
+ * The "Storage used" row from the spec: label, size, and a hairline bar of the free space it takes.
+ * Same standalone UI v3 row card as [SettingsHubRow] so it sits with the rows around it.
+ */
 @Composable
 internal fun SettingsStorageRow(usedBytes: Long?, freeBytes: Long, onClick: () -> Unit) {
-    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(11.dp)
     val fraction = if (usedBytes == null || usedBytes + freeBytes <= 0L) 0f
     else (usedBytes.toFloat() / (usedBytes + freeBytes)).coerceIn(0f, 1f)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.LineSoft, shape)
             .spacePress(onClick)
             .semantics(mergeDescendants = true) {
                 role = androidx.compose.ui.semantics.Role.Button
                 stateDescription = usedBytes?.let { "${formatBytes(it)} used" } ?: "Measuring"
             }
+            .defaultMinSize(minHeight = 48.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.width(31.dp), contentAlignment = Alignment.CenterStart) {
-                Icon(Icons.Outlined.Storage, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White.copy(alpha = 0.05f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Storage, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(16.dp))
             }
             Text(
                 "Storage used",
-                color = palette.text,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
+                color = KittyMono.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight(600),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 usedBytes?.let { formatBytes(it) } ?: "…",
-                color = site.anikitty.app.ui.theme.KittyMono.Silver,
-                fontSize = 15.sp,
+                color = KittyMono.Ash,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
         }
+        // 28dp tile + 12dp gap: the bar lines up under the label, not the icon.
         Box(
             Modifier
-                .padding(start = 31.dp, top = 8.dp)
+                .padding(start = 40.dp, top = 8.dp)
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(site.anikitty.app.ui.theme.KittyMono.Line),
+                .background(KittyMono.Line),
         ) {
             if (fraction > 0f) {
                 Box(
                     Modifier
                         .fillMaxWidth(fraction.coerceAtLeast(0.02f))
                         .height(4.dp)
-                        .background(site.anikitty.app.ui.theme.KittyGreen),
+                        .background(KittyGreen),
                 )
             }
         }

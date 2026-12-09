@@ -47,6 +47,8 @@ import site.anikitty.app.data.stats.WatchStats
 import site.anikitty.app.data.stats.computeWatchStats
 import site.anikitty.app.ui.components.KittyEmptyState
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -158,13 +160,14 @@ private fun StatsHero(stats: WatchStats) {
 
 @Composable
 private fun StatsGrid(stats: WatchStats) {
-    val palette = LocalKittyPalette.current
     val tiles = listOf(
         "Watching" to stats.watching,
         "Completed" to stats.completed,
         "Day streak" to stats.streakDays,
         "Planned" to stats.planned,
     )
+    // UI v3 stat tile: 12dp on a #1F1F1F edge, a 17/800 value over a caps label.
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(2).forEach { pair ->
             Row(
@@ -175,23 +178,29 @@ private fun StatsGrid(stats: WatchStats) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(palette.surface)
-                            .border(0.8.dp, palette.hairline, RoundedCornerShape(18.dp))
+                            .clip(shape)
+                            .background(KittyMono.Coal)
+                            .border(1.dp, KittyMono.LineSoft, shape)
                             .padding(horizontal = 14.dp, vertical = 13.dp),
                     ) {
+                        // A count is running text, never the accent.
                         Text(
                             "$value",
-                            color = if (label == "Day streak" && value > 0) {
-                                palette.accent
-                            } else {
-                                palette.text
-                            },
-                            fontWeight = FontWeight.Black,
-                            fontSize = 24.sp,
+                            color = KittyMono.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight(800),
                             letterSpacing = (-0.6).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Text(label, color = palette.muted, fontSize = 11.sp)
+                        Text(
+                            label.uppercase(),
+                            style = KittyType.label,
+                            color = KittyMono.Ash,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
                     }
                 }
             }
@@ -234,7 +243,8 @@ private fun ActivityCard(stats: WatchStats) {
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(palette.accent.copy(alpha = alpha)),
+                                // Density, not progress: neutral white steps, never the accent.
+                                .background(KittyMono.White.copy(alpha = alpha)),
                         )
                     }
                 }
@@ -285,7 +295,8 @@ private fun StatusCard(stats: WatchStats) {
                         .weight(value.toFloat() / total)
                         .fillMaxHeight()
                         .background(
-                            palette.accent.copy(alpha = (0.9f - index * 0.15f).coerceAtLeast(0.25f)),
+                            // A status split, not progress: neutral white steps, never the accent.
+                            KittyMono.White.copy(alpha = (0.9f - index * 0.15f).coerceAtLeast(0.25f)),
                         ),
                 )
             }
@@ -333,13 +344,14 @@ private fun GenresCard(stats: WatchStats) {
                         .weight(1f)
                         .height(6.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(palette.accent.copy(alpha = 0.12f)),
+                        .background(KittyMono.Graphite),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth((count.toFloat() / peak).coerceIn(0.06f, 1f))
-                            .background(palette.accent),
+                            // Share of the peak, not progress: neutral, never the accent.
+                            .background(KittyMono.White),
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -373,7 +385,7 @@ private fun TopShowsCard(stats: WatchStats) {
             ) {
                 Text(
                     "${index + 1}",
-                    color = if (index == 0) palette.accent else palette.faint,
+                    color = if (index == 0) KittyMono.White else KittyMono.Ash,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     modifier = Modifier.width(22.dp),
@@ -508,14 +520,15 @@ private fun RatingsCard(ratings: List<SavedEpisodeRating>) {
                         .weight(1f)
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(palette.hairline),
+                        .background(KittyMono.Graphite),
                 ) {
                     if (count > 0) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth((count.toFloat() / peak.toFloat()).coerceIn(0.04f, 1f))
-                                .background(palette.accent),
+                                // A rating histogram, not progress: neutral, never the accent.
+                                .background(KittyMono.White),
                         )
                     }
                 }

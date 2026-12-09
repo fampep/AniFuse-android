@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import site.anikitty.app.ui.components.ButtonLeadingIcon
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,11 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -62,7 +62,9 @@ import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.account.AccountUser
 import site.anikitty.app.data.account.GifDto
-import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
@@ -80,7 +82,6 @@ internal fun AccountProfileEditor(
     profile: AccountUser?,
     onClose: () -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
     var avatarDraft by remember { mutableStateOf(profile?.avatarUrl ?: accountStore.avatarUrl.orEmpty()) }
     var bannerDraft by remember { mutableStateOf(profile?.bannerUrl ?: accountStore.bannerUrl.orEmpty()) }
@@ -113,14 +114,19 @@ internal fun AccountProfileEditor(
     }
 
     Column(
-        modifier = Modifier.padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(KittyRadius.sm))
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.sm))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Edit profile", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text("Edit profile", style = KittyType.button, color = KittyMono.White)
         Text(
             "Avatar and banner are KLIPY GIFs. Bio accepts plain text. Everything saves to your AniFuse account.",
-            color = palette.muted,
-            fontSize = 12.sp,
+            style = KittyType.meta,
+            color = KittyMono.Ash,
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,8 +134,8 @@ internal fun AccountProfileEditor(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(palette.surface)
-                    .border(1.dp, palette.hairline, CircleShape),
+                    .background(KittyMono.Carbon)
+                    .border(1.dp, KittyMono.Line, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (avatarDraft.isNotBlank()) {
@@ -142,55 +148,53 @@ internal fun AccountProfileEditor(
                 } else {
                     Text(
                         (profile?.username ?: accountStore.username ?: "?").take(1).uppercase(),
-                        color = palette.text,
-                        fontWeight = FontWeight.Bold,
+                        style = KittyType.heading,
+                        color = KittyMono.White,
                     )
                 }
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Avatar", color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Avatar", style = KittyType.button, color = KittyMono.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconTextAction(
                         Icons.Outlined.Gif,
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(KittyRadius.pill))
+                            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                             .clickable { picker = "avatar" }
-                            .padding(vertical = 8.dp, horizontal = 2.dp),
-                        tint = palette.accent,
+                            .padding(horizontal = 10.dp),
+                        tint = KittyMono.Silver,
                     ) {
-                        Text(
-                            "Choose GIF",
-                            color = palette.accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text("Choose GIF", style = KittyType.button, color = KittyMono.Silver)
                     }
                     if (avatarDraft.isNotBlank()) {
                         IconTextAction(
                             Icons.Outlined.Close,
                             modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(KittyRadius.pill))
+                                .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                                 .clickable { avatarDraft = "" }
-                                .padding(vertical = 8.dp, horizontal = 10.dp),
-                            tint = palette.muted,
+                                .padding(horizontal = 10.dp),
+                            tint = KittyMono.Silver,
                         ) {
-                            Text(
-                                "Clear",
-                                color = palette.muted,
-                                fontSize = 13.sp
-                            )
+                            Text("Clear", style = KittyType.button, color = KittyMono.Silver)
                         }
                     }
                 }
             }
         }
 
+        // 8dp thumbnail radius for the banner plate.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(92.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(palette.surface)
-                .border(1.dp, palette.hairline, RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(KittyRadius.xs))
+                .background(KittyMono.Carbon)
+                .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
             contentAlignment = Alignment.Center,
         ) {
             if (bannerDraft.isNotBlank()) {
@@ -201,37 +205,34 @@ internal fun AccountProfileEditor(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                Text("No banner", color = palette.muted, fontSize = 12.sp)
+                Text("No banner", style = KittyType.meta, color = KittyMono.Ash)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             IconTextAction(
                 Icons.Outlined.Image,
                 modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                     .clickable { picker = "banner" }
-                    .padding(vertical = 8.dp),
-                tint = palette.accent,
+                    .padding(horizontal = 10.dp),
+                tint = KittyMono.Silver,
             ) {
-                Text(
-                    "Choose banner GIF",
-                    color = palette.accent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text("Choose banner GIF", style = KittyType.button, color = KittyMono.Silver)
             }
             if (bannerDraft.isNotBlank()) {
                 IconTextAction(
                     Icons.Outlined.Close,
                     modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(KittyRadius.pill))
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                         .clickable { bannerDraft = "" }
-                        .padding(vertical = 8.dp),
-                    tint = palette.muted,
+                        .padding(horizontal = 10.dp),
+                    tint = KittyMono.Silver,
                 ) {
-                    Text(
-                        "Clear",
-                        color = palette.muted,
-                        fontSize = 13.sp
-                    )
+                    Text("Clear", style = KittyType.button, color = KittyMono.Silver)
                 }
             }
         }
@@ -244,34 +245,40 @@ internal fun AccountProfileEditor(
             minLines = 2,
             maxLines = 4,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.text,
-                unfocusedTextColor = palette.text,
-                focusedBorderColor = palette.accent,
-                unfocusedBorderColor = palette.hairline,
-                focusedLabelColor = palette.muted,
-                unfocusedLabelColor = palette.muted,
+                focusedTextColor = KittyMono.White,
+                unfocusedTextColor = KittyMono.White,
+                focusedBorderColor = KittyMono.White,
+                unfocusedBorderColor = KittyMono.Line,
+                focusedLabelColor = KittyMono.Silver,
+                unfocusedLabelColor = KittyMono.Silver,
+                cursorColor = KittyMono.White,
             ),
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // The one primary action: a solid white pill.
             Button(
                 onClick = { save() },
                 enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = palette.onAccent,
+                    containerColor = KittyMono.White,
+                    contentColor = KittyMono.Black,
                 ),
             ) {
                 ButtonLeadingIcon(Icons.Outlined.Check)
-                Text(if (busy) "Saving…" else "Save profile", fontWeight = FontWeight.Bold)
+                Text(if (busy) "Saving…" else "Save profile", style = KittyType.button)
             }
             OutlinedButton(
                 onClick = onClose,
-                shape = RoundedCornerShape(12.dp),
-            ) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Done") }
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                border = BorderStroke(1.dp, KittyMono.Line),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
+            ) { ButtonLeadingIcon(Icons.Outlined.Close); Text("Done", style = KittyType.button) }
         }
-        status?.let { Text(it, color = palette.muted, fontSize = 12.sp) }
+        status?.let { Text(it, style = KittyType.meta, color = KittyMono.Ash) }
     }
 
     picker?.let { target ->
@@ -297,7 +304,6 @@ private fun GifPickerDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var gifs by remember { mutableStateOf<List<GifDto>>(emptyList()) }
@@ -328,21 +334,23 @@ private fun GifPickerDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    color = palette.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    style = KittyType.button,
+                    color = KittyMono.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 IconTextAction(
                     Icons.Outlined.Close,
-                    modifier = Modifier.clickable(onClick = onDismiss).padding(6.dp),
-                    tint = palette.muted,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(KittyRadius.pill))
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 10.dp),
+                    tint = KittyMono.Silver,
                 ) {
-                    Text(
-                        "Close",
-                        color = palette.muted,
-                        fontSize = 13.sp
-                    )
+                    Text("Close", style = KittyType.button, color = KittyMono.Silver)
                 }
             }
             Row(
@@ -356,22 +364,25 @@ private fun GifPickerDialog(
                     singleLine = true,
                     label = { Text("Search KLIPY") },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = palette.text,
-                        unfocusedTextColor = palette.text,
-                        focusedBorderColor = palette.accent,
-                        unfocusedBorderColor = palette.hairline,
-                        focusedLabelColor = palette.muted,
-                        unfocusedLabelColor = palette.muted,
+                        focusedTextColor = KittyMono.White,
+                        unfocusedTextColor = KittyMono.White,
+                        focusedBorderColor = KittyMono.White,
+                        unfocusedBorderColor = KittyMono.Line,
+                        focusedLabelColor = KittyMono.Silver,
+                        unfocusedLabelColor = KittyMono.Silver,
+                        cursorColor = KittyMono.White,
                     ),
                 )
+                // The dialog's one primary action: a solid white pill.
                 Button(
                     onClick = { load(query.trim()) },
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(KittyRadius.pill),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accent,
-                        contentColor = palette.onAccent,
+                        containerColor = KittyMono.White,
+                        contentColor = KittyMono.Black,
                     ),
-                ) { ButtonLeadingIcon(Icons.Outlined.Search); Text("Search", fontWeight = FontWeight.Bold) }
+                ) { ButtonLeadingIcon(Icons.Outlined.Search); Text("Search", style = KittyType.button) }
             }
 
             when {
@@ -379,19 +390,19 @@ private fun GifPickerDialog(
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
+                    CircularProgressIndicator(color = KittyMono.White, strokeWidth = 2.dp)
                 }
                 error != null -> Text(
                     error.orEmpty(),
-                    color = palette.muted,
-                    fontSize = 13.sp,
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
                 )
                 gifs.isEmpty() -> Text(
                     "No GIFs found.",
-                    color = palette.muted,
-                    fontSize = 13.sp,
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
                 )
@@ -405,7 +416,7 @@ private fun GifPickerDialog(
                         Box(
                             modifier = Modifier
                                 .height(96.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(KittyRadius.xs))
                                 .clickable { onPick(gif.url) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -421,8 +432,8 @@ private fun GifPickerDialog(
             }
             Text(
                 "Powered by KLIPY",
-                color = palette.faint,
-                fontSize = 11.sp,
+                style = KittyType.meta,
+                color = KittyMono.Ash,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

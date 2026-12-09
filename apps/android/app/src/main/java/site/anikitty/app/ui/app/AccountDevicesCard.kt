@@ -7,12 +7,15 @@ import site.anikitty.app.ui.components.IconTextAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import site.anikitty.app.ui.components.ButtonLeadingIcon
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,16 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountSessionDto
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
-import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
+import site.anikitty.app.ui.theme.KittyType
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -62,7 +65,6 @@ internal fun AccountDevicesCard(
     accountSync: AccountSync,
     onSignedOut: () -> Unit,
 ) {
-    val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
     var sessions by remember { mutableStateOf<List<AccountSessionDto>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -146,18 +148,17 @@ internal fun AccountDevicesCard(
         SpaceLabel("SIGNED-IN DEVICES")
         Text(
             "Every place this AniFuse account is signed in. The IP is the last address the account API saw.",
-            color = palette.muted,
-            fontSize = 12.sp,
+            style = KittyType.caption,
+            color = KittyMono.Silver,
             modifier = Modifier.padding(horizontal = 20.dp),
-            lineHeight = 17.sp,
         )
 
         if (!signedIn) {
             SpaceCard {
                 Text(
                     "Sign in to see and remove devices.",
-                    color = palette.text,
-                    fontSize = 13.sp,
+                    style = KittyType.bodySmall,
+                    color = KittyMono.White,
                 )
             }
             return@Column
@@ -167,12 +168,12 @@ internal fun AccountDevicesCard(
             SpaceCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(
-                        color = palette.accent,
+                        color = KittyMono.White,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text("Loading devices…", color = palette.muted, fontSize = 13.sp)
+                    Text("Loading devices…", style = KittyType.meta, color = KittyMono.Ash)
                 }
             }
         }
@@ -187,59 +188,64 @@ internal fun AccountDevicesCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 if (session.current) "This device" else deviceName(session),
-                                color = palette.text,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
+                                style = KittyType.button,
+                                color = KittyMono.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (session.current) {
                                 Spacer(Modifier.width(8.dp))
+                                // The one accent-free state pill: solid white, ink label.
                                 Text(
                                     "CURRENT",
-                                    color = palette.onAccent,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = KittyType.label,
+                                    color = KittyMono.Black,
+                                    maxLines = 1,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(palette.accent)
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        .clip(RoundedCornerShape(KittyRadius.pill))
+                                        .background(KittyMono.White)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
                                 )
                             }
                         }
                         Text(
                             if (session.ip.isBlank()) "IP not recorded" else session.ip,
-                            color = palette.muted,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
                         )
                         session.userAgent.takeIf { it.isNotBlank() && it != deviceName(session) }?.let {
                             Text(
                                 it,
-                                color = palette.faint,
-                                fontSize = 11.sp,
+                                style = KittyType.caption,
+                                color = KittyMono.Ash,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Text(
                             "Last seen ${relativeTime(session.lastSeenAt)} · signed in ${shortDate(session.createdAt)}",
-                            color = palette.faint,
-                            fontSize = 11.sp,
+                            style = KittyType.caption,
+                            color = KittyMono.Ash,
                         )
                     }
+                    // Ghost pill: 1dp #292929, 12.5/650 Silver label, 48dp floor.
                     IconTextAction(
                         Icons.AutoMirrored.Outlined.Logout,
                         modifier = Modifier
+                            .padding(start = 8.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(KittyRadius.pill))
+                            .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
                             .clickable(enabled = !busy) { revoke(session) }
-                            .padding(start = 10.dp, top = 2.dp),
-                        tint = palette.accent,
+                            .padding(horizontal = 10.dp),
+                        tint = KittyMono.Silver,
+                        iconSize = 14.dp,
                     ) {
                         Text(
                             "Sign out",
-                            color = palette.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = KittyType.button,
+                            color = KittyMono.Silver,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -250,23 +256,26 @@ internal fun AccountDevicesCard(
             OutlinedButton(
                 onClick = { revokeOthers() },
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                border = BorderStroke(1.dp, KittyMono.Line),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
             ) {
                 ButtonLeadingIcon(Icons.AutoMirrored.Outlined.Logout)
-                Text("Sign out all other devices", fontWeight = FontWeight.Bold)
+                Text("Sign out all other devices", style = KittyType.button)
             }
         }
 
         OutlinedButton(
             onClick = { signOutThisDevice() },
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.muted),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            shape = RoundedCornerShape(KittyRadius.pill),
+            border = BorderStroke(1.dp, KittyMono.Line),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
         ) {
             ButtonLeadingIcon(Icons.AutoMirrored.Outlined.Logout)
-            Text("Sign out this device", fontWeight = FontWeight.SemiBold)
+            Text("Sign out this device", style = KittyType.button)
         }
 
         note?.let { SpaceStatusChip(it) }
