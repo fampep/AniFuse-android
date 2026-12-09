@@ -113,9 +113,23 @@ fun MangaReaderScreen(
         }
     }
 
+    val resumePage = remember(chapter.id, chapter.readerSource) {
+        catalog.progress.pageFor(chapter)
+    }
+    var positioned by remember(chapter.id) { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     LaunchedEffect(chapter.id, pages.size) {
-        if (pages.isNotEmpty()) pagerState.scrollToPage(0)
+        if (pages.isNotEmpty()) {
+            pagerState.scrollToPage(resumePage.coerceIn(0, pages.lastIndex))
+            positioned = true
+        }
+    }
+    // Only once the chapter is positioned, so opening a chapter does not
+    // overwrite the saved page with the pager's starting index.
+    LaunchedEffect(pagerState.currentPage, pages.size, positioned) {
+        if (positioned && pages.isNotEmpty()) {
+            catalog.progress.save(chapter, pagerState.currentPage, pages.size)
+        }
     }
 
     val previous = remember(previousId, chapters) { chapters.firstOrNull { it.id == previousId } }

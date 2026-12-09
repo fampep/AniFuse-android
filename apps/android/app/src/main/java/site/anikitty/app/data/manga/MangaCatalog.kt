@@ -29,6 +29,7 @@ data class MangaEntry(
  */
 class MangaCatalog(context: Context) {
     val store = MangaSourceStore(context)
+    val progress = MangaProgressStore(context)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 

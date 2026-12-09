@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaDetail
@@ -88,6 +89,15 @@ fun MangaDetailPage(
     }
     val summary = detail?.summary ?: manga
 
+    // Progress is written by the reader, so re-read it whenever it changes.
+    val progressStamp by catalog.progress.changes.collectAsStateWithLifecycle()
+    val progress = remember(manga.sourceId, manga.id, progressStamp) {
+        catalog.progress.last(manga.sourceId, manga.id)
+    }
+    val resumeChapter = remember(progress, visible) {
+        progress?.let { saved -> visible.firstOrNull { it.id == saved.chapterId } }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         SpacePageHeader(
             title = summary.title,
@@ -142,14 +152,31 @@ fun MangaDetailPage(
                                 )
                             }
                             val first = visible.firstOrNull()
-                            if (first != null) {
+                            val resume = resumeChapter
+                            if (resume != null) {
                                 Text(
-                                    text = "Read chapter ${chapterLabel(first)}",
+                                    text = "Continue ${chapterLabel(resume)}",
                                     style = KittyType.button,
                                     color = KittyMono.Black,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(KittyMono.White)
+                                        .spacePress { onOpenChapter(resume, visible) }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                            }
+                            if (first != null && first.id != resume?.id) {
+                                Text(
+                                    text = "Read ${chapterLabel(first)}",
+                                    style = KittyType.button,
+                                    color = KittyMono.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .border(
+                                            1.dp,
+                                            KittyMono.Line,
+                                            RoundedCornerShape(999.dp),
+                                        )
                                         .spacePress { onOpenChapter(first, visible) }
                                         .padding(horizontal = 16.dp, vertical = 10.dp),
                                 )
