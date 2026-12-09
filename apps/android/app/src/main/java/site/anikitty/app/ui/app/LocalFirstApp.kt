@@ -1586,13 +1586,16 @@ fun LocalFirstApp(
             shellHandled = true
         }
         is Screen.MangaDetail -> {
+            // The shell when has no `current`: that name only exists inside the
+            // tab AnimatedContent below.
+            val state = screen as Screen.MangaDetail
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 MangaDetailPage(
                     catalog = manga,
-                    manga = current.manga,
+                    manga = state.manga,
                     onBack = { screen = Screen.Manga },
                     onOpenChapter = { chapter, chapters ->
-                        screen = Screen.MangaReader(current.manga, chapters, chapter)
+                        screen = Screen.MangaReader(state.manga, chapters, chapter)
                     },
                 )
                 DockOverlay(
@@ -1610,14 +1613,15 @@ fun LocalFirstApp(
             shellHandled = true
         }
         is Screen.MangaReader -> {
+            val state = screen as Screen.MangaReader
             // No dock: the reader owns the whole window.
             MangaReaderScreen(
                 catalog = manga,
-                chapter = current.chapter,
-                chapters = current.chapters,
-                title = current.manga.title,
-                onBack = { screen = Screen.MangaDetail(current.manga) },
-                onOpenChapter = { chapter -> screen = current.copy(chapter = chapter) },
+                chapter = state.chapter,
+                chapters = state.chapters,
+                title = state.manga.title,
+                onBack = { screen = Screen.MangaDetail(state.manga) },
+                onOpenChapter = { chapter -> screen = state.copy(chapter = chapter) },
             )
             shellHandled = true
         }

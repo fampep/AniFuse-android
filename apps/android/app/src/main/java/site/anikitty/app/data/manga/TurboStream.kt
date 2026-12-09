@@ -110,7 +110,7 @@ internal class TurboStream(payload: String) {
 internal fun Any?.findMapWith(key: String, maxDepth: Int = 12): Map<String, Any?>? {
     if (this == null) return null
     val seen = HashSet<Int>()
-    var level = listOf(this)
+    var level: List<Any?> = listOf(this)
     var depth = 0
     while (level.isNotEmpty() && depth <= maxDepth) {
         val next = ArrayList<Any?>()
