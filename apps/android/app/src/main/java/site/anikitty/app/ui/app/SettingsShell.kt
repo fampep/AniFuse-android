@@ -137,6 +137,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Check
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyGreen
+import site.anikitty.app.ui.player.PlayerUpscale
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySurfaces
 import site.anikitty.app.ui.theme.KittyType
@@ -3001,6 +3002,7 @@ private fun PlayerSettingsCard() {
     var audio by remember {
         mutableStateOf(watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub")
     }
+    var upscale by remember { mutableStateOf(playerPrefs.getBoolean(PlayerUpscale.KEY_ENABLED, false)) }
 
     fun persistSpeed(value: Float) {
         speed = value
@@ -3088,6 +3090,32 @@ private fun PlayerSettingsCard() {
                         seekStep = value
                         playerPrefs.edit().putInt("seek_step_seconds", value).apply()
                     }
+                }
+            }
+        }
+        SpaceCard {
+            Text(
+                "Video upscaling",
+                color = KittyMono.White,
+                style = KittyType.cardTitle,
+            )
+            Text(
+                "Runs a GPU pass over the picture while you watch. Nothing is applied yet — the switch is here so the setting is ready when the upscaler ships.",
+                color = KittyMono.Silver,
+                style = KittyType.caption,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlayerOptionChip("Off", !upscale) {
+                    upscale = false
+                    playerPrefs.edit().putBoolean(PlayerUpscale.KEY_ENABLED, false).apply()
+                }
+                PlayerOptionChip("On", upscale) {
+                    upscale = true
+                    playerPrefs.edit().putBoolean(PlayerUpscale.KEY_ENABLED, true).apply()
                 }
             }
         }
