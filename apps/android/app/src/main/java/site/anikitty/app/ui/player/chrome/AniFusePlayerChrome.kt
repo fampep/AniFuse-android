@@ -348,16 +348,14 @@ internal fun AniFusePlayerChrome(
             )
         }
 
-        // Centre transport (v3 spec): a single 60dp play disc on the left third,
-        // about 10% in from the left edge and 56% down. -10 / +10 live in the
-        // bottom controls row, so they are not repeated here.
+        // Centre transport: the 60dp play disc, dead centre on the video. The v3
+        // sheet parks it on the left third, which on a phone reads as a
+        // misplaced pause button — centring it is what people expect.
         AnimatedVisibility(
             visible = showCenterTransport && !scrubbing,
             enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
             exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.94f),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = maxWidth * 0.10f, y = maxHeight * 0.56f - 30.dp),
+            modifier = Modifier.align(Alignment.Center),
         ) {
             PlayerDiscButton(playing = playing, onClick = onPlayPause)
         }
@@ -612,8 +610,9 @@ private fun FlatCenterIcon(
 ) {
     Box(
         modifier = modifier
-            // Always a 48dp touch target; the glyph inside stays small.
-            .size(48.dp)
+            // 40dp wide keeps the glyphs grouped the way the render does (19dp
+            // glyphs, ~21dp apart); 48dp tall keeps the touch target.
+            .size(width = 40.dp, height = 48.dp)
             .then(
                 if (ring) {
                     Modifier
@@ -861,7 +860,8 @@ private fun DockIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(48.dp)
+            // Same pitch as the fullscreen row: 40dp wide, 48dp tall.
+            .size(width = 40.dp, height = 48.dp)
             .spacePress(onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
