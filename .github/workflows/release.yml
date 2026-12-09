@@ -180,6 +180,7 @@ jobs:
           # Publish to the PUBLIC releases repo (builds are public; source stays
           # private). RELEASE_PAT must be able to write fampep/anifuse-releases.
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          STABLE: ${{ steps.ver.outputs.stable }}
         run: |
           set -euo pipefail
           version="${{ steps.ver.outputs.name }}"
@@ -192,6 +193,10 @@ jobs:
           if gh release view "$version" --repo fampep/anifuse-releases >/dev/null 2>&1; then
             gh release delete "$version" --repo fampep/anifuse-releases --yes --cleanup-tag
           fi
+          # A stable cut is not a prerelease: the site and the app treat a
+          # prerelease as the dev channel.
+          prerelease=""
+          [ "$STABLE" = "true" ] || prerelease="--prerelease"
           gh release create "$version" --repo fampep/anifuse-releases "$apk" $icon \
-            --prerelease --title "$version" --notes-file notes.md
+            $prerelease --title "$version" --notes-file notes.md
           echo "published $version"
