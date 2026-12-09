@@ -366,7 +366,7 @@ internal fun CommentsSection(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF292929)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(site.anikitty.app.ui.theme.KittyMono.LineSoft))
         if (episode != null && filtersOpen && !showScopeChips) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScopeChip(
@@ -426,10 +426,11 @@ internal fun CommentsSection(
                 cursorBrush = SolidColor(site.anikitty.app.ui.theme.KittyGreen),
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF080808))
-                    .border(1.dp, Color(0xFF707070), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 11.dp, vertical = 12.dp),
+                    // v3 field: 13dp radius on a #101010 fill with a #292929 edge.
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(site.anikitty.app.ui.theme.KittyMono.Coal)
+                    .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, RoundedCornerShape(13.dp))
+                    .padding(horizontal = 13.dp, vertical = 12.dp),
                 decorationBox = { inner ->
                     if (draft.isEmpty()) {
                         Text(

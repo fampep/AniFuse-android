@@ -63,7 +63,7 @@ import site.anikitty.app.ui.theme.ShimmerBox
 /** Rows (dense poster rows), List (densest) or Grid (posters). */
 internal enum class SearchLayout(val label: String) { ROWS("Rows"), LIST("List"), GRID("Grid") }
 
-internal val SearchCardShape = RoundedCornerShape(6.dp)
+internal val SearchCardShape = RoundedCornerShape(12.dp)
 
 /** Hairline 6dp card edge used by every search surface. */
 internal fun Modifier.searchHairline(shape: androidx.compose.ui.graphics.Shape = SearchCardShape): Modifier =

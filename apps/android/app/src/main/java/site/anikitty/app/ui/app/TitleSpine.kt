@@ -79,7 +79,7 @@ import java.util.Locale
  * real data for it.
  */
 
-private val SpineCardShape = RoundedCornerShape(KittyRadius.xs)
+private val SpineCardShape = RoundedCornerShape(KittyRadius.sm)
 private val SpinePill = RoundedCornerShape(KittyRadius.pill)
 
 /** Flat hairline card: #101010 fill, #292929 edge, 6dp radius. */
@@ -211,7 +211,7 @@ internal fun SpineSchedule(rows: List<NextAiring>, broadcast: String?) {
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(KittyMono.Line),
+                            .background(KittyMono.LineSoft),
                     )
                 }
                 Row(
@@ -259,7 +259,7 @@ internal fun SpineSchedule(rows: List<NextAiring>, broadcast: String?) {
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(KittyMono.Line),
+                            .background(KittyMono.LineSoft),
                     )
                 }
                 Row(
@@ -355,7 +355,7 @@ internal fun SpineFactCard(title: String, facts: List<SpineFact>, modifier: Modi
                             .fillMaxWidth()
                             .padding(horizontal = KittySpace.smd)
                             .height(1.dp)
-                            .background(KittyMono.Line),
+                            .background(KittyMono.LineSoft),
                     )
                 }
                 Row(

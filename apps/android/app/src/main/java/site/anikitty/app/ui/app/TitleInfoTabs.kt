@@ -118,7 +118,7 @@ internal enum class TitleInfoTab(val label: String) {
     More("More"),
 }
 
-private val InfoCard = RoundedCornerShape(KittyRadius.xs)
+private val InfoCard = RoundedCornerShape(KittyRadius.sm)
 private val InfoPillShape = RoundedCornerShape(KittyRadius.pill)
 
 /** Flat hairline card: #101010 fill, #292929 edge, 6dp radius. */

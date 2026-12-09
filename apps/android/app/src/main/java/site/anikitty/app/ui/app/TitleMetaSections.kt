@@ -69,7 +69,7 @@ import kotlin.math.abs
  * is empty, so a failed or missing reader simply hides its section.
  */
 
-private val MetaCardShape = RoundedCornerShape(KittyRadius.xs)
+private val MetaCardShape = RoundedCornerShape(KittyRadius.sm)
 private val MetaPillShape = RoundedCornerShape(KittyRadius.pill)
 
 /** Hairline card: #101010 fill, #292929 edge, 6dp radius. */
@@ -376,7 +376,7 @@ internal fun KeyStaffSection(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(KittyMono.Line),
+                            .background(KittyMono.LineSoft),
                     )
                 }
                 Row(
@@ -578,7 +578,7 @@ internal fun NewsSection(news: List<TenraiNews>, onOpenUrl: (String) -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(KittyMono.Line),
+                            .background(KittyMono.LineSoft),
                     )
                 }
                 Row(
