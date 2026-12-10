@@ -83,6 +83,17 @@ fun MangaBrowsePage(
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    // The library is a page of its own on the manga tab, not a Settings row.
+    var libraryOpen by remember { mutableStateOf(false) }
+
+    if (libraryOpen) {
+        MangaLibraryPage(
+            catalog = catalog,
+            onBack = { libraryOpen = false },
+            onOpen = onOpen,
+        )
+        return
+    }
 
     val source: MangaSource? = remember(sources, selectedId) {
         sources.firstOrNull { it.info.id == selectedId } ?: sources.firstOrNull()
@@ -114,6 +125,18 @@ fun MangaBrowsePage(
             subtitle = source?.let { "Reading from ${it.info.name}" } ?: "No manga source is on",
             onBack = onBack,
             eyebrow = "READ",
+            trailing = {
+                Text(
+                    text = "Library",
+                    style = KittyType.chip,
+                    color = KittyMono.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(KittyMono.White)
+                        .spacePress { libraryOpen = true }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            },
         )
 
         if (sources.isEmpty()) {

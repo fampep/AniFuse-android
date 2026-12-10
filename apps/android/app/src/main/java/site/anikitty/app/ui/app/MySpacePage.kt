@@ -584,7 +584,6 @@ fun MySpaceFeed(
         })
         add(KittyMenuEntry("Watch history", onOpenHistory))
         add(KittyMenuEntry("Watch stats", onOpenStats))
-        add(KittyMenuEntry("Manga library", onOpenMangaLibrary))
         add(KittyMenuEntry("Airing reminders", onOpenReminders))
         if (!demo && site.anikitty.app.data.mal.MalAccount.isConnected) {
             add(KittyMenuEntry("Sync MyAnimeList") { site.anikitty.app.data.mal.MalAccount.pullNow() })
@@ -613,39 +612,6 @@ fun MySpaceFeed(
             contentPadding = PaddingValues(bottom = if (selecting) 176.dp else 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "manga-library") {
-                val mangaRows by manga.visibleProgress.collectAsState()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(KittyMono.Coal)
-                        .border(1.dp, KittyMono.Line, RoundedCornerShape(12.dp))
-                        .spacePress(onOpenMangaLibrary)
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Manga & manhwa", style = KittyType.button, color = LocalKittyPalette.current.text)
-                        Text(
-                            text = if (mangaRows.isEmpty()) {
-                                "Nothing in progress yet"
-                            } else {
-                                "${mangaRows.size} in progress"
-                            },
-                            style = KittyType.meta,
-                            color = LocalKittyPalette.current.muted,
-                        )
-                    }
-                    Icon(
-                        V3Icons.ChevronRight,
-                        contentDescription = null,
-                        tint = LocalKittyPalette.current.muted,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
             item {
                 // UI v3: title + count line with the sort/grid tools on the right,
                 // then the weekly goal card 2dp under it.
