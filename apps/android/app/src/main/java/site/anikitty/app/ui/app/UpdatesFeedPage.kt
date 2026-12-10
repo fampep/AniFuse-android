@@ -84,7 +84,7 @@ import java.util.Locale
 import site.anikitty.app.data.userFailure
 
 /** The community invite. Shown on the update feed, opened in the browser/app. */
-internal const val ANIFUSE_FLUXER_URL = "https://fluxer.gg/VqHYqMWy"
+internal const val ANIFUSE_DISCORD_URL = "https://discord.gg/2uvQgF9ych"
 
 /**
  * One feed for everything about builds: the update banner, work in development,
@@ -340,17 +340,17 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
                     style = KittyType.button,
                 )
                 Text(
-                    "Release talk, clips and help â€” the AniFuse community is on Fluxer.",
+                    "Release talk, clips and help. The AniFuse community is on Discord.",
                     color = KittyMono.Silver,
                     style = KittyType.body,
                 )
                 Row(modifier = Modifier.padding(top = 4.dp)) {
                     AccentPill(
-                        label = "Open Fluxer",
+                        label = "Join Discord",
                         onClick = {
                             runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(ANIFUSE_FLUXER_URL)),
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(ANIFUSE_DISCORD_URL)),
                                 )
                             }
                         },

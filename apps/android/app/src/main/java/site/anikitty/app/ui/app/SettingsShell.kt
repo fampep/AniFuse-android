@@ -2639,11 +2639,11 @@ private fun SettingsHubBody(
             group = "About",
             icon = Icons.Outlined.Forum,
             title = "Community chat",
-            detail = "Join the AniFuse Fluxer",
+            detail = "Join the AniFuse Discord",
             action = {
-                runCatching { uriHandler.openUri(ANIFUSE_FLUXER_URL) }
+                runCatching { uriHandler.openUri(ANIFUSE_DISCORD_URL) }
             },
-            keywords = listOf("chat", "bubble", "fluxer"),
+            keywords = listOf("chat", "discord", "community"),
         ),
         HubEntry(
             group = "About",
