@@ -208,7 +208,8 @@ internal fun downloadRowSavedBytes(context: Context, row: EpisodeDownloadEntity)
     return runCatching {
         val cache = EpisodeDownloadCache.get(context)
         val prefix = episodeCachePrefix(row.anilistId, row.episode)
-        cache.keys.filter { it.startsWith(prefix) }.sumOf { key -> cache.getCachedLength(key).coerceAtLeast(0L) }
+        cache.keys.filter { it.startsWith(prefix) }
+            .sumOf { key -> cache.getCachedLength(key, 0L, Long.MAX_VALUE).coerceAtLeast(0L) }
     }.getOrDefault(0L)
 }
 
