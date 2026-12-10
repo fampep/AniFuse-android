@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,9 +57,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -249,6 +253,17 @@ fun MangaReaderScreen(
     }
     val previous = remember(previousId, chapters) { chapters.firstOrNull { it.id == previousId } }
     val next = remember(nextId, chapters) { chapters.firstOrNull { it.id == nextId } }
+
+    // Turning the last page opens the next chapter, but only when the reader
+    // arrives there: a chapter that opens on its last page stays put.
+    var autoAdvance by remember { mutableStateOf(prefs.autoAdvance) }
+    var lastPage by remember(chapter.id) { mutableIntStateOf(-1) }
+    LaunchedEffect(currentPage, pages.size, autoAdvance) {
+        // Only a real turn counts: the page before must be an earlier one.
+        val arrived = lastPage in 0 until currentPage && currentPage == pages.lastIndex
+        lastPage = currentPage
+        if (arrived && autoAdvance && positioned && next != null) onOpenChapter(next)
+    }
 
     fun clampPan(candidate: Offset): Offset {
         val page = pages.getOrNull(currentPage) ?: return Offset.Zero
@@ -600,6 +615,40 @@ fun MangaReaderScreen(
                                     stripOverride = null
                                     scale = 1f
                                     pan = Offset.Zero
+                                },
+                            )
+                            if (pages.size > 1) {
+                                val scope = rememberCoroutineScope()
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "Page ${currentPage + 1} of ${pages.size}",
+                                        style = KittyType.meta,
+                                        color = KittyMono.Ash,
+                                    )
+                                    Slider(
+                                        value = currentPage.toFloat(),
+                                        onValueChange = { value ->
+                                            val target = value.toInt().coerceIn(0, pages.lastIndex)
+                                            scope.launch {
+                                                if (strip) {
+                                                    stripState.scrollToItem(target)
+                                                } else {
+                                                    pagerState.scrollToPage(target)
+                                                }
+                                            }
+                                        },
+                                        valueRange = 0f..(pages.size - 1).toFloat(),
+                                        steps = (pages.size - 2).coerceAtLeast(0),
+                                    )
+                                }
+                            }
+                            ReaderChoice(
+                                label = "Next chapter",
+                                options = listOf("Ask" to false, "Auto" to true),
+                                selected = autoAdvance,
+                                onSelect = {
+                                    autoAdvance = it
+                                    prefs.autoAdvance = it
                                 },
                             )
                             ReaderChoice(

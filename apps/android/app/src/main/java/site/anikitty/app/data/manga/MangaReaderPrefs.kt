@@ -39,6 +39,11 @@ class MangaReaderPrefs(context: Context) {
         get() = prefs.getString(KEY_BACKGROUND, BACKGROUND_BLACK) ?: BACKGROUND_BLACK
         set(value) = prefs.edit().putString(KEY_BACKGROUND, value).apply()
 
+    /** Turn the last page and the reader opens the next chapter by itself. */
+    var autoAdvance: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_ADVANCE, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_ADVANCE, value).apply()
+
     /** The zoom this series was left at, so every page of it opens the same way. */
     fun zoomFor(key: String): Float = prefs.getFloat(KEY_ZOOM_PREFIX + key, 1f).coerceIn(1f, 4f)
 
@@ -63,5 +68,6 @@ class MangaReaderPrefs(context: Context) {
         private const val KEY_BACKGROUND = "background"
         private const val KEY_MODE = "reading_mode"
         private const val KEY_ZOOM_PREFIX = "zoom_"
+        private const val KEY_AUTO_ADVANCE = "auto_advance"
     }
 }
