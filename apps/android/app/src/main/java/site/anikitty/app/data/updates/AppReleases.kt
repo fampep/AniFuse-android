@@ -100,9 +100,17 @@ class BuildChannelStore(context: Context) {
         prefs.edit().putString(DISMISSED, versionName).apply()
     }
 
+    /** When on, a newer build on this phone's channel is downloaded and the installer opens. */
+    fun autoUpdate(): Boolean = prefs.getBoolean(AUTO, false)
+
+    fun setAutoUpdate(on: Boolean) {
+        prefs.edit().putBoolean(AUTO, on).apply()
+    }
+
     private companion object {
         const val KEY = "channel"
         const val DISMISSED = "dismissed_update"
+        const val AUTO = "auto_update"
     }
 }
 
@@ -329,10 +337,17 @@ fun numberedReleases(releases: List<PublishedBuild>): List<PublishedBuild> =
 /** Latest build on [channel], using the same split as the App builds screen. */
 fun channelBuild(channel: BuildChannel, releases: List<PublishedBuild>): PublishedBuild? {
     val numbered = numberedReleases(releases)
-    return if (channel == BuildChannel.Dev) {
-        devBuildsSinceStable(numbered).firstOrNull()
+    val pool = if (channel == BuildChannel.Dev) {
+        numbered.filter { it.prerelease }
     } else {
-        numbered.filter { !it.prerelease }.maxByOrNull { it.publishedAt }
+        numbered.filter { !it.prerelease }
+    }
+    return pool.maxWithOrNull { left, right ->
+        when {
+            isNewerAppBuild(left.versionName, right.versionName) -> 1
+            isNewerAppBuild(right.versionName, left.versionName) -> -1
+            else -> 0
+        }
     }
 }
 

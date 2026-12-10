@@ -77,6 +77,19 @@ class SideloadUpdateTest {
     }
 
     @Test
+    fun aHigherCounterWinsEvenWhenItWasPublishedEarlier() {
+        val releases = listOf(
+            build("1.2.22b9", prerelease = true, at = "2026-12-09T16:00:00Z"),
+            build("1.2.22b24", prerelease = true, at = "2026-12-09T10:00:00Z"),
+        )
+        assertEquals("1.2.22b24", channelBuild(BuildChannel.Dev, releases)?.versionName)
+        assertEquals(
+            "1.2.22b24",
+            sideloadUpdate("1.2.22b9", BuildChannel.Dev, releases)?.versionName,
+        )
+    }
+
+    @Test
     fun aDismissedVersionStaysHiddenUntilSomethingNewerExists() {
         val releases = listOf(
             build("1.2.10-dev.19", prerelease = true, at = "2026-11-20T20:51:59Z"),

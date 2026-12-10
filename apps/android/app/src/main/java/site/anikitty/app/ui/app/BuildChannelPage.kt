@@ -72,6 +72,7 @@ import site.anikitty.app.data.updates.canRequestInstall
 import site.anikitty.app.data.updates.channelBuild
 import site.anikitty.app.data.updates.decideInstall
 import site.anikitty.app.data.updates.devBuildsSinceStable
+import site.anikitty.app.data.updates.availableUpdate
 import site.anikitty.app.data.updates.installedBuildChannel
 import site.anikitty.app.data.updates.numberedReleases
 import site.anikitty.app.data.diagnostics.AppLog
@@ -110,103 +111,40 @@ import site.anikitty.app.ui.components.KittyEmptyState
 @Composable
 fun SideloadUpdateBanner(onOpen: () -> Unit) {
     val context = LocalContext.current
-    val store = remember { BuildChannelStore(context) }
     val client = remember { AppReleaseClient() }
     val installed = BuildConfig.VERSION_NAME
-    var hiddenVersion by remember { mutableStateOf<String?>(null) }
-    var releases by remember { mutableStateOf(appReleaseListCache.peek()) }
-    val channel = selectedBuildChannel(store.get(), installed)
-    val offer = releases?.let {
-        sideloadUpdate(installed, channel, it, hiddenVersion ?: store.dismissedUpdate())
-    }
+    val channel = installedBuildChannel(installed)
+    var releases by remember { mutableStateOf(appReleaseListCache.retained().orEmpty()) }
     LaunchedEffect(Unit) {
-        if (releases != null) return@LaunchedEffect
-        releases = appReleaseListCache.load { client.load() } ?: return@LaunchedEffect
+        appReleaseListCache.load(force = true) { client.load() }?.let { releases = it }
     }
-    val build = offer ?: return
-    val label = if (channel == BuildChannel.Dev) "dev" else "stable"
-    val meta = listOfNotNull(
-        formatBuildDate(build.publishedAt),
-        build.apkSizeBytes?.takeIf { it > 0 }?.let(::formatBuildSize),
-        "$label build",
-    ).joinToString(" · ")
-    // UI v3: a compact 12dp card on a #292929 edge. "New" is the accent dot,
-    // never accent text, and the action is an outlined ghost, never a fill.
-    val cardShape = RoundedCornerShape(KittyRadius.sm)
-    Row(
+    val build = availableUpdate(installed, channel, releases) ?: return
+    val label = if (channel == BuildChannel.Dev) "Dev" else "Stable"
+    val shape = RoundedCornerShape(KittyRadius.md)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(cardShape)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(shape)
             .background(KittySurfaces.card)
-            .border(1.dp, KittyMono.Line, cardShape)
+            .border(1.dp, KittyMono.Line, shape)
             .clickable(onClick = onOpen)
-            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(KittyRadius.xs))
-                .background(Color.White.copy(alpha = 0.05f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                V3Icons.Download,
-                contentDescription = null,
-                tint = KittyMono.Silver,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(Modifier.size(10.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(KittyRadius.pill))
-                        .background(KittyGreen),
-                )
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    "${build.versionName} is ready",
-                    color = KittyMono.White,
-                    style = KittyType.button,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                meta,
-                color = KittyMono.Ash,
-                style = KittyType.meta,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.size(8.dp))
+        Text(label.uppercase(), color = KittyMono.Ash, style = KittyType.label)
         Text(
-            "Update",
-            color = KittyMono.Silver,
-            style = KittyType.button,
+            "${build.versionName} is ready",
+            color = KittyMono.White,
+            style = KittyType.heading,
             maxLines = 1,
-            modifier = Modifier
-                .clip(RoundedCornerShape(KittyRadius.pill))
-                .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+            overflow = TextOverflow.Ellipsis,
         )
-        IconButton(
-            onClick = {
-                store.dismissUpdate(build.versionName)
-                hiddenVersion = build.versionName
-            },
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Dismiss update", tint = KittyMono.Ash)
-        }
+        Text(
+            "This phone is on $installed. Open to install.",
+            color = KittyMono.Silver,
+            style = KittyType.body,
+        )
     }
 }
 

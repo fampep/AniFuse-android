@@ -213,9 +213,9 @@ import site.anikitty.app.data.updates.downloadAndInstall
 import site.anikitty.app.data.updates.exportAppSettings
 import site.anikitty.app.data.updates.formatApkSize
 import site.anikitty.app.data.updates.formatReleaseDate
+import site.anikitty.app.data.updates.installedBuildChannel
 import site.anikitty.app.data.updates.importAppSettings
 import site.anikitty.app.data.updates.openDownload
-import site.anikitty.app.data.updates.selectedBuildChannel
 import site.anikitty.app.data.updates.uninstallThisApp
 
 @Composable
@@ -886,7 +886,7 @@ internal fun SettingsFeed(
     var showUpdatesPage by remember { mutableStateOf(false) }
     var showTips by remember { mutableStateOf(false) }
     if (showUpdatesPage) {
-        UpdateChangelogPage(onBack = { showUpdatesPage = false })
+        UpdateInstallPage(onBack = { showUpdatesPage = false })
         return
     }
     val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
@@ -2148,7 +2148,7 @@ private fun SettingsUpdatePrompt(onOpenAll: () -> Unit) {
     val client = remember { AppReleaseClient() }
     val store = remember { BuildChannelStore(context) }
     val installed = BuildConfig.VERSION_NAME
-    val channel = selectedBuildChannel(store.get(), installed)
+    val channel = installedBuildChannel(installed)
     val channelLabel = if (channel == BuildChannel.Dev) "dev" else "stable"
 
     var releases by remember { mutableStateOf(appReleaseListCache.retained().orEmpty()) }
@@ -2210,10 +2210,10 @@ private fun SettingsUpdatePrompt(onOpenAll: () -> Unit) {
             )
         }
         Text(
-            "AniFuse ${offer.versionName}",
+            "${offer.versionName} is ready",
             style = KittyType.heading,
             color = KittyMono.White,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 6.dp).spacePress(onOpenAll),
         )
         Text(
             listOfNotNull(
@@ -2268,7 +2268,7 @@ private fun SettingsUpdatePrompt(onOpenAll: () -> Unit) {
                 Text("Later", style = KittyType.button)
             }
             Button(
-                onClick = { install() },
+                onClick = onOpenAll,
                 enabled = !busy,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                 shape = RoundedCornerShape(KittyRadius.pill),
@@ -2281,7 +2281,7 @@ private fun SettingsUpdatePrompt(onOpenAll: () -> Unit) {
                     when {
                         busy && progress > 0 -> "Downloading $progress%"
                         busy -> "Starting…"
-                        else -> "Install"
+                        else -> "Open"
                     },
                     style = KittyType.button,
                 )

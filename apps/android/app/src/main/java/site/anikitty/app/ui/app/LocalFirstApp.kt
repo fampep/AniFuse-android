@@ -1509,7 +1509,7 @@ fun LocalFirstApp(
         Screen.Builds -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 Box(Modifier.fillMaxSize().stageHazeSource()) {
-                BuildChannelPage(onBack = { screen = Screen.Tabs })
+                UpdateInstallPage(onBack = { screen = Screen.Tabs })
                 }
                 if (!isTelevision()) DockOverlay(
                     tabs = tabs,
@@ -1528,7 +1528,7 @@ fun LocalFirstApp(
         Screen.Changelog -> {
             Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
                 Box(Modifier.fillMaxSize().stageHazeSource()) {
-                    UpdatesFeedPage(onBack = { screen = Screen.Tabs })
+                    UpdateInstallPage(onBack = { screen = Screen.Tabs })
                 }
             }
             shellHandled = true

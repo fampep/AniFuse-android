@@ -64,7 +64,7 @@ import site.anikitty.app.data.updates.AppReleaseClient
 import site.anikitty.app.data.updates.BuildChannelStore
 import site.anikitty.app.data.updates.channelBuild
 import site.anikitty.app.data.updates.isNewerAppBuild
-import site.anikitty.app.data.updates.selectedBuildChannel
+import site.anikitty.app.data.updates.installedBuildChannel
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.kittyFloatingChrome
@@ -185,7 +185,7 @@ internal suspend fun remoteInboxNotes(
             runCatchingCancellable {
                 val releases = AppReleaseClient(inboxHttp).load()
                 val installed = BuildConfig.VERSION_NAME
-                val channel = selectedBuildChannel(BuildChannelStore(context).get(), installed)
+                val channel = installedBuildChannel(installed)
                 val remote = channelBuild(channel, releases)
                 if (remote != null && isNewerAppBuild(remote.versionName, installed)) {
                     listOf(
