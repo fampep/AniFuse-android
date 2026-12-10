@@ -6,18 +6,12 @@ package site.anikitty.app.ui.components
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Whether decorative loops (orbiting glyphs, pulsing halos) should run.
- *
- * Android's "Remove animations" accessibility setting and battery saver both
- * land here as an animator duration scale of zero. Honour it: a search glyph
- * that never stops orbiting costs a frame every 16 ms for as long as the
- * screen is open, and on a low-end phone that is the difference between a
- * smooth list and a stuttering one.
+ * Pure form of the "remove animations" check, kept so it can be tested
+ * without a Context. [rememberReducedMotion] is what screens should call.
  */
 object Motion {
     /** Pure form of the check, so it can be tested without a Context. */
@@ -32,10 +26,15 @@ object Motion {
     }.getOrDefault(1f)
 }
 
-/** True when the device asked for reduced motion. */
+/**
+ * True when the device asked for reduced motion.
+ *
+ * Thin wrapper over the one switch in `ui/theme/Motion.kt`, so decorative
+ * loops and screen transitions cannot drift apart. Previews report reduced
+ * motion so a design-time render never runs an endless loop.
+ */
 @Composable
 fun rememberReducedMotion(): Boolean {
     if (LocalInspectionMode.current) return true
-    val context = LocalContext.current
-    return remember(context) { !Motion.animationsAllowed(Motion.systemScale(context)) }
+    return prefersReducedMotion()
 }

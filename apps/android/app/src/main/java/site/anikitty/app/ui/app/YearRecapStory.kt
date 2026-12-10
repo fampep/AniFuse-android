@@ -65,6 +65,7 @@ import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySheetIn
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -128,6 +129,7 @@ internal fun YearRecapStory(recap: YearRecap, level: site.anikitty.app.data.acco
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier
+                .kittySheetIn()
                 .fillMaxSize()
                 .background(KittyMono.Black)
                 .pointerInput(pages.size) {
@@ -202,8 +204,7 @@ internal fun YearRecapStory(recap: YearRecap, level: site.anikitty.app.data.acco
                 AnimatedContent(
                     targetState = index,
                     transitionSpec = {
-                        val d = if (reduced) 0 else 260
-                        fadeIn(tween(d)) togetherWith fadeOut(tween(d))
+                        site.anikitty.app.ui.theme.KittyTransition.swap(reduced)
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     label = "recap-page",

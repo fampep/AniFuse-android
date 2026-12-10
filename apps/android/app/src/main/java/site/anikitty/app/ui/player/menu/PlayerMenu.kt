@@ -79,7 +79,9 @@ import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.PlayerChrome
 import site.anikitty.app.ui.theme.kittyFloatingChrome
-import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySheetIn
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.kittySpringSpec
 
 internal enum class PlayerMenuPage {
     None,
@@ -179,6 +181,7 @@ internal fun PlayerMenuFrame(
     val television = site.anikitty.app.ui.tv.isTelevision()
     Box(
         modifier
+            .kittySheetIn()
             .fillMaxSize()
             .windowInsetsPadding(
                 WindowInsets.navigationBars
@@ -342,7 +345,6 @@ internal fun PlayerMenuRow(
     onClick: () -> Unit,
 ) {
     val compact = LocalMenuCompact.current
-    val reduced = prefersReducedMotion()
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(9.dp)
     val scale by animateFloatAsState(
@@ -351,11 +353,7 @@ internal fun PlayerMenuRow(
             selected -> 1.015f
             else -> 1f
         },
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-        },
+        animationSpec = kittySpringSpec(KittySpring.toggle()),
         label = "menuRowScale",
     )
     Row(

@@ -49,7 +49,10 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.components.KittyAttention
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.kittyFloatingChrome
+import site.anikitty.app.ui.theme.kittySpringSpec
+import site.anikitty.app.ui.theme.kittyStateSpec
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import androidx.compose.runtime.Composable
@@ -134,14 +137,11 @@ private fun Modifier.spacePressInternal(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = when {
-            !reduced && pressed -> 0.96f
+            !reduced && pressed -> KittyMotion.pressScale
             television && focused && !reduced -> 1.02f
             else -> 1f
         },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "press",
     )
     val view = androidx.compose.ui.platform.LocalView.current
@@ -497,8 +497,8 @@ fun SpaceChip(
 ) {
     val palette = LocalKittyPalette.current
     val text by animateColorAsState(
-        if (selected) palette.onAccent else palette.muted,
-        tween(KittyMotion.duration(180)),
+        targetValue = if (selected) palette.onAccent else palette.muted,
+        animationSpec = kittyStateSpec(),
         label = "chipText",
     )
     // UI v3 chip: white when selected, otherwise a 1dp #292929 outline over a

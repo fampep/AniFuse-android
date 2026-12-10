@@ -457,7 +457,7 @@ internal fun NextEpisodePrompt(
             countdown > 0 -> "ending"
             else -> "ready"
         }
-        val fadeMs = if (prefersReducedMotion()) 0 else 160
+        val reducedStatus = prefersReducedMotion()
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -466,7 +466,7 @@ internal fun NextEpisodePrompt(
             AnimatedContent(
                 targetState = statusKind,
                 transitionSpec = {
-                    fadeIn(tween(fadeMs)) togetherWith fadeOut(tween(fadeMs))
+                    site.anikitty.app.ui.theme.KittyTransition.swap(reducedStatus)
                 },
                 label = "nextEpisodeStatus",
             ) { kind ->

@@ -933,6 +933,7 @@ internal fun SettingsFeed(
         page = prev
     }
     val myLevel = rememberLevel()
+    val reducedPages = site.anikitty.app.ui.theme.prefersReducedMotion()
     LaunchedEffect(accountStore?.sessionToken) {
         if (accountStore?.signedIn == true) site.anikitty.app.data.account.AccountLevels.syncNow()
     }
@@ -1037,9 +1038,10 @@ internal fun SettingsFeed(
             targetState = page,
             transitionSpec = {
                 val backward = navBack || targetState == rootPage
-                val dir = if (backward) -1 else 1
-                (slideInHorizontally(tween(280)) { it / 5 * dir } + fadeIn(tween(220))) togetherWith
-                    (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(150)))
+                site.anikitty.app.ui.theme.KittyTransition.page(
+                    forward = !backward,
+                    reduced = reducedPages,
+                )
             },
             label = "settingsPage",
         ) { current ->

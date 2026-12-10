@@ -240,6 +240,9 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.KittyTransition
+import site.anikitty.app.ui.theme.kittyStateSpec
 import site.anikitty.app.ui.theme.KittyOnAccent
 import site.anikitty.app.ui.theme.KittyOutlineSoft
 import site.anikitty.app.ui.theme.KittySpace
@@ -1660,16 +1663,10 @@ fun LocalFirstApp(
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
-                if (reducedTabs) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    val order = listOf("home", "discover", "search", "manga", "library", "profile", "store")
-                    val forward = order.indexOf(targetState).coerceAtLeast(0) >=
-                        order.indexOf(initialState).coerceAtLeast(0)
-                    val dir = if (forward) 1 else -1
-                    (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 8 * dir } + fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 10 * dir } + fadeOut(tween(160)))
-                }
+                val order = listOf("home", "discover", "search", "manga", "library", "profile", "store")
+                val forward = order.indexOf(targetState).coerceAtLeast(0) >=
+                    order.indexOf(initialState).coerceAtLeast(0)
+                KittyTransition.tab(forward = forward, reduced = reducedTabs)
             },
             label = "tabFade",
             modifier = modifier,
@@ -1910,10 +1907,7 @@ fun LocalFirstApp(
         if (reducedMotion) {
             snap()
         } else {
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            )
+            KittySpring.page()
         }
     }
     var shellSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -1940,22 +1934,17 @@ fun LocalFirstApp(
                     }
                 },
                 transitionSpec = {
-                    if (reducedMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
+                    val sharingArt = targetState is Screen.Detail || initialState is Screen.Detail ||
+                        targetState is Screen.Player || initialState is Screen.Player
+                    if (sharingArt) {
+                        // The poster already springs into the hero. A second slide
+                        // fights that flight, so only the surrounding chrome fades.
+                        KittyTransition.swap(reducedMotion)
                     } else {
-                        val sharingArt = targetState is Screen.Detail || initialState is Screen.Detail ||
-                            targetState is Screen.Player || initialState is Screen.Player
-                        if (sharingArt) {
-                            // The poster already springs into the hero. A second slide
-                            // fights that flight, so only the surrounding chrome fades.
-                            fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
-                                fadeOut(tween(160, easing = FastOutSlowInEasing))
-                        } else {
-                            val forward = screenDepth(targetState) >= screenDepth(initialState)
-                            val dir = if (forward) 1 else -1
-                            (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 5 * dir } + fadeIn(tween(200))) togetherWith
-                                (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 6 * dir } + fadeOut(tween(160)))
-                        }
+                        KittyTransition.page(
+                            forward = screenDepth(targetState) >= screenDepth(initialState),
+                            reduced = reducedMotion,
+                        )
                     }
                 },
                 label = "watch",
@@ -4804,8 +4793,8 @@ private fun EpisodeTool(
     val palette = LocalKittyPalette.current
     val filled = selected
     val background by animateColorAsState(
-        if (filled) palette.accent else palette.surface,
-        tween(180),
+        targetValue = if (filled) palette.accent else palette.surface,
+        animationSpec = kittyStateSpec(),
         label = "toolBg",
     )
     val tint = when {
@@ -4907,13 +4896,13 @@ private fun SeasonRangeChip(
     onClick: () -> Unit,
 ) {
     val background by animateColorAsState(
-        if (selected) Color.White else Color.White.copy(alpha = 0.06f),
-        tween(180),
+        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.06f),
+        animationSpec = kittyStateSpec(),
         label = "rangeBg",
     )
     val text by animateColorAsState(
-        if (selected) Color.Black else Color.White.copy(alpha = 0.75f),
-        tween(180),
+        targetValue = if (selected) Color.Black else Color.White.copy(alpha = 0.75f),
+        animationSpec = kittyStateSpec(),
         label = "rangeText",
     )
     Text(

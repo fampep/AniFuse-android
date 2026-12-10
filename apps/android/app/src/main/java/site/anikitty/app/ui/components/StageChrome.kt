@@ -32,6 +32,8 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.kittySpringSpec
 
 val StageGlassFill = Color(0xF2080808)
 val StageGlassStroke = Color.White.copy(alpha = 0.22f)
@@ -47,14 +49,9 @@ fun StageGlassDisc(
     selected: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val reduced = prefersReducedMotion()
     val scale by animateFloatAsState(
         targetValue = if (selected) 1.06f else 1f,
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-        },
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "discScale",
     )
     Box(
@@ -100,14 +97,9 @@ fun StageProgressBar(
     modifier: Modifier = Modifier,
     barHeight: Dp = 4.dp,
 ) {
-    val reduced = prefersReducedMotion()
     val animated by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-        },
+        animationSpec = kittySpringSpec(KittySpring.layout()),
         label = "stageProgress",
     )
     val shape = RoundedCornerShape(999.dp)

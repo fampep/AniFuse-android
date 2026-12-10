@@ -5,6 +5,7 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -192,7 +193,14 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
 
     val chromeVisible = !inPip && theater && !controlsLocked &&
         (controlsVisible || error != null || panel != PlayerMenuPage.None)
-    if (chromeVisible) {
+    // The whole control layer fades and slides as one piece, on the shared clock.
+    val reducedChrome = site.anikitty.app.ui.theme.prefersReducedMotion()
+    AnimatedVisibility(
+        visible = chromeVisible,
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedChrome) { -it / 12 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedChrome) { -it / 12 },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Phone theater (local + cast): AniFuse glass chrome only.
             // Opening a menu hides chrome under PlayerMenuFrame.

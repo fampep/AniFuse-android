@@ -91,6 +91,8 @@ import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.KittySurfaces
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySpringSpec
+import site.anikitty.app.ui.theme.kittyStateSpec
 
 /** Lazy item key for one reorderable extension row. */
 internal fun extensionRowKey(id: String): String = "ext-row-$id"
@@ -301,12 +303,12 @@ internal fun ExtensionOrderRow(
     val shape = RoundedCornerShape(KittyRadius.sm)
     val lift by animateFloatAsState(
         targetValue = if (dragging && !reduced) 1.03f else 1f,
-        animationSpec = if (reduced) snap() else KittySpring.press(),
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "extLift",
     )
     val outline by animateColorAsState(
         targetValue = if (dragging) KittyMono.White else KittyMono.Line,
-        animationSpec = if (reduced) snap() else tween(120),
+        animationSpec = kittyStateSpec(),
         label = "extOutline",
     )
     val statusText = when (health) {
@@ -574,21 +576,20 @@ private fun StatusDot(filled: Boolean) {
 /** Extension toggle: white track and black knob when on, #292929 track and grey knob when off. */
 @Composable
 private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val reduced = prefersReducedMotion()
     val view = LocalView.current
     val knobX by animateDpAsState(
         targetValue = if (checked) 22.dp else 0.dp,
-        animationSpec = if (reduced) snap() else KittySpring.toggle(),
+        animationSpec = kittySpringSpec(KittySpring.toggle()),
         label = "monoKnob",
     )
     val track by animateColorAsState(
         targetValue = if (checked) KittyMono.White else KittyMono.Line,
-        animationSpec = if (reduced) snap() else tween(160),
+        animationSpec = kittyStateSpec(),
         label = "monoTrack",
     )
     val knob by animateColorAsState(
         targetValue = if (checked) KittyMono.Black else KittyMono.Silver,
-        animationSpec = if (reduced) snap() else tween(160),
+        animationSpec = kittyStateSpec(),
         label = "monoKnobColor",
     )
     Box(

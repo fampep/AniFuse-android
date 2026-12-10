@@ -48,6 +48,7 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.ui.theme.kittySheetIn
 
 /** Opens the title at an episode, the same way a new-episode alert does. */
 internal fun openPartyEpisode(context: Context, anilistId: Int, episode: Int) {
@@ -79,6 +80,7 @@ private fun MonoDialogFrame(title: String, onDismiss: () -> Unit, content: @Comp
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
+                .kittySheetIn()
                 .fillMaxWidth()
                 .clip(MonoCardShape)
                 .background(KittyMono.Coal)

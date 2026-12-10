@@ -94,10 +94,11 @@ internal fun UndoBarHost(bottomInset: Dp, modifier: Modifier = Modifier) {
         delay(shown.lifetimeMs)
         UndoBar.dismiss(shown.id)
     }
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
     AnimatedVisibility(
         visible = note != null,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reduced) { it / 2 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reduced) { it / 2 },
         modifier = modifier
             .navigationBarsPadding()
             .padding(bottom = bottomInset, start = KittySpace.md, end = KittySpace.md),

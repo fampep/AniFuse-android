@@ -33,6 +33,8 @@ import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySpringSpec
+import site.anikitty.app.ui.theme.kittyStateSpec
 
 /**
  * The AniFuse toggle. Off: #292929 track with a white knob. On: the green
@@ -52,17 +54,17 @@ fun KittySwitch(
     val pressed by interaction.collectIsPressedAsState()
     val knobX by animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = if (reduced) snap() else KittySpring.toggle(),
+        animationSpec = kittySpringSpec(KittySpring.toggle()),
         label = "switchKnob",
     )
     val track by animateColorAsState(
         targetValue = if (checked) KittyGreen else KittyMono.Line,
-        animationSpec = if (reduced) snap() else tween(180),
+        animationSpec = kittyStateSpec(),
         label = "switchTrack",
     )
     val squash by animateFloatAsState(
         targetValue = if (pressed && !reduced) 1.18f else 1f,
-        animationSpec = if (reduced) snap() else KittySpring.press(),
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "switchSquash",
     )
     val toggle = if (onCheckedChange != null) {

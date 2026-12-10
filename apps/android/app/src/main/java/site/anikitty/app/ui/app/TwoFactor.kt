@@ -82,6 +82,7 @@ import site.anikitty.app.data.account.otpDigits
 import site.anikitty.app.ui.components.KittySwitch
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.ui.theme.kittySheetIn
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
 
@@ -311,6 +312,7 @@ internal fun TwoFactorLoginDialog(
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
+                .kittySheetIn()
                 .fillMaxSize()
                 .background(KittyMono.Black)
                 .windowInsetsPadding(WindowInsets.systemBars)

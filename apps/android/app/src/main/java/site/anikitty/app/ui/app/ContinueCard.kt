@@ -583,7 +583,7 @@ fun ContinueWatchCard(
             // UI v3: the episode rides on the still as a dark 9.5/650 chip.
             AnimatedContent(
                 targetState = shown.episode,
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                transitionSpec = { site.anikitty.app.ui.theme.KittyTransition.swap(reduced) },
                 label = "continueEpBadge",
                 modifier = Modifier
                     .align(Alignment.BottomStart)

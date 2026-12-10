@@ -66,6 +66,8 @@ import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySpringSpec
+import site.anikitty.app.ui.theme.kittyStateSpec
 
 data class KittyNavTab(
     val id: String,
@@ -129,19 +131,19 @@ fun KittyBottomNav(
                     val selected = tab.id == selectedId
                     val chip by animateColorAsState(
                         targetValue = if (selected) Color.White else Color.Transparent,
-                        animationSpec = if (reduced) snap() else tween(160),
+                        animationSpec = kittyStateSpec(),
                         label = "dockChip",
                     )
                     val tint by animateColorAsState(
                         targetValue = if (selected) KittyMono.Black else DockIdle,
-                        animationSpec = if (reduced) snap() else tween(160),
+                        animationSpec = kittyStateSpec(),
                         label = "dockTint",
                     )
                     val tabInteraction = remember { MutableInteractionSource() }
                     val pressed by tabInteraction.collectIsPressedAsState()
                     val scale by animateFloatAsState(
                         targetValue = if (pressed && !reduced) KittyMotion.chipPressScale else 1f,
-                        animationSpec = if (reduced) snap() else KittySpring.press(),
+                        animationSpec = kittySpringSpec(KittySpring.press()),
                         label = "dockScale",
                     )
                     Box(

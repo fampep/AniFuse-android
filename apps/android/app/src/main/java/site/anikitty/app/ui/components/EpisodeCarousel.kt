@@ -250,7 +250,7 @@ private fun EpisodeThumb(
             focused || selected -> 14.dp
             else -> 8.dp
         },
-        animationSpec = tween(KittyMotion.duration(180)),
+        animationSpec = site.anikitty.app.ui.theme.kittyStateSpec(),
         label = "epThumbLift",
     )
     val art = slide.imageUrl?.takeIf { it.isNotBlank() } ?: fallbackArt
@@ -590,7 +590,7 @@ private fun EpisodeStillCard(
             focused || selected -> 14.dp
             else -> 8.dp
         },
-        animationSpec = tween(KittyMotion.duration(180)),
+        animationSpec = site.anikitty.app.ui.theme.kittyStateSpec(),
         label = "epCardLift",
     )
     val art = slide.imageUrl?.takeIf { it.isNotBlank() } ?: fallbackArt

@@ -46,10 +46,11 @@ internal fun PlayerFailoverGlassPlate(
             KittyHaptics.perform(view, KittyHaptics.Kind.Error)
         }
     }
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(120)),
-        exit = fadeOut(tween(180)),
+        enter = site.anikitty.app.ui.theme.KittyTransition.fadeInOnly(reduced),
+        exit = site.anikitty.app.ui.theme.KittyTransition.fadeOutOnly(reduced),
         modifier = modifier,
     ) {
         Column(

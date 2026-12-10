@@ -121,10 +121,11 @@ internal fun PipRecoveryGlass(
     held = pipRecoveryHeldLabel(visible = visible, nextLabel = label, held = held)
     val shown = held.ifBlank { label }
     val shape = RoundedCornerShape(999.dp)
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(140)) + slideInVertically(tween(180)) { -it / 2 },
-        exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reduced) { -it / 4 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reduced) { -it / 4 },
         modifier = modifier,
     ) {
         Row(

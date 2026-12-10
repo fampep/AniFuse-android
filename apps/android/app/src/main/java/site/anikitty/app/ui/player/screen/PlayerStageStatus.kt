@@ -282,10 +282,11 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
         )
     }
 
+    val reducedStatus = site.anikitty.app.ui.theme.prefersReducedMotion()
     AnimatedVisibility(
         visible = !inPip && castHint != null,
-        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
-        exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 4 },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedStatus) { -it / 4 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedStatus) { -it / 4 },
         modifier = Modifier
             .align(Alignment.TopCenter)
             .windowInsetsPadding(WindowInsets.statusBars)
@@ -298,8 +299,8 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
     // looking like a device volume problem.
     AnimatedVisibility(
         visible = !inPip && noAudioNotice && panel == PlayerMenuPage.None,
-        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
-        exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 4 },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedStatus) { -it / 4 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedStatus) { -it / 4 },
         modifier = Modifier
             .align(Alignment.TopCenter)
             .windowInsetsPadding(WindowInsets.statusBars)
@@ -320,8 +321,8 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
         visible = !inPip && mediaVolumeOff && !noAudioNotice &&
             panel == PlayerMenuPage.None &&
             !(nearEndOffer || showEndAutoplay),
-        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
-        exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 4 },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedStatus) { it / 4 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedStatus) { it / 4 },
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.navigationBars)

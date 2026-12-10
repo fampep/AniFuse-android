@@ -148,6 +148,9 @@ import site.anikitty.app.ui.theme.KittyGlassFillStrong
 import site.anikitty.app.ui.theme.KittyGlassStroke
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.kittySpringSpec
+import site.anikitty.app.ui.theme.kittyStateSpec
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.icons.V3Icons
@@ -897,7 +900,7 @@ private fun LibraryWeeklyGoalCard(
     val fraction = if (goal <= 0) 0f else (episodes.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
     val sweep by animateFloatAsState(
         targetValue = fraction,
-        animationSpec = tween(KittyMotion.duration(240)),
+        animationSpec = kittyStateSpec(),
         label = "libraryWeekGoal",
     )
     val left = (goal - episodes).coerceAtLeast(0)
@@ -1074,8 +1077,8 @@ private fun OfflineDownloadCard(
     val width = 156.dp
     val height = 88.dp
     val frame by animateColorAsState(
-        if (selected) palette.text else Color.Transparent,
-        tween(KittyMotion.duration(160)),
+        targetValue = if (selected) palette.text else Color.Transparent,
+        animationSpec = kittyStateSpec(),
         label = "offlineFrame",
     )
     Column(
@@ -1327,8 +1330,8 @@ internal fun SpacePoster(
     val height = heightOverride ?: if (wide) 102.dp else 80.dp
     val artShape = RoundedCornerShape(8.dp)
     val frame by animateColorAsState(
-        if (selected) KittyMono.White else KittyMono.Line,
-        tween(KittyMotion.duration(160)),
+        targetValue = if (selected) KittyMono.White else KittyMono.Line,
+        animationSpec = kittyStateSpec(),
         label = "posterFrame",
     )
     var menu by remember { mutableStateOf(false) }
@@ -1416,8 +1419,8 @@ private fun FavoriteRow(
     val score = anime.shownScore
     val shape = RoundedCornerShape(12.dp)
     val stroke by animateColorAsState(
-        if (selected) KittyMono.White else KittyMono.Line,
-        tween(KittyMotion.duration(160)),
+        targetValue = if (selected) KittyMono.White else KittyMono.Line,
+        animationSpec = kittyStateSpec(),
         label = "favStroke",
     )
     var menu by remember { mutableStateOf(false) }
@@ -1823,9 +1826,10 @@ private fun Modifier.spaceHold(
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val reducedHold = site.anikitty.app.ui.theme.prefersReducedMotion()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = tween(KittyMotion.duration(140)),
+        targetValue = if (pressed && !reducedHold) KittyMotion.pressScale else 1f,
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "hold",
     )
     graphicsLayer {
@@ -1864,8 +1868,8 @@ internal fun LibraryListRow(
     val pressed by interaction.collectIsPressedAsState()
     val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduced) 0.98f else 1f,
-        animationSpec = site.anikitty.app.ui.theme.KittySpring.press(),
+        targetValue = if (pressed && !reduced) KittyMotion.pressScale else 1f,
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "libraryRowPress",
     )
     // "New episode" rides on the fact line in v3 instead of its own row.

@@ -711,7 +711,6 @@ private fun MangaTabDock(
     onSelect: (MangaTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val reduced = prefersReducedMotion()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -726,12 +725,12 @@ private fun MangaTabDock(
             val active = entry == selected
             val fill by animateColorAsState(
                 targetValue = if (active) Color.White else Color.Transparent,
-                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                animationSpec = site.anikitty.app.ui.theme.kittySpringSpec(KittySpring.toggle()),
                 label = "mangaTabFill",
             )
             val ink by animateColorAsState(
                 targetValue = if (active) Color.Black else KittyMono.Silver,
-                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                animationSpec = site.anikitty.app.ui.theme.kittySpringSpec(KittySpring.toggle()),
                 label = "mangaTabInk",
             )
             Column(

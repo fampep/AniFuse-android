@@ -101,6 +101,7 @@ import site.anikitty.app.ui.theme.KittySpring
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySheetIn
 import java.util.Locale
 
 /*
@@ -587,7 +588,6 @@ internal fun InfoTabDock(
     onSelect: (TitleInfoTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val reduced = prefersReducedMotion()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -600,12 +600,12 @@ internal fun InfoTabDock(
             val active = tab == selected
             val fill by animateColorAsState(
                 targetValue = if (active) Color.White else Color.Transparent,
-                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                animationSpec = site.anikitty.app.ui.theme.kittySpringSpec(KittySpring.toggle()),
                 label = "infoTabFill",
             )
             val ink by animateColorAsState(
                 targetValue = if (active) Color.Black else KittyMono.Silver,
-                animationSpec = if (reduced) snap() else KittySpring.toggle(),
+                animationSpec = site.anikitty.app.ui.theme.kittySpringSpec(KittySpring.toggle()),
                 label = "infoTabInk",
             )
             Column(
@@ -1369,6 +1369,7 @@ internal fun PosterPreview(url: String, title: String, onDismiss: () -> Unit) {
     ) {
         Box(
             Modifier
+                .kittySheetIn()
                 .fillMaxSize()
                 .background(KittyMono.Black.copy(alpha = 0.97f))
                 .pointerInput(url) {

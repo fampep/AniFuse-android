@@ -3,15 +3,7 @@
 
 package site.anikitty.app.ui.theme
 
-import android.provider.Settings
-import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.spring
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -190,39 +182,5 @@ object KittyElevation {
     val sheet = 20.dp
 }
 
-/**
- * Motion lengths. [duration] multiplies by the system animator scale and
- * returns 0 when that scale is off, so callers can snap instead of travel.
- */
-object KittyMotion {
-    const val fast = 160
-    const val medium = 240
-    const val slow = 320
-    val ease: Easing = FastOutSlowInEasing
-
-    /** Press dip: controls sink to this scale while held, then spring back. */
-    const val pressScale = 0.96f
-    /** Chips and tabs dip a little deeper so the spring reads on small targets. */
-    const val chipPressScale = 0.92f
-
-    @Composable
-    fun duration(millis: Int): Int {
-        val scale = Settings.Global.getFloat(
-            LocalContext.current.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        )
-        if (scale == 0f) return 0
-        return (millis * scale).toInt().coerceAtLeast(0)
-    }
-}
-
-/**
- * Shared springs. Presses are quick and lively; layout moves (dock pill, tab
- * indicator, sheet) are softer. Reduced motion should use `snap()` instead.
- */
-object KittySpring {
-    fun <T> press(): SpringSpec<T> = spring(dampingRatio = 0.55f, stiffness = 700f)
-    fun <T> toggle(): SpringSpec<T> = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)
-    fun <T> layout(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
-}
+// Durations, easing and springs live in Motion.kt, next to the reduced-motion
+// switch every one of them honours.

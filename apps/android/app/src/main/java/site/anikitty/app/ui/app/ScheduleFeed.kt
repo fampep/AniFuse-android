@@ -300,11 +300,7 @@ fun ScheduleFeed(
                     .fillMaxWidth(),
                 targetState = selected,
                 transitionSpec = {
-                    if (reducedMotion) {
-                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                    } else {
-                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                    }
+                    site.anikitty.app.ui.theme.KittyTransition.swap(reducedMotion)
                 },
                 label = "scheduleDay",
             ) { day ->

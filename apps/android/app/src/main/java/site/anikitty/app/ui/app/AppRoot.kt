@@ -94,6 +94,7 @@ import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.kittySheetIn
 import site.anikitty.app.ui.theme.KittyAtmosphere
 import site.anikitty.app.ui.theme.KittyGlassShape
 import site.anikitty.app.ui.theme.KittyMuted
@@ -632,21 +633,13 @@ private fun LoginScreen(
 
 @Composable
 private fun WelcomeOverlay(television: Boolean, onDismiss: () -> Unit) {
-    val reduced = prefersReducedMotion()
     val view = LocalView.current
-    var shown by remember { mutableStateOf(reduced) }
     var letsGoFocused by remember { mutableStateOf(false) }
     val letsGo = remember { FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
     androidx.compose.runtime.LaunchedEffect(television) {
         if (!television) return@LaunchedEffect
         awaitTvFocus(letsGo)
     }
-    val rise by animateFloatAsState(
-        targetValue = if (shown) 0f else 28f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
-        label = "welcome",
-    )
     val danish = Locale.getDefault().language == "da"
     Box(
         modifier = Modifier
@@ -662,10 +655,7 @@ private fun WelcomeOverlay(television: Boolean, onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .padding(horizontal = 32.dp)
-                .graphicsLayer {
-                    translationY = if (reduced) 0f else rise
-                    alpha = if (reduced) 1f else (1f - (rise / 28f)).coerceIn(0f, 1f)
-                }
+                .kittySheetIn()
                 .kittyGlass(shape = RoundedCornerShape(24.dp), elevated = true)
                 .then(if (television) Modifier.focusProperties { canFocus = false } else Modifier)
                 .clickable(onClick = {})

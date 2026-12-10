@@ -93,6 +93,7 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
+import site.anikitty.app.ui.theme.kittySheetIn
 
 private enum class ReaderSheet { Chapters, Settings, Help }
 
@@ -132,6 +133,7 @@ fun MangaReaderScreen(
     val activity = LocalContext.current as? Activity
     val source = remember(chapter.sourceId) { catalog.source(chapter.sourceId) }
     val prefs = catalog.readerPrefs
+    val reducedChrome = site.anikitty.app.ui.theme.prefersReducedMotion()
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -401,8 +403,8 @@ fun MangaReaderScreen(
 
         AnimatedVisibility(
             visible = chrome,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedChrome) { -it / 4 },
+            exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedChrome) { -it / 4 },
             modifier = Modifier.align(Alignment.TopEnd),
         ) {
             Column(
@@ -457,8 +459,8 @@ fun MangaReaderScreen(
 
         AnimatedVisibility(
             visible = chrome,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedChrome) { it / 6 },
+            exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedChrome) { it / 6 },
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             Column(
@@ -521,8 +523,8 @@ fun MangaReaderScreen(
 
         AnimatedVisibility(
             visible = chrome && pages.isNotEmpty(),
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedChrome) { it / 4 },
+            exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedChrome) { it / 4 },
             modifier = Modifier.align(Alignment.BottomStart),
         ) {
             ReaderTag(
@@ -542,6 +544,7 @@ fun MangaReaderScreen(
         if (open != null) {
             Box(
                 modifier = Modifier
+                    .kittySheetIn()
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.5f))
                     .pointerInput(open) { detectTapGestures { sheet = null } },

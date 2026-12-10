@@ -793,10 +793,9 @@ private fun EpisodeNumberCell(
     // v3 episode cell: 10dp radius, 36dp high, white when playing, a 2% white
     // wash on a #292929 edge otherwise.
     val shape = RoundedCornerShape(10.dp)
-    val reduced = prefersReducedMotion()
     val background by animateColorAsState(
-        if (selected) Color.White else Color.White.copy(alpha = 0.02f),
-        if (reduced) snap() else tween(160),
+        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.02f),
+        animationSpec = site.anikitty.app.ui.theme.kittyStateSpec(),
         label = "epCellBg",
     )
     val border = if (selected) Color.White else site.anikitty.app.ui.theme.KittyMono.Line

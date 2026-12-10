@@ -86,13 +86,11 @@ internal fun BoxScope.PlayerStageSurface(ctx: PlayerScreenContext, layout: Playe
         delay(700)
         if (!gestureDragging && gestureHud == shown) gestureHud = null
     }
+    val reducedStage = site.anikitty.app.ui.theme.prefersReducedMotion()
     AnimatedVisibility(
         visible = holdBoost,
-        enter = fadeIn(tween(90)) + scaleIn(
-            initialScale = 0.88f,
-            animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
-        ),
-        exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.94f, animationSpec = tween(140)),
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedStage) { -it / 4 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedStage) { -it / 4 },
         modifier = Modifier
             .align(Alignment.TopCenter)
             .windowInsetsPadding(WindowInsets.statusBars)
@@ -135,11 +133,8 @@ internal fun BoxScope.PlayerStageSurface(ctx: PlayerScreenContext, layout: Playe
     }
     AnimatedVisibility(
         visible = seekFlashMs != 0L,
-        enter = fadeIn(tween(90)) + scaleIn(
-            initialScale = 0.86f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        ),
-        exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.92f, animationSpec = tween(160)),
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedStage) { it / 6 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedStage) { it / 6 },
         modifier = Modifier
             .align(if (seekFlashMs < 0L) Alignment.CenterStart else Alignment.CenterEnd)
             .padding(horizontal = 28.dp),

@@ -9,6 +9,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.kittySpringSpec
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -77,10 +79,7 @@ fun GlassScrubber(
         targetValue = clamped,
         animationSpec = when {
             scrubbing || reduced -> snap()
-            else -> spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            )
+            else -> kittySpringSpec(KittySpring.layout())
         },
         label = "scrubProgress",
     )
@@ -94,11 +93,7 @@ fun GlassScrubber(
         } else {
             1f
         },
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
-        },
+        animationSpec = kittySpringSpec(KittySpring.press()),
         label = "thumbScale",
     )
     val trackHeightDp by animateFloatAsState(
@@ -111,11 +106,7 @@ fun GlassScrubber(
             scrubbing -> 6f
             else -> 4.5f
         },
-        animationSpec = if (reduced) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-        },
+        animationSpec = kittySpringSpec(KittySpring.layout()),
         label = "trackHeight",
     )
     val latestOnScrub by rememberUpdatedState(onScrub)

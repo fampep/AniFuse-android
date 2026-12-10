@@ -38,10 +38,11 @@ import site.anikitty.app.ui.theme.kittyGlassRail
 @Composable
 fun OfflinePill(modifier: Modifier = Modifier) {
     val online by ConnectivityMonitor.online.collectAsStateWithLifecycle()
+    val reduced = site.anikitty.app.ui.theme.prefersReducedMotion()
     AnimatedVisibility(
         visible = !online,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reduced) { it / 2 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reduced) { it / 2 },
         modifier = modifier,
     ) {
         val palette = LocalKittyPalette.current

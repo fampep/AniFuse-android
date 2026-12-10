@@ -99,6 +99,7 @@ import site.anikitty.app.ui.theme.KittyGlass
 import site.anikitty.app.ui.theme.KittyGlassShape
 import site.anikitty.app.ui.theme.KittyInk
 import site.anikitty.app.ui.theme.KittyMotion
+import site.anikitty.app.ui.theme.kittyStateSpec
 import site.anikitty.app.ui.theme.KittyMuted
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittyOnAccent
@@ -737,7 +738,11 @@ fun KittyGlassHeroPager(
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(pages.size) { index ->
                 val selected = pagerState.currentPage == index
-                val width by animateDpAsState(if (selected) 18.dp else 5.dp, tween(KittyMotion.duration(180)), label = "dot")
+                val width by animateDpAsState(
+                    targetValue = if (selected) 18.dp else 5.dp,
+                    animationSpec = kittyStateSpec(),
+                    label = "dot",
+                )
                 Box(
                     modifier = Modifier
                         .height(4.dp)
@@ -781,8 +786,8 @@ fun KittyGenreTiles(
                 val shape = RoundedCornerShape(12.dp)
                 val picked = selected == name
                 val stroke by animateColorAsState(
-                    if (picked) Color.White else Color.White.copy(alpha = 0.08f),
-                    tween(KittyMotion.duration(180)),
+                    targetValue = if (picked) Color.White else Color.White.copy(alpha = 0.08f),
+                    animationSpec = kittyStateSpec(),
                     label = "genreStroke",
                 )
                 Box(

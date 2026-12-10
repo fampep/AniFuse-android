@@ -66,6 +66,7 @@ import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.kittyGlassRail
+import site.anikitty.app.ui.theme.kittySheetIn
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
 
@@ -326,6 +327,7 @@ private fun GifPickerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
+                .kittySheetIn()
                 .fillMaxWidth()
                 .kittyGlassRail(shape = RoundedCornerShape(20.dp), elevation = 24.dp)
                 .padding(16.dp),

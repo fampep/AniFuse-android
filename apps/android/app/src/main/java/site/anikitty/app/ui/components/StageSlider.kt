@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.kittySpringSpec
 import kotlin.math.abs
 
 /**
@@ -97,6 +99,8 @@ fun StageSlider(
 ) {
     if (pageCount <= 0) return
     val reduced = prefersReducedMotion()
+    val pagerSnap: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+        kittySpringSpec(KittySpring.layout())
     val view = LocalView.current
     val pagerState = rememberPagerState(
         initialPage = selected.coerceIn(0, pageCount - 1),
@@ -160,14 +164,7 @@ fun StageSlider(
             beyondViewportPageCount = 1,
             flingBehavior = PagerDefaults.flingBehavior(
                 state = pagerState,
-                snapAnimationSpec = if (reduced) {
-                    snap()
-                } else {
-                    spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    )
-                },
+                snapAnimationSpec = pagerSnap,
             ),
             modifier = Modifier.fillMaxSize(),
         ) { page ->
@@ -219,7 +216,7 @@ fun StageSlider(
                     val selectedDot = distance < 0.5f
                     val width by animateDpAsState(
                         targetValue = if (selectedDot) 16.dp else 5.dp,
-                        animationSpec = if (reduced) snap() else spring(stiffness = Spring.StiffnessMedium),
+                        animationSpec = kittySpringSpec(KittySpring.toggle()),
                         label = "stageDot",
                     )
                     Box(

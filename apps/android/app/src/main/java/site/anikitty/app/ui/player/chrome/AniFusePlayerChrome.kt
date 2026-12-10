@@ -113,6 +113,8 @@ import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.icons.V3Icons
 import site.anikitty.app.ui.theme.KittySans
+import site.anikitty.app.ui.theme.KittyTransition
+import site.anikitty.app.ui.theme.kittyStateSpec
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
@@ -192,7 +194,7 @@ internal fun AniFusePlayerChrome(
     var showRemaining by rememberSaveable { mutableStateOf(false) }
     val barAlpha by animateFloatAsState(
         targetValue = if (scrubbing) 0.92f else 1f,
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
+        animationSpec = kittyStateSpec(),
         label = "barAlpha",
     )
 
@@ -380,8 +382,8 @@ internal fun AniFusePlayerChrome(
         // misplaced pause button — centring it is what people expect.
         AnimatedVisibility(
             visible = showCenterTransport && !scrubbing,
-            enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.9f),
-            exit = fadeOut(tween(130)) + scaleOut(tween(150), targetScale = 0.94f),
+            enter = KittyTransition.chromeIn(reduced) { it / 8 },
+            exit = KittyTransition.chromeOut(reduced) { it / 8 },
             modifier = Modifier.align(Alignment.Center),
         ) {
             PlayerDiscButton(playing = playing, onClick = onPlayPause)

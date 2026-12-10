@@ -191,19 +191,8 @@ internal fun BoxScope.PlayerStageHud(ctx: PlayerScreenContext, layout: PlayerSta
             },
         )
             .padding(horizontal = 28.dp),
-        enter = if (reducedHud) {
-            fadeIn(snap())
-        } else {
-            fadeIn(tween(90)) + scaleIn(
-                initialScale = 0.90f,
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium),
-            )
-        },
-        exit = if (reducedHud) {
-            fadeOut(snap())
-        } else {
-            fadeOut(tween(140)) + scaleOut(targetScale = 0.94f, animationSpec = tween(140))
-        },
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedHud) { it / 6 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedHud) { it / 6 },
     ) {
         val shown = heldHud ?: return@AnimatedVisibility
         val pct = (shown.level.coerceIn(0f, 1f) * 100f).toInt()

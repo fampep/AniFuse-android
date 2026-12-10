@@ -191,6 +191,9 @@ import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.tv.isTelevision
 import site.anikitty.app.ui.theme.ShimmerBox
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.KittySpring
+import site.anikitty.app.ui.theme.KittyTransition
+import site.anikitty.app.ui.theme.kittySpringSpec
 import java.util.Locale
 import site.anikitty.app.data.net.runCatchingCancellable
 
@@ -637,12 +640,12 @@ internal fun TitleStage(
     }
     val heroScale by animateFloatAsState(
         targetValue = 1f + 0.06f * (1f - heroCollapse),
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.92f, stiffness = 280f),
+        animationSpec = kittySpringSpec(KittySpring.layout()),
         label = "heroScale",
     )
     val heroMetaAlpha by animateFloatAsState(
         targetValue = (1f - heroCollapse * 1.35f).coerceIn(0f, 1f),
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.9f, stiffness = 320f),
+        animationSpec = kittySpringSpec(KittySpring.layout()),
         label = "heroMetaAlpha",
     )
     val movie = detail.format.equals("MOVIE", true)
@@ -1862,16 +1865,8 @@ internal fun TitleStage(
 
         AnimatedVisibility(
             visible = stuck,
-            enter = if (reduced) {
-                fadeIn(tween(0))
-            } else {
-                fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 3 }
-            },
-            exit = if (reduced) {
-                fadeOut(tween(0))
-            } else {
-                fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 4 }
-            },
+            enter = KittyTransition.chromeIn(reduced) { -it / 3 },
+            exit = KittyTransition.chromeOut(reduced) { -it / 3 },
         ) {
             Column(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars),
@@ -1916,8 +1911,8 @@ internal fun TitleStage(
             // Sticky tab dock: once the in-page dock scrolls away, it rides under the bar.
             AnimatedVisibility(
                 visible = spine && dockPassed,
-                enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(140)),
-                exit = if (reduced) fadeOut(tween(0)) else fadeOut(tween(100)),
+                enter = KittyTransition.fadeInOnly(reduced),
+                exit = KittyTransition.fadeOutOnly(reduced),
             ) {
                 Box(
                     Modifier

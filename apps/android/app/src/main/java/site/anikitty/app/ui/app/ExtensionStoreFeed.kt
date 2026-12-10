@@ -116,6 +116,8 @@ import site.anikitty.app.ui.theme.kittyFloatingChrome
 import site.anikitty.app.ui.theme.kittyGlassRail
 import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.prefersReducedMotion
+import site.anikitty.app.ui.theme.KittyTransition
+import site.anikitty.app.ui.theme.kittyTween
 import site.anikitty.app.data.net.runCatchingCancellable
 
 /**
@@ -130,6 +132,7 @@ fun ExtensionStoreFeed(
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
     val scope = rememberCoroutineScope()
+    val reducedStore = prefersReducedMotion()
     val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
     val installedExt by catalog.extensions.installed.collectAsStateWithLifecycle()
     val resolvers by catalog.resolvers.collectAsStateWithLifecycle()
@@ -544,7 +547,6 @@ fun ExtensionStoreFeed(
                                 if (pulseKind != "none") {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     val pulseShape = RoundedCornerShape(999.dp)
-                                    val fadeMs = if (reducedMotion) 0 else 140
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
@@ -582,8 +584,7 @@ fun ExtensionStoreFeed(
                                             AnimatedContent(
                                                 targetState = pulseKind,
                                                 transitionSpec = {
-                                                    fadeIn(tween(fadeMs)) togetherWith
-                                                        fadeOut(tween(fadeMs))
+                                                    KittyTransition.swap(reducedMotion)
                                                 },
                                                 label = "raceDockPulse",
                                             ) { kind ->
@@ -1101,8 +1102,22 @@ fun ExtensionStoreFeed(
                 }
                 AnimatedVisibility(
                     visible = showGithub,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
+                    enter = KittyTransition.fadeInOnly(reducedStore) +
+                        expandVertically(
+                            animationSpec = if (reducedStore) {
+                                androidx.compose.animation.core.snap()
+                            } else {
+                                kittyTween(site.anikitty.app.ui.theme.KittyMotion.enter)
+                            },
+                        ),
+                    exit = KittyTransition.fadeOutOnly(reducedStore) +
+                        shrinkVertically(
+                            animationSpec = if (reducedStore) {
+                                androidx.compose.animation.core.snap()
+                            } else {
+                                kittyTween(site.anikitty.app.ui.theme.KittyMotion.exit)
+                            },
+                        ),
                 ) {
                     Column {
                         Spacer(modifier = Modifier.height(10.dp))

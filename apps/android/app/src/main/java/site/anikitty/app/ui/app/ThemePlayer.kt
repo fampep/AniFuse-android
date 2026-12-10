@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import site.anikitty.app.data.animethemes.AnimeThemeClip
 import site.anikitty.app.ui.theme.LocalKittyPalette
+import site.anikitty.app.ui.theme.kittySheetIn
 
 /** Plays a MAL theme's OP/ED clip from AnimeThemes.moe. */
 @Composable
@@ -65,6 +66,7 @@ internal fun ThemePlayerDialog(clip: AnimeThemeClip, onDismiss: () -> Unit) {
     ) {
         Column(
             modifier = Modifier
+                .kittySheetIn()
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 24.dp)
                 .clip(RoundedCornerShape(20.dp))
