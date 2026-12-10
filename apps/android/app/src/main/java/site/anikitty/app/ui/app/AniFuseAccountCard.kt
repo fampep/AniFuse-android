@@ -268,8 +268,14 @@ internal fun AniFuseAccountCard(
                 )
                 discordCode?.let { code ->
                     Text(
-                        "In Discord, open #roles and tap Link AniFuse account. Enter $code. It works once and expires in 8 minutes.",
+                        code,
                         color = palette.text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "In Discord, open #roles and tap Link AniFuse account. The code works once and expires in 8 minutes.",
+                        color = palette.muted,
                         fontSize = 12.sp,
                     )
                 }

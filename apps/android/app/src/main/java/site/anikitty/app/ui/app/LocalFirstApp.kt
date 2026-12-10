@@ -3256,6 +3256,19 @@ private fun HomeFeed(
             onOpenEpisode = { entry, episode -> resumeContinueNow(entry, episode) },
             onOpenManga = { summary -> openMangaNow(summary) },
             onOpenAnimeTitle = { entry -> openContinueTitleNow(entry) },
+            onRemoveAnime = { entry ->
+                ContinueHidden.hide(context, entry.anilistId)
+                UndoBar.show(continueUndoMessage(entry.title)) {
+                    ContinueHidden.reveal(context, entry.anilistId)
+                }
+            },
+            onMarkAnimeWatched = { entry, episode ->
+                scope.launch {
+                    val anime = summaryFrom(entry)
+                    val finished = historyDao.markEpisode(anime, episode) ?: return@launch
+                    if (!demo) onFinishedEpisode(anime, finished)
+                }
+            },
             releasedEpisodes = releasedEpisodes,
             hiddenAnimeIds = hiddenContinue,
         )

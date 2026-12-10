@@ -6,6 +6,8 @@ package site.anikitty.app.ui.app
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Refresh
 import site.anikitty.app.ui.components.IconTextAction
+import site.anikitty.app.ui.components.KittyMenu
+import site.anikitty.app.ui.components.KittyMenuEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -1290,6 +1292,8 @@ internal data class HomeContinueItem(
     val updatedAtEpochMs: Long,
     val onOpen: () -> Unit,
     val onOpenTitle: () -> Unit = onOpen,
+    val onRemove: (() -> Unit)? = null,
+    val onMarkWatched: (() -> Unit)? = null,
 )
 
 /** "Episode 12 · 4m left" / "Episode 13 · Up next". */
@@ -1336,6 +1340,8 @@ internal fun homeContinueItems(
     onOpenAnimeTitle: (site.anikitty.app.data.local.WatchHistoryEntity) -> Unit = { entry ->
         onOpenEpisode(entry, entry.episode.coerceAtLeast(1))
     },
+    onRemoveAnime: (site.anikitty.app.data.local.WatchHistoryEntity) -> Unit = {},
+    onMarkAnimeWatched: (site.anikitty.app.data.local.WatchHistoryEntity, Int) -> Unit = { _, _ -> },
     releasedEpisodes: Map<Int, Int> = emptyMap(),
     hiddenAnimeIds: Set<Int> = emptySet(),
     showMatureManga: Boolean = true,
@@ -1357,6 +1363,8 @@ internal fun homeContinueItems(
             updatedAtEpochMs = entry.updatedAtEpochMs,
             onOpen = { onOpenEpisode(entry, cue.episode) },
             onOpenTitle = { onOpenAnimeTitle(entry) },
+            onRemove = { onRemoveAnime(entry) },
+            onMarkWatched = { onMarkAnimeWatched(entry, cue.episode) },
         )
     }
     manga.forEach { row ->
@@ -1391,7 +1399,7 @@ internal fun homeContinueDescription(item: HomeContinueItem): String = buildStri
 /**
  * Continue rail for both halves of the library: a 16:9 still with a small
  * ANIME / MANGA flag, the "EP n · Xm left" line, the title and the green bar.
- * A tap resumes; a long press opens the title page instead.
+ * A tap resumes. A long press can remove the card, mark the episode watched, or open the title.
  */
 @Composable
 internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
@@ -1404,6 +1412,12 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
     ) {
         items(entries, key = { it.key }, contentType = { it.kind.name }) { item ->
+            var menu by remember(item.key) { mutableStateOf(false) }
+            val menuEntries = buildList {
+                item.onRemove?.let { add(KittyMenuEntry("Remove from row", it)) }
+                item.onMarkWatched?.let { add(KittyMenuEntry("Mark watched", it)) }
+                add(KittyMenuEntry("Go to title") { item.onOpenTitle() })
+            }
             Column(
                 modifier = Modifier
                     .width(homeAdaptive.continueWidth)
@@ -1412,10 +1426,14 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
                     .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape)
                     .spacePress(
                         onClick = { item.onOpen() },
-                        onLongClick = { item.onOpenTitle() },
+                        onLongClick = {
+                            if (item.onRemove == null && item.onMarkWatched == null) item.onOpenTitle()
+                            else menu = true
+                        },
                     )
                     .semantics { contentDescription = homeContinueDescription(item) },
             ) {
+                KittyMenu(expanded = menu, onDismiss = { menu = false }, entries = menuEntries)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
