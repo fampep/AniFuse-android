@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -153,7 +155,7 @@ internal fun BoxScope.PlayerStageSurface(ctx: PlayerScreenContext, layout: Playe
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
-                if (seekFlashMs < 0L) Icons.Outlined.Replay10 else Icons.Outlined.Forward10,
+                seekFlashIcon(seekFlashMs),
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(30.dp),

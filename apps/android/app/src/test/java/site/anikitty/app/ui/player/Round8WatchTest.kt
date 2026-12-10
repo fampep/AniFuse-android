@@ -67,6 +67,7 @@ class Round8WatchTest {
         assertEquals("EP 8 of 24 · 24m", watchFactsLine(false, 8, 24, 24, null))
         assertEquals("EP 1 · 12m left", watchFactsLine(false, 1, 1, null, 12))
         assertEquals("Movie · 110m", watchFactsLine(true, 1, 1, 110, null))
+        assertEquals("EP 8 of 24 · 24m · 12m left", watchFactsLine(false, 8, 24, 24, 12))
     }
 
     @Test

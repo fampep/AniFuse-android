@@ -793,7 +793,8 @@ internal fun watchFactsLine(isMovie: Boolean, episode: Int, totalEpisodes: Int, 
             totalEpisodes > 1 -> "EP $episode of $totalEpisodes"
             else -> "EP $episode"
         },
-        runtimeMinutes?.takeIf { it > 0 }?.let { "${it}m" } ?: minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
+        runtimeMinutes?.takeIf { it > 0 }?.let { "${it}m" },
+        minutesLeft?.takeIf { it >= 0 }?.let { "${it}m left" },
     ).joinToString(" · ")
 
 /** "MAL · Studio · Fall 2024" after the green score. */

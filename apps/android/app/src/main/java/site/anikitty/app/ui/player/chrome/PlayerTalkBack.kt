@@ -3,6 +3,12 @@
 
 package site.anikitty.app.ui.player
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.ui.graphics.vector.ImageVector
 import site.anikitty.app.data.servers.PlayableSource
 
 /** Phrases TalkBack reads for the player and cast controls. */
@@ -106,6 +112,17 @@ internal fun seekFlashDescription(deltaMs: Long): String {
 }
 
 /** Compact HUD label for stacked double-tap seeks (+20s / −10s). */
+/** The 10-second glyph only when the skip really is 10 seconds. */
+internal fun seekFlashUsesTenIcon(deltaMs: Long): Boolean =
+    kotlin.math.abs(deltaMs) in 9_500L..10_500L
+
+internal fun seekFlashIcon(deltaMs: Long): ImageVector = when {
+    seekFlashUsesTenIcon(deltaMs) && deltaMs < 0L -> Icons.Outlined.Replay10
+    seekFlashUsesTenIcon(deltaMs) -> Icons.Outlined.Forward10
+    deltaMs < 0L -> Icons.Outlined.Replay
+    else -> Icons.AutoMirrored.Outlined.Forward
+}
+
 internal fun seekFlashLabel(deltaMs: Long): String {
     val secs = (kotlin.math.abs(deltaMs) / 1000L).toInt().coerceAtLeast(1)
     return if (deltaMs < 0L) "−${secs}s" else "+${secs}s"
