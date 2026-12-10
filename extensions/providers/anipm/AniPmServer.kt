@@ -31,6 +31,7 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -108,6 +109,12 @@ class AniPmServer(
         val malId = catalogue.malId
         val altLang = if (lang == "dub") "sub" else "dub"
         val lastError = AtomicReference(MISSING)
+        // A lane whose first segment object is shorter than the playlist's byte
+        // range answers 416 on chunk one and takes the whole source down with
+        // it. Prove the object before a lane is committed, then take the other
+        // audio lane instead of handing Media3 something that cannot play.
+        val laneBroken = AtomicBoolean(false)
+        val altLaneBroken = AtomicBoolean(false)
         val brandLive = anipmUsableOrigins(brand)
         val fallbackLive = anipmUsableOrigins(fallback).ifEmpty { FALLBACK_ORIGINS }
 
@@ -120,6 +127,7 @@ class AniPmServer(
             lang = lang,
             brandLane = false,
             lastError = lastError,
+            laneBroken = laneBroken,
         )
         // The core probe runs alongside Papa. Use it even when Papa returned a
         // playlist: a dub lane can exist but be video-only or past its released
@@ -139,27 +147,48 @@ class AniPmServer(
                 lang = altLang,
                 brandLane = false,
                 lastError = lastError,
+                laneBroken = altLaneBroken,
             )
             if (altHit != null) papaHit = altHit
         }
-        val brandHit = if (papaHit == null) {
+        // The requested lane opened a playlist but its first segment object is
+        // truncated. Take the other audio lane before spending the brand budget
+        // on a lane already known to be unplayable.
+        if (papaHit == null && laneBroken.get() && !trackFallback) {
+            papaHit = openFirstOnOrigins(
+                origins = fallbackLive,
+                malId = malId,
+                episode = episode,
+                lang = altLang,
+                brandLane = false,
+                lastError = lastError,
+                laneBroken = altLaneBroken,
+            )
+        }
+        // Both audio lanes are truncated — fail now so the source race moves on
+        // instead of handing the player a source that 416s on its first chunk.
+        val bothLanesBroken = laneBroken.get() && altLaneBroken.get()
+        val brandHit = if (papaHit == null && !bothLanesBroken) {
             // Papa missed, so the brand is the only chance left. Do not cut it
             // off at the 1.2s soft probe: give it whatever remains inside the
             // 7.5s resolve race, enough for a Cloudflare clear + session.
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
             val brandBudget = (RESOLVE_TIMEOUT_MS - 1_000L - elapsedMs)
                 .coerceIn(BRAND_SOFT_OPEN_TIMEOUT_MS, BRAND_OPEN_TIMEOUT_MS)
+            // A broken requested lane must never be retried on the brand edges.
+            val brandLang = if (laneBroken.get()) altLang else lang
             var hit = openBestOnOrigins(
                 origins = brandLive,
                 malId = malId,
                 episode = episode,
-                lang = lang,
+                lang = brandLang,
                 brandLane = true,
                 lastError = lastError,
                 openTimeoutMs = brandBudget,
                 softMissOnTimeout = brandBudget < BRAND_OPEN_TIMEOUT_MS,
+                laneBroken = altLaneBroken,
             )
-            if (hit == null && trackFallback) {
+            if (hit == null && trackFallback && brandLang != altLang) {
                 hit = openBestOnOrigins(
                     origins = brandLive,
                     malId = malId,
@@ -169,6 +198,7 @@ class AniPmServer(
                     lastError = lastError,
                     openTimeoutMs = brandBudget,
                     softMissOnTimeout = brandBudget < BRAND_OPEN_TIMEOUT_MS,
+                    laneBroken = altLaneBroken,
                 )
             }
             hit
@@ -195,6 +225,7 @@ class AniPmServer(
         lang: String,
         brandLane: Boolean,
         lastError: AtomicReference<String>,
+        laneBroken: AtomicBoolean? = null,
     ): AnipmOriginHit? {
         for (origin in origins) {
             val attemptStarted = System.nanoTime()
@@ -204,6 +235,7 @@ class AniPmServer(
             }.getOrElse { err ->
                 // Brand win cancels this lane mid-OkHttp — do not demote Papa.
                 if (err is CancellationException) throw err
+                if (err.message == LANE_BROKEN) laneBroken?.set(true)
                 rememberOpenFailure(origin, err, lastError)
                 null
             }
@@ -230,6 +262,7 @@ class AniPmServer(
         lastError: AtomicReference<String>,
         openTimeoutMs: Long = BRAND_OPEN_TIMEOUT_MS,
         softMissOnTimeout: Boolean = false,
+        laneBroken: AtomicBoolean? = null,
     ): AnipmOriginHit? {
         if (origins.isEmpty()) return null
         val hits = coroutineScope {
@@ -274,6 +307,7 @@ class AniPmServer(
                         else -> {
                             val err = opened.exceptionOrNull()!!
                             if (err is CancellationException) throw err
+                            if (err.message == LANE_BROKEN) laneBroken?.set(true)
                             rememberOpenFailure(origin, err, lastError)
                             null
                         }
@@ -563,6 +597,12 @@ class AniPmServer(
             }
             Triple(body, skipAsync.await(), subs)
         }
+        // Prove the first segment object before this lane is committed. A
+        // truncated upload answers 416 on chunk one, and Media3 then fails the
+        // whole source — the other audio lane is the better answer.
+        if (anipmLaneTruncated(mediaUrl, playlist.text, mediaHeaders(origin, embedRef))) {
+            error(LANE_BROKEN)
+        }
         val fields = BuiltInSourceMeta.aninz(anipmBestVariant(playlist.text), lang)
         return PlayableSource(
             url = mediaUrl,
@@ -579,6 +619,43 @@ class AniPmServer(
             audioLanguage = requestedAudioLanguage(lang),
             serverName = server.name,
         )
+    }
+
+    /**
+     * True when a playlist this lane plays from advertises a byte range its
+     * object cannot satisfy. A multivariant playlist is followed to the
+     * variants / renditions it points at (capped), so the remuxed audio lane is
+     * covered too. Every answer that is not positive proof of a short object
+     * reads as healthy — nothing that plays today may start failing here.
+     */
+    private suspend fun anipmLaneTruncated(
+        mediaUrl: String,
+        playlist: String,
+        headers: Map<String, String>,
+    ): Boolean {
+        val referenced = anipmReferencedPlaylists(playlist, mediaUrl)
+        if (referenced.isEmpty()) {
+            return anipmSegmentTruncated(playlist, mediaUrl, headers)
+        }
+        return coroutineScope {
+            referenced.map { url ->
+                async {
+                    val body = get(url, headers, LANE_PROBE_TIMEOUT_MS)
+                    if (body.code !in 200..299 || !anipmIsHls(body.text)) return@async false
+                    anipmSegmentTruncated(body.text, url, headers)
+                }
+            }.awaitAll().any { it }
+        }
+    }
+
+    /** Probe the first ranged segment of one media playlist. */
+    private suspend fun anipmSegmentTruncated(
+        playlist: String,
+        playlistUrl: String,
+        headers: Map<String, String>,
+    ): Boolean {
+        val segment = anipmFirstRangedSegment(playlist, playlistUrl) ?: return false
+        return anipmSegmentObjectShort(http, segment, headers, LANE_PROBE_TIMEOUT_MS)
     }
 
     private suspend fun postSession(
@@ -764,6 +841,13 @@ class AniPmServer(
          */
         const val TRANSIENT = "ani.pm had a network hiccup."
         /**
+         * Soft miss — the lane opened a playlist whose first segment object is
+         * shorter than the advertised byte range, so every Range request at that
+         * offset answers 416. The origin is healthy and one object was uploaded
+         * truncated, so this must never demote an edge for 10 minutes.
+         */
+        const val LANE_BROKEN = "ani.pm has a truncated segment on this track."
+        /**
          * Canonical brand site — the live AniPM origin the app deep-links into
          * (https://anipm.pk). Every brand mirror serves the Partner catalogue.
          */
@@ -830,6 +914,12 @@ class AniPmServer(
         const val PLAYLIST_TIMEOUT_MS = 6_000L
         /** Skip times / subtitles are optional — never hold a source for them. */
         const val SIDECAR_TIMEOUT_MS = 3_500L
+        /**
+         * One lane-health round trip (a variant playlist, or the ranged probe on
+         * the first segment). Tight: a healthy lane must not feel this check, and
+         * a timeout reads as healthy anyway.
+         */
+        const val LANE_PROBE_TIMEOUT_MS = 2_500L
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

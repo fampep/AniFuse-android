@@ -16,6 +16,11 @@ import java.net.UnknownHostException
  * through Media3's default retries before the next mirror starts.
  *
  * Instant failover on hard HTTP failures; one micro-retry on flaky networks.
+ *
+ * A 416 is the one exception: a segment object uploaded short answers it on
+ * every Range request at the playlist's offset, and the host may re-upload the
+ * object. It is retried a couple of times with a short delay, then failed
+ * honestly so the player still fails over to another source.
  */
 @UnstableApi
 internal class FastFailLoadPolicy : DefaultLoadErrorHandlingPolicy(/* minimumLoadableRetryCount = */ 1) {
@@ -23,9 +28,16 @@ internal class FastFailLoadPolicy : DefaultLoadErrorHandlingPolicy(/* minimumLoa
         val exception = loadErrorInfo.exception
         val code = (exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
             ?: httpStatusOf(exception)
+        if (code == RANGE_NOT_SATISFIABLE) {
+            return if (loadErrorInfo.errorCount <= RANGE_NOT_SATISFIABLE_RETRIES) {
+                RANGE_NOT_SATISFIABLE_DELAY_MS
+            } else {
+                C.TIME_UNSET
+            }
+        }
         if (code != null && (
                 code == 401 || code == 403 || code == 404 || code == 410 ||
-                    code == 416 || code == 429 || code in 500..599
+                    code == 429 || code in 500..599
                 )
         ) {
             return C.TIME_UNSET
@@ -44,5 +56,23 @@ internal class FastFailLoadPolicy : DefaultLoadErrorHandlingPolicy(/* minimumLoa
         return super.getRetryDelayMsFor(loadErrorInfo)
     }
 
-    override fun getMinimumLoadableRetryCount(dataType: Int): Int = 1
+    /**
+     * Media3's [androidx.media3.exoplayer.upstream.Loader] throws from
+     * `maybeThrowError()` while a retry is still pending once
+     * `errorCount > minimumLoadableRetryCount`, so the 416 retries above need
+     * this to cover them. Every other status still returns [C.TIME_UNSET]
+     * (DONT_RETRY_FATAL), which the loader raises immediately regardless.
+     */
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int = RANGE_NOT_SATISFIABLE_RETRIES
+
+    private companion object {
+        /** Range Not Satisfiable — the object is shorter than the requested range. */
+        const val RANGE_NOT_SATISFIABLE = 416
+
+        /** Retries before a 416 is treated as a real failure. */
+        const val RANGE_NOT_SATISFIABLE_RETRIES = 2
+
+        /** Short enough to keep failover quick, long enough for a re-upload. */
+        const val RANGE_NOT_SATISFIABLE_DELAY_MS = 450L
+    }
 }
