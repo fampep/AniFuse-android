@@ -175,6 +175,11 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
         LaunchedEffect(television, controlsLocked, lockHint) {
             if (television && controlsLocked && lockHint) awaitTvFocus(unlockFocus)
         }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable { lockHint = true },
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)

@@ -106,13 +106,13 @@ internal fun ProfileOverview(
     val name = user?.username?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { "You" }
     // UI v3 header line under the name: "@yukari · AniFuse ID 4821".
     val handleLine = buildString {
-        append('@')
-        append(user?.username?.takeIf { it.isNotBlank() } ?: name)
-        if (user != null) {
+        if (user == null) {
+            append("On this phone")
+        } else {
+            append('@')
+            append(user.username?.takeIf { it.isNotBlank() } ?: name)
             append(" · AniFuse ID ")
             append(user.id)
-        } else {
-            append(" · Local library")
         }
         if (level != null && level.level > 0) {
             append(" · Lv ")

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,6 +85,7 @@ internal fun PlayerGestureHint(
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White)
                 .border(0.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp))

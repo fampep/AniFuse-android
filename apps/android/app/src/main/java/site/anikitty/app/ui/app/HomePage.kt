@@ -177,20 +177,27 @@ internal const val ANIFUSE_VIRUSTOTAL_URL = "https://www.virustotal.com/gui/home
 
 /** Quiet trust line at the bottom of the Home feed, links to the VirusTotal scan. */
 @Composable
-internal fun HomeSecurityNote(modifier: Modifier = Modifier) {
+internal fun HomeSecurityNote(
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val palette = LocalKittyPalette.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .spacePress {
-                runCatching {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(ANIFUSE_VIRUSTOTAL_URL),
-                        ),
-                    )
+                if (onOpen != null) {
+                    onOpen()
+                } else {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(ANIFUSE_VIRUSTOTAL_URL),
+                            ),
+                        )
+                    }
                 }
             }
             .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -205,7 +212,7 @@ internal fun HomeSecurityNote(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(7.dp))
         Text(
-            "Every build is scanned on VirusTotal",
+            "Updates install from this app",
             color = palette.muted,
             fontSize = 12.sp,
         )
@@ -1554,6 +1561,22 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
                         alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize().sharedPoster(item.id),
                     )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            V3Icons.Play,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                     if (mixed) {
                         Text(
                             if (item.kind == HomeContinueKind.MANGA) "MANGA" else "ANIME",
