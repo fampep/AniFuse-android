@@ -99,11 +99,8 @@ class ServerCatalog(
             cache = resolveCache,
             pages = WebViewPageBridge(context.applicationContext),
         ),
-        AniNzServer(
-            cache = resolveCache,
-            cfClearance = AnipmWebCfBridge(context.applicationContext),
-            fetchBridge = WebViewFetchBridge(context.applicationContext),
-        ),
+        // ani.nz is an AniPM mirror domain, not a second site: the standalone
+        // AniNzServer card is gone so the Store / Race dock show one AniPM only.
         AniwavesServer(cache = resolveCache, crypto = megaPlayCrypto),
         AnimeggServer(cache = resolveCache),
         AnigatoServer(cache = resolveCache),

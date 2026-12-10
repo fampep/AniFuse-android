@@ -28,6 +28,9 @@ class ExtensionStoreMergeTest {
         assertTrue(isRetiredExtension("extra", "ani.pm", "https://anipm.pk"))
         assertTrue(isRetiredExtension("aninz", "ani.nz"))
         assertTrue(isRetiredExtension("legacy", "Ani NZ", "https://ani.nz"))
+        // The hosted AniFuse API never shows up as a Store extension.
+        assertTrue(isRetiredExtension("site.anikitty.anifuse", "AniFuse"))
+        assertTrue(isRetiredExtension("site.anikitty.anifuse", "AniFuse API"))
     }
 
     @Test
@@ -102,7 +105,7 @@ class ExtensionStoreMergeTest {
     }
 
     @Test
-    fun publishedIndexListsAnifuseFirstAndDeprecatesProviders() {
+    fun publishedIndexDropsAnifuseAndKeepsDeprecatedProviders() {
         val listing = StoreListing(
             id = "site.anikitty.anifuse",
             name = "AniFuse",
@@ -114,9 +117,9 @@ class ExtensionStoreMergeTest {
         )
         val index = index(MIRROR, "2026-11-24", listing, reanime(deprecated = true))
         val merged = mergeStoreIndexes(listOf(index))
-        assertEquals("site.anikitty.anifuse", merged.extensions.first().id)
+        // The hosted AniFuse API is a playback parachute, never a Store card.
+        assertFalse(merged.extensions.any { it.id == "site.anikitty.anifuse" })
         assertTrue(merged.extensions.first { it.id == "reanime" }.deprecated)
-        assertFalse(merged.extensions.first { it.id == "site.anikitty.anifuse" }.deprecated)
     }
 
     @Test

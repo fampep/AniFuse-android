@@ -79,7 +79,8 @@ data class StoreListing(
  * ani.pm / anipm.pk / ani.nz listing (community mirrors, old settlar packs,
  * the former standalone ani.nz card) is retired so the Store and Race dock
  * never show two ani.pm sites. Same rule for Anime Nexus: only the bundled
- * [animenexus] card stays.
+ * [animenexus] card stays. The hosted AniFuse API is a playback parachute,
+ * never a Store listing.
  */
 internal fun isRetiredExtension(id: String, name: String = "", siteUrl: String? = null): Boolean {
     fun norm(raw: String) = raw.trim().lowercase().replace(".", "").replace(" ", "").replace("-", "").replace("_", "")
@@ -93,6 +94,10 @@ internal fun isRetiredExtension(id: String, name: String = "", siteUrl: String? 
         label == "aninz" ||
         label == "zanix"
     ) {
+        return true
+    }
+    // AniFuse is the hosted resolve API, not a store extension — no card.
+    if (key == "siteanikittyanifuse" || label == "anifuse" || label == "anifuseapi") {
         return true
     }
     // One ani.pm only — the bundled id. Drop every other pack for that site.

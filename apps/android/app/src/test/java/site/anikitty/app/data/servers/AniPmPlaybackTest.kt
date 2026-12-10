@@ -16,7 +16,7 @@ class AniPmPlaybackTest {
     @Test
     fun onlyOneBundledAniPmCard() {
         assertEquals("anipm", AniPmServer.ID)
-        assertEquals("ani.pm", AniPmServer(cache = null).server.name)
+        assertEquals("AniPM", AniPmServer(cache = null).server.name)
         assertEquals(AniPmServer.SITE, AniPmServer(cache = null).server.siteUrl)
         assertEquals(
             listOf(
@@ -27,7 +27,7 @@ class AniPmPlaybackTest {
             ),
             AniPmServer.BRAND_ORIGINS,
         )
-        assertEquals("https://ani.nz", AniPmServer.SITE)
+        assertEquals("https://anipm.pk", AniPmServer.SITE)
         assertEquals(listOf(AniPmServer.PAPA), AniPmServer.FALLBACK_ORIGINS)
         assertEquals(
             AniPmServer.BRAND_ORIGINS + AniPmServer.FALLBACK_ORIGINS,
@@ -38,6 +38,8 @@ class AniPmPlaybackTest {
         assertEquals(AniPmServer.PAPA, AniPmServer.ORIGINS.last())
         assertEquals(AniPmServer.PAPA, HinataTvServer.PAPA)
         assertFalse(isRetiredExtension("anipm", "ani.pm", "https://ani.pm"))
+        // The kept card is the anipm.pk one — id, name and site agree.
+        assertFalse(isRetiredExtension("anipm", "AniPM", "https://anipm.pk"))
         // Second / community ani.pm packs + former ani.nz card are retired.
         assertTrue(isRetiredExtension("site.anikitty.anipm", "Ani.pm", "https://anipm.pk"))
         assertTrue(isRetiredExtension("anipm-mirror", "ani.pm", null))

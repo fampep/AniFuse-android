@@ -64,9 +64,9 @@ class AniPmServer(
 
     override val server = StreamServer(
         id = ID,
-        name = "ani.pm",
-        description = "ani.pm + anipm.pk Partner catalogue + Papa HLS. One card.",
-        iconUrl = "https://www.google.com/s2/favicons?domain=ani.nz&sz=128",
+        name = NAME,
+        description = "anipm.pk Partner catalogue + Papa HLS. One card.",
+        iconUrl = ICON,
         siteUrl = SITE,
     )
 
@@ -507,55 +507,61 @@ class AniPmServer(
         // master fall back to the language media playlist.
         var masterLane = true
         var mediaUrl = anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
-        var playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
-        if (masterLane && (
-                playlist.code == 404 ||
-                    (playlist.code in 200..299 && !anipmIsHls(playlist.text))
-                )
-        ) {
-            masterLane = false
-            mediaUrl = anipmDirectMediaPlaylistUrl(origin, malId, episode, lang, session.token)
-            playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
-        }
-        // Papa tokens are short-lived. A 401/403 is usually an expired session,
-        // not a blocked origin; mint one fresh token before giving up. A 5xx is
-        // usually an edge hiccup, so retry the playlist once either way.
-        if (playlist.code == 401 || playlist.code == 403 || playlist.code in 500..599) {
-            if (playlist.code == 401 || playlist.code == 403) {
-                AnipmSessionCache.remove(origin, malId, episode, lang)
-                session = runCatching {
-                    postSession(origin, malId, episode, lang, embedRef)
-                }.getOrElse { err ->
-                    if (err is CancellationException) throw err
-                    error(BLOCKED)
-                }
-                mediaUrl = if (masterLane) {
-                    anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
-                } else {
-                    anipmDirectMediaPlaylistUrl(origin, malId, episode, lang, session.token)
-                }
-            }
-            playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
-        }
-        if (anipmChallenged(playlist.code, playlist.text)) {
-            if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
-            playlist = get(mediaUrl, mediaHeaders(origin, embedRef))
-        }
-        if (anipmChallenged(playlist.code, playlist.text)) error(BLOCKED)
-        if (playlist.code == 0) error(TRANSIENT)
-        if (playlist.code in 500..599) error(TRANSIENT)
-        if (playlist.code == 404) error(MISSING)
-        if (playlist.code !in 200..299) error(BLOCKED)
-        if (!anipmIsHls(playlist.text)) error(MISSING)
-
-        // Skip times and subtitles do not depend on each other; fetch them in
-        // parallel so the source reaches Media3 one RTT sooner.
-        val (skip, tracks) = coroutineScope {
+        // Skip times and subtitles only need the session token, so they run
+        // beside the playlist instead of after it — the source reaches Media3
+        // one RTT sooner. A re-minted token refetches the subtitle list.
+        val (playlist, skip, tracks) = coroutineScope {
+            val tokenAtLaunch = session.token
             val skipAsync = async { loadSkip(origin, malId, episode, lang, embedRef) }
             val subsAsync = async {
-                loadSubtitles(origin, malId, episode, lang, session.token, embedRef)
+                loadSubtitles(origin, malId, episode, lang, tokenAtLaunch, embedRef)
             }
-            skipAsync.await() to subsAsync.await()
+            var body = get(mediaUrl, mediaHeaders(origin, embedRef), PLAYLIST_TIMEOUT_MS)
+            if (masterLane && (
+                    body.code == 404 ||
+                        (body.code in 200..299 && !anipmIsHls(body.text))
+                    )
+            ) {
+                masterLane = false
+                mediaUrl = anipmDirectMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+                body = get(mediaUrl, mediaHeaders(origin, embedRef), PLAYLIST_TIMEOUT_MS)
+            }
+            // Papa tokens are short-lived. A 401/403 is usually an expired session,
+            // not a blocked origin; mint one fresh token before giving up. A 5xx is
+            // usually an edge hiccup, so retry the playlist once either way.
+            if (body.code == 401 || body.code == 403 || body.code in 500..599) {
+                if (body.code == 401 || body.code == 403) {
+                    AnipmSessionCache.remove(origin, malId, episode, lang)
+                    session = runCatching {
+                        postSession(origin, malId, episode, lang, embedRef)
+                    }.getOrElse { err ->
+                        if (err is CancellationException) throw err
+                        error(BLOCKED)
+                    }
+                    mediaUrl = if (masterLane) {
+                        anipmMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+                    } else {
+                        anipmDirectMediaPlaylistUrl(origin, malId, episode, lang, session.token)
+                    }
+                }
+                body = get(mediaUrl, mediaHeaders(origin, embedRef), PLAYLIST_TIMEOUT_MS)
+            }
+            if (anipmChallenged(body.code, body.text)) {
+                if (clearanceAttempted || !clearCloudflare(origin)) error(BLOCKED)
+                body = get(mediaUrl, mediaHeaders(origin, embedRef), PLAYLIST_TIMEOUT_MS)
+            }
+            if (anipmChallenged(body.code, body.text)) error(BLOCKED)
+            if (body.code == 0) error(TRANSIENT)
+            if (body.code in 500..599) error(TRANSIENT)
+            if (body.code == 404) error(MISSING)
+            if (body.code !in 200..299) error(BLOCKED)
+            if (!anipmIsHls(body.text)) error(MISSING)
+            val subs = if (session.token != tokenAtLaunch) {
+                loadSubtitles(origin, malId, episode, lang, session.token, embedRef)
+            } else {
+                subsAsync.await()
+            }
+            Triple(body, skipAsync.await(), subs)
         }
         val fields = BuiltInSourceMeta.aninz(anipmBestVariant(playlist.text), lang)
         return PlayableSource(
@@ -592,31 +598,29 @@ class AniPmServer(
             .url("$origin/api/session")
             .post(body)
         sessionHeaders(origin, referer).forEach { (n, v) -> builder.header(n, v) }
-        val response = runCatching { executeCancellable(builder.build()) }
+        val response = runCatching { fetchText(builder.build(), SESSION_TIMEOUT_MS) }
             .getOrElse { err ->
                 if (err is CancellationException) throw err
                 error(TRANSIENT)
+            } ?: error(TRANSIENT)
+        val text = response.text
+        if (anipmChallenged(response.code, text)) error(BLOCKED)
+        if (response.code == 404) error(MISSING)
+        // Partner / Settlar-only brand edges reject native Player sessions.
+        if (anipmNoNativeSession(response.code)) error(NO_NATIVE)
+        if (response.code !in 200..299) {
+            val code = runCatching { JSONObject(text).optJSONObject("error")?.optString("code") }
+                .getOrNull()
+            if (code.equals("media-unavailable", true) || code.equals("source-absent", true)) {
+                error(MISSING)
             }
-        return response.use {
-            val text = it.body?.string().orEmpty()
-            if (anipmChallenged(it.code, text)) error(BLOCKED)
-            if (it.code == 404) error(MISSING)
-            // Partner / Settlar-only brand edges reject native Player sessions.
-            if (anipmNoNativeSession(it.code)) error(NO_NATIVE)
-            if (it.code !in 200..299) {
-                val code = runCatching { JSONObject(text).optJSONObject("error")?.optString("code") }
-                    .getOrNull()
-                if (code.equals("media-unavailable", true) || code.equals("source-absent", true)) {
-                    error(MISSING)
-                }
-                // Edge hiccup / rate limit — do not hold the origin for 10 min.
-                if (it.code in 500..599 || it.code == 429) error(TRANSIENT)
-                error(BLOCKED)
-            }
-            val session = anipmParseSession(text) ?: error(MISSING)
-            AnipmSessionCache.put(origin, malId, episode, lang, session)
-            session
+            // Edge hiccup / rate limit — do not hold the origin for 10 min.
+            if (response.code in 500..599 || response.code == 429) error(TRANSIENT)
+            error(BLOCKED)
         }
+        val session = anipmParseSession(text) ?: error(MISSING)
+        AnipmSessionCache.put(origin, malId, episode, lang, session)
+        return session
     }
 
     private suspend fun loadSkip(
@@ -629,6 +633,7 @@ class AniPmServer(
         val body = get(
             "$origin/api/skip-times/$malId/$episode?dur=0&lang=$lang",
             jsonHeaders(origin, referer),
+            SIDECAR_TIMEOUT_MS,
         )
         if (body.code !in 200..299 || anipmChallenged(body.code, body.text)) return SkipTimes()
         return anipmSkip(body.text)
@@ -645,49 +650,58 @@ class AniPmServer(
         val body = get(
             "$origin/api/subtitles/$malId/$episode?lang=$lang&t=${enc(token)}",
             jsonHeaders(origin, referer),
+            SIDECAR_TIMEOUT_MS,
         )
         if (body.code !in 200..299 || anipmChallenged(body.code, body.text)) return emptyList()
         return anipmSubtitles(body.text, origin, token)
     }
 
-    private suspend fun get(url: String, headers: Map<String, String>): HttpText {
+    private suspend fun get(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Long = REQUEST_TIMEOUT_MS,
+    ): HttpText {
         val builder = Request.Builder().url(url).get()
         headers.forEach { (name, value) -> builder.header(name, value) }
-        return runCatching { executeCancellable(builder.build()) }
-            .map { response ->
-                response.use { HttpText(it.code, it.body?.string().orEmpty()) }
-            }
+        val fetched: HttpText? = runCatching { fetchText(builder.build(), timeoutMs) }
             .getOrElse { err ->
                 if (err is CancellationException) throw err
-                HttpText(0, "")
+                null
             }
+        // A timeout / socket miss reads as code 0 — callers already treat that
+        // as a transient miss, never as a missing episode.
+        return fetched ?: HttpText(0, "")
     }
 
     /**
-     * OkHttp [okhttp3.Call.execute] bridged to coroutine cancel — brand win
-     * must abort an in-flight Papa session mint, not wait for CDN round-trip.
+     * One request, body included, inside [timeoutMs]. Coroutine cancel and the
+     * timeout both cancel the OkHttp call, so a hung edge can never outlive the
+     * resolve race — a brand win aborts an in-flight Papa session mint instead of
+     * waiting for the CDN round-trip. Null means the budget ran out; IO errors
+     * propagate to the caller.
      */
-    private suspend fun executeCancellable(request: Request): okhttp3.Response {
-        val call = http.newCall(request)
-        return suspendCancellableCoroutine { cont ->
-            cont.invokeOnCancellation { call.cancel() }
-            try {
-                val response = call.execute()
-                if (cont.isActive) {
-                    cont.resume(response)
-                } else {
-                    response.close()
-                    cont.resumeWithException(CancellationException())
-                }
-            } catch (err: IOException) {
-                if (cont.isCancelled || call.isCanceled()) {
-                    cont.resumeWithException(CancellationException())
-                } else {
-                    cont.resumeWithException(err)
+    private suspend fun fetchText(request: Request, timeoutMs: Long): HttpText? =
+        withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<HttpText> { cont ->
+                val call = http.newCall(request)
+                cont.invokeOnCancellation { call.cancel() }
+                try {
+                    val text = call.execute()
+                        .use { HttpText(it.code, it.body?.string().orEmpty()) }
+                    if (cont.isActive) {
+                        cont.resume(text)
+                    } else {
+                        cont.resumeWithException(CancellationException())
+                    }
+                } catch (err: IOException) {
+                    if (cont.isCancelled || call.isCanceled()) {
+                        cont.resumeWithException(CancellationException())
+                    } else {
+                        cont.resumeWithException(err)
+                    }
                 }
             }
         }
-    }
 
     private fun jsonHeaders(origin: String, referer: String = "$origin/"): Map<String, String> =
         linkedMapOf(
@@ -733,6 +747,10 @@ class AniPmServer(
 
     companion object {
         const val ID = "anipm"
+        /** Store / Race card label — one card for the whole AniPM brand. */
+        const val NAME = "AniPM"
+        /** Brand icon of the live site. */
+        const val ICON = "https://www.google.com/s2/favicons?domain=anipm.pk&sz=128"
         const val MISSING = "ani.pm does not have this episode."
         const val BLOCKED = "ani.pm could not be reached."
         /**
@@ -746,10 +764,10 @@ class AniPmServer(
          */
         const val TRANSIENT = "ani.pm had a network hiccup."
         /**
-         * Canonical brand / docs URL — Partner catalogue lives here
-         * (https://ani.nz/developers).
+         * Canonical brand site — the live AniPM origin the app deep-links into
+         * (https://anipm.pk). Every brand mirror serves the Partner catalogue.
          */
-        const val SITE = "https://ani.nz"
+        const val SITE = "https://anipm.pk"
         /**
          * AnimePapa Player API apex — **not** an ani.pm brand host.
          * Shared with HinataTV; used for native Media3 session + playlists
@@ -801,6 +819,17 @@ class AniPmServer(
         const val CORE_HIT_AWAIT_MS = 450L
         /** WebView clearance budget — must finish before [BRAND_OPEN_TIMEOUT_MS]. */
         const val CF_CLEAR_BUDGET_MS = 4_000L
+        /**
+         * Per-request budgets. Every call is cancelled with the coroutine, so a
+         * hung edge can never outlive the Race [RESOLVE_TIMEOUT_MS] window.
+         */
+        const val REQUEST_TIMEOUT_MS = 5_000L
+        /** One `POST /api/session` round-trip. */
+        const val SESSION_TIMEOUT_MS = 5_000L
+        /** Playlist read, including the master → direct fallback. */
+        const val PLAYLIST_TIMEOUT_MS = 6_000L
+        /** Skip times / subtitles are optional — never hold a source for them. */
+        const val SIDECAR_TIMEOUT_MS = 3_500L
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -1036,6 +1065,9 @@ object FlixCookieJar {
 }
 
 internal fun anipmChallenged(code: Int, body: String): Boolean {
+    // nginx 405 / 501 pages carry the Cloudflare challenge script too. That is
+    // "this mirror has no native session", not a wall — never demote for it.
+    if (anipmNoNativeSession(code)) return false
     if (code == 403 || code == 503) return true
     val probe = body.take(800).lowercase()
     return "just a moment" in probe ||
