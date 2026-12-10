@@ -39,6 +39,13 @@ class MangaReaderPrefs(context: Context) {
         get() = prefs.getString(KEY_BACKGROUND, BACKGROUND_BLACK) ?: BACKGROUND_BLACK
         set(value) = prefs.edit().putString(KEY_BACKGROUND, value).apply()
 
+    /** The zoom this series was left at, so every page of it opens the same way. */
+    fun zoomFor(key: String): Float = prefs.getFloat(KEY_ZOOM_PREFIX + key, 1f).coerceIn(1f, 4f)
+
+    fun setZoom(key: String, value: Float) {
+        prefs.edit().putFloat(KEY_ZOOM_PREFIX + key, value.coerceIn(1f, 4f)).apply()
+    }
+
     companion object {
         const val BACKGROUND_BLACK = "black"
         const val BACKGROUND_WINE = "wine"
@@ -55,5 +62,6 @@ class MangaReaderPrefs(context: Context) {
         private const val KEY_FIT_WIDTH = "fit_width"
         private const val KEY_BACKGROUND = "background"
         private const val KEY_MODE = "reading_mode"
+        private const val KEY_ZOOM_PREFIX = "zoom_"
     }
 }

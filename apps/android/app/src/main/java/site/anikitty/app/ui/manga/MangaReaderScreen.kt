@@ -157,7 +157,7 @@ fun MangaReaderScreen(
         MangaReaderPrefs.MODE_PAGED -> false
         else -> autoStrip
     }
-    var scale by remember { mutableFloatStateOf(1f) }
+    var scale by remember(manga.id) { mutableFloatStateOf(prefs.zoomFor("${manga.sourceId}:${manga.id}")) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
     var pinching by remember { mutableStateOf(false) }
@@ -215,11 +215,16 @@ fun MangaReaderScreen(
             catalog.progress.save(chapter, currentPage, pages.size, manga.title, manga.coverUrl, manga.isMature)
         }
     }
-    // A new page starts unzoomed: a zoom carried over would open the next page
-    // on a crop the reader never asked for.
+    // A new page starts where this series was left: the zoom is remembered per
+    // series, and the pan never carries over to a page the reader has not seen.
     LaunchedEffect(currentPage, chapter.id) {
-        scale = 1f
+        scale = prefs.zoomFor("${manga.sourceId}:${manga.id}")
         pan = Offset.Zero
+    }
+    // Saved a moment after the fingers stop, so a pinch writes once.
+    LaunchedEffect(scale) {
+        kotlinx.coroutines.delay(400L)
+        prefs.setZoom("${manga.sourceId}:${manga.id}", scale)
     }
 
     // A blank frame while a page decodes reads as a stall, so pages land on a
