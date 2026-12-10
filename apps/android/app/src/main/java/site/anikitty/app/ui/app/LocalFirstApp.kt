@@ -1781,6 +1781,7 @@ fun LocalFirstApp(
                     history = history,
                     onOpenStats = { screen = Screen.Stats },
                     onOpenMangaLibrary = { screen = Screen.MangaLibrary },
+                    onOpenManga = { summary -> screen = Screen.MangaDetail(summary) },
                     manga = manga,
                     onOpenHistory = { continueInitialTab = "history"; screen = Screen.Continue },
                     onOpenReminders = { screen = Screen.Reminders },

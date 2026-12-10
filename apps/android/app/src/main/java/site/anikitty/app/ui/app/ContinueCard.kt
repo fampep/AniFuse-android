@@ -76,6 +76,8 @@ import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.continueCue
 import site.anikitty.app.data.local.continueQueue
+import site.anikitty.app.data.manga.MangaProgress
+import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.data.tmdb.EpisodeFrame
 import site.anikitty.app.data.tmdb.TmdbCatalog
 import site.anikitty.app.data.tmdb.transparentLogo
@@ -173,6 +175,9 @@ fun ContinueAllPage(
     releasedEpisodes: Map<Int, Int> = emptyMap(),
     historyDao: WatchHistoryDao? = null,
     initialTab: String = "progress",
+    /** Manga rows (18+ already filtered out) folded into the History tab. */
+    mangaProgress: List<MangaProgress> = emptyList(),
+    onOpenManga: (MangaSummary) -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val hidden = ContinueHidden.ids
@@ -245,11 +250,24 @@ fun ContinueAllPage(
                 )
             }
             if (showingHistory) {
-                WatchHistoryLog(
-                    rows = historyRows,
-                    loading = eventsLoading,
-                    onOpen = onOpen,
-                )
+                if (mangaProgress.isNotEmpty()) {
+                    // One log for both halves: the watch ledger plus the manga
+                    // rows, newest first. Manga has no ledger, so each series
+                    // is one line stamped with its last read.
+                    UnifiedHistoryLog(
+                        history = history,
+                        manga = mangaProgress,
+                        historyDao = historyDao,
+                        onOpenEpisode = { entry, episode -> onOpen(entry, episode) },
+                        onOpenManga = onOpenManga,
+                    )
+                } else {
+                    WatchHistoryLog(
+                        rows = historyRows,
+                        loading = eventsLoading,
+                        onOpen = onOpen,
+                    )
+                }
             } else if (queue.isEmpty()) {
                 KittyEmptyState(
                     title = "Nothing in progress",
@@ -401,7 +419,7 @@ private fun HistoryRow(
     }
 }
 
-private fun historyDayLabel(epochMs: Long): String {
+internal fun historyDayLabel(epochMs: Long): String {
     val zone = java.time.ZoneId.systemDefault()
     val date = java.time.Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
     val today = java.time.LocalDate.now(zone)
@@ -412,7 +430,7 @@ private fun historyDayLabel(epochMs: Long): String {
     }
 }
 
-private fun historyTimeLabel(epochMs: Long): String =
+internal fun historyTimeLabel(epochMs: Long): String =
     java.time.Instant.ofEpochMilli(epochMs)
         .atZone(java.time.ZoneId.systemDefault())
         .toLocalTime()

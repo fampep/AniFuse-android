@@ -31,9 +31,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -139,11 +137,11 @@ import site.anikitty.app.data.anilist.mySpaceEffectiveRemovedIds
 import site.anikitty.app.data.anilist.mySpaceOverlayLocalMarks
 import site.anikitty.app.data.anilist.mySpaceOverlayPendingFavourites
 import site.anikitty.app.data.anilist.pendingFavouriteLocalSummaries
-import site.anikitty.app.data.local.ContinueHidden
 import site.anikitty.app.data.local.WatchHistoryDao
+import site.anikitty.app.data.manga.LibraryEntry
 import site.anikitty.app.data.manga.MangaCatalog
+import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.data.local.WatchHistoryEntity
-import site.anikitty.app.data.local.continueQueue
 import site.anikitty.app.data.local.markEpisode
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.KittyGlassFillStrong
@@ -178,6 +176,8 @@ fun MySpaceFeed(
     onOpenStats: () -> Unit = {},
     onOpenMangaLibrary: () -> Unit = {},
     manga: MangaCatalog,
+    /** Opens a manga row from the unified library. Defaults to the manga library. */
+    onOpenManga: (MangaSummary) -> Unit = { onOpenMangaLibrary() },
     onOpenHistory: () -> Unit = {},
     onOpenChat: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
@@ -225,8 +225,12 @@ fun MySpaceFeed(
             delay(2_400L)
         }
     }
-    var selectedTab by rememberSaveable(libraryFilter) {
-        mutableStateOf(tabForLibraryFilter(libraryFilter))
+    // The unified library: which half is on screen and whether the log is.
+    var libraryKind by rememberSaveable(libraryFilter) {
+        mutableStateOf(kindForLibraryFilter(libraryFilter))
+    }
+    var libraryView by rememberSaveable(libraryFilter) {
+        mutableStateOf(if (libraryFilter == "history") LibraryViewLog else LibraryViewRows)
     }
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Int>()) }
@@ -526,19 +530,9 @@ fun MySpaceFeed(
 
     var librarySort by rememberSaveable { mutableStateOf("newest") }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
-    var filterOpen by rememberSaveable { mutableStateOf(false) }
     var libraryGrid by rememberSaveable { mutableStateOf(false) }
-    val hiddenContinue = ContinueHidden.ids
-    val continueWatching = remember(history, hiddenContinue, librarySort, libraryQuery) {
-        val q = libraryQuery.trim()
-        val queue = continueQueue(history, hiddenContinue)
-            .filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) }
-        when (librarySort) {
-            "alpha" -> queue.sortedBy { it.title.lowercase() }
-            "watched" -> queue.sortedByDescending { it.episodesFinished() }
-            else -> queue
-        }
-    }
+    // Manga rows with 18+ titles taken out while the adult switch is off.
+    val mangaRows by manga.visibleProgress.collectAsState()
     val favouritesShown = remember(favourites, libraryQuery) {
         val q = libraryQuery.trim()
         if (q.isEmpty()) {
@@ -551,9 +545,6 @@ fun MySpaceFeed(
     val weekMinutes = history
         .filter { it.updatedAtEpochMs >= weekAgo }
         .sumOf { (it.positionMs.coerceAtLeast(0L) / 60_000L).toInt() }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab.isBlank()) selectedTab = "Watching"
-    }
 
     // UI v3 weekly goal ring: episodes marked watched over the last 7 days,
     // read from the watch_daily rollup so the ledger is not scanned.
@@ -565,20 +556,13 @@ fun MySpaceFeed(
         }
     }
 
-    // Sort / filter / grid tools now live on the header row, so the menu is
-    // owned here instead of inside CloudSyncBlock.
+    // Sort / grid tools live on the header row, so the menu is owned here
+    // instead of inside the library block.
     var toolsOpen by remember { mutableStateOf(false) }
     val tools = buildList<KittyMenuEntry> {
-        add(KittyMenuEntry((if (librarySort == "newest") "✓ " else "") + "Sort: Newest") { librarySort = "newest" })
-        add(KittyMenuEntry((if (librarySort == "watched") "✓ " else "") + "Sort: Most watched") { librarySort = "watched" })
-        add(KittyMenuEntry((if (librarySort == "alpha") "✓ " else "") + "Sort: A–Z") { librarySort = "alpha" })
-        add(KittyMenuEntry((if (librarySort == "score") "✓ " else "") + "Sort: Score") { librarySort = "score" })
-        add(KittyMenuEntry((if (librarySort == "fresh") "✓ " else "") + "Sort: New episodes first") { librarySort = "fresh" })
-        add(KittyMenuEntry((if (librarySort == "airing") "✓ " else "") + "Sort: Airing first") { librarySort = "airing" })
-        add(KittyMenuEntry(if (filterOpen) "Hide title filter" else "Filter by title") {
-            filterOpen = !filterOpen
-            if (!filterOpen) libraryQuery = ""
-        })
+        UnifiedLibrarySorts.forEach { (key, label) ->
+            add(KittyMenuEntry((if (librarySort == key) "✓ " else "") + "Sort: $label") { librarySort = key })
+        }
         add(KittyMenuEntry(if (selecting) "Cancel selection" else "Select titles") {
             if (selecting) leaveSelection() else selecting = true
         })
@@ -615,11 +599,8 @@ fun MySpaceFeed(
             item {
                 // UI v3: title + count line with the sort/grid tools on the right,
                 // then the weekly goal card 2dp under it.
-                val titleCount = if (cloudLists.isNotEmpty()) {
-                    cloudLists.map { it.media.id }.distinct().size
-                } else {
-                    history.count { !it.listStatus.isNullOrBlank() }
-                }
+                // One count for both halves: watch rows plus reading rows.
+                val titleCount = history.size + mangaRows.size
                 Column(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                     LibraryHeader(
                         title = "Library",
@@ -677,78 +658,83 @@ fun MySpaceFeed(
                     )
                 }
             }
-            if (filterOpen || libraryQuery.isNotEmpty()) {
-                item(key = "library-filter") {
-                    LibraryFilterField(query = libraryQuery, onQuery = { libraryQuery = it })
-                }
-            }
-
             if (!demo) {
                 item(key = "mal-moved") { MalMovedNotice() }
             }
-            item {
-                CloudSyncBlock(
+            item(key = "mal-sync") {
+                MalSyncCard(
                     demo = demo,
                     linked = aniListLinked && !accessToken.isNullOrBlank(),
-                    viewer = viewer,
-                    accountLabel = accountLabel,
-                    syncing = syncing,
-                    syncLabel = glassSyncLabel,
-                    loading = loadingCloud,
-                    tabs = LIBRARY_CATEGORIES,
-                    selectedTab = selectedTab,
-                    favourites = favouritesShown,
-                    cloudLists = cloudLists,
-                    history = history,
-                    downloads = downloads,
-                    sort = librarySort,
-                    query = libraryQuery,
-                    onSelectTab = { selectedTab = it },
-                    onSync = onSync,
                     onConnect = { site.anikitty.app.data.mal.MalAccount.connect(context) },
-                    onSignOut = onSignOut,
-                    onOpen = onOpen,
-                    onOpenDownload = onOpenDownload,
-                    onRetryDownload = { row ->
-                        scope.launch {
-                            runCatching {
-                                EpisodeDownloads.enqueue(
-                                    context = context,
-                                    anilistId = row.anilistId,
-                                    episode = row.episode,
-                                    title = row.title,
-                                    source = playableFromDownload(row),
-                                )
-                            }
-                        }
-                    },
-                    onRemoveDownload = { row ->
-                        scope.launch {
-                            runCatching { EpisodeDownloads.remove(context, row) }
-                            downloads = downloads.filterNot {
-                                it.anilistId == row.anilistId && it.episode == row.episode
-                            }
-                        }
-                    },
-                    onRemoveDownloadsLater = { rows ->
-                        val keys = rows.map { it.anilistId to it.episode }.toSet()
-                        pendingRemoval = pendingRemoval + keys
-                        downloads = downloads.filterNot { (it.anilistId to it.episode) in keys }
-                        val app = context.applicationContext
-                        // Outlives the Library screen so leaving it does not cancel the delete.
-                        val job = DownloadDeleteScope.launch {
-                            delay(UNDO_LIFETIME_MS)
-                            rows.forEach { row -> runCatching { EpisodeDownloads.remove(app, row) } }
-                        }
-                        UndoBar.show(downloadUndoMessage(rows.size)) {
-                            job.cancel()
-                            pendingRemoval = pendingRemoval - keys
-                        }
-                    },
+                )
+            }
+            item(key = "unified-library") {
+                UnifiedLibrarySection(
+                    history = history,
+                    manga = mangaRows,
+                    kind = libraryKind,
+                    onKind = { libraryKind = it },
+                    query = libraryQuery,
+                    onQuery = { libraryQuery = it },
+                    sort = librarySort,
+                    onSort = { librarySort = it },
+                    onOpenAnime = onOpen,
+                    onOpenManga = onOpenManga,
+                    view = libraryView,
+                    onView = { libraryView = it },
                     selection = selection,
-                    onBrowse = onBrowse,
                     grid = libraryGrid,
-                    onToggleGrid = { libraryGrid = !libraryGrid },
+                    historyDao = historyDao,
+                    cloudLists = cloudLists,
+                    downloadsTab = {
+                        OfflineDownloadsShelf(
+                            downloads = downloads,
+                            history = history,
+                            onOpenDownload = onOpenDownload,
+                            onRetryDownload = { row ->
+                                scope.launch {
+                                    runCatching {
+                                        EpisodeDownloads.enqueue(
+                                            context = context,
+                                            anilistId = row.anilistId,
+                                            episode = row.episode,
+                                            title = row.title,
+                                            source = playableFromDownload(row),
+                                        )
+                                    }
+                                }
+                            },
+                            onRemoveDownload = { row ->
+                                scope.launch {
+                                    runCatching { EpisodeDownloads.remove(context, row) }
+                                    downloads = downloads.filterNot {
+                                        it.anilistId == row.anilistId && it.episode == row.episode
+                                    }
+                                }
+                            },
+                            onRemoveDownloadsLater = { rows ->
+                                val keys = rows.map { it.anilistId to it.episode }.toSet()
+                                pendingRemoval = pendingRemoval + keys
+                                downloads = downloads.filterNot { (it.anilistId to it.episode) in keys }
+                                val app = context.applicationContext
+                                // Outlives the Library screen so leaving it does not cancel the delete.
+                                val job = DownloadDeleteScope.launch {
+                                    delay(UNDO_LIFETIME_MS)
+                                    rows.forEach { row -> runCatching { EpisodeDownloads.remove(app, row) } }
+                                }
+                                UndoBar.show(downloadUndoMessage(rows.size)) {
+                                    job.cancel()
+                                    pendingRemoval = pendingRemoval - keys
+                                }
+                            },
+                            onOpenAnime = onOpen,
+                        )
+                    },
+                    downloadsCount = downloads.size,
+                    onBrowse = onBrowse,
+                    onOpenEpisode = { entry, episode ->
+                        onOpenDownload(entry.anilistId, episode, entry.title)
+                    },
                 )
             }
 
@@ -773,17 +759,20 @@ fun MySpaceFeed(
                 onNotWatched = { markSelected(watched = false) },
                 onMove = { status -> moveSelected(status) },
                 onAll = {
-                    val visible = postersForTab(
-                        selectedTab,
-                        favouritesShown,
-                        cloudLists,
-                        history,
-                        downloads,
-                        sort = librarySort,
-                        query = libraryQuery,
-                    )
-                        .map { it.anime.id }
-                    val extra = continueWatching.map { it.anilistId } + favouritesShown.map { it.id }
+                    // Only anime rows take part: the bulk actions are watch and
+                    // list-status actions and have nothing to say about a chapter.
+                    val visible = if (libraryKind == LibraryKindDownloads) {
+                        downloads.map { it.anilistId }
+                    } else {
+                        unifiedLibraryRows(
+                            history = history,
+                            manga = mangaRows,
+                            kind = libraryKind,
+                            query = libraryQuery,
+                            sort = librarySort,
+                        ).filterIsInstance<LibraryEntry.Anime>().map { it.entry.anilistId }
+                    }
+                    val extra = favouritesShown.map { it.id }
                     selectedIds = (visible + extra).toSet()
                 },
                 modifier = Modifier
@@ -806,279 +795,86 @@ private fun LibraryStat(label: String, value: String, modifier: Modifier = Modif
     }
 }
 
+/**
+ * MyAnimeList status card — honest state: synced, syncing, or a local shelf.
+ *
+ * The unified library under it is local-first, so this card only says where
+ * the list mirror stands; it never gates the rows.
+ */
 @Composable
-private fun CloudSyncBlock(
+private fun MalSyncCard(
     demo: Boolean = false,
     linked: Boolean,
-    viewer: AniListViewer?,
-    accountLabel: String,
-    syncing: Boolean,
-    syncLabel: String? = null,
-    loading: Boolean,
-    tabs: List<String>,
-    selectedTab: String,
-    favourites: List<AnimeSummary>,
-    cloudLists: List<AniListMediaListEntry>,
-    history: List<WatchHistoryEntity>,
-    downloads: List<EpisodeDownloadEntity> = emptyList(),
-    sort: String = "newest",
-    query: String = "",
-    onSelectTab: (String) -> Unit,
-    onSync: () -> Unit,
     onConnect: () -> Unit,
-    onSignOut: () -> Unit,
-    onOpen: (AnimeSummary) -> Unit,
-    onOpenDownload: (anilistId: Int, episode: Int, title: String) -> Unit = { _, _, _ -> },
-    onRetryDownload: (EpisodeDownloadEntity) -> Unit = {},
-    onRemoveDownload: (EpisodeDownloadEntity) -> Unit = {},
-    onRemoveDownloadsLater: (List<EpisodeDownloadEntity>) -> Unit = { rows -> rows.forEach(onRemoveDownload) },
-    selection: ShowSelection,
-    onBrowse: () -> Unit = {},
-    grid: Boolean = false,
-    onToggleGrid: () -> Unit = {},
-    toolsMarked: Boolean = false,
-    tools: List<KittyMenuEntry> = emptyList(),
 ) {
     val mal by site.anikitty.app.data.mal.MalAccount.state.collectAsState()
     val malPending by site.anikitty.app.data.mal.MalAccount.pendingCount.collectAsState()
     val malReady = site.anikitty.app.data.mal.MalAccount.isConfigured()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!linked && (demo || malReady)) {
-            // Honest state: MyAnimeList sync status, or local shelf until it is
-            // connected. UI v3 card: 12dp on a #292929 edge, a 12.5sp/650 title
-            // over a 10.5sp Ash detail line and a v3 chevron.
-            val cardShape = RoundedCornerShape(12.dp)
-            val title = when {
-                demo -> "Demo library"
-                mal.connected && mal.busy -> "Syncing with MyAnimeList…"
-                mal.connected && malPending > 0 -> "MyAnimeList"
-                mal.connected -> "Synced with MyAnimeList"
-                else -> "Local shelf"
-            }
-            val detail = when {
-                demo -> "Not your MyAnimeList account."
-                mal.connected && mal.busy -> mal.name?.let { "@$it" } ?: "MyAnimeList"
-                mal.connected && malPending > 0 -> "$malPending to send"
-                mal.connected -> mal.name?.let { "@$it" }
-                else -> "Connect MyAnimeList to sync"
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LibraryGutter)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(cardShape)
-                    .background(KittyMono.Coal)
-                    .border(1.dp, KittyMono.Line, cardShape)
-                    .then(
-                        when {
-                            demo -> Modifier
-                            mal.connected -> Modifier.spacePress { if (!mal.busy) site.anikitty.app.data.mal.MalAccount.pullNow() }
-                            else -> Modifier.spacePress(onConnect)
-                        },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = KittyMono.White,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight(650),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!detail.isNullOrBlank()) {
-                        Text(
-                            text = detail,
-                            color = KittyMono.Ash,
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                    }
-                }
-                if (!demo) {
-                    Icon(
-                        V3Icons.ChevronRight,
-                        contentDescription = null,
-                        tint = KittyMono.Ash,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+    if (linked || !(demo || malReady)) return
+    // UI v3 card: 12dp on a #292929 edge, a 12.5sp/650 title over a 10.5sp Ash
+    // detail line and a v3 chevron.
+    val cardShape = RoundedCornerShape(12.dp)
+    val title = when {
+        demo -> "Demo library"
+        mal.connected && mal.busy -> "Syncing with MyAnimeList…"
+        mal.connected && malPending > 0 -> "MyAnimeList"
+        mal.connected -> "Synced with MyAnimeList"
+        else -> "Local shelf"
+    }
+    val detail = when {
+        demo -> "Not your MyAnimeList account."
+        mal.connected && mal.busy -> mal.name?.let { "@$it" } ?: "MyAnimeList"
+        mal.connected && malPending > 0 -> "$malPending to send"
+        mal.connected -> mal.name?.let { "@$it" }
+        else -> "Connect MyAnimeList to sync"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibraryGutter)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(cardShape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, cardShape)
+            .then(
+                when {
+                    demo -> Modifier
+                    mal.connected -> Modifier.spacePress { if (!mal.busy) site.anikitty.app.data.mal.MalAccount.pullNow() }
+                    else -> Modifier.spacePress(onConnect)
+                },
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = KittyMono.White,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight(650),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    text = detail,
+                    color = KittyMono.Ash,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
             }
         }
-        if (linked && loading && viewer == null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                repeat(4) {
-                    site.anikitty.app.ui.theme.ShimmerBox(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(6.dp)),
-                    )
-                }
-            }
-        } else {
-            // UI v3 pill row: status pills scroll edge to edge; the sort and
-            // grid tools now sit on the header title row.
-            LazyRow(
-                contentPadding = PaddingValues(start = LibraryGutter, end = LibraryGutter),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                items(tabs, key = { it }, contentType = { "chip" }) { tab ->
-                    LibraryTabPill(
-                        label = libraryTabLabel(tab),
-                        selected = selectedTab == tab,
-                        onClick = { onSelectTab(tab) },
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            if (selectedTab == "Downloads") {
-                OfflineDownloadsShelf(
-                    downloads = downloads,
-                    history = history,
-                    onOpenDownload = onOpenDownload,
-                    onRetryDownload = onRetryDownload,
-                    onRemoveDownload = onRemoveDownload,
-                    onRemoveDownloadsLater = onRemoveDownloadsLater,
-                    onOpenAnime = onOpen,
-                )
-            } else {
-                val row = postersForTab(
-                    selectedTab,
-                    favourites,
-                    cloudLists,
-                    history,
-                    downloads,
-                    sort = sort,
-                    query = query,
-                )
-                if (row.isEmpty()) {
-                    LibraryEmptyCard(
-                        title = when {
-                            query.isNotBlank() -> "No titles match \"${query.trim()}\""
-                            selectedTab == "Plan to Watch" -> "Nothing planned yet"
-                            selectedTab == "Watching" -> "Nothing on the go"
-                            else -> "Nothing in ${libraryTabLabel(selectedTab)} yet"
-                        },
-                        actionLabel = if (query.isBlank()) "Browse seasonal" else null,
-                        onAction = onBrowse,
-                    )
-                } else {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        // The phone list and poster grid on every width. The grid tool
-                        // shows 3 portrait posters across on a phone, 5 on a tablet.
-                        val columns = if (maxWidth >= 700.dp) 5 else 3
-                        // Long lists reveal 60 at a time (grid and list) so the column stays light.
-                        var shown by remember(selectedTab, row.size) { mutableStateOf(60) }
-                        val showMore: @Composable ColumnScope.() -> Unit = {
-                            if (row.size > shown) {
-                                Text(
-                                    "Show ${minOf(60, row.size - shown)} more · ${row.size} in $selectedTab",
-                                    color = KittyMono.Black,
-                                    style = KittyType.chip,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterHorizontally)
-                                        .padding(top = 6.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(KittyMono.White)
-                                        .spacePress { shown += 60 }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                )
-                            }
-                        }
-                        if (grid) {
-                            val gap = if (columns > 3) 10.dp else 8.dp
-                            val pad = LibraryGutter
-                            val cell = (maxWidth - pad * 2 - gap * (columns - 1)) / columns
-                            Column(
-                                modifier = Modifier.padding(horizontal = pad),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                row.take(shown).chunked(columns).forEach { pair ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(gap),
-                                    ) {
-                                        pair.forEach { card ->
-                                            SpacePoster(
-                                                title = card.title,
-                                                imageUrl = card.imageUrl,
-                                                subtitle = card.subtitle,
-                                                progress = card.progress,
-                                                selected = card.anime.id in selection.ids,
-                                                selecting = selection.active,
-                                                onClick = {
-                                                    if (selection.active) {
-                                                        selection.onToggle(card.anime.id)
-                                                    } else {
-                                                        onOpen(card.anime)
-                                                    }
-                                                },
-                                                onLongClick = { selection.onStart(card.anime.id) },
-                                                widthOverride = cell,
-                                                heightOverride = cell * 1.42f,
-                                            )
-                                        }
-                                        repeat(columns - pair.size) {
-                                            Spacer(Modifier.width(cell))
-                                        }
-                                    }
-                                }
-                                showMore()
-                            }
-                        } else {
-                            // UI v3 library list: one #101010 row per title on a
-                            // #1F1F1F edge, 11dp apart.
-                            // MAL (Tenrai) fills a missing score/cover for rows AniList did not
-                            // describe; a few gap rows are fetched once, the rest comes from cache.
-                            val tenraiRows = rememberTenraiCards(row.take(shown).map { it.anime }, warm = true)
-                                .associateBy { it.id }
-                            Column(
-                                modifier = Modifier.padding(horizontal = LibraryGutter),
-                                verticalArrangement = Arrangement.spacedBy(11.dp),
-                            ) {
-                                row.take(shown).forEach { card ->
-                                    val mal = tenraiRows[card.anime.id] ?: card.anime
-                                    key("cloud-${card.key}") {
-                                        LibraryListRow(
-                                            title = card.title,
-                                            imageUrl = card.imageUrl?.takeIf { it.isNotBlank() } ?: mal.coverImageUrl,
-                                            subtitle = listOfNotNull(
-                                                card.subtitle.takeIf { it.isNotBlank() },
-                                                (mal.malRank ?: card.anime.malRank)?.takeIf { it > 0 }?.let { "MAL #$it" },
-                                            ).joinToString(" · ").takeIf { it.isNotBlank() },
-                                            progress = card.progress,
-                                            score = mal.shownScore ?: card.anime.shownScore,
-                                            fresh = card.fresh,
-                                            selected = card.anime.id in selection.ids,
-                                            onClick = {
-                                                if (selection.active) selection.onToggle(card.anime.id)
-                                                else onOpen(card.anime)
-                                            },
-                                            onLongClick = { selection.onStart(card.anime.id) },
-                                        )
-                                    }
-                                }
-                                showMore()
-                            }
-                        }
-                    }
-                }
-            }
+        if (!demo) {
+            Icon(
+                V3Icons.ChevronRight,
+                contentDescription = null,
+                tint = KittyMono.Ash,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -1444,7 +1240,7 @@ private fun ContinueBlock(
     }
 }
 
-private fun summaryFor(entry: WatchHistoryEntity) = AnimeSummary(
+internal fun summaryFor(entry: WatchHistoryEntity) = AnimeSummary(
     id = entry.anilistId,
     title = entry.title,
     coverImageUrl = entry.coverImageUrl,
@@ -1512,7 +1308,7 @@ private fun FavoritesBlock(
 
 
 @Composable
-private fun SpacePoster(
+internal fun SpacePoster(
     title: String,
     imageUrl: String?,
     subtitle: String,
@@ -1777,202 +1573,10 @@ private fun FavoriteRow(
     }
 }
 
-private data class SpaceCard(
-    val key: String,
-    val title: String,
-    val imageUrl: String?,
-    val subtitle: String,
-    val progress: Float,
-    val anime: AnimeSummary,
-    /** AniList says an aired episode is past the list progress. */
-    val fresh: Boolean = false,
-)
-
-private val LIBRARY_CATEGORIES = listOf(
-    "Watching",
-    "Plan to Watch",
-    "Completed",
-    "On Hold",
-    "Dropped",
-    "Favourites",
-    "History",
-    "Downloads",
-)
-
-private fun postersForTab(
-    tab: String,
-    favourites: List<AnimeSummary>,
-    cloudLists: List<AniListMediaListEntry>,
-    history: List<WatchHistoryEntity>,
-    downloads: List<EpisodeDownloadEntity> = emptyList(),
-    sort: String = "newest",
-    query: String = "",
-): List<SpaceCard> {
-    val needle = query.trim()
-    fun matches(title: String) = needle.isEmpty() || title.contains(needle, ignoreCase = true)
-    fun List<SpaceCard>.ordered(): List<SpaceCard> = when (sort) {
-        "alpha" -> sortedBy { it.title.lowercase() }
-        "watched" -> sortedByDescending { it.progress }
-        // Unscored titles (local history rows) keep their order at the end.
-        "score" -> sortedByDescending { it.anime.shownScore ?: -1 }
-        "fresh" -> sortedByDescending { it.fresh }
-        "airing" -> sortedByDescending { it.anime.status.equals("RELEASING", ignoreCase = true) }
-        else -> this
-    }
-    if (tab == "History") {
-        return history.filter { matches(it.title) }.map { entry -> historyCard(entry) }.ordered()
-    }
-    if (tab == "Downloads") {
-        val playing = PlaybackHostHealth.playingHost()
-        val covers = history.associate { it.anilistId to it.coverImageUrl }
-        val lane = downloads.filter { it.phase == "QUEUED" || it.phase == "RUNNING" }.map { row ->
-            LaneCandidate(row.anilistId, row.episode, row.url, row.updatedAtEpochMs)
-        }
-        return downloads
-            .filter { matches(it.title.ifBlank { "Episode ${it.episode}" }) }
-            .map { row ->
-            val cover = downloadShelfCover(row.anilistId, covers)
-            SpaceCard(
-                key = "dl-${row.anilistId}-${row.episode}",
-                title = row.title.ifBlank { "Episode ${row.episode}" },
-                imageUrl = cover,
-                subtitle = downloadShelfSubtitle(
-                    episode = row.episode,
-                    phase = row.phase,
-                    percent = row.progressPercent,
-                    error = row.error,
-                    url = row.url,
-                    playingHost = playing,
-                    ahead = downloadAhead(row.updatedAtEpochMs, row.anilistId, row.episode, lane),
-                ),
-                progress = (row.progressPercent / 100f).coerceIn(0f, 1f),
-                anime = AnimeSummary(
-                    id = row.anilistId,
-                    title = row.title.ifBlank { "Episode ${row.episode}" },
-                    coverImageUrl = cover,
-                    episodes = null,
-                    format = null,
-                    averageScore = null,
-                ),
-            )
-        }.ordered()
-    }
-    if (tab == "Favorites" || tab == "Favourites") {
-        return favourites.filter { matches(it.title) }.map { anime ->
-            SpaceCard(
-                key = "fav-${anime.id}",
-                title = anime.title,
-                imageUrl = anime.bannerImageUrl ?: anime.coverImageUrl,
-                subtitle = formatLine(anime.format, anime.episodes).ifBlank { "Anime" },
-                progress = 0f,
-                anime = anime,
-            )
-        }.ordered()
-    }
-    val status = statusForName(tab) ?: return emptyList()
-    if (cloudLists.isNotEmpty()) {
-        return cloudLists
-            .filter { it.status.equals(status, ignoreCase = true) && matches(it.media.title) }
-            .map { entry ->
-            val total = entry.media.episodes?.takeIf { it > 0 }
-            val fraction = if (total != null && entry.progress > 0) {
-                (entry.progress.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            SpaceCard(
-                key = "list-$status-${entry.media.id}",
-                title = entry.media.title,
-                imageUrl = entry.media.bannerImageUrl ?: entry.media.coverImageUrl,
-                subtitle = if (entry.media.format.equals("MOVIE", ignoreCase = true)) {
-                    "Movie"
-                } else if (entry.progress > 0) {
-                    if (total != null) "EP ${entry.progress} of $total" else "EP ${entry.progress}"
-                } else {
-                    formatLine(entry.media.format, entry.media.episodes)
-                },
-                progress = fraction,
-                anime = entry.media,
-                fresh = libraryHasNewEpisode(entry.progress, entry.media.nextAiring?.episode, entry.media.status, total),
-            )
-        }.ordered()
-    }
-    return history
-        .filter { it.listStatus.equals(status, ignoreCase = true) && matches(it.title) }
-        .map { entry ->
-            historyCard(entry).copy(key = "local-$status-${entry.anilistId}")
-        }.ordered()
-}
-
-private fun historyCard(entry: WatchHistoryEntity) = SpaceCard(
-    key = "hist-${entry.anilistId}",
-    title = entry.title,
-    imageUrl = entry.coverImageUrl,
-    subtitle = "EP ${entry.episode}",
-    progress = if (entry.durationMs > 0L) {
-        (entry.positionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    },
-    anime = AnimeSummary(
-        id = entry.anilistId,
-        title = entry.title,
-        coverImageUrl = entry.coverImageUrl,
-        episodes = null,
-        format = null,
-        averageScore = null,
-        malId = entry.malId,
-    ),
-)
-
-private fun tabCount(
-    tab: String,
-    favourites: List<AnimeSummary>,
-    cloudLists: List<AniListMediaListEntry>,
-    history: List<WatchHistoryEntity>,
-    downloads: List<EpisodeDownloadEntity> = emptyList(),
-): Int {
-    if (tab == "History") return history.size
-    if (tab == "Downloads") return downloads.size
-    if (tab == "Favorites" || tab == "Favourites") return favourites.size
-    val status = statusForName(tab) ?: return 0
-    return if (cloudLists.isNotEmpty()) {
-        cloudLists.count { it.status.equals(status, ignoreCase = true) }
-    } else {
-        history.count { it.listStatus.equals(status, ignoreCase = true) }
-    }
-}
-
-private fun listStatusName(status: String): String = when (status.uppercase()) {
-    "CURRENT" -> "Watching"
-    "REPEATING" -> "Rewatching"
-    "PLANNING" -> "Planning"
-    "PAUSED" -> "Paused"
-    "COMPLETED" -> "Completed"
-    "DROPPED" -> "Dropped"
-    else -> status
-}
-
-private fun statusForName(name: String): String? = when (name) {
-    "Watching" -> "CURRENT"
-    "Rewatching" -> "REPEATING"
-    "Planning", "Plan to Watch" -> "PLANNING"
-    "Paused", "On Hold" -> "PAUSED"
-    "Completed" -> "COMPLETED"
-    "Dropped" -> "DROPPED"
-    else -> null
-}
-
-private fun tabForLibraryFilter(filter: String): String = when (filter) {
-    "watching" -> "Watching"
-    "plan" -> "Plan to Watch"
-    "paused" -> "On Hold"
-    "done" -> "Completed"
-    "dropped" -> "Dropped"
-    "favourites" -> "Favourites"
-    "history" -> "History"
-    "downloads" -> "Downloads"
-    else -> "Watching"
+/** Which half of the unified library a Settings deep link opens on. */
+private fun kindForLibraryFilter(filter: String): String = when (filter) {
+    "downloads" -> LibraryKindDownloads
+    else -> LibraryKindAll
 }
 
 private fun formatLine(format: String?, episodes: Int?): String {
@@ -1991,7 +1595,7 @@ private fun formatLine(format: String?, episodes: Int?): String {
     return listOfNotNull(label.takeIf { it.isNotEmpty() }, count?.let { "$it Eps" }).joinToString(" • ")
 }
 
-private class ShowSelection(
+internal class ShowSelection(
     val active: Boolean,
     val ids: Set<Int>,
     val onToggle: (Int) -> Unit,
@@ -2242,7 +1846,7 @@ private fun Modifier.spaceHold(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryListRow(
+internal fun LibraryListRow(
     title: String,
     imageUrl: String?,
     subtitle: String?,
