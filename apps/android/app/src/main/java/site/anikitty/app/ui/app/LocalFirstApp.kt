@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -2900,7 +2901,7 @@ fun LocalFirstApp(
                 modifier = Modifier
                     .offset { androidx.compose.ui.unit.IntOffset(current.x.roundToInt(), current.y.roundToInt()) }
                     .pointerInput(shellSize, dockUp) {
-                        androidx.compose.foundation.gestures.detectDragGestures(
+                        detectDragGestures(
                             onDragEnd = {
                                 val now = bubblePos ?: home
                                 bubblePrefs.edit().putFloat("x", now.x).putFloat("y", now.y).apply()
