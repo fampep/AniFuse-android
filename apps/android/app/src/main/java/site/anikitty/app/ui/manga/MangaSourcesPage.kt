@@ -18,7 +18,9 @@ import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaEntry
+import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.ui.app.ExtensionHealth
 import site.anikitty.app.ui.app.ExtensionOrderRow
 import site.anikitty.app.ui.app.ExtensionTextAction
@@ -87,6 +90,20 @@ fun MangaSourcesPage(
 
     val enabledCount = entries.count { it.enabled }
 
+    // Health: ask every source that is on for its first page once. A source
+    // that does not answer is shown as unreachable, with a retry.
+    var health by remember { mutableStateOf<Map<String, ExtensionHealth>>(emptyMap()) }
+    var probeTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(entries, probeTick) {
+        val checked = mutableMapOf<String, ExtensionHealth>()
+        entries.filter { it.enabled }.forEach { entry ->
+            val answered = runCatchingCancellable { entry.source.browse(1) }.isSuccess
+            checked[entry.source.info.id] =
+                if (answered) ExtensionHealth.Healthy else ExtensionHealth.Unreachable
+        }
+        health = checked
+    }
+
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 96.dp),
@@ -141,6 +158,10 @@ fun MangaSourcesPage(
         }
 
         items(items = entries, key = { extensionRowKey(it.source.info.id) }) { entry ->
+            val rowHealth = when {
+                !entry.enabled -> ExtensionHealth.Off
+                else -> health[entry.source.info.id] ?: ExtensionHealth.Healthy
+            }
             ExtensionOrderRow(
                 id = entry.source.info.id,
                 name = entry.source.info.name,
@@ -149,7 +170,7 @@ fun MangaSourcesPage(
                 version = null,
                 position = entry.position,
                 count = entries.size,
-                health = if (entry.enabled) ExtensionHealth.Healthy else ExtensionHealth.Off,
+                health = rowHealth,
                 drag = drag,
                 dragEnabled = entries.size > 1,
                 onToggle = { enabled ->
@@ -163,7 +184,7 @@ fun MangaSourcesPage(
                 onMoveUp = if (entry.position > 1) ({ move(entry, -1) }) else null,
                 onMoveDown = if (entry.position < entries.size) ({ move(entry, 1) }) else null,
                 onUninstall = null,
-                onRetry = null,
+                onRetry = if (rowHealth == ExtensionHealth.Unreachable) ({ probeTick++ }) else null,
             )
         }
 
