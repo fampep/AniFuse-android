@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -184,6 +185,25 @@ fun MangaDetailPage(
     val firstChapter = visible.firstOrNull()
     val target = resumeChapter ?: firstChapter
 
+    // Open on the chapter you were reading instead of the top of a long list.
+    // Items above the chapters: hero, read, progress, actions, tabs, then the
+    // chapter search and head when the Chapters tab is showing.
+    val listState = rememberLazyListState()
+    var jumped by remember(manga.id) { mutableStateOf(false) }
+    val chapterStart = 1 +
+        (if (target != null) 1 else 0) +
+        (if (visible.isNotEmpty()) 1 else 0) +
+        2 +
+        (if (tab == MangaTab.Chapters) 2 else 0)
+    LaunchedEffect(resumeChapter?.id, shown.size, tab, loading) {
+        if (jumped || loading || tab != MangaTab.Chapters) return@LaunchedEffect
+        val chapter = resumeChapter ?: return@LaunchedEffect
+        val index = shown.indexOfFirst { it.id == chapter.id }
+        if (index < 0) return@LaunchedEffect
+        listState.scrollToItem(chapterStart + index)
+        jumped = true
+    }
+
     Box(modifier = modifier.fillMaxSize().background(palette.page)) {
         when {
             loading -> CircularProgressIndicator(
@@ -192,6 +212,7 @@ fun MangaDetailPage(
             )
             error != null -> MangaEmpty(text = error.orEmpty(), modifier = Modifier.fillMaxSize())
             else -> LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(bottom = 120.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
