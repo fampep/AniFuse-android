@@ -2837,12 +2837,13 @@ fun LocalFirstApp(
         var chatUnread by remember { mutableIntStateOf(0) }
         LaunchedEffect(accountStore?.sessionToken, chatOpen) {
             val token = accountStore?.sessionToken
-            if (token.isNullOrBlank() || chatOpen) {
+            val api = accountApi
+            if (api == null || token.isNullOrBlank() || chatOpen) {
                 chatUnread = 0
                 return@LaunchedEffect
             }
             chatUnread = runCatchingCancellable {
-                accountApi.getRoom(token, site.anikitty.app.data.account.GLOBAL_ROOM_ID).unread?.toInt() ?: 0
+                api.getRoom(token, site.anikitty.app.data.account.GLOBAL_ROOM_ID).unread?.toInt() ?: 0
             }.getOrDefault(0)
         }
         // Where the reader dragged the chat bubble. Null until they move it.
