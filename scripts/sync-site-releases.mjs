@@ -48,7 +48,8 @@ async function fetchJson(url, extra = {}) {
 
 async function download(url, dest) {
   const tmp = `${dest}.partial`;
-  const res = await fetch(url, { headers: authHeaders() });
+  // Release files are public. An Authorization header breaks GitHub's download redirect.
+  const res = await fetch(url, { headers: { "User-Agent": "AniFuse-site-sync" } });
   if (!res.ok) throw new Error(`download ${url} -> ${res.status}`);
   if (!res.body) throw new Error(`empty body for ${url}`);
   await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp));
