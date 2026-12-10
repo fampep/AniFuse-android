@@ -3751,6 +3751,7 @@ private fun HomeFeed(
                                                 slots = airingToday,
                                                 nowSec = airingNowSec,
                                                 onOpen = { slot -> openAt(slot.anime, null) },
+                                                onMore = onOpenSchedule,
                                             )
                                         }
                                     }

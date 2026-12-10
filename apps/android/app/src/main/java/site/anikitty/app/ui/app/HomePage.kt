@@ -502,7 +502,7 @@ internal fun HomeFeatured(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (saved) "On My List" else "List",
+                                if (saved) "On My List" else "My list",
                                 color = Color.White,
                                 style = KittyType.button,
                             )
@@ -1674,8 +1674,11 @@ internal fun HomeAiringTodayList(
     onOpen: (AiringSlot) -> Unit,
     nowSec: Long,
     limit: Int = 4,
+    onMore: (() -> Unit)? = null,
 ) {
-    val upcoming = remember(slots, nowSec / 60) { homeAiringToday(slots, nowSec).take(limit) }
+    val today = remember(slots, nowSec / 60) { homeAiringToday(slots, nowSec) }
+    val upcoming = today.take(limit)
+    val more = (today.size - upcoming.size).coerceAtLeast(0)
     if (upcoming.isEmpty()) return
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
@@ -1766,6 +1769,18 @@ internal fun HomeAiringTodayList(
                     )
                 }
             }
+        }
+        if (more > 0 && onMore != null) {
+            Text(
+                if (more == 1) "1 more today" else "$more more today",
+                color = palette.muted,
+                style = KittyType.button,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spacePress(onMore)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            )
         }
     }
 }

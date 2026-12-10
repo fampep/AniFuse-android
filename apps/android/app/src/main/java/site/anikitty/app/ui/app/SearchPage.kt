@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Refresh
@@ -177,7 +178,12 @@ private fun currentSeason(today: LocalDate = LocalDate.now()): Pair<String, Int>
     else -> "FALL" to today.year
 }
 
-private data class QuickChip(val label: String, val icon: ImageVector, val filter: CatalogFilter?)
+private data class QuickChip(
+    val label: String,
+    val icon: ImageVector,
+    val filter: CatalogFilter?,
+    val manga: Boolean = false,
+)
 
 private val AiringClock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -807,7 +813,16 @@ fun SearchFeed(
                         },
                         onRemoveRecent = { gone -> persistRecent(recent.filterNot { it == gone }) },
                         onClearRecents = { persistRecent(emptyList()) },
-                        onQuick = { chip -> chip.filter?.let { applyFilter(it) } ?: onOpenPeopleSearch() },
+                        onQuick = { chip ->
+                            when {
+                                chip.manga -> {
+                                    scopeName = SearchScope.MANGA.name
+                                    focusRequester.requestFocus()
+                                }
+                                chip.filter != null -> applyFilter(chip.filter)
+                                else -> onOpenPeopleSearch()
+                            }
+                        },
                         onGenre = { applyFilter(CatalogFilter(genres = setOf(it))) },
                         onOpen = ::open,
                         onCharts = onOpenCharts,
@@ -1160,6 +1175,7 @@ private fun LazyGridScope.emptyStateItems(
                 QuickChip("This season", Icons.Outlined.WbSunny, CatalogFilter(season = season, yearFrom = year, yearTo = year)),
                 QuickChip("Top rated", Icons.Outlined.StarOutline, CatalogFilter(sort = "SCORE_DESC")),
                 QuickChip("Movies", Icons.Outlined.Movie, CatalogFilter(format = "MOVIE")),
+                QuickChip("Manga", Icons.Outlined.MenuBook, null, manga = true),
                 QuickChip("People", Icons.Outlined.People, null),
             )
         }

@@ -485,7 +485,7 @@ internal fun AniFusePlayerChrome(
                 vjsScrubber = false,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp),
+                    .height(44.dp),
             )
             if (skipTimes.intro != null || skipTimes.outro != null) {
             BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {

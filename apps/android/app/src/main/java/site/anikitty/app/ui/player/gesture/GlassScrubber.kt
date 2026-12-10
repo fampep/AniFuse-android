@@ -196,7 +196,7 @@ fun GlassScrubber(
                 .height(
                     when {
                         vjs -> 28.dp
-                        thin -> 28.dp
+                        thin -> 44.dp
                         else -> 32.dp
                     },
                 )
