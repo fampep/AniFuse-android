@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -100,11 +101,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -1909,7 +1913,8 @@ fun LocalFirstApp(
             )
         }
     }
-    Box(modifier = Modifier.fillMaxSize().stagePredictive()) {
+    var shellSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    Box(modifier = Modifier.fillMaxSize().stagePredictive().onSizeChanged { shellSize = it }) {
         SharedTransitionLayout(
             modifier = Modifier
                 .fillMaxSize()
@@ -2835,6 +2840,22 @@ fun LocalFirstApp(
         }
         val television = isTelevision()
         var chatOpen by remember { mutableStateOf(false) }
+        // Where the reader dragged the chat bubble. Null until they move it.
+        val bubblePrefs = remember(context) {
+            context.getSharedPreferences("anikitty_chat_bubble", android.content.Context.MODE_PRIVATE)
+        }
+        var bubblePos by remember {
+            mutableStateOf(
+                if (bubblePrefs.contains("x")) {
+                    androidx.compose.ui.geometry.Offset(
+                        bubblePrefs.getFloat("x", 0f),
+                        bubblePrefs.getFloat("y", 0f),
+                    )
+                } else {
+                    null
+                },
+            )
+        }
         val settingsOpen = tvSettings || (screen is Screen.Tabs && tab == "profile")
         val dockUp = !television && (screen is Screen.Tabs || screen is Screen.Detail)
         if (!television && (screen is Screen.Tabs || screen is Screen.Detail)) {
@@ -2856,13 +2877,45 @@ fun LocalFirstApp(
             )
         }
         val showChatBubble = screen !is Screen.Player && !settingsOpen && !chatOpen
-        if (showChatBubble) {
+        if (showChatBubble && shellSize != androidx.compose.ui.unit.IntSize.Zero) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val bubblePx = with(density) { 48.dp.toPx() }
+            val bottomInset = with(density) { (if (dockUp) 86.dp else 16.dp).toPx() } +
+                WindowInsets.navigationBars.getBottom(density)
+            val maxX = (shellSize.width - bubblePx).coerceAtLeast(0f)
+            val maxY = (shellSize.height - bubblePx).coerceAtLeast(0f)
+            // Until it is dragged, the bubble sits centred above the dock.
+            val home = androidx.compose.ui.geometry.Offset(
+                x = (shellSize.width - bubblePx) / 2f,
+                y = shellSize.height - bubblePx - bottomInset,
+            )
+            val current = (bubblePos ?: home).let {
+                androidx.compose.ui.geometry.Offset(
+                    it.x.coerceIn(0f, maxX),
+                    it.y.coerceIn(0f, maxY),
+                )
+            }
             ShellChatBubble(
                 onClick = { chatOpen = true },
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = if (dockUp) 86.dp else 16.dp),
+                    .offset { androidx.compose.ui.unit.IntOffset(current.x.roundToInt(), current.y.roundToInt()) }
+                    .pointerInput(shellSize, dockUp) {
+                        androidx.compose.foundation.gestures.detectDragGestures(
+                            onDragEnd = {
+                                val now = bubblePos ?: home
+                                bubblePrefs.edit().putFloat("x", now.x).putFloat("y", now.y).apply()
+                            },
+                        ) { change, amount ->
+                            change.consume()
+                            // Read the live position, not the one captured when
+                            // the gesture started.
+                            val from = bubblePos ?: home
+                            bubblePos = androidx.compose.ui.geometry.Offset(
+                                (from.x + amount.x).coerceIn(0f, maxX),
+                                (from.y + amount.y).coerceIn(0f, maxY),
+                            )
+                        }
+                    },
             )
         }
         if (!television && screen !is Screen.Player) {
