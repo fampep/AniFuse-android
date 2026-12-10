@@ -233,6 +233,7 @@ import site.anikitty.app.ui.components.stagePredictive
 import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.components.stageDockGlass
 import site.anikitty.app.ui.icons.FluentuiSystemIconsChatOutline
+import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.LocalKittyPalette
@@ -2841,6 +2842,19 @@ fun LocalFirstApp(
         }
         val television = isTelevision()
         var chatOpen by remember { mutableStateOf(false) }
+        // Unread messages in the community chat, refreshed whenever the chat
+        // is closed and when it closes again.
+        var chatUnread by remember { mutableIntStateOf(0) }
+        LaunchedEffect(accountStore?.sessionToken, chatOpen) {
+            val token = accountStore?.sessionToken
+            if (token.isNullOrBlank() || chatOpen) {
+                chatUnread = 0
+                return@LaunchedEffect
+            }
+            chatUnread = runCatchingCancellable {
+                accountApi.getRoom(token, site.anikitty.app.data.account.GLOBAL_ROOM_ID).unread?.toInt() ?: 0
+            }.getOrDefault(0)
+        }
         // Where the reader dragged the chat bubble. Null until they move it.
         val bubblePrefs = remember(context) {
             context.getSharedPreferences("anikitty_chat_bubble", android.content.Context.MODE_PRIVATE)
@@ -2898,6 +2912,7 @@ fun LocalFirstApp(
             }
             ShellChatBubble(
                 onClick = { chatOpen = true },
+                unread = chatUnread,
                 modifier = Modifier
                     .offset { androidx.compose.ui.unit.IntOffset(current.x.roundToInt(), current.y.roundToInt()) }
                     .pointerInput(shellSize, dockUp) {
@@ -2957,7 +2972,7 @@ fun LocalFirstApp(
  * 48dp hit area.
  */
 @Composable
-private fun ShellChatBubble(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ShellChatBubble(onClick: () -> Unit, unread: Int, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.size(48.dp).spacePress(onClick),
         contentAlignment = Alignment.Center,
@@ -2971,9 +2986,22 @@ private fun ShellChatBubble(onClick: () -> Unit, modifier: Modifier = Modifier) 
         ) {
             Icon(
                 FluentuiSystemIconsChatOutline,
-                contentDescription = "Chat",
+                contentDescription = if (unread > 0) "Chat, $unread unread" else "Chat",
                 tint = KittyMono.White,
                 modifier = Modifier.size(16.dp),
+            )
+        }
+        if (unread > 0) {
+            Text(
+                text = if (unread > 99) "99+" else "$unread",
+                style = KittyType.meta,
+                color = KittyMono.Black,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(KittyMono.White)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mood
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
@@ -78,14 +80,21 @@ import site.anikitty.app.data.account.ACCOUNT_API_ORIGIN
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.ChatMessageDto
+import site.anikitty.app.data.account.ChatReactions
 import site.anikitty.app.data.account.ChatReplyDto
 import site.anikitty.app.data.account.GifDto
 import site.anikitty.app.data.account.PinnedMessageDto
+import site.anikitty.app.data.account.ReactionFrame
+import site.anikitty.app.data.account.applyReaction
 import site.anikitty.app.data.account.asReply
 import site.anikitty.app.data.account.chatAttachmentFrame
+import site.anikitty.app.data.account.chatReactionFrame
 import site.anikitty.app.data.account.chatSendFrame
+import site.anikitty.app.data.account.mediaKind
 import site.anikitty.app.data.account.mediaUrl
 import site.anikitty.app.data.account.parseChatMessage
+import site.anikitty.app.data.account.parseReactionFrame
+import site.anikitty.app.data.account.reactionCounts
 import site.anikitty.app.data.account.roomSocketUrl
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
@@ -130,17 +139,25 @@ internal fun TitleChatScreen(
     var typingUsers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var typingJob by remember { mutableStateOf<Job?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
+    var retryAttempt by remember { mutableIntStateOf(0) }
+    var reconnecting by remember { mutableStateOf(false) }
+    var reactions by remember { mutableStateOf<ChatReactions>(emptyMap()) }
+    var actionsFor by remember { mutableStateOf<ChatMessageDto?>(null) }
+    var actionsNote by remember { mutableStateOf<String?>(null) }
+    var actionsBusy by remember { mutableStateOf(false) }
+    var imageOpen by remember { mutableStateOf(false) }
+    var imageUrl by remember { mutableStateOf("") }
+    var staffRole by remember { mutableStateOf<String?>(null) }
+    var jumpedTo by remember { mutableStateOf<Long?>(null) }
     val me = accountStore?.userId?.takeIf { it > 0 }
+    val myName = accountStore?.username?.trim().orEmpty()
+    val staff = isStaff(staffRole)
 
     val client = remember {
         OkHttpClient.Builder().pingInterval(40, TimeUnit.SECONDS).build()
     }
     DisposableEffect(client) {
-        onDispose {
-            client.dispatcher.cancelAll()
-            client.dispatcher.executorService.shutdown()
-            client.connectionPool.evictAll()
-        }
+        onDispose { releaseChatClient(client) }
     }
 
     BackHandler(onBack = onBack)
@@ -154,14 +171,22 @@ internal fun TitleChatScreen(
             return@LaunchedEffect
         }
         statusLine = "Opening the chat…"
-        messages = runCatchingCancellable { api.chatHistory(roomId) }.getOrElse {
-            statusLine = userFailure(it, "Could not open the chat")
-            emptyList()
-        }
+        // A refresh that fails (a reconnect while offline) keeps what is on screen.
+        runCatchingCancellable { api.chatHistory(roomId) }
+            .onSuccess { messages = it }
+            .onFailure { statusLine = userFailure(it, "Could not open the chat") }
         runCatchingCancellable { api.getRoom(token, roomId) }.getOrNull()?.let { fresh ->
             online = fresh.online
             pinned = fresh.pinned
         }
+    }
+
+    // Only staff are shown "Hide"; the server checks the role on the call itself.
+    LaunchedEffect(accountApi, accountStore?.sessionToken) {
+        val api = accountApi ?: return@LaunchedEffect
+        val token = accountStore?.sessionToken
+        if (token.isNullOrBlank()) return@LaunchedEffect
+        staffRole = runCatchingCancellable { api.standing(token) }.getOrNull()?.staffRole
     }
 
     DisposableEffect(roomId, accountStore?.sessionToken, retryTick) {
@@ -170,12 +195,34 @@ internal fun TitleChatScreen(
         if (token.isNullOrBlank() || id.isBlank()) {
             onDispose { }
         } else {
+            var disposed = false
+            var retryQueued = false
+            var pendingRetry: Job? = null
+            // A failed or closed socket comes back after a short wait (1s, 2s, 4s,
+            // then 8s). The wait lives in this screen's scope, so leaving the
+            // screen cancels it and nothing reconnects behind our back.
+            fun queueRetry() {
+                if (disposed || retryQueued) return
+                retryQueued = true
+                pendingRetry?.cancel()
+                pendingRetry = scope.launch {
+                    live = false
+                    reconnecting = true
+                    statusLine = "Reconnecting…"
+                    val wait = reconnectDelayMs(retryAttempt)
+                    retryAttempt += 1
+                    delay(wait)
+                    if (!disposed) retryTick += 1
+                }
+            }
             val ws = client.newWebSocket(
                 Request.Builder().url(roomSocketUrl(ACCOUNT_API_ORIGIN, id, token)).build(),
                 object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
                         scope.launch {
                             live = true
+                            reconnecting = false
+                            retryAttempt = 0
                             statusLine = "Live"
                         }
                     }
@@ -209,10 +256,19 @@ internal fun TitleChatScreen(
                                     }
                                 }
                             }
+                            "reaction" -> {
+                                val frame = parseReactionFrame(root) ?: return
+                                // Our own pick was already applied when it was sent.
+                                if (myName.isNotEmpty() && frame.username.equals(myName, ignoreCase = true)) return
+                                scope.launch { reactions = applyReaction(reactions, frame) }
+                            }
                             "deleted" -> {
                                 val dropped = root.optLong("message_id")
                                 if (dropped <= 0) return
-                                scope.launch { messages = messages.filterNot { it.id == dropped } }
+                                scope.launch {
+                                    messages = messages.filterNot { it.id == dropped }
+                                    reactions = reactions - dropped
+                                }
                             }
                             "pin" -> {
                                 val pin = root.optJSONObject("pinned")
@@ -227,27 +283,22 @@ internal fun TitleChatScreen(
                     }
 
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                        scope.launch {
-                            live = false
-                            statusLine = t.message?.take(80) ?: "Offline"
-                        }
+                        scope.launch { statusLine = t.message?.take(80) ?: "Offline" }
+                        queueRetry()
                     }
 
                     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                        scope.launch {
-                            if (live) {
-                                live = false
-                                statusLine = "Disconnected"
-                            }
-                        }
+                        queueRetry()
                     }
                 },
             )
             socket = ws
             onDispose {
-                typingJob?.cancel()
+                disposed = true
+                pendingRetry?.cancel()
+                pendingRetry = null
+                releaseChatSocket(ws, typingJob)
                 typingJob = null
-                if (!ws.close(1000, "bye")) ws.cancel()
                 socket = null
                 live = false
             }
@@ -264,6 +315,14 @@ internal fun TitleChatScreen(
         if (!gifOpen || gifs.isNotEmpty() || accountApi == null) return@LaunchedEffect
         gifs = withContext(Dispatchers.IO) {
             runCatchingCancellable { accountApi.searchGifs("") }.getOrDefault(emptyList())
+        }
+    }
+
+    // The message a quote jumped to stays lit for a moment, then goes back.
+    LaunchedEffect(jumpedTo) {
+        if (jumpedTo != null) {
+            delay(1600)
+            jumpedTo = null
         }
     }
 
@@ -292,6 +351,67 @@ internal fun TitleChatScreen(
         } else {
             statusLine = "Not connected"
             live = false
+        }
+    }
+
+    /** An image goes out as the same attachment frame a GIF uses, with kind "image". */
+    fun sendImage(url: String) {
+        val clean = url.trim()
+        if (!clean.startsWith("https://") || !live) return
+        val frame = chatAttachmentFrame("image", clean, replyTo)
+        if (socket?.send(frame) == true) {
+            imageOpen = false
+            imageUrl = ""
+            replyTo = null
+        } else {
+            statusLine = "Not connected"
+            live = false
+        }
+    }
+
+    /** Sends the reaction frame and applies the same toggle here, so it shows at once. */
+    fun toggleReaction(messageId: Long, emoji: String) {
+        if (messageId <= 0 || myName.isEmpty()) return
+        val ws = socket
+        if (!live || ws == null) {
+            statusLine = "Not connected"
+            return
+        }
+        if (!ws.send(chatReactionFrame(messageId, emoji))) {
+            statusLine = "Not connected"
+            live = false
+            return
+        }
+        reactions = applyReaction(reactions, ReactionFrame(messageId, emoji, myName))
+    }
+
+    /** Scrolls to the message a quote points at; a quote that is not loaded does nothing. */
+    fun jumpTo(messageId: Long) {
+        val index = messages.indexOfFirst { it.id == messageId }
+        if (index < 0) return
+        jumpedTo = messageId
+        scope.launch { listState.animateScrollToItem(index) }
+    }
+
+    /** Staff: takes a message out of the room through the existing admin call. */
+    fun hideMessage(msg: ChatMessageDto) {
+        val api = accountApi ?: return
+        val token = accountStore?.sessionToken ?: return
+        if (actionsBusy) return
+        actionsBusy = true
+        actionsNote = "Hiding…"
+        scope.launch {
+            val result = runCatchingCancellable { api.staffDelete(token, "/v1/admin/chat/${msg.id}") }
+            actionsBusy = false
+            result.fold(
+                onSuccess = {
+                    messages = messages.filterNot { it.id == msg.id }
+                    reactions = reactions - msg.id
+                    actionsNote = null
+                    actionsFor = null
+                },
+                onFailure = { actionsNote = userFailure(it, "Could not hide it") },
+            )
         }
     }
 
@@ -331,6 +451,7 @@ internal fun TitleChatScreen(
                         text = when {
                             live && online > 0 -> "$online chatting now"
                             live -> "Live"
+                            reconnecting -> "Reconnecting…"
                             else -> statusLine
                         },
                         style = KittyType.meta,
@@ -401,7 +522,14 @@ internal fun TitleChatScreen(
                 ChatLine(
                     message = msg,
                     own = me != null && msg.userId == me,
-                    onReply = { replyTo = msg.asReply() },
+                    reactions = reactionCounts(reactions, msg.id),
+                    highlighted = jumpedTo != null && jumpedTo == msg.id,
+                    onActions = {
+                        actionsNote = null
+                        actionsFor = msg
+                    },
+                    onReact = { emoji -> toggleReaction(msg.id, emoji) },
+                    onJump = { quoteId -> jumpTo(quoteId) },
                 )
             }
         }
@@ -487,6 +615,12 @@ internal fun TitleChatScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Gif, contentDescription = "GIF", tint = KittyMono.White, modifier = Modifier.size(24.dp))
+                }
+                Box(
+                    modifier = Modifier.size(48.dp).spacePress { imageOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Image, contentDescription = "Image", tint = KittyMono.White, modifier = Modifier.size(22.dp))
                 }
                 Box(
                     modifier = Modifier
@@ -586,24 +720,175 @@ internal fun TitleChatScreen(
             }
         }
     }
+
+    // Long press on a message: pick a reaction, quote it, and (staff) hide it.
+    actionsFor?.let { msg ->
+        val own = me != null && msg.userId == me
+        KittyBottomSheet(title = msg.username.ifBlank { "guest" }, onDismiss = { actionsFor = null }) {
+            Text(
+                text = msg.previewText(),
+                style = KittyType.body,
+                color = KittyMono.Silver,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            if (msg.id > 0) {
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    EMOJI.forEach { emoji ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .spacePress {
+                                    toggleReaction(msg.id, emoji)
+                                    actionsFor = null
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(emoji, fontSize = 20.sp)
+                        }
+                    }
+                }
+            }
+            ChatSheetRow("Reply", "Quote this message in the composer", enabled = msg.id > 0) {
+                replyTo = msg.asReply()
+                actionsFor = null
+            }
+            if (staff && !own && msg.id > 0) {
+                ChatSheetRow("Hide this message", "Takes it out of the room for everyone", enabled = !actionsBusy) {
+                    hideMessage(msg)
+                }
+            }
+            actionsNote?.let { note ->
+                Text(
+                    text = note,
+                    style = KittyType.meta,
+                    color = KittyMono.Silver,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+
+    if (imageOpen) {
+        KittyBottomSheet(title = "Image", onDismiss = { imageOpen = false }) {
+            Text(
+                text = "Paste a link to an image. A picture on this phone cannot be uploaded yet.",
+                style = KittyType.meta,
+                color = KittyMono.Silver,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(KittyRadius.search))
+                    .background(KittyMono.Coal)
+                    .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.search))
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (imageUrl.isEmpty()) {
+                    Text(
+                        text = "https://…",
+                        style = KittyType.body,
+                        color = KittyMono.Ash,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it.take(500) },
+                    singleLine = true,
+                    textStyle = KittyType.body.copy(color = KittyMono.White),
+                    cursorBrush = SolidColor(KittyMono.White),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            val canSendImage = live && imageUrl.trim().startsWith("https://")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (canSendImage) KittyMono.White else KittyMono.Graphite)
+                    .spacePress { if (canSendImage) sendImage(imageUrl) }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Send image",
+                    style = KittyType.button,
+                    color = if (canSendImage) KittyMono.Black else KittyMono.Ash,
+                )
+            }
+        }
+    }
+}
+
+/** One row of the long-press sheet: label, optional hint, a 48dp tall target. */
+@Composable
+private fun ChatSheetRow(
+    label: String,
+    hint: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .spacePress { if (enabled) onClick() }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = KittyType.button, color = if (enabled) KittyMono.White else KittyMono.Ash)
+            if (hint != null) Text(hint, style = KittyType.meta, color = KittyMono.Ash)
+        }
+    }
+}
+
+/** 1s, 2s, 4s, then 8s for every later try. */
+private fun reconnectDelayMs(attempt: Int): Long =
+    (1_000L shl attempt.coerceIn(0, 3)).coerceAtMost(8_000L)
+
+/** Closes the room socket and stops the typing ping; a refused close falls back to cancel. */
+internal fun releaseChatSocket(ws: WebSocket, typingJob: Job?) {
+    typingJob?.cancel()
+    if (!ws.close(1000, "bye")) ws.cancel()
+}
+
+/** Frees the chat client's threads and pooled connections once the screen is gone. */
+internal fun releaseChatClient(client: OkHttpClient) {
+    client.dispatcher.cancelAll()
+    client.dispatcher.executorService.shutdown()
+    client.connectionPool.evictAll()
 }
 
 /**
  * One message: avatar, name, level and time on one line, the quoted message
- * above the text when it is a reply, and any attachment under it. A long press
- * quotes it.
+ * above the text when it is a reply (tap it to jump there), any attachment
+ * under it and the reaction counts. A long press opens the message actions.
  */
 @Composable
 private fun ChatLine(
     message: ChatMessageDto,
     own: Boolean,
-    onReply: () -> Unit,
+    reactions: Map<String, Int>,
+    highlighted: Boolean,
+    onActions: () -> Unit,
+    onReact: (String) -> Unit,
+    onJump: (Long) -> Unit,
 ) {
     val name = message.username.ifBlank { "guest" }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .spacePress(onClick = {}, onLongClick = onReply)
+            .spacePress(onClick = {}, onLongClick = onActions)
+            .background(if (highlighted) KittyMono.Coal else Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -659,7 +944,10 @@ private fun ChatLine(
             }
             message.replyTo?.let { quote ->
                 Row(
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .spacePress { onJump(quote.id) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -697,7 +985,7 @@ private fun ChatLine(
             if (media.isNotBlank()) {
                 KittyImage(
                     url = media,
-                    contentDescription = "GIF",
+                    contentDescription = if (message.mediaKind() == "image") "Image" else "GIF",
                     widthPx = 480,
                     heightPx = 320,
                     contentScale = ContentScale.Crop,
@@ -707,6 +995,33 @@ private fun ChatLine(
                         .fillMaxWidth(0.8f)
                         .clip(RoundedCornerShape(KittyRadius.xs)),
                 )
+            }
+            if (reactions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    reactions.entries.take(6).forEach { (emoji, count) ->
+                        // 48dp hit area around a compact pill, as the room rows do.
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .spacePress { onReact(emoji) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "$emoji $count",
+                                style = KittyType.meta,
+                                color = KittyMono.White,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(KittyMono.Coal)
+                                    .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

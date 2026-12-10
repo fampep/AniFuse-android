@@ -103,6 +103,68 @@ fun chatAttachmentFrame(kind: String, url: String, replyTo: ChatReplyDto?): Stri
     return o.toString()
 }
 
+/** The frame that toggles one emoji on a message; the server answers with a [ReactionFrame]. */
+fun chatReactionFrame(messageId: Long, emoji: String): String =
+    JSONObject()
+        .put("type", "reaction")
+        .put("message_id", messageId)
+        .put("emoji", emoji)
+        .toString()
+
+/** One reaction the server broadcast: who picked which emoji on which message. */
+data class ReactionFrame(
+    val messageId: Long,
+    val emoji: String,
+    val username: String,
+    /** True when the server says the reaction came off again. */
+    val removed: Boolean = false,
+)
+
+/** Reads a broadcast reaction frame; null when the frame is not one. */
+fun parseReactionFrame(root: JSONObject): ReactionFrame? {
+    if (!root.optString("type").equals("reaction", ignoreCase = true)) return null
+    val id = root.optLong("message_id")
+    val emoji = root.optString("emoji").trim()
+    val name = root.optString("username").trim()
+    if (id <= 0 || emoji.isEmpty() || name.isEmpty()) return null
+    val removed = root.optBoolean("removed") ||
+        root.optString("action").equals("remove", ignoreCase = true)
+    return ReactionFrame(id, emoji.take(16), name.take(64), removed)
+}
+
+/** Reactions kept on the phone: message id → emoji → the people who picked it. */
+typealias ChatReactions = Map<Long, Map<String, Set<String>>>
+
+/**
+ * Folds one frame into the state. A frame from someone who already has that
+ * emoji takes it off again, which is what the server's toggle does; an empty
+ * emoji or message leaves the state alone.
+ */
+fun applyReaction(current: ChatReactions, frame: ReactionFrame): ChatReactions {
+    if (frame.messageId <= 0 || frame.emoji.isEmpty() || frame.username.isEmpty()) return current
+    val perMessage = current[frame.messageId].orEmpty().toMutableMap()
+    val people = perMessage[frame.emoji].orEmpty()
+    val already = people.any { it.equals(frame.username, ignoreCase = true) }
+    val next = if (frame.removed || already) {
+        people.filterNot { it.equals(frame.username, ignoreCase = true) }.toSet()
+    } else {
+        people + frame.username
+    }
+    if (next.isEmpty()) perMessage.remove(frame.emoji) else perMessage[frame.emoji] = next
+    val out = current.toMutableMap()
+    if (perMessage.isEmpty()) out.remove(frame.messageId) else out[frame.messageId] = perMessage
+    return out
+}
+
+/** Emoji → how many people picked it on one message, the biggest group first. */
+fun reactionCounts(reactions: ChatReactions, messageId: Long): Map<String, Int> {
+    val perMessage = reactions[messageId] ?: return emptyMap()
+    return perMessage.entries
+        .filter { it.value.isNotEmpty() }
+        .sortedByDescending { it.value.size }
+        .associate { it.key to it.value.size }
+}
+
 /** URL to draw, whether the server sent an attachment or only gif_url. */
 fun ChatMessageDto.mediaUrl(): String =
     attachment?.url?.takeIf { it.isNotBlank() } ?: gifUrl
