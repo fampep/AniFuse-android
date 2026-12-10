@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -596,6 +597,14 @@ private fun WatchInfoTab(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (onPickEpisode != null) {
+                    Icon(
+                        Icons.Outlined.PlayArrow,
+                        contentDescription = "Play next episode",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 if (reminder != null) {

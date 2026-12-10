@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -54,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -157,8 +159,20 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
     if (!inPip && controlsLocked) {
         val unlockFocus = remember { FocusRequester() }
         val unlockShape = RoundedCornerShape(999.dp)
-        LaunchedEffect(television, controlsLocked) {
-            if (television && controlsLocked) awaitTvFocus(unlockFocus)
+        // Phone: the sentence covers the picture, so it folds to a lock icon.
+        // A tap on the picture brings the sentence back. TV keeps the sentence.
+        var lockHint by remember { mutableStateOf(true) }
+        LaunchedEffect(controlsLocked, controlsVisible, television) {
+            if (television) {
+                lockHint = true
+                return@LaunchedEffect
+            }
+            lockHint = true
+            kotlinx.coroutines.delay(2_800)
+            lockHint = false
+        }
+        LaunchedEffect(television, controlsLocked, lockHint) {
+            if (television && controlsLocked && lockHint) awaitTvFocus(unlockFocus)
         }
         Row(
             modifier = Modifier
@@ -174,22 +188,27 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                     controlsLocked = false
                     controlsVisible = true
                 }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(
+                    horizontal = if (lockHint) 14.dp else 11.dp,
+                    vertical = if (lockHint) 10.dp else 11.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.Outlined.LockOpen,
+                if (lockHint) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
                 contentDescription = "Unlock controls",
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (television) "Controls locked · select to unlock" else "Controls locked · tap to unlock",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            if (lockHint) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (television) "Controls locked · select to unlock" else "Controls locked · tap to unlock",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
     }
 
