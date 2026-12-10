@@ -431,6 +431,32 @@ internal fun AniFusePlayerChrome(
                     )
                     Text(skipLabel, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
+            } else if (showNext) {
+                // Phones have no room for Next in the button row. It sits here
+                // instead, and steps aside while a skip chip is showing.
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                        .spacePress(onClick = onNext)
+                        .padding(start = 12.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.SkipNext,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.padding(end = 6.dp).size(18.dp),
+                    )
+                    Text(
+                        "Next episode",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                    )
+                }
             }
             // "12:04 / 23:40" — tap to swap the total for time remaining.
             ChromeTimeLine(
@@ -566,13 +592,6 @@ internal fun AniFusePlayerChrome(
                         label = chip,
                         onClick = onAudio ?: onSubtitles,
                         description = "Audio $chip",
-                    )
-                }
-                if (showNext && wide) {
-                    ChromeTextButton(
-                        label = "Next",
-                        onClick = onNext,
-                        description = "Next episode",
                     )
                 }
                 FlatCenterIcon(

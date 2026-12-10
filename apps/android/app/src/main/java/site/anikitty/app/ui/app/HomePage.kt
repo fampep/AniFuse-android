@@ -761,7 +761,7 @@ internal fun HomeBlock(
     // chevron, 16dp above and 5dp to the row.
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
-    Column(modifier = Modifier.padding(top = 16.dp)) {
+    Column(modifier = Modifier.padding(top = 12.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -769,14 +769,30 @@ internal fun HomeBlock(
                 .padding(start = homeAdaptive.gutter, end = homeAdaptive.gutter - 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                title,
-                color = palette.text,
-                style = KittyType.section,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).sectionHeading(),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = palette.text,
+                    style = KittyType.section,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.sectionHeading(),
+                )
+                val detail = listOfNotNull(
+                    subtitle?.trim()?.takeIf { it.isNotEmpty() },
+                    note?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString(" ")
+                if (detail.isNotEmpty()) {
+                    Text(
+                        detail,
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight(600),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (onMore != null) {
                 Row(
                     modifier = Modifier

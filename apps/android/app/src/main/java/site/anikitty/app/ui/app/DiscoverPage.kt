@@ -435,7 +435,7 @@ fun DiscoverFeed(
                 )
                 SpaceHeaderChrome {
                     SpaceChromeAction(
-                        "For You",
+                        "Shuffle",
                         onClick = {
                             heroOverride = grid.randomOrNull() ?: pool.randomOrNull()
                         },
@@ -490,7 +490,7 @@ fun DiscoverFeed(
                     DiscoverDoor(
                         icon = V3Icons.Sparkle,
                         title = "Surprise me",
-                        subtitle = "A random pick from your library",
+                        subtitle = "A random title from what's loaded",
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                         onClick = { heroOverride = grid.randomOrNull() ?: pool.randomOrNull() },
                     )
