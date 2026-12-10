@@ -1418,7 +1418,12 @@ internal fun anipmIsHls(body: String): Boolean {
     val lower = head.take(80).lowercase()
     // A generic HTML error/challenge page is not a playlist.
     if (lower.startsWith("<")) return false
-    return "player required" !in lower && head.isNotBlank() && !head.startsWith("{")
+    // The live edge answers a dead / wrong-episode token with plain text
+    // "playback session required" — never hand that to Media3 as HLS.
+    return "player required" !in lower &&
+        "session required" !in lower &&
+        head.isNotBlank() &&
+        !head.startsWith("{")
 }
 
 internal fun anipmBestVariant(playlist: String): String {

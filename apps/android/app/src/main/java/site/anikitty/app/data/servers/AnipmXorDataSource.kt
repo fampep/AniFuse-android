@@ -13,6 +13,12 @@ import androidx.media3.datasource.TransferListener
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
+ * Bytes [AnipmXorDataSource] buffers on a ranged segment before it decides the
+ * XOR key: one 188-byte TS packet plus the byte that proves the sync pattern.
+ */
+private const val ANIPM_KEY_PROBE_BYTES = 189
+
+/**
  * AnimePapa / ani.pm PNG HLS segments: after the BYTERANGE (or IEND) cut,
  * payload bytes are XOR'd with a one-byte key. The site's XorLoader detects
  * the key from the MPEG-TS sync byte `0x47` and feeds clear TS to hls.js —
@@ -34,6 +40,8 @@ class AnipmXorDataSource(
     private var openedUri: Uri? = null
     private var streamKey = 0
     private var streamKeyReady = false
+    private var keyProbe: ByteArray? = null
+    private var keyProbePos = 0
 
     private enum class Mode { PASSTHROUGH, BUFFER, STREAM_XOR }
 
@@ -48,6 +56,8 @@ class AnipmXorDataSource(
         openedUri = dataSpec.uri
         streamKey = 0
         streamKeyReady = false
+        keyProbe = null
+        keyProbePos = 0
         if (!enabled.get() || isPlaylistOrText(dataSpec.uri)) {
             return upstream.open(dataSpec)
         }
@@ -85,12 +95,16 @@ class AnipmXorDataSource(
                 return n
             }
             Mode.STREAM_XOR -> {
+                if (!streamKeyReady) fillKeyProbe()
+                val held = keyProbe
+                if (held != null && keyProbePos < held.size) {
+                    val n = minOf(length, held.size - keyProbePos)
+                    System.arraycopy(held, keyProbePos, buffer, offset, n)
+                    keyProbePos += n
+                    return n
+                }
                 val n = upstream.read(buffer, offset, length)
                 if (n <= 0) return n
-                if (!streamKeyReady) {
-                    streamKey = anipmXorStreamKey(buffer, offset, n)
-                    streamKeyReady = true
-                }
                 if (streamKey != 0) {
                     for (i in 0 until n) {
                         buffer[offset + i] =
@@ -100,6 +114,42 @@ class AnipmXorDataSource(
                 return n
             }
         }
+    }
+
+    /**
+     * Hold the head of a ranged segment back until the key can actually be proven.
+     *
+     * Media3's HLS chunk peeks `Id3Decoder.ID3_HEADER_LENGTH` (10 bytes) for an
+     * ID3 PRIV timestamp before the extractor reads, so the first read here is
+     * far shorter than one 188-byte TS packet. Deciding the key on that read only
+     * ever matched the 0xFF / 0x5A / 0x00 fast path and silently disabled the
+     * unwrap for every other key — the CDN now ships per-object keys (0xA5 on
+     * some titles), and Media3 then failed the whole chunk with "Cannot find
+     * sync byte. Most likely not a Transport Stream."
+     *
+     * Buffer until [anipmXorKey] can check the 188-byte sync pattern, unwrap the
+     * prefix with the proven key, and hand it back in order before the upstream
+     * stream resumes. A short / ended stream still resolves with what arrived.
+     */
+    private fun fillKeyProbe() {
+        val probe = java.io.ByteArrayOutputStream(ANIPM_KEY_PROBE_BYTES)
+        while (probe.size() < ANIPM_KEY_PROBE_BYTES) {
+            val want = ANIPM_KEY_PROBE_BYTES - probe.size()
+            val chunk = ByteArray(want)
+            val n = upstream.read(chunk, 0, want)
+            if (n <= 0) break
+            probe.write(chunk, 0, n)
+        }
+        val raw = probe.toByteArray()
+        streamKey = anipmXorKey(raw)
+        streamKeyReady = true
+        if (streamKey != 0) {
+            for (i in raw.indices) {
+                raw[i] = (raw[i].toInt() xor streamKey).toByte()
+            }
+        }
+        keyProbe = raw
+        keyProbePos = 0
     }
 
     override fun getUri(): Uri? = upstream.uri ?: openedUri
@@ -117,6 +167,8 @@ class AnipmXorDataSource(
         openedUri = null
         streamKey = 0
         streamKeyReady = false
+        keyProbe = null
+        keyProbePos = 0
         runCatching { upstream.close() }
     }
 
