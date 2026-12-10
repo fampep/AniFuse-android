@@ -4166,8 +4166,13 @@ private fun TitleDetailScreen(
     val watchPrefs = remember {
         context.getSharedPreferences("anikitty_watch", android.content.Context.MODE_PRIVATE)
     }
+    // Sub or dub is remembered per show, falling back to the last choice made
+    // anywhere else.
     var audio by remember(anime.id) {
-        mutableStateOf(watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub")
+        mutableStateOf(
+            (watchPrefs.getString("audio_${anime.id}", null) ?: watchPrefs.getString("audio", "sub"))
+                ?.takeIf { it == "dub" } ?: "sub",
+        )
     }
     var resolving by remember(anime.id) { mutableStateOf(false) }
     var status by remember(anime.id) { mutableStateOf<String?>(null) }
@@ -4223,7 +4228,8 @@ private fun TitleDetailScreen(
             cue != null -> cue.episode
             else -> 1
         }
-        audio = watchPrefs.getString("audio", "sub")?.takeIf { it == "dub" } ?: "sub"
+        audio = (watchPrefs.getString("audio_${anime.id}", null) ?: watchPrefs.getString("audio", "sub"))
+            ?.takeIf { it == "dub" } ?: "sub"
         // Pending unlist must seed before media() — a stale listEntry body
         // must not snap the chip back while SYNC · N still owns the delete.
         val pendingDeleteSeed = aniListSync.isPendingDelete(anime.id)
@@ -4641,7 +4647,11 @@ private fun TitleDetailScreen(
         audio = audio,
         onAudio = { next ->
             audio = next
-            watchPrefs.edit().putString("audio", next).apply()
+            // Kept per show, and as the default for shows with no choice yet.
+            watchPrefs.edit()
+                .putString("audio_${anime.id}", next)
+                .putString("audio", next)
+                .apply()
         },
         resumeEpisode = resumeEpisode,
         resumeAtMs = resumeAtMs,
