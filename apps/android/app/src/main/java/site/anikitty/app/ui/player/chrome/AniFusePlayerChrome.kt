@@ -545,12 +545,14 @@ internal fun AniFusePlayerChrome(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FlatCenterIcon(
-                    icon = if (playing) V3Icons.Pause else V3Icons.Play,
-                    description = if (playing) "Pause" else "Play",
-                    onClick = onPlayPause,
-                    iconSize = 19.dp,
-                )
+                if (!showCenterTransport || scrubbing) {
+                    FlatCenterIcon(
+                        icon = if (playing) V3Icons.Pause else V3Icons.Play,
+                        description = if (playing) "Pause" else "Play",
+                        onClick = onPlayPause,
+                        iconSize = 19.dp,
+                    )
+                }
                 FlatCenterIcon(
                     icon = seekBackIcon(seekStepSeconds),
                     description = "Back ${seekStepSeconds}s",
@@ -714,7 +716,13 @@ private fun ChromeTimeLine(
         maxLines = 1,
         modifier = Modifier
             .spacePress(onClick = onToggle)
-            .semantics { contentDescription = playbackClockDescription(shown, durationMs) },
+            .semantics {
+                contentDescription = if (showRemaining) {
+                    "${playbackClockDescription(shown, durationMs)}, ${formatPlayerClock(total)} left"
+                } else {
+                    playbackClockDescription(shown, durationMs)
+                }
+            },
     )
 }
 

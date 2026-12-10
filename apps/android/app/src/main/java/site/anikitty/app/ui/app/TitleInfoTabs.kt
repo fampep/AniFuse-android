@@ -678,7 +678,15 @@ internal fun InfoStoryline(text: String, maxLines: Int, onReadMore: (() -> Unit)
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow) overflows = true },
-            modifier = Modifier.padding(horizontal = KittySpace.md),
+            modifier = Modifier
+                .padding(horizontal = KittySpace.md)
+                .then(
+                    if (onReadMore != null) {
+                        Modifier.spacePress { if (overflows) onReadMore() }
+                    } else {
+                        Modifier
+                    },
+                ),
         )
         if (overflows && onReadMore != null) {
             IconTextAction(

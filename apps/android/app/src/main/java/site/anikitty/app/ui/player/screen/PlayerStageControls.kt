@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -179,6 +180,7 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 16.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .focusRequester(unlockFocus)
                 .playerFocusCue(unlockShape)
                 .clip(unlockShape)
