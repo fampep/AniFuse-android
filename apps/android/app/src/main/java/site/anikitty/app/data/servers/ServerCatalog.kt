@@ -574,6 +574,26 @@ class ServerCatalog(
                 liveSources.remember(anilistId, episode, audio, sources)
             }
             val usedFallback = resolver.server.id != preferredId
+            // The pinned provider keeps its pin, so a fallback is silent from
+            // the reader's side. Remember it for the title page to warn about.
+            if (primaryRace && preferredId.isNotBlank()) {
+                val pinnedName = list
+                    .firstOrNull { it.server.id.equals(preferredId, ignoreCase = true) }
+                    ?.server
+                    ?.name
+                if (pinnedName != null) {
+                    if (usedFallback) {
+                        PinnedSourceFallback.note(
+                            anilistId = anilistId,
+                            episode = episode,
+                            pinned = pinnedName,
+                            used = resolver.server.name,
+                        )
+                    } else {
+                        PinnedSourceFallback.clear(anilistId)
+                    }
+                }
+            }
             return ResolveFailoverResult(
                 sources = sources,
                 server = resolver.server,

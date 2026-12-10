@@ -133,6 +133,12 @@ internal fun AniFusePlayerChrome(
     showCenterTransport: Boolean = true,
     speedLabel: String,
     qualityLabel: String,
+    /**
+     * Provider that resolved the stream playing right now. Shown next to the
+     * quality label and re-read on every failover, so a source swap is visible.
+     * Tapping it opens the Sources sheet.
+     */
+    sourceLabel: String? = null,
     sleepLeft: String? = null,
     showEpisodes: Boolean,
     showPrevious: Boolean,
@@ -278,6 +284,27 @@ internal fun AniFusePlayerChrome(
                                 if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
                             ),
                     )
+                    // The logo replaces the whole title line, so the provider
+                    // would vanish with it. Keep episode · source · speed here.
+                    val logoLine = listOfNotNull(
+                        episodeLine.trim().takeIf { it.isNotEmpty() },
+                        statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
+                        speedPart,
+                        sleepPart,
+                        audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
+                    ).joinToString(" · ")
+                    if (logoLine.isNotEmpty()) {
+                        Text(
+                            text = logoLine,
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight(600),
+                            fontFamily = KittySans,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 } else {
                     Text(
                         text = titleLine,
@@ -479,6 +506,19 @@ internal fun AniFusePlayerChrome(
                     iconSize = 19.dp,
                 )
                 Spacer(Modifier.weight(1f))
+                // Which provider is playing right now. It re-reads on every
+                // failover, so a silent source swap is visible in the dock.
+                // Only on a wide row: a narrow phone has no room left beside
+                // the quality and audio chips, and the top line carries it there.
+                val shownSource = sourceLabel?.trim()?.takeIf { it.isNotEmpty() }
+                if (shownSource != null && wide) {
+                    ChromeTextButton(
+                        label = shownSource,
+                        onClick = onSources,
+                        maxWidth = 96.dp,
+                        description = "Source $shownSource",
+                    )
+                }
                 ChromeTextButton(
                     label = qualityLabel.trim().ifBlank { "Auto" },
                     onClick = onQuality,
@@ -543,10 +583,17 @@ private fun PlayerDiscButton(playing: Boolean, onClick: () -> Unit) {
 
 /** Plain white text button (no pill) for the bottom controls row. */
 @Composable
-private fun ChromeTextButton(label: String, onClick: () -> Unit) {
+private fun ChromeTextButton(
+    label: String,
+    onClick: () -> Unit,
+    /** Cap for long provider names so the row never overflows a narrow phone. */
+    maxWidth: Dp? = null,
+    description: String? = null,
+) {
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
+            .then(if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
             .spacePress(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -558,6 +605,12 @@ private fun ChromeTextButton(label: String, onClick: () -> Unit) {
             fontWeight = FontWeight(650),
             fontFamily = KittySans,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (description != null) {
+                Modifier.semantics { contentDescription = description }
+            } else {
+                Modifier
+            },
         )
     }
 }

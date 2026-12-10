@@ -274,6 +274,9 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                     speedLabel = speedLabel(playbackSpeed),
                     sleepLeft = if (sleepChoice != 0) "Sleep ${sleepLabel(sleepChoice)}" else null,
                     qualityLabel = shortQuality(qualityLabel),
+                    // Provider that resolved the stream. Reads ctx.source, so a
+                    // failover walk / shadow swap updates the dock with it.
+                    sourceLabel = source?.serverName?.takeIf { it.isNotBlank() },
                     showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
                     showPrevious = chromeShowsPreviousEpisode(
                         showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
@@ -421,15 +424,22 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
+                            // TV has no dock chip, so the provider that resolved
+                            // the stream rides the episode line. It re-reads
+                            // ctx.source, so a failover updates it too.
                             when {
                                 isCasting && isMovie -> "Casting · Movie"
                                 isCasting -> "Casting · Episode $episode of $totalEpisodes"
                                 isMovie -> "Movie"
                                 else -> "Episode $episode of $totalEpisodes"
-                            },
+                            } + source?.serverName
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { " · $it" }
+                                .orEmpty(),
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 12.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (!isMovie && onPickEpisode != null && episode > 1) {

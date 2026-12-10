@@ -79,11 +79,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -160,6 +162,7 @@ import site.anikitty.app.data.tenrai.TenraiEpisodes
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.anikitty.app.ui.components.EpisodeCardRow
 import site.anikitty.app.ui.components.EpisodeCardSkeletonRow
@@ -263,8 +266,57 @@ internal fun TitleStage(
     var backdropIndex by remember(detail.id) { mutableStateOf(0) }
     var episodeSheet by remember(detail.id) { mutableStateOf<EpisodeSlide?>(null) }
     var listSheet by remember(detail.id) { mutableStateOf(false) }
-    // The v3 "Download" pill has no title-page download; it explains where saves live.
-    var downloadNote by remember(detail.id) { mutableStateOf(false) }
+    // The v3 "Download" pill resolves the selected episode and hands it to the
+    // existing download lane (EpisodeDownloads.enqueue) — same entry point the
+    // player's Download action uses.
+    var downloadNote by remember(detail.id) { mutableStateOf<String?>(null) }
+    var downloadBusy by remember(detail.id) { mutableStateOf(false) }
+    val downloadScope = rememberCoroutineScope()
+    // The pinned source lost the last resolve for this show — say so instead of
+    // letting the fallback look like the source the reader picked.
+    val pinnedFallback by site.anikitty.app.data.servers.PinnedSourceFallback.latest
+        .collectAsState()
+    fun startDownload() {
+        if (downloadBusy) return
+        val number = episode.coerceAtLeast(1)
+        downloadBusy = true
+        downloadNote = "Finding a source for EP $number…"
+        downloadScope.launch {
+            val outcome = runCatchingCancellable {
+                if (site.anikitty.app.data.demo.DemoLibrary.find(detail.id) != null) {
+                    error("Sample titles can't be saved")
+                }
+                val app = context.applicationContext as? site.anikitty.app.AnikittyApp
+                    ?: error("The app is still starting")
+                val warmed = app.streamServers.takeProbedLive(detail.id, number, audio)
+                val sources = if (warmed.isNotEmpty()) {
+                    warmed
+                } else {
+                    app.streamServers.resolveWithFailover(
+                        anilistId = detail.id,
+                        episode = number,
+                        audio = audio,
+                        titleHint = detail.streamTitleHint(),
+                    ).sources
+                }
+                val pick = sources.firstOrNull {
+                    site.anikitty.app.data.download.offlineBlockReason(it) == null
+                } ?: sources.firstOrNull() ?: error("No source for EP $number")
+                site.anikitty.app.data.download.EpisodeDownloads.enqueue(
+                    context = context,
+                    anilistId = detail.id,
+                    episode = number,
+                    title = detail.title,
+                    source = pick,
+                )
+                "Saving EP $number — it lands in Downloads."
+            }
+            downloadNote = outcome.getOrElse { failure ->
+                failure.message?.takeIf { it.isNotBlank() } ?: "Couldn't start the download"
+            }
+            downloadBusy = false
+        }
+    }
     var detailTab by rememberSaveable(detail.id) {
         mutableStateOf("episodes")
     }
@@ -848,13 +900,13 @@ internal fun TitleStage(
                     Column(Modifier.fillMaxWidth()) {
                         // v3 action row: Download / List / Share, 12dp under the title block.
                         WatchActionRow(
-                            onDownload = { downloadNote = !downloadNote },
+                            onDownload = { startDownload() },
                             onList = { if (canEditList) listSheet = true else onMyList() },
                             onShare = onShare,
                         )
-                        if (downloadNote) {
+                        downloadNote?.let { note ->
                             Text(
-                                "Downloads live in the player — open an episode, then Download.",
+                                note,
                                 style = KittyType.meta,
                                 color = KittyMono.Silver,
                                 modifier = Modifier
@@ -903,6 +955,24 @@ internal fun TitleStage(
                         if (status != null && !resolving) {
                             Text(
                                 status,
+                                style = KittyType.meta,
+                                color = palette.muted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(top = KittySpace.sm),
+                            )
+                        }
+                        // The pinned source lost the last resolve for this show.
+                        // Without this the fallback looks like the source the
+                        // reader picked actually played.
+                        val pinnedNote = pinnedFallback?.takeIf { it.anilistId == detail.id }
+                        if (pinnedNote != null && !resolving) {
+                            Text(
+                                "${pinnedNote.pinned} had no stream for EP ${pinnedNote.episode}" +
+                                    " — played via ${pinnedNote.used}.",
                                 style = KittyType.meta,
                                 color = palette.muted,
                                 maxLines = 2,
@@ -2762,6 +2832,18 @@ private fun EpisodeBlock(
     var newestFirst by rememberSaveable(detail.id) { mutableStateOf(false) }
     var unwatchedOnly by rememberSaveable(detail.id) { mutableStateOf(false) }
     var audioFilter by rememberSaveable(detail.id) { mutableStateOf("all") }
+    // "Mark season watched": every released episode of this season that is not
+    // already past the watched frontier. Reuses the per-episode mark, spaced out
+    // so Room and the list sync see the marks one at a time.
+    val markScope = rememberCoroutineScope()
+    var markingSeason by remember(detail.id) { mutableStateOf(false) }
+    val releasedThrough = remember(detail.id, maxEp, slides, detail.nextAiring?.episode) {
+        val listed = maxOf(maxEp, slides.maxOfOrNull { it.number } ?: 0)
+        // An airing show has not released the next episode yet.
+        val aired = detail.nextAiring?.episode?.minus(1)?.takeIf { it > 0 } ?: listed
+        minOf(listed, aired).coerceAtLeast(1)
+    }
+    val unwatchedReleased = (releasedThrough - watchedThrough).coerceAtLeast(0)
     val subAudioEpisodes = remember(audioAvailability) {
         audioAvailability?.episodes?.filterValues { it.sub }?.keys.orEmpty()
     }
@@ -2885,6 +2967,32 @@ private fun EpisodeBlock(
                     selected = filtersOpen || filterCount > 0,
                     onClick = { filtersOpen = !filtersOpen },
                 )
+                if (unwatchedReleased > 0) {
+                    TitleDockPill(
+                        label = if (markingSeason) {
+                            "Marking…"
+                        } else {
+                            "Mark $unwatchedReleased watched"
+                        },
+                        selected = markingSeason,
+                        onClick = {
+                            if (!markingSeason) {
+                                markingSeason = true
+                                markScope.launch {
+                                    for (number in (watchedThrough + 1)..releasedThrough) {
+                                        onToggleWatched(number)
+                                        delay(60)
+                                    }
+                                    // Let the parent's watched frontier land before
+                                    // the pill is live again — a tap on a stale
+                                    // count would toggle the last episode back off.
+                                    delay(400)
+                                    markingSeason = false
+                                }
+                            }
+                        },
+                    )
+                }
             }
             if (choices.size > 1) {
                 Row(

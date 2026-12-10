@@ -212,7 +212,11 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                         )
                     },
                     selectedId = selectedVideoId,
-                    onSelect = { selectedVideoId = it },
+                    onSelect = {
+                        selectedVideoId = it
+                        // Explicit chip tap — remember it for this show.
+                        ShowTrackPrefs.rememberVideo(context, anilistId, it)
+                    },
                 )
             }
             val sourcesBlock = @Composable {
@@ -335,6 +339,7 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                     selectedId = glassAudioModeSelectedId(audio),
                     onSelect = { id ->
                         selectedAudioId = "auto"
+                        ShowTrackPrefs.rememberAudio(context, anilistId, "auto")
                         onPickAudio.invoke(id)
                     },
                 )
@@ -390,6 +395,8 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                 onSelect = { on, sel ->
                     subsEnabled = on
                     selectedTextId = sel
+                    // Explicit chip tap — remember it for this show.
+                    ShowTrackPrefs.rememberText(context, anilistId, sel, on)
                 },
             )
             PlayerMenuSectionLabel("Style")
@@ -425,7 +432,11 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
             mediaVolume = mediaVolume,
             mediaVolumeMax = mediaVolumeMax,
             onPickAudio = onPickAudio,
-            onSelectAudio = { selectedAudioId = it },
+            onSelectAudio = {
+                selectedAudioId = it
+                // Explicit chip tap — remember it for this show.
+                ShowTrackPrefs.rememberAudio(context, anilistId, it)
+            },
             onVolumePercent = { level ->
                 val target = (mediaVolumeMax * level / 100f)
                     .toInt().coerceIn(0, mediaVolumeMax.coerceAtLeast(0))

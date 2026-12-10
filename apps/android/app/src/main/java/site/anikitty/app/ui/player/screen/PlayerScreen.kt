@@ -392,19 +392,31 @@ fun PlayerScreen(
         )
     }
     var subStyle by subStyleState
-    val subsEnabledState = remember { mutableStateOf(true) }
+    // Per-show track memory: a caption / audio / quality chip the viewer picked
+    // on an earlier episode of this show opens on the same track here. Only
+    // explicit picks are stored (see ShowTrackPrefs), so a rematch that falls
+    // back to Auto for one episode never erases the saved choice.
+    val subsEnabledState = remember(anilistId) {
+        mutableStateOf(ShowTrackPrefs.subsEnabled(context, anilistId) ?: true)
+    }
     var subsEnabled by subsEnabledState
-    val selectedTextIdState = remember { mutableStateOf("auto") }
+    val selectedTextIdState = remember(anilistId) {
+        mutableStateOf(ShowTrackPrefs.textId(context, anilistId) ?: "auto")
+    }
     var selectedTextId by selectedTextIdState
     val textOptionsState = remember { mutableStateOf<List<TextOption>>(emptyList()) }
     var textOptions by textOptionsState
-    val selectedVideoIdState = remember { mutableStateOf("auto") }
+    val selectedVideoIdState = remember(anilistId) {
+        mutableStateOf(ShowTrackPrefs.videoId(context, anilistId) ?: "auto")
+    }
     var selectedVideoId by selectedVideoIdState
     val renderedHeightState = remember { mutableIntStateOf(0) }
     var renderedHeight by renderedHeightState
     val videoOptionsState = remember { mutableStateOf<List<VideoOption>>(emptyList()) }
     var videoOptions by videoOptionsState
-    val selectedAudioIdState = remember { mutableStateOf("auto") }
+    val selectedAudioIdState = remember(anilistId) {
+        mutableStateOf(ShowTrackPrefs.audioId(context, anilistId) ?: "auto")
+    }
     var selectedAudioId by selectedAudioIdState
     val audioOptionsState = remember { mutableStateOf<List<AudioOption>>(emptyList()) }
     var audioOptions by audioOptionsState
