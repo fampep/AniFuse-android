@@ -2877,46 +2877,19 @@ fun LocalFirstApp(
         // undo bar. A separate window left the page showing above it and cut
         // the message box off at the bottom.
         if (chatOpen && screen !is Screen.Player && !settingsOpen) {
-            val openTitle = (screen as? Screen.Detail)?.anime
-            val recent = history.maxByOrNull { it.updatedAtEpochMs }
-            val chatId = openTitle?.id?.toLong() ?: recent?.anilistId?.toLong() ?: 0L
-            val chatTitle = openTitle?.title ?: recent?.title.orEmpty()
-            val chatCover = openTitle?.coverImageUrl ?: recent?.coverImageUrl
             Box(Modifier.fillMaxSize().background(KittyMono.Black)) {
-                if (chatId <= 0L) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-                            .padding(16.dp),
-                    ) {
-                        Text(
-                            "Back",
-                            color = KittyMono.White,
-                            modifier = Modifier.spacePress { chatOpen = false }.padding(12.dp),
-                        )
-                        Text(
-                            "Open a title to start a chat.",
-                            color = KittyMono.Silver,
-                            modifier = Modifier.padding(top = 24.dp),
-                        )
-                    }
-                } else {
-                    TitleChatScreen(
-                        anilistId = chatId,
-                        title = chatTitle.ifBlank { "Chat" },
-                        coverUrl = chatCover,
-                        accountStore = accountStore,
-                        accountApi = accountApi,
-                        onBack = { chatOpen = false },
-                        onOpenAccount = {
-                            chatOpen = false
-                            screen = Screen.Tabs
-                            tab = "profile"
-                        },
-                    )
-                }
+                TitleChatScreen(
+                    roomId = site.anikitty.app.data.account.GLOBAL_ROOM_ID,
+                    title = "Community chat",
+                    accountStore = accountStore,
+                    accountApi = accountApi,
+                    onBack = { chatOpen = false },
+                    onOpenAccount = {
+                        chatOpen = false
+                        screen = Screen.Tabs
+                        tab = "profile"
+                    },
+                )
             }
         }
     }

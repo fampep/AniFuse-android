@@ -102,14 +102,13 @@ private val OnlineGreen = Color(0xFF4ADE80)
 private val EMOJI = listOf("😂", "😭", "🔥", "👍", "❤️", "🙏", "😮", "😡")
 
 /**
- * The chat for one title. Text and GIFs; a GIF is sent as an attachment so an
- * image can use the same field later. Replies stay a quote on the message.
+ * One chat room. Text and GIFs; a GIF is sent as an attachment so an image can
+ * use the same field later. Replies stay a quote on the message.
  */
 @Composable
 internal fun TitleChatScreen(
-    anilistId: Long,
+    roomId: String,
     title: String,
-    coverUrl: String?,
     accountStore: AccountStore?,
     accountApi: AccountApi?,
     onBack: () -> Unit,
@@ -124,7 +123,6 @@ internal fun TitleChatScreen(
     var online by remember { mutableIntStateOf(0) }
     var pinned by remember { mutableStateOf<PinnedMessageDto?>(null) }
     var socket by remember { mutableStateOf<WebSocket?>(null) }
-    var roomId by remember { mutableStateOf<String?>(null) }
     var replyTo by remember { mutableStateOf<ChatReplyDto?>(null) }
     var gifOpen by remember { mutableStateOf(false) }
     var emojiOpen by remember { mutableStateOf(false) }
@@ -147,28 +145,20 @@ internal fun TitleChatScreen(
 
     BackHandler(onBack = onBack)
 
-    LaunchedEffect(accountApi, accountStore?.sessionToken, anilistId, retryTick) {
+    LaunchedEffect(accountApi, accountStore?.sessionToken, roomId, retryTick) {
         val api = accountApi
         val token = accountStore?.sessionToken
-        if (api == null || token.isNullOrBlank() || anilistId <= 0) {
+        if (api == null || token.isNullOrBlank() || roomId.isBlank()) {
             live = false
-            roomId = null
-            statusLine = "Sign in to chat about this title"
+            statusLine = "Sign in to chat"
             return@LaunchedEffect
         }
-        statusLine = "Opening the room…"
-        val room = runCatchingCancellable {
-            api.openAnimeRoom(token, anilistId, title, coverUrl)
-        }.getOrElse {
-            statusLine = userFailure(it, "Could not open this title's chat")
-            live = false
-            return@LaunchedEffect
+        statusLine = "Opening the chat…"
+        messages = runCatchingCancellable { api.chatHistory(roomId) }.getOrElse {
+            statusLine = userFailure(it, "Could not open the chat")
+            emptyList()
         }
-        roomId = room.id
-        online = room.online
-        pinned = room.pinned
-        messages = runCatchingCancellable { api.chatHistory(room.id) }.getOrElse { emptyList() }
-        runCatchingCancellable { api.getRoom(token, room.id) }.getOrNull()?.let { fresh ->
+        runCatchingCancellable { api.getRoom(token, roomId) }.getOrNull()?.let { fresh ->
             online = fresh.online
             pinned = fresh.pinned
         }
@@ -177,7 +167,7 @@ internal fun TitleChatScreen(
     DisposableEffect(roomId, accountStore?.sessionToken, retryTick) {
         val token = accountStore?.sessionToken
         val id = roomId
-        if (token.isNullOrBlank() || id.isNullOrBlank()) {
+        if (token.isNullOrBlank() || id.isBlank()) {
             onDispose { }
         } else {
             val ws = client.newWebSocket(
@@ -398,7 +388,7 @@ internal fun TitleChatScreen(
             if (messages.isEmpty()) {
                 item("empty") {
                     Text(
-                        if (accountStore?.signedIn == true) "No messages yet. Say hi." else "Sign in to read and join this title's chat.",
+                        if (accountStore?.signedIn == true) "No messages yet. Say hi." else "Sign in to read and join the chat.",
                         style = KittyType.body,
                         color = KittyMono.Silver,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
@@ -510,7 +500,7 @@ internal fun TitleChatScreen(
                 ) {
                     if (draft.isEmpty()) {
                         Text(
-                            "Message about $title",
+                            "Message the community…",
                             style = KittyType.body,
                             color = KittyMono.Ash,
                             maxLines = 1,
