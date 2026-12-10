@@ -45,6 +45,33 @@ interface EpisodeDownloadDao {
     @Query("SELECT * FROM episode_download ORDER BY updatedAtEpochMs DESC LIMIT 40")
     suspend fun recent(): List<EpisodeDownloadEntity>
 
+    /** Every row of one show, whatever its phase — the list view only keeps the newest 40. */
+    @Query("SELECT * FROM episode_download WHERE anilistId = :anilistId ORDER BY episode ASC")
+    suspend fun byShow(anilistId: Int): List<EpisodeDownloadEntity>
+
+    /**
+     * Pause / resume. A new [updatedAtEpochMs] is a new generation, so a worker
+     * still holding the old one stops writing and cannot flip the row back to
+     * RUNNING. localPath and the saved bytes are left alone.
+     */
+    @Query(
+        """
+        UPDATE episode_download
+        SET phase = :phase,
+            progressPercent = 0,
+            error = NULL,
+            updatedAtEpochMs = :updatedAtEpochMs
+        WHERE anilistId = :anilistId
+          AND episode = :episode
+        """,
+    )
+    suspend fun setPhase(
+        anilistId: Int,
+        episode: Int,
+        phase: String,
+        updatedAtEpochMs: Long,
+    ): Int
+
     @Query("SELECT COUNT(*) FROM episode_download")
     suspend fun count(): Int
 

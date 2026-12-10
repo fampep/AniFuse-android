@@ -83,6 +83,7 @@ internal fun BoxScope.PlayerStageWatchPage(ctx: PlayerScreenContext, layout: Pla
     var stagePoke by ctx.stagePokeState
     var shelfMinutes by ctx.shelfMinutesState
     var inPip by ctx.inPipState
+    val skipTimes by ctx.skipTimesState
     fun enterTheater(): Unit = ctx.actions.enterTheaterLocal()
     fun seekBy(deltaMs: Long, revealControls: Boolean = true): Unit = ctx.actions.seekByLocal(deltaMs, revealControls)
     fun toggleOnScreen(): Unit = ctx.actions.toggleOnScreenLocal()
@@ -181,6 +182,7 @@ internal fun BoxScope.PlayerStageWatchPage(ctx: PlayerScreenContext, layout: Pla
                 bufferedFraction = activePlayer?.let { p ->
                     if (durationMs > 0L) (p.bufferedPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
                 } ?: 0f,
+                skipTimes = skipTimes,
                 compact = compactDock,
                 modifier = Modifier.fillMaxWidth(),
             )

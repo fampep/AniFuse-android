@@ -213,6 +213,10 @@ suspend fun collectAppDataReport(
  * Portable settings backup: sources, enabled/disabled state, installed
  * extension manifests, player defaults, appearance, home layout and the hosted
  * API URL. Importing it means a fresh install is configured in one tap.
+ *
+ * Secrets are never part of it: the file is shared and imported on other
+ * phones, so API keys, tokens, emails, passwords and session ids stay on the
+ * device they were typed on.
  */
 fun exportSettingsJson(
     context: Context,
@@ -260,19 +264,16 @@ fun exportSettingsJson(
                 .put("weekGoalMinutes", lookPrefs.getInt("week_goal_minutes", 120))
                 .put("abandonedReminders", lookPrefs.getBoolean("abandoned_reminders", false)),
         )
-    val introDb = IntroDbKeys.userKey(context)
-    if (introDb.isNotEmpty()) {
-        root.put(
-            IntroDbKeys.VAULT_KEYS,
-            JSONObject().put(IntroDbKeys.VAULT_INTRODB, introDb),
-        )
-    }
-    return root.toString(2)
+    // No key, token or account detail is written: the export is a plain
+    // settings file. [withoutSecrets] is the belt to that braces, so a future
+    // key added above cannot leak by accident.
+    return root.withoutSecrets().toString(2)
 }
 
 /**
  * Applies an [exportSettingsJson] payload. Unknown keys are ignored so a newer
- * export still restores onto an older install.
+ * export still restores onto an older install, and any secret an older export
+ * carried is dropped instead of being written back.
  */
 fun importSettingsJson(
     context: Context,
@@ -286,6 +287,9 @@ fun importSettingsJson(
     if (root.optString("kind") != "anifuse-data") {
         return "That file isn't an AniFuse settings export."
     }
+    // A file written before secrets left the export still has them. They are no
+    // longer exported, so they are dropped here before anything reads them.
+    root.withoutSecrets()
 
     val playerPrefs = context.getSharedPreferences(PLAYER_PREFS, Context.MODE_PRIVATE)
     val watchPrefs = context.getSharedPreferences(WATCH_PREFS, Context.MODE_PRIVATE)
@@ -342,21 +346,54 @@ fun importSettingsJson(
     val selected = root.optString("selectedSource").takeIf { it.isNotBlank() }
     if (selected != null) catalog.select(selected)
 
-    val introDb = IntroDbKeys.keyFromVaultSettings(root)
-    var restoredIntroDb = false
-    if (introDb.isNotEmpty()) {
-        IntroDbKeys.save(context, introDb)
-        restoredIntroDb = true
-    }
-
     return buildString {
         append("Restored")
         if (manifests.isNotEmpty()) append(" ${manifests.size} extension${if (manifests.size == 1) "" else "s"},")
         if (disabledIds.isNotEmpty()) append(" ${disabledIds.size} disabled source${if (disabledIds.size == 1) "" else "s"},")
-        append(" player defaults, appearance and home layout")
-        if (restoredIntroDb) append(", TheIntroDB key")
-        append(".")
+        append(" player defaults, appearance and home layout.")
     }
+}
+
+/**
+ * Key names a settings export must never carry: an API key, a token, an email,
+ * a password or a session id. [IntroDbKeys.VAULT_KEYS] is the container the
+ * TheIntroDB key used to travel in.
+ */
+private val SECRET_EXPORT_KEYS = setOf(
+    IntroDbKeys.VAULT_KEYS,
+    "apiKey",
+    "api_key",
+    "apikey",
+    "token",
+    "accessToken",
+    "access_token",
+    "refreshToken",
+    "refresh_token",
+    "sessionToken",
+    "session_token",
+    "sessionId",
+    "session_id",
+    "email",
+    "password",
+    "secret",
+    "authorization",
+).map { it.lowercase() }.toSet()
+
+/**
+ * Drops every secret-looking key from this object and from the objects nested
+ * in it. Arrays (the extension manifests) are left alone: they are extension
+ * definitions, not settings.
+ */
+private fun JSONObject.withoutSecrets(): JSONObject {
+    val names = keys().asSequence().toList()
+    for (name in names) {
+        if (name.lowercase() in SECRET_EXPORT_KEYS) {
+            remove(name)
+        } else {
+            optJSONObject(name)?.withoutSecrets()
+        }
+    }
+    return this
 }
 
 private fun JSONArray?.toStringList(): List<String> {

@@ -18,21 +18,29 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
@@ -51,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,15 +82,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
 import site.anikitty.app.data.manga.MangaDetail
 import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.data.manga.isMature
+import site.anikitty.app.data.manga.mangaSeriesKey
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.ui.app.InfoChipFlow
 import site.anikitty.app.ui.app.InfoFactGrid
 import site.anikitty.app.ui.app.InfoPill
+import site.anikitty.app.ui.app.InfoSecondaryButton
 import site.anikitty.app.ui.app.InfoSectionHead
 import site.anikitty.app.ui.app.InfoStatCallouts
 import site.anikitty.app.ui.app.InfoStoryline
@@ -102,6 +114,9 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
 
 private enum class MangaTab(val label: String) { Chapters("Chapters"), Info("Info") }
 
+/** Which chapters the list shows. */
+private enum class ChapterFilter(val label: String) { All("All"), Unread("Unread"), Read("Read") }
+
 private val MangaCardShape = RoundedCornerShape(KittyRadius.sm)
 private val MangaPillShape = RoundedCornerShape(KittyRadius.pill)
 
@@ -113,6 +128,11 @@ private val MangaPillShape = RoundedCornerShape(KittyRadius.pill)
  * The shared title-page pieces (watch button, storyline, chip flow, fact grid,
  * stat callouts) are reused rather than re-drawn, so the two title pages stay
  * the same page with different content.
+ *
+ * A related title opens inside this page: the shell only knows the series it
+ * was handed, so the page keeps its own drill-down — and its own reader, since
+ * a chapter of a related series cannot be handed back to the shell with the
+ * series the shell already holds.
  */
 @Composable
 fun MangaDetailPage(
@@ -122,17 +142,93 @@ fun MangaDetailPage(
     onOpenChapter: (MangaChapter, List<MangaChapter>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var opened by remember(manga.id) { mutableStateOf<MangaSummary?>(null) }
+    var reading by remember(manga.id) { mutableStateOf<MangaReading?>(null) }
+    val current = opened ?: manga
+
+    // The same series often lives on more than one source, and every source
+    // knows it by its own id. Reopening it starts on the source it was last
+    // read on — as long as that source is still on and the series is not one
+    // the 18+ switch is hiding. Nothing is fetched here: the id came back with
+    // the remembered row, so the switch costs no request of its own.
+    var sourceResolved by remember(manga.id) { mutableStateOf(false) }
+    LaunchedEffect(manga.sourceId, manga.id) {
+        if (sourceResolved) return@LaunchedEffect
+        sourceResolved = true
+        val remembered = catalog.store.lastSeriesSource(mangaSeriesKey(manga.title)) ?: return@LaunchedEffect
+        if (remembered.sourceId == manga.sourceId) return@LaunchedEffect
+        if (!catalog.store.isEnabled(remembered.sourceId)) return@LaunchedEffect
+        if (remembered.isAdult && !catalog.adult.value) return@LaunchedEffect
+        if (catalog.source(remembered.sourceId) == null) return@LaunchedEffect
+        opened = MangaSummary(
+            sourceId = remembered.sourceId,
+            id = remembered.mangaId,
+            title = remembered.title.ifBlank { manga.title },
+            coverUrl = remembered.coverUrl ?: manga.coverUrl,
+            isAdult = remembered.isAdult,
+        )
+    }
+
+    val active = reading
+    if (active != null) {
+        MangaReaderScreen(
+            catalog = catalog,
+            chapter = active.chapter,
+            chapters = active.chapters,
+            manga = current,
+            onBack = { reading = null },
+            onOpenChapter = { reading = active.copy(chapter = it) },
+            modifier = modifier,
+        )
+        return
+    }
+
+    MangaDetailContent(
+        catalog = catalog,
+        manga = current,
+        onBack = {
+            if (opened != null) opened = null else onBack()
+        },
+        onOpenChapter = { chapter, chapters ->
+            // Opening a chapter is what using a source means: remember it, so
+            // this series opens here the next time it is reopened.
+            catalog.store.rememberSeriesSource(current)
+            if (opened == null) onOpenChapter(chapter, chapters) else reading = MangaReading(chapter, chapters)
+        },
+        onOpenManga = { opened = it },
+        modifier = modifier,
+    )
+}
+
+/** A chapter opened from inside the page, with the list it was opened from. */
+private data class MangaReading(
+    val chapter: MangaChapter,
+    val chapters: List<MangaChapter>,
+)
+
+@Composable
+private fun MangaDetailContent(
+    catalog: MangaCatalog,
+    manga: MangaSummary,
+    onBack: () -> Unit,
+    onOpenChapter: (MangaChapter, List<MangaChapter>) -> Unit,
+    onOpenManga: (MangaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalKittyPalette.current
     val context = LocalContext.current
 
-    var detail by remember { mutableStateOf<MangaDetail?>(null) }
-    var chapters by remember { mutableStateOf<List<MangaChapter>>(emptyList()) }
-    var language by remember { mutableStateOf<String?>(null) }
+    var detail by remember(manga.id) { mutableStateOf<MangaDetail?>(null) }
+    var chapters by remember(manga.id) { mutableStateOf<List<MangaChapter>>(emptyList()) }
+    var language by remember(manga.id) { mutableStateOf<String?>(null) }
     var tab by rememberSaveable(manga.id) { mutableStateOf(MangaTab.Chapters) }
     var descending by rememberSaveable(manga.id) { mutableStateOf(false) }
-    var chapterQuery by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var readFilter by rememberSaveable(manga.id) { mutableStateOf(ChapterFilter.All) }
+    var chapterQuery by remember(manga.id) { mutableStateOf("") }
+    var loading by remember(manga.id) { mutableStateOf(true) }
+    var error by remember(manga.id) { mutableStateOf<String?>(null) }
+    var related by remember(manga.id) { mutableStateOf<List<MangaSummary>>(emptyList()) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(manga.sourceId, manga.id) {
         val source = catalog.source(manga.sourceId) ?: return@LaunchedEffect
@@ -145,11 +241,26 @@ fun MangaDetailPage(
             chapters = loadedChapters
             language = loadedChapters.firstOrNull { it.language == "en" }?.language
                 ?: loadedChapters.firstOrNull()?.language
+            // The reader is looking at the list now, so nothing on it is news
+            // any more and the "new chapters" marker goes away.
+            catalog.updates.markSeen(manga.sourceId, manga.id, loadedChapters)
             loading = false
         }.onFailure { failure ->
             error = failure.message ?: "This manga could not be opened."
             loading = false
         }
+    }
+
+    // Other series from the same source. Re-read when the 18+ switch flips, so
+    // the row never keeps a title the switch has just hidden.
+    val adult by catalog.adult.collectAsStateWithLifecycle()
+    LaunchedEffect(manga.sourceId, manga.id, detail?.summary?.id, adult) {
+        val loaded = detail ?: return@LaunchedEffect
+        val source = catalog.source(manga.sourceId) ?: return@LaunchedEffect
+        related = emptyList()
+        runCatchingCancellable { source.related(manga.id, loaded) }
+            .onSuccess { related = it }
+            .onFailure { related = emptyList() }
     }
 
     val languages = remember(chapters) { chapters.map { it.language }.distinct().sorted() }
@@ -158,17 +269,6 @@ fun MangaDetailPage(
             .filter { language == null || it.language == language }
             .sortedBy { it.number }
             .let { rows -> if (descending) rows.reversed() else rows }
-    }
-    val shown = remember(visible, chapterQuery) {
-        val q = chapterQuery.trim()
-        if (q.isBlank()) {
-            visible
-        } else {
-            visible.filter {
-                chapterLabel(it).contains(q, ignoreCase = true) ||
-                    it.number.toString().contains(q)
-            }
-        }
     }
     val summary = detail?.summary ?: manga
 
@@ -184,6 +284,36 @@ fun MangaDetailPage(
     val readCount = visible.count { it.id in readIds }
     val firstChapter = visible.firstOrNull()
     val target = resumeChapter ?: firstChapter
+    val firstUnread = remember(visible, readIds) { visible.firstOrNull { it.id !in readIds } }
+
+    val filtered = remember(visible, readFilter, readIds) {
+        when (readFilter) {
+            ChapterFilter.All -> visible
+            ChapterFilter.Unread -> visible.filterNot { it.id in readIds }
+            ChapterFilter.Read -> visible.filter { it.id in readIds }
+        }
+    }
+    val shown = remember(filtered, chapterQuery) {
+        val q = chapterQuery.trim()
+        if (q.isBlank()) {
+            filtered
+        } else {
+            filtered.filter {
+                chapterLabel(it).contains(q, ignoreCase = true) ||
+                    it.number.toString().contains(q)
+            }
+        }
+    }
+
+    // A source that numbers its volumes gets one collapsible header per
+    // volume; a source that does not keeps the flat list it always had.
+    val grouped = remember(shown) { shown.any { it.volume != null } }
+    val groups = remember(shown, grouped) { chapterGroups(shown, grouped) }
+    var collapsed by remember(manga.id) { mutableStateOf<Set<Int?>>(emptySet()) }
+
+    // Chapters saved on the device, so a chapter can be read with no connection.
+    val savedChapters by catalog.downloads.saved.collectAsStateWithLifecycle()
+    val savingChapters by catalog.downloads.saving.collectAsStateWithLifecycle()
 
     // Open on the chapter you were reading instead of the top of a long list.
     // Items above the chapters: hero, read, progress, actions, tabs, then the
@@ -198,8 +328,9 @@ fun MangaDetailPage(
     LaunchedEffect(resumeChapter?.id, shown.size, tab, loading) {
         if (jumped || loading || tab != MangaTab.Chapters) return@LaunchedEffect
         val chapter = resumeChapter ?: return@LaunchedEffect
-        val index = shown.indexOfFirst { it.id == chapter.id }
-        if (index < 0) return@LaunchedEffect
+        // A volume header is a row of its own, so the chapter sits further
+        // down the list than its place among the chapters.
+        val index = chapterItemIndex(groups, grouped, collapsed, chapter) ?: return@LaunchedEffect
         listState.scrollToItem(chapterStart + index)
         jumped = true
     }
@@ -227,25 +358,40 @@ fun MangaDetailPage(
 
                 if (target != null) {
                     item(key = "read") {
-                        InfoWatchButton(
-                            label = if (resumeChapter != null) "Continue" else "Read",
-                            subline = when {
-                                resumeChapter != null && progress != null && progress.pageCount > 0 ->
-                                    "${chapterLabel(resumeChapter)} · page ${progress.page + 1} of ${progress.pageCount}"
-                                else -> chapterLabel(target)
-                            },
-                            fraction = progress
-                                ?.takeIf { it.chapterId == target.id && it.pageCount > 0 }
-                                ?.let { (it.page + 1f) / it.pageCount }
-                                ?: 0f,
-                            busy = false,
-                            busyLabel = null,
-                            onClick = { onOpenChapter(target, visible) },
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 18.dp)
                                 .padding(top = 14.dp),
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InfoWatchButton(
+                                label = if (resumeChapter != null) "Continue" else "Read",
+                                subline = when {
+                                    resumeChapter != null && progress != null && progress.pageCount > 0 ->
+                                        "${chapterLabel(resumeChapter)} · page ${progress.page + 1} of ${progress.pageCount}"
+                                    else -> chapterLabel(target)
+                                },
+                                fraction = progress
+                                    ?.takeIf { it.chapterId == target.id && it.pageCount > 0 }
+                                    ?.let { (it.page + 1f) / it.pageCount }
+                                    ?: 0f,
+                                busy = false,
+                                busyLabel = null,
+                                onClick = { onOpenChapter(target, visible) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            // Only while it lands somewhere else than Continue.
+                            val unread = firstUnread
+                            if (unread != null && unread.id != target.id) {
+                                InfoSecondaryButton(
+                                    label = "First unread",
+                                    icon = Icons.Outlined.Bookmark,
+                                    onClick = { onOpenChapter(unread, visible) },
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -285,23 +431,32 @@ fun MangaDetailPage(
                 }
 
                 item(key = "actions") {
-                    MangaActionRow(
-                        onShare = {
-                            val url = summary.webUrl ?: return@MangaActionRow
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, url)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
-                        },
-                        onSite = {
-                            val url = summary.webUrl ?: return@MangaActionRow
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            }
-                        },
-                        siteEnabled = !summary.webUrl.isNullOrBlank(),
-                    )
+                    Column {
+                        MangaActionRow(
+                            onShare = {
+                                val url = summary.webUrl ?: return@MangaActionRow
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, url)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(send, "Share")) }
+                            },
+                            onSite = {
+                                val url = summary.webUrl ?: return@MangaActionRow
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                            },
+                            siteEnabled = !summary.webUrl.isNullOrBlank(),
+                        )
+                        if (related.isNotEmpty()) {
+                            MangaRelatedRow(
+                                title = "More from ${sourceName(catalog, manga.sourceId)}",
+                                rows = related,
+                                onOpen = onOpenManga,
+                            )
+                        }
+                    }
                 }
 
                 item(key = "tabs") {
@@ -314,38 +469,56 @@ fun MangaDetailPage(
 
                 if (tab == MangaTab.Chapters) {
                     item(key = "chapter-search") {
-                        OutlinedTextField(
-                            value = chapterQuery,
-                            onValueChange = { chapterQuery = it },
-                            singleLine = true,
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = KittyMono.Silver,
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    "Search chapters",
-                                    style = KittyType.body,
-                                    color = KittyMono.Ash,
-                                )
-                            },
-                            textStyle = KittyType.body,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = KittyMono.White,
-                                unfocusedBorderColor = KittyMono.Line,
-                                focusedTextColor = KittyMono.White,
-                                unfocusedTextColor = KittyMono.White,
-                                cursorColor = KittyMono.White,
-                            ),
-                            shape = RoundedCornerShape(KittyRadius.button),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = KittySpace.md)
-                                .padding(top = KittySpace.md),
-                        )
+                        Column {
+                            OutlinedTextField(
+                                value = chapterQuery,
+                                onValueChange = { chapterQuery = it },
+                                singleLine = true,
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = KittyMono.Silver,
+                                    )
+                                },
+                                placeholder = {
+                                    Text(
+                                        "Search chapters",
+                                        style = KittyType.body,
+                                        color = KittyMono.Ash,
+                                    )
+                                },
+                                textStyle = KittyType.body,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = KittyMono.White,
+                                    unfocusedBorderColor = KittyMono.Line,
+                                    focusedTextColor = KittyMono.White,
+                                    unfocusedTextColor = KittyMono.White,
+                                    cursorColor = KittyMono.White,
+                                ),
+                                shape = RoundedCornerShape(KittyRadius.button),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(top = KittySpace.md),
+                            )
+                            // Read / unread filter, right under the search field
+                            // and above the sort toggle.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = KittySpace.md),
+                                horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                            ) {
+                                ChapterFilter.entries.forEach { entry ->
+                                    MangaFilterPill(
+                                        label = entry.label,
+                                        selected = entry == readFilter,
+                                        onClick = { readFilter = entry },
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     item(key = "chapters-head") {
@@ -393,41 +566,79 @@ fun MangaDetailPage(
                     if (shown.isEmpty()) {
                         item(key = "no-chapters") {
                             MangaEmpty(
-                                text = if (visible.isEmpty()) {
-                                    "No chapters in this language."
-                                } else {
-                                    "No chapters match “$chapterQuery”."
+                                text = when {
+                                    visible.isEmpty() -> "No chapters in this language."
+                                    readFilter == ChapterFilter.Unread -> "Every chapter here is read."
+                                    readFilter == ChapterFilter.Read -> "No chapter here is read yet."
+                                    else -> "No chapters match “$chapterQuery”."
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
 
-                    items(items = shown, key = { "${it.readerSource}:${it.id}" }) { chapter ->
-                        MangaChapterRow(
-                            chapter = chapter,
-                            reading = chapter.id == progress?.chapterId,
-                            read = chapter.id in readIds,
-                            onOpen = { onOpenChapter(chapter, visible) },
-                            onToggleRead = {
-                                catalog.progress.setRead(
-                                    chapter = chapter,
-                                    read = chapter.id !in readIds,
-                                    title = summary.title,
-                                    coverUrl = summary.coverUrl,
-                                    isAdult = summary.isMature,
+                    groups.forEach { group ->
+                        if (grouped) {
+                            item(key = "volume-${group.volume ?: "none"}") {
+                                MangaVolumeHeader(
+                                    volume = group.volume,
+                                    count = group.chapters.size,
+                                    readCount = group.chapters.count { it.id in readIds },
+                                    collapsed = group.volume in collapsed,
+                                    onToggle = {
+                                        collapsed = if (group.volume in collapsed) {
+                                            collapsed - group.volume
+                                        } else {
+                                            collapsed + group.volume
+                                        }
+                                    },
                                 )
-                            },
-                            onMarkUpTo = {
-                                catalog.progress.markReadUpTo(
+                            }
+                        }
+                        // A folded volume keeps its header and drops its rows.
+                        if (!grouped || group.volume !in collapsed) {
+                            items(items = group.chapters, key = { "${it.readerSource}:${it.id}" }) { chapter ->
+                                val downloadKey = catalog.downloads.keyOf(chapter)
+                                MangaChapterRow(
                                     chapter = chapter,
-                                    chapters = visible,
-                                    title = summary.title,
-                                    coverUrl = summary.coverUrl,
-                                    isAdult = summary.isMature,
+                                    reading = chapter.id == progress?.chapterId,
+                                    read = chapter.id in readIds,
+                                    saved = downloadKey in savedChapters,
+                                    savingPercent = savingChapters[downloadKey],
+                                    onOpen = { onOpenChapter(chapter, visible) },
+                                    onToggleRead = {
+                                        catalog.progress.setRead(
+                                            chapter = chapter,
+                                            read = chapter.id !in readIds,
+                                            title = summary.title,
+                                            coverUrl = summary.coverUrl,
+                                            isAdult = summary.isMature,
+                                        )
+                                    },
+                                    onMarkUpTo = {
+                                        catalog.progress.markReadUpTo(
+                                            chapter = chapter,
+                                            chapters = visible,
+                                            title = summary.title,
+                                            coverUrl = summary.coverUrl,
+                                            isAdult = summary.isMature,
+                                        )
+                                    },
+                                    onDownload = {
+                                        val source = catalog.source(chapter.sourceId)
+                                        if (source != null) {
+                                            scope.launch {
+                                                if (downloadKey in savedChapters) {
+                                                    catalog.downloads.remove(chapter)
+                                                } else {
+                                                    catalog.downloads.download(source, chapter)
+                                                }
+                                            }
+                                        }
+                                    },
                                 )
-                            },
-                        )
+                            }
+                        }
                     }
                 } else {
                     val description = detail?.description?.takeIf { it.isNotBlank() }
@@ -705,6 +916,97 @@ private fun MangaActionPill(
     }
 }
 
+/** A read / unread filter chip: same pill as the actions, 48dp to press. */
+@Composable
+private fun MangaFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .spacePress(onClick)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+                contentDescription = label
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold),
+            color = if (selected) Color.Black else KittyMono.Silver,
+            maxLines = 1,
+            modifier = Modifier
+                .height(32.dp)
+                .clip(MangaPillShape)
+                .background(if (selected) KittyMono.White else KittyMono.Coal)
+                .border(1.dp, KittyMono.Line, MangaPillShape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** Other series from the same source, one rail of covers under the actions. */
+@Composable
+private fun MangaRelatedRow(
+    title: String,
+    rows: List<MangaSummary>,
+    onOpen: (MangaSummary) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        InfoSectionHead(title = title)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = KittySpace.md),
+            horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+        ) {
+            items(items = rows, key = { "${it.sourceId}:${it.id}" }) { row ->
+                MangaRelatedCard(manga = row, onOpen = onOpen)
+            }
+        }
+    }
+}
+
+/** One cover in the related rail: poster at 2:3, title under it. */
+@Composable
+private fun MangaRelatedCard(
+    manga: MangaSummary,
+    onOpen: (MangaSummary) -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = Modifier
+            .width(116.dp)
+            .spacePress { onOpen(manga) },
+    ) {
+        KittyImage(
+            url = manga.coverUrl,
+            contentDescription = manga.title,
+            widthPx = 320,
+            heightPx = 480,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(KittyRadius.xs))
+                .background(KittyMono.Graphite)
+                .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.xs)),
+        )
+        Text(
+            text = manga.title,
+            style = KittyType.caption,
+            color = palette.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+private fun sourceName(catalog: MangaCatalog, sourceId: String): String =
+    catalog.source(sourceId)?.info?.name ?: "this source"
+
 @Composable
 private fun MangaTabDock(
     selected: MangaTab,
@@ -779,9 +1081,12 @@ private fun MangaChapterRow(
     chapter: MangaChapter,
     reading: Boolean,
     read: Boolean,
+    saved: Boolean,
+    savingPercent: Int?,
     onOpen: () -> Unit,
     onToggleRead: () -> Unit,
     onMarkUpTo: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     Row(
@@ -831,6 +1136,18 @@ private fun MangaChapterRow(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
+                if (saved) {
+                    Text(
+                        text = "Saved",
+                        style = KittyType.chip,
+                        color = KittyGreen,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .clip(MangaPillShape)
+                            .border(1.dp, KittyGreen.copy(alpha = 0.45f), MangaPillShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
             }
             val meta = chapterMeta(chapter)
             if (meta.isNotBlank()) {
@@ -840,6 +1157,30 @@ private fun MangaChapterRow(
                     color = palette.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        // Save the chapter for a read with no connection; a second tap on a
+        // saved chapter drops it again.
+        val saving = savingPercent != null
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .then(if (saving) Modifier else Modifier.spacePress(onDownload)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (saving) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = KittyGreen,
+                )
+            } else {
+                Icon(
+                    imageVector = if (saved) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
+                    contentDescription = if (saved) "Remove the saved chapter" else "Save this chapter",
+                    tint = if (saved) KittyGreen else KittyMono.Ash,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -861,6 +1202,96 @@ private fun MangaChapterRow(
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+}
+
+/** One volume's worth of chapters, in the order the list shows them. */
+private data class ChapterGroup(
+    val volume: Int?,
+    val chapters: List<MangaChapter>,
+)
+
+/**
+ * Splits [chapters] into volumes, keeping the order the list already has, so
+ * "Newest first" still reads newest volume first. Chapters the source gives no
+ * volume for land in one group of their own.
+ *
+ * With [grouped] false the list is left alone: one group, no header.
+ */
+private fun chapterGroups(chapters: List<MangaChapter>, grouped: Boolean): List<ChapterGroup> {
+    if (!grouped) return listOf(ChapterGroup(null, chapters))
+    val out = LinkedHashMap<Int?, MutableList<MangaChapter>>()
+    chapters.forEach { chapter -> out.getOrPut(chapter.volume) { mutableListOf() } += chapter }
+    return out.map { (volume, rows) -> ChapterGroup(volume, rows) }
+}
+
+/**
+ * Where [chapter] sits among the rows of the chapter list, volume headers
+ * included, or null when a folded volume is hiding it.
+ */
+private fun chapterItemIndex(
+    groups: List<ChapterGroup>,
+    grouped: Boolean,
+    collapsed: Set<Int?>,
+    chapter: MangaChapter,
+): Int? {
+    var index = 0
+    for (group in groups) {
+        if (grouped) {
+            // The header is a row whether or not its chapters are folded away.
+            index += 1
+            if (group.volume in collapsed) continue
+        }
+        val at = group.chapters.indexOfFirst { it.id == chapter.id }
+        if (at >= 0) return index + at
+        index += group.chapters.size
+    }
+    return null
+}
+
+/** One volume head: tap to fold its chapters away or bring them back. */
+@Composable
+private fun MangaVolumeHeader(
+    volume: Int?,
+    count: Int,
+    readCount: Int,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .spacePress(onToggle)
+            .padding(horizontal = KittySpace.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+            contentDescription = if (collapsed) "Show this volume" else "Hide this volume",
+            tint = KittyMono.Silver,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = volume?.let { "Volume $it" } ?: "Other chapters",
+            style = KittyType.body.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = when {
+                readCount > 0 -> "$readCount of $count read"
+                count == 1 -> "1 chapter"
+                else -> "$count chapters"
+            },
+            style = KittyType.caption,
+            color = KittyMono.Ash,
+            maxLines = 1,
+        )
     }
 }
 
@@ -918,8 +1349,8 @@ private fun infoCount(value: Int): String {
 
 private fun chapterMeta(chapter: MangaChapter): String {
     val parts = listOfNotNull(
-        chapter.group?.takeIf { it.isNotBlank() },
-        chapter.scanlator?.takeIf { it.isNotBlank() },
+        // Scanlator first, group second, and never the same name twice.
+        chapterCredit(chapter),
         chapter.pageCount?.takeIf { it > 0 }?.let { "$it pages" },
     )
     return parts.joinToString(" · ")

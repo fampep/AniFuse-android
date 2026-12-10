@@ -459,6 +459,15 @@ class CastSessionHelper private constructor(
         castContext.sessionManager.currentCastSession?.castDevice?.friendlyName
     }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
 
+    /**
+     * Route id of the connected receiver, or null. Main thread.
+     * The reconnect offer matches a remembered device on this id first and
+     * falls back to the friendly name.
+     */
+    fun receiverDeviceId(): String? = runCatching {
+        castContext.sessionManager.currentCastSession?.castDevice?.deviceId
+    }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
     private fun readiness(): CastSessionReadiness = runCatching {
         val session = castContext.sessionManager.currentCastSession
         castSessionReadiness(

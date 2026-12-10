@@ -375,3 +375,67 @@ internal fun buildLocalIndex(history: List<WatchHistoryEntity>, extra: List<Anim
     val seen = (LocalSearchMemory.snapshot() + extra).map { LocalSearchEntry(it, LocalOrigin.SEEN) }
     return LocalSearchIndex.build(localEntries(history) + seen)
 }
+
+/**
+ * Client-side narrowing of the anime results already on screen: format, year
+ * and genre.
+ *
+ * These three fields ride in the slim search payload, so a pick only hides rows
+ * the loaded page does not match — it never costs a request, unlike the
+ * [CatalogFilter] sheet, which re-runs the query. Narrowing stacks on top of
+ * that filter instead of replacing it.
+ */
+internal data class ResultNarrow(
+    val format: String? = null,
+    val year: Int? = null,
+    val genre: String? = null,
+) {
+    fun active(): Boolean = format != null || year != null || genre != null
+
+    fun count(): Int = listOfNotNull(format, year, genre).size
+
+    /** A row with an unknown field cannot be shown to match, so it is hidden. */
+    fun matches(anime: AnimeSummary): Boolean {
+        if (format != null && !anime.format.equals(format, ignoreCase = true)) return false
+        if (year != null && (anime.seasonYear ?: anime.startYear) != year) return false
+        if (genre != null && anime.genres.none { it.equals(genre, ignoreCase = true) }) return false
+        return true
+    }
+
+    /** This narrowing without one field, for a pill tap. */
+    fun without(field: String): ResultNarrow = when (field) {
+        "format" -> copy(format = null)
+        "year" -> copy(year = null)
+        "genre" -> copy(genre = null)
+        else -> this
+    }
+}
+
+/** The rows a [ResultNarrow] keeps; the untouched list when nothing is on. */
+internal fun narrowTitles(items: List<AnimeSummary>, narrow: ResultNarrow): List<AnimeSummary> =
+    if (!narrow.active()) items else items.filter { narrow.matches(it) }
+
+/** What the loaded results can actually be narrowed by, so a chip never promises nothing. */
+internal data class NarrowOptions(
+    val formats: List<String> = emptyList(),
+    val years: List<Int> = emptyList(),
+    val genres: List<String> = emptyList(),
+) {
+    fun isEmpty(): Boolean = formats.isEmpty() && years.isEmpty() && genres.isEmpty()
+}
+
+internal fun narrowOptions(items: List<AnimeSummary>): NarrowOptions {
+    val formats = items.mapNotNull { it.format?.takeIf { raw -> raw.isNotBlank() } }
+        .distinct()
+        .sorted()
+    val years = items.mapNotNull { it.seasonYear ?: it.startYear }
+        .distinct()
+        .sortedDescending()
+    val genres = items.flatMap { it.genres }
+        .groupingBy { it }
+        .eachCount()
+        .entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .map { it.key }
+    return NarrowOptions(formats = formats, years = years, genres = genres)
+}

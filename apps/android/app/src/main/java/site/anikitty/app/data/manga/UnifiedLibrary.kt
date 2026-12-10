@@ -60,7 +60,7 @@ sealed interface LibraryEntry {
         override val title: String get() = row.title
         override val coverUrl: String? get() = row.coverUrl
         override val updatedAtMs: Long get() = row.updatedAtMs
-        override val factLine: String get() = mangaProgressLabel(row)
+        override val factLine: String get() = mangaProgressLabel(row) + mangaNewChaptersLabel(row)
         override val progress: Float
             get() = if (row.pageCount > 0) {
                 ((row.page + 1).toFloat() / row.pageCount.toFloat()).coerceIn(0f, 1f)
@@ -98,6 +98,14 @@ fun mangaProgressLabel(progress: MangaProgress): String {
         chapter
     }
 }
+
+/**
+ * " · 3 new" when the source has published chapters the reader has not seen,
+ * and nothing at all when it has not. The marker is what tells the reader to
+ * go back to a series; the log keeps the plain progress line.
+ */
+fun mangaNewChaptersLabel(progress: MangaProgress): String =
+    if (progress.newChapters > 0) " · ${progress.newChapters} new" else ""
 
 /**
  * One line of the unified log: an episode that was finished, or a series that

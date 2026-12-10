@@ -368,6 +368,11 @@ fun PlayerScreen(
     /** True until the first successful resume seek or a user quality pick. */
     val allowHistoryFallbackState = remember { mutableStateOf(true) }
     var allowHistoryFallback by allowHistoryFallbackState
+    /** "Resuming at 12:40" pill, shown once when the opening resume seek lands. */
+    val resumeNoteState = remember { mutableStateOf<String?>(null) }
+    var resumeNote by resumeNoteState
+    /** One notice per episode — a language switch or failover must not repeat it. */
+    val resumeNoteShown = remember(anilistId, episode) { mutableStateOf(false) }
     val panelState = remember { mutableStateOf(PlayerMenuPage.None) }
     var panel by panelState
     /** When true, Quality sheet leads with Sources (opened from the Source chip). */
@@ -423,9 +428,22 @@ fun PlayerScreen(
     val playerViewRefState = remember { mutableStateOf<PlayerView?>(null) }
     var playerViewRef by playerViewRefState
     val playerPrefs = remember { context.getSharedPreferences("anikitty_player", 0) }
-    /** Double-tap and seek-button step; Settings → Playback writes the seconds. */
-    val seekStepMs = remember(playerPrefs) {
-        playerPrefs.getInt("seek_step_seconds", 10).coerceIn(5, 30) * 1000
+    /** Double-tap and seek-button step; Settings → Playback and the player menu write the seconds. */
+    val seekStepSecondsState = remember {
+        mutableIntStateOf(
+            playerPrefs.getInt("seek_step_seconds", 10).coerceIn(5, 30),
+        )
+    }
+    var seekStepSeconds by seekStepSecondsState
+    val seekStepMs = seekStepSeconds * 1000
+    /** Subtitle timing shift for this show — earlier / later by a fraction of a second. */
+    val subShiftMsState = remember(anilistId) {
+        mutableIntStateOf(ShowTrackPrefs.subShiftMs(context, anilistId))
+    }
+    var subShiftMs by subShiftMsState
+    /** How far a vertical edge swipe must travel before volume / brightness moves. */
+    val swipeTravelState = remember {
+        mutableIntStateOf(playerPrefs.getInt(PLAYER_SWIPE_TRAVEL_KEY, PlayerSwipeTravel.Normal.id))
     }
     /** Skip intros, outros, and previews automatically once their marker is active. */
     val autoSkipState = remember { mutableStateOf(playerPrefs.getBoolean("auto_skip", false)) }
@@ -443,8 +461,16 @@ fun PlayerScreen(
     var showGestureHint by showGestureHintState
     var unlockCoachShown by remember { mutableStateOf(false) }
     var wasControlsLocked by remember { mutableStateOf(false) }
-    val playbackSpeedState = remember {
-        mutableFloatStateOf(playerPrefs.getFloat("playback_speed", 1f).coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX))
+    // Per-show speed memory, like captions / audio / quality: a speed picked on
+    // an earlier episode of this show opens on the same rate. The global
+    // "playback_speed" pref stays the default for shows with no saved pick.
+    val playbackSpeedState = remember(anilistId) {
+        mutableFloatStateOf(
+            (
+                ShowTrackPrefs.speed(context, anilistId)
+                    ?: playerPrefs.getFloat("playback_speed", 1f)
+                ).coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX),
+        )
     }
     var playbackSpeed by playbackSpeedState
     val volumeBoostState = remember {
@@ -454,6 +480,13 @@ fun PlayerScreen(
     val loudnessHold = remember { LoudnessHold() }
     val autoNextState = remember { mutableStateOf(playerPrefs.getBoolean("auto_next", true)) }
     var autoNext by autoNextState
+    /** Player setting: picture-in-picture. Off keeps the player full screen. */
+    val pipEnabledState = remember { mutableStateOf(PipPreference.enabled(context)) }
+    var pipEnabled by pipEnabledState
+    /** Night mode: dim + slightly warm picture. Off until the viewer turns it on. */
+    val nightModeState = remember { mutableStateOf(playerPrefs.getBoolean(NIGHT_MODE_KEY, false)) }
+    /** TV only: the remote shortcut list, shown by holding Menu or from the menu. */
+    val tvShortcutHintState = remember { mutableStateOf(false) }
     val holdBoostState = remember { mutableStateOf(false) }
     var holdBoost by holdBoostState
     /** A center hold already used this gesture, so the play disc must not toggle on release. */
@@ -581,10 +614,15 @@ fun PlayerScreen(
     val nextTriggeredState = remember(episode) { mutableStateOf(false) }
     var nextTriggered by nextTriggeredState
     /** 0 off, positive minutes, -1 pause when this episode ends. */
-    val sleepChoiceState = remember { mutableIntStateOf(0) }
+    val sleepChoiceState = remember { mutableIntStateOf(SleepTimer.choice(context)) }
     var sleepChoice by sleepChoiceState
-    var sleepArmedAt by remember { mutableLongStateOf(0L) }
+    /** Wall-clock deadline of the armed timer; 0 when nothing is counting. */
+    val sleepArmedAtState = remember { mutableLongStateOf(SleepTimer.deadlineAt(context)) }
+    var sleepArmedAt by sleepArmedAtState
     var sleepTick by remember { mutableIntStateOf(0) }
+    /** Time left on the armed timer, for the chrome and the sleep sheet. */
+    val sleepRemainingMsState = remember { mutableLongStateOf(0L) }
+    var sleepRemainingMs by sleepRemainingMsState
     val sleepNoteState = remember { mutableStateOf<String?>(null) }
     var sleepNote by sleepNoteState
 
@@ -908,6 +946,9 @@ fun PlayerScreen(
             // standby CDN (or next-ep master) is already on disk at swap.
             else -> shadowStandbyCacheDataSourceFactory(context, pipeline.strip)
         }
+        // Outermost hop: only URIs the subtitle page marked are re-timed, so
+        // every media / HLS load below is a straight pass-through.
+        val shiftedFactory = subtitleShiftFactory(topFactory)
         // Network-class + Race-dock RTT ladder — Wi‑Fi climbs fast; metered
         // holds more buffer and seeds a lower rung. Media3 requires
         // minBufferMs >= bufferForPlaybackAfterRebufferMs / bufferForPlaybackMs.
@@ -951,7 +992,7 @@ fun PlayerScreen(
         }
         val exo = ExoPlayer.Builder(context)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(topFactory)
+                DefaultMediaSourceFactory(shiftedFactory)
                     .setLoadErrorHandlingPolicy(FastFailLoadPolicy()),
             )
             .setLoadControl(loadControl)
@@ -1049,6 +1090,7 @@ fun PlayerScreen(
         selectedTextId = selectedTextId,
         textOptions = textOptions,
         subsEnabled = subsEnabled,
+        subShiftMs = subShiftMs,
         onApplyTextSelection = ::applyTextSelection,
     )
     // Provider lanes already choose the Sub or Dub source. Forcing the in-file
@@ -1150,6 +1192,9 @@ fun PlayerScreen(
     val latestEpisode by rememberUpdatedState(episode)
     val latestStartPositionMs by rememberUpdatedState(startPositionMs)
     val latestAllowHistory by rememberUpdatedState(allowHistoryFallback)
+    // Not a key: a shift tap must not re-prepare the episode. It only makes the
+    // baked sidecars use the current offset when this effect runs for other reasons.
+    val latestSubShiftMs by rememberUpdatedState(subShiftMs)
     val playhead = remember { Playhead() }
     // Same player, next URL. setMediaItem(item, position) opens at the playhead
     // that existed when the previous CDN died, instead of preparing at zero
@@ -1215,7 +1260,7 @@ fun PlayerScreen(
         // only covers tracks that arrive after prepare.
         val captionTracks = playbackSubtitleTracks(playing.subtitles, librarySubtitles)
         val configs = captionTracks.mapIndexedNotNull { index, track ->
-            subtitleConfiguration(track, default = index == 0)
+            subtitleConfiguration(track, default = index == 0, shiftMs = latestSubShiftMs)
         }
         if (configs.isNotEmpty()) {
             itemBuilder.setSubtitleConfigurations(configs)
@@ -2739,7 +2784,7 @@ fun PlayerScreen(
     // Watch history often arrives after the first composition. An attach that
     // already started at 0 still takes that saved playhead, even if the phone
     // or the TV has been playing from the start for a few seconds.
-    LaunchedEffect(castHelper, anilistId, episode, title, totalEpisodes, skipTimes.outro?.startMs) {
+    LaunchedEffect(castHelper, anilistId, episode, title, totalEpisodes, skipTimes.outro?.startMs, durationMs) {
         val helper = castHelper ?: return@LaunchedEffect
         helper.noteProgress(
             if (anilistId <= 0) {
@@ -2750,7 +2795,9 @@ fun PlayerScreen(
                     title = title,
                     episode = episode,
                     totalEpisodes = totalEpisodes,
-                    outroStartMs = skipTimes.outro?.startMs,
+                    // The cast service marks watched off this marker, so it
+                    // gets the same share mark (90% played) as the phone save.
+                    outroStartMs = watchedShareOutroStartMs(skipTimes.outro?.startMs, durationMs),
                 )
             },
         )
@@ -3302,6 +3349,8 @@ fun PlayerScreen(
     }
     LaunchedEffect(playbackSpeed) {
         playerPrefs.edit().putFloat("playback_speed", playbackSpeed).apply()
+        // Explicit pick — remember it for this show, like audio and quality.
+        ShowTrackPrefs.rememberSpeed(context, anilistId, playbackSpeed)
     }
     LaunchedEffect(resizeMode) {
         playerPrefs.edit().putInt("resize_mode", resizeMode).apply()
@@ -3354,21 +3403,28 @@ fun PlayerScreen(
                     }
                     val target = resumeAtMs
                     if (!didSeekStart && target > 1_500L && durationMs > target) {
+                        val landed = target.coerceAtMost(durationMs - 1_000L)
                         seekPlayerCastAware(
                             activePlayer,
                             castHelper,
-                            target.coerceAtMost(durationMs - 1_000L),
+                            landed,
                         )
                         positionMs = target
                         resumeAtMs = 0L
                         didSeekStart = true
                         allowHistoryFallback = false
+                        if (!resumeNoteShown.value) {
+                            resumeNoteShown.value = true
+                            resumeNote = resumeNoteLabel(landed)
+                        }
                     }
                 }
                 if (playbackState == Player.STATE_ENDED && !isCasting) {
                     buffering = false
                     playbackEnded = true
                     controlsVisible = true
+                    // Finished: reopening this episode starts at the top.
+                    EpisodeResumeStore.clear(context, anilistId, episode)
                 }
             }
 
@@ -3472,6 +3528,14 @@ fun PlayerScreen(
         }
     }
 
+    // Reopened from search or a list: history only remembers the last episode
+    // of a show, so the player's own stamp for this episode is the fallback.
+    LaunchedEffect(anilistId, episode) {
+        if (didSeekStart) return@LaunchedEffect
+        val stored = EpisodeResumeStore.read(context, anilistId, episode)
+        if (stored > 1_500L && stored > resumeAtMs) resumeAtMs = stored
+    }
+
     // Apply resume even if READY already fired before history arrived.
     // Duration is a key so a length that arrives late can still seek. A file
     // that stays shorter than the target never seeks, and the progress loop
@@ -3481,11 +3545,23 @@ fun PlayerScreen(
         if (didSeekStart || !ready || resumeAtMs <= 1_500L) return@LaunchedEffect
         val d = p.duration
         if (d <= resumeAtMs) return@LaunchedEffect
-        p.seekTo(resumeAtMs.coerceAtMost(d - 1_000L))
-        positionMs = resumeAtMs
+        val target = resumeAtMs.coerceAtMost(d - 1_000L)
+        p.seekTo(target)
+        positionMs = target
         resumeAtMs = 0L
         didSeekStart = true
         allowHistoryFallback = false
+        if (!resumeNoteShown.value) {
+            resumeNoteShown.value = true
+            resumeNote = resumeNoteLabel(target)
+        }
+    }
+
+    // The note says where playback picked up, then gets out of the way.
+    LaunchedEffect(resumeNote) {
+        val shown = resumeNote ?: return@LaunchedEffect
+        delay(4_000)
+        if (resumeNote == shown) resumeNote = null
     }
 
     LaunchedEffect(subsEnabled, selectedTextId, textOptions, trackSelector) {
@@ -3563,7 +3639,6 @@ fun PlayerScreen(
     LaunchedEffect(activePlayer, scrubbing, isCasting, nearEndDismissed, playbackEnded, nextTriggered, episode) {
         var lastProgressAt = 0L
         var heldResumeMs = 0L
-        var lastSkipKey: String? = null
         var lastAutoSkippedKey: String? = null
         var lastMinute = -2
         // Stale CastPlayer position/duration belong to the previous item until
@@ -3917,14 +3992,20 @@ fun PlayerScreen(
                 if (nowReady != ready) ready = nowReady
                 val active = skipTimes.activeAt(pos)
                 val skipKey = if (active == null) null else "${active.first}:${active.second.endMs}"
-                if (skipKey != lastSkipKey) {
-                    lastSkipKey = skipKey
-                    shownSkip = active
+                // A marker that jumps on its own never asks: showing the chip
+                // for the frame before the seek lands reads as a flash. With the
+                // setting off this is the same marker, so the chip stays up.
+                val offered = if (
+                    active != null && autoSkipActive(active.first, autoSkip, autoSkipCredits)
+                ) {
+                    null
+                } else {
+                    active
                 }
+                if (offered != shownSkip) shownSkip = offered
                 if (active != null && skipKey != lastAutoSkippedKey) {
                     val (kind, iv) = active
-                    val shouldAuto = kind == "recap" ||
-                        autoSkipFor(kind, autoSkip, autoSkipCredits)
+                    val shouldAuto = autoSkipActive(kind, autoSkip, autoSkipCredits)
                     if (shouldAuto) {
                         lastAutoSkippedKey = skipKey
                         // CastPlayer and ExoPlayer share this seek path.
@@ -3989,7 +4070,18 @@ fun PlayerScreen(
                     // the receiver clock — dual writers stamped the wrong row
                     // during handoff / episode switches.
                     if (!isCasting) {
-                        latestOnProgress?.invoke(pos, dur, latestSkip)
+                        // The save path marks the episode watched off the outro
+                        // marker. Handing it the share mark (90% played) keeps a
+                        // long episode from needing its last seconds, and a
+                        // playhead that is still short never marks anything.
+                        latestOnProgress?.invoke(pos, dur, watchedShareSkipTimes(latestSkip, dur))
+                    }
+                    // The player's own per-episode stamp, so reopening this
+                    // episode from search or a list resumes at the same spot.
+                    if (EpisodeResumeStore.worthStoring(pos, dur)) {
+                        EpisodeResumeStore.write(context, anilistId, episode, pos)
+                    } else {
+                        EpisodeResumeStore.clear(context, anilistId, episode)
                     }
                 }
             }
@@ -4003,8 +4095,20 @@ fun PlayerScreen(
         // marker is read here, while this effect is still the one leaving:
         // the loader below replaces it only after this dispose.
         val flush = onProgress
+        val flushId = anilistId
+        val flushEpisode = episode
         onDispose {
-            flush?.invoke(playhead.ms, durationMs, skipTimes)
+            // Leaving early must not mark the episode watched: the shaped
+            // marker only fires at the share mark, so a short playhead is a
+            // plain resume save.
+            flush?.invoke(playhead.ms, durationMs, watchedShareSkipTimes(skipTimes, durationMs))
+            // Same per-episode stamp the progress loop writes, so a player
+            // that is closed mid-episode still resumes where it was left.
+            if (EpisodeResumeStore.worthStoring(playhead.ms, durationMs)) {
+                EpisodeResumeStore.write(context, flushId, flushEpisode, playhead.ms)
+            } else {
+                EpisodeResumeStore.clear(context, flushId, flushEpisode)
+            }
         }
     }
 
@@ -4028,24 +4132,34 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(sleepChoice) {
+    // Fires when the armed deadline passes. A deadline that ran out while the
+    // player was closed lands here with nothing left to wait, so the timer
+    // survives leaving the player.
+    LaunchedEffect(sleepChoice, sleepArmedAt) {
         if (sleepChoice <= 0) return@LaunchedEffect
-        val minutes = sleepChoice
-        sleepArmedAt = System.currentTimeMillis()
-        delay(minutes * 60_000L)
-        if (sleepChoice != minutes) return@LaunchedEffect
+        val left = SleepTimer.remainingMs(sleepArmedAt)
+        if (left > 0L) delay(left)
+        if (sleepChoice <= 0) return@LaunchedEffect
         latestActive?.pause()
         playing = false
         controlsVisible = true
         sleepNote = "Sleep timer paused playback"
         sleepChoice = 0
+        sleepArmedAt = 0L
+        sleepRemainingMs = 0L
+        SleepTimer.clear(context)
     }
 
-    LaunchedEffect(sleepChoice) {
-        if (sleepChoice <= 0) return@LaunchedEffect
-        while (sleepChoice > 0) {
-            delay(30_000)
+    // Remaining time for the chrome pill and the sleep sheet.
+    LaunchedEffect(sleepChoice, sleepArmedAt) {
+        if (sleepChoice <= 0) {
+            sleepRemainingMs = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            sleepRemainingMs = SleepTimer.remainingMs(sleepArmedAt)
             sleepTick++
+            delay(1_000L)
         }
     }
 
@@ -4054,6 +4168,9 @@ fun PlayerScreen(
         autoplayCancelled = true
         sleepNote = "Sleep timer stopped at the end of this episode"
         sleepChoice = 0
+        sleepArmedAt = 0L
+        sleepRemainingMs = 0L
+        SleepTimer.clear(context)
         controlsVisible = true
     }
 
@@ -4248,6 +4365,8 @@ fun PlayerScreen(
     val audioLabel = if (audio == "dub") "Dub" else "Sub"
 
     fun enterPip() {
+        // The picture-in-picture setting is off: never shrink into a window.
+        if (!pipEnabled) return
         if (
             playbackEnded || isCasting || castPending ||
             (castAttachStarted && !isCasting && !castClientGaveUp)
@@ -4317,6 +4436,7 @@ fun PlayerScreen(
         playbackEnded = playbackEnded,
         castBlocks = castBlocks,
         playWhenReady = player?.playWhenReady == true,
+        setting = pipEnabled,
     )
     val inPipState = remember {
         mutableStateOf(activity?.isInPictureInPictureMode == true)
@@ -4377,7 +4497,11 @@ fun PlayerScreen(
                 current?.playWhenReady = false
             }
             playing = false
-            latestOnProgress?.invoke(playhead.ms, durationMs, latestSkip)
+            latestOnProgress?.invoke(
+                playhead.ms,
+                durationMs,
+                watchedShareSkipTimes(latestSkip, durationMs),
+            )
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -4426,6 +4550,9 @@ fun PlayerScreen(
             displaySlides = displaySlides,
             playerPrefs = playerPrefs,
             seekStepMs = seekStepMs,
+            seekStepSecondsState = seekStepSecondsState,
+            subShiftMsState = subShiftMsState,
+            swipeTravelState = swipeTravelState,
             audioManager = audioManager,
             castHelper = castHelper,
             castRouteReason = castRouteReason,
@@ -4481,6 +4608,7 @@ fun PlayerScreen(
             didSeekStartState = didSeekStartState,
             resumeAtMsState = resumeAtMsState,
             allowHistoryFallbackState = allowHistoryFallbackState,
+            resumeNoteState = resumeNoteState,
             panelState = panelState,
             sourcePanelFocusState = sourcePanelFocusState,
             episodeJumpFocusState = episodeJumpFocusState,
@@ -4526,6 +4654,8 @@ fun PlayerScreen(
             autoplaySecLeftState = autoplaySecLeftState,
             nextTriggeredState = nextTriggeredState,
             sleepChoiceState = sleepChoiceState,
+            sleepArmedAtState = sleepArmedAtState,
+            sleepRemainingMsState = sleepRemainingMsState,
             sleepNoteState = sleepNoteState,
             hostHealthTickState = hostHealthTickState,
             librarySubtitlesState = librarySubtitlesState,
@@ -4540,6 +4670,9 @@ fun PlayerScreen(
             nearEndOfferState = nearEndOfferState,
             shelfMinutesState = shelfMinutesState,
             inPipState = inPipState,
+            pipEnabledState = pipEnabledState,
+            nightModeState = nightModeState,
+            tvShortcutHintState = tvShortcutHintState,
             actions = object : PlayerScreenActions {
                 override fun leaveTheaterLocal(): Unit = leaveTheater()
                 override fun enterTheaterLocal(): Unit = enterTheater()

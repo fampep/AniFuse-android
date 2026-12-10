@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.Wifi
 import site.anikitty.app.ui.components.ButtonLeadingIcon
 import site.anikitty.app.ui.components.KittySwitch
 import androidx.activity.compose.BackHandler
@@ -46,6 +48,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,6 +74,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -168,6 +172,7 @@ import site.anikitty.app.BuildConfig
 import site.anikitty.app.data.diagnostics.AppLog
 import site.anikitty.app.data.diagnostics.LogCategory
 import site.anikitty.app.data.diagnostics.LogLevel
+import site.anikitty.app.data.download.DownloadSettings
 import site.anikitty.app.data.anifuse.AnifuseApi
 import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.data.anifuse.AnifuseHealth
@@ -189,12 +194,29 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsHomeOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsPersonOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsSettingsOutline
 import site.anikitty.app.ui.player.speedLabel
+import site.anikitty.app.ui.tv.TvFocusMemory
 import site.anikitty.app.ui.tv.isTelevision
+import site.anikitty.app.ui.tv.rememberTvRowFocus
 import site.anikitty.app.ui.theme.KittyAccent
 import site.anikitty.app.ui.theme.KittyOnAccent
 import site.anikitty.app.ui.theme.LocalKittyPalette
 import site.anikitty.app.ui.theme.LookState
 import site.anikitty.app.data.net.runCatchingCancellable
+import site.anikitty.app.data.updates.AppReleaseClient
+import site.anikitty.app.data.updates.BuildChannel
+import site.anikitty.app.data.updates.BuildChannelStore
+import site.anikitty.app.data.updates.PublishedBuild
+import site.anikitty.app.data.updates.UpdateInstallResult
+import site.anikitty.app.data.updates.appReleaseListCache
+import site.anikitty.app.data.updates.availableUpdate
+import site.anikitty.app.data.updates.downloadAndInstall
+import site.anikitty.app.data.updates.exportAppSettings
+import site.anikitty.app.data.updates.formatApkSize
+import site.anikitty.app.data.updates.formatReleaseDate
+import site.anikitty.app.data.updates.importAppSettings
+import site.anikitty.app.data.updates.openDownload
+import site.anikitty.app.data.updates.selectedBuildChannel
+import site.anikitty.app.data.updates.uninstallThisApp
 
 @Composable
 internal fun LookSettings(
@@ -859,6 +881,14 @@ internal fun SettingsFeed(
     onOpenMangaLibrary: (() -> Unit)? = null,
 ) {
     val palette = LocalKittyPalette.current
+    // Update & changelog and the tips sheet open over the feed rather than as a
+    // settings page: both bring their own scroll and their own back handling.
+    var showUpdatesPage by remember { mutableStateOf(false) }
+    var showTips by remember { mutableStateOf(false) }
+    if (showUpdatesPage) {
+        UpdateChangelogPage(onBack = { showUpdatesPage = false })
+        return
+    }
     val selectedId by catalog.selectedId.collectAsStateWithLifecycle()
     val resolvers by catalog.resolvers.collectAsStateWithLifecycle()
     val installedExt by catalog.extensions.installed.collectAsStateWithLifecycle()
@@ -1489,6 +1519,8 @@ internal fun SettingsFeed(
                             onOpenMangaSources = onOpenMangaSources,
                             onOpenMangaLibrary = onOpenMangaLibrary,
                             newsUnread = newsUnread,
+                            onOpenUpdatesPage = { showUpdatesPage = true },
+                            onOpenTips = { showTips = true },
                         )
                     }
                 }
@@ -1967,6 +1999,7 @@ internal fun SettingsFeed(
                     // Hub "Clear cache" opens this page, so the card sits with the other controls,
                     // above the About text rather than below it.
                     item { ImageCacheCard() }
+                    item { SettingsBackupCard() }
                     item {
                         SpaceCard {
                             Text("About AniFuse", color = palette.text, style = KittyType.cardTitle)
@@ -2008,6 +2041,9 @@ internal fun SettingsFeed(
         }
         }
         }
+    }
+    if (showTips) {
+        FirstRunTipsSheet(onDismiss = { showTips = false })
     }
 }
 
@@ -2053,6 +2089,12 @@ private val hubGroupOrder = listOf(
     "About",
 )
 
+/** Which TV list the settings hub rows belong to, for focus memory. */
+private const val TV_SETTINGS_HUB_LIST = "settings-hub"
+
+/** Stable row key for TV focus memory: the group plus the row title. */
+private fun hubRowKey(group: String, entry: HubEntry): String = "$group/${entry.title}"
+
 private data class HubEntry(
     val group: String,
     val icon: ImageVector,
@@ -2065,7 +2107,23 @@ private data class HubEntry(
     val toggle: HubToggle? = null,
     /** Renders as the storage bar row instead of a plain row. */
     val storage: Boolean = false,
-)
+    /** Other words a reader might search for; never shown. */
+    val keywords: List<String> = emptyList(),
+    /**
+     * A setting that lives on another page. Deep rows only appear while a
+     * search is running, and they say which page they open.
+     */
+    val deep: Boolean = false,
+) {
+    fun matches(needle: String): Boolean {
+        if (needle.isEmpty()) return true
+        return title.contains(needle, ignoreCase = true) ||
+            detail.contains(needle, ignoreCase = true) ||
+            group.contains(needle, ignoreCase = true) ||
+            value?.contains(needle, ignoreCase = true) == true ||
+            keywords.any { it.contains(needle, ignoreCase = true) }
+    }
+}
 
 /** Current state and the writer for a switch row on the settings hub. */
 private data class HubToggle(val checked: Boolean, val onChange: (Boolean) -> Unit)
@@ -2074,6 +2132,206 @@ private data class HubToggle(val checked: Boolean, val onChange: (Boolean) -> Un
 private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
     // Same 40dp field as Rooms / Library search.
     LibraryFilterField(query = query, onQuery = onQuery, placeholder = "Search settings")
+}
+
+/**
+ * In-app update check for the settings hub. When the release feed has a newer
+ * build on this phone's channel, the top of Settings says so and shows the
+ * version, the release notes and an install action. Nothing is drawn while
+ * there is nothing newer, so the hub stays quiet on an up-to-date phone.
+ */
+@Composable
+private fun SettingsUpdatePrompt(onOpenAll: () -> Unit) {
+    val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    val scope = rememberCoroutineScope()
+    val client = remember { AppReleaseClient() }
+    val store = remember { BuildChannelStore(context) }
+    val installed = BuildConfig.VERSION_NAME
+    val channel = selectedBuildChannel(store.get(), installed)
+    val channelLabel = if (channel == BuildChannel.Dev) "dev" else "stable"
+
+    var releases by remember { mutableStateOf(appReleaseListCache.retained().orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(-1) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var replaceUrl by remember { mutableStateOf<String?>(null) }
+    var postponed by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        appReleaseListCache.load { client.load() }?.let { releases = it }
+    }
+
+    val offer = availableUpdate(installed, channel, releases)?.takeIf { it.versionName != postponed }
+        ?: return
+
+    fun install() {
+        if (busy) return
+        busy = true
+        progress = 0
+        notice = null
+        replaceUrl = null
+        scope.launch {
+            when (val result = downloadAndInstall(context, client, offer) { progress = it }) {
+                UpdateInstallResult.InstallerOpened -> Unit
+                UpdateInstallResult.AlreadyInstalled -> notice = "This build is already installed."
+                UpdateInstallResult.NeedsPermission ->
+                    notice = "Allow AniFuse to install updates, then tap Install again."
+                is UpdateInstallResult.ReplaceFirst -> {
+                    notice = result.reason
+                    replaceUrl = result.downloadUrl
+                }
+                is UpdateInstallResult.Failed -> notice = result.message
+            }
+            busy = false
+            progress = -1
+        }
+    }
+
+    SpaceCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .background(KittyGreen),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "UPDATE AVAILABLE",
+                style = KittyType.label,
+                color = KittyMono.Ash,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatReleaseDate(offer.publishedAt),
+                style = KittyType.meta,
+                color = KittyMono.Ash,
+            )
+        }
+        Text(
+            "AniFuse ${offer.versionName}",
+            style = KittyType.heading,
+            color = KittyMono.White,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            listOfNotNull(
+                "You have $installed",
+                formatApkSize(offer.apkSizeBytes)?.let { "Size $it" },
+                "$channelLabel channel",
+            ).joinToString(" · "),
+            style = KittyType.meta,
+            color = KittyMono.Silver,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        if (offer.notes.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            ) {
+                ReleaseNotes(body = offer.notes)
+            }
+        }
+        if (busy) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(KittyRadius.pill))
+                    .background(KittyMono.LineSoft),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0, 100) / 100f)
+                        .height(2.dp)
+                        .background(KittyGreen),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { postponed = offer.versionName },
+                enabled = !busy,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                border = BorderStroke(1.dp, palette.hairline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+            ) {
+                Text("Later", style = KittyType.button)
+            }
+            Button(
+                onClick = { install() },
+                enabled = !busy,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(KittyRadius.pill),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent,
+                ),
+            ) {
+                Text(
+                    when {
+                        busy && progress > 0 -> "Downloading $progress%"
+                        busy -> "Starting…"
+                        else -> "Install"
+                    },
+                    style = KittyType.button,
+                )
+            }
+        }
+        notice?.let { message ->
+            Text(
+                message,
+                color = palette.text,
+                style = KittyType.caption,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (replaceUrl != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { replaceUrl?.let { openDownload(context, it) } },
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(KittyRadius.pill),
+                    border = BorderStroke(1.dp, palette.hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) {
+                    ButtonLeadingIcon(Icons.Outlined.FileDownload)
+                    Text("Download", style = KittyType.button)
+                }
+                OutlinedButton(
+                    onClick = { uninstallThisApp(context) },
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(KittyRadius.pill),
+                    border = BorderStroke(1.dp, palette.hairline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+                ) {
+                    Text("Uninstall", style = KittyType.button)
+                }
+            }
+        }
+        Text(
+            "All releases and release notes",
+            color = palette.muted,
+            style = KittyType.caption,
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .defaultMinSize(minHeight = 48.dp)
+                .spacePress(onOpenAll)
+                .wrapContentHeight(Alignment.CenterVertically),
+        )
+    }
 }
 
 @Composable
@@ -2104,6 +2362,10 @@ private fun SettingsHubBody(
     onOpenMangaSources: (() -> Unit)? = null,
     onOpenMangaLibrary: (() -> Unit)? = null,
     newsUnread: Int = 0,
+    /** Opens the in-app update check and the searchable changelog. */
+    onOpenUpdatesPage: () -> Unit = {},
+    /** Shows the first-run tips again. */
+    onOpenTips: () -> Unit = {},
 ) {
     val palette = LocalKittyPalette.current
     val uriHandler = LocalUriHandler.current
@@ -2127,6 +2389,19 @@ private fun SettingsHubBody(
     val toggleAutoSkip = HubToggle(autoSkip) {
         autoSkip = it
         playerPrefs.edit().putBoolean("auto_skip", it).putBoolean("auto_skip_credits", it).apply()
+    }
+    // Downloads hold their own prefs file (the Downloads manager writes it too).
+    var wifiOnly by remember { mutableStateOf(DownloadSettings.wifiOnly(context)) }
+    val toggleWifiOnly = HubToggle(wifiOnly) {
+        wifiOnly = it
+        DownloadSettings.setWifiOnly(context, it)
+    }
+    // Press / tick feedback. Read by the haptics gate, so it has to live in the
+    // same prefs file the rest of the app settings use.
+    var haptics by remember { mutableStateOf(playerPrefs.getBoolean("haptics", true)) }
+    val toggleHaptics = HubToggle(haptics) {
+        haptics = it
+        playerPrefs.edit().putBoolean("haptics", it).apply()
     }
     // Walk the saved-episode folders off the main thread; the bar fills in once measured.
     var savedBytes by remember { mutableStateOf<Long?>(null) }
@@ -2157,6 +2432,7 @@ private fun SettingsHubBody(
             title = "Black & white",
             detail = "AniFuse theme · v${BuildConfig.VERSION_NAME}",
             action = { onOpen("app") },
+            keywords = listOf("theme", "appearance", "surface", "true black", "amoled"),
         ),
         HubEntry(
             group = "Appearance",
@@ -2164,6 +2440,16 @@ private fun SettingsHubBody(
             title = "Home layout",
             detail = "$homeShown rows showing",
             action = { onOpen("home") },
+            keywords = listOf("rows", "shelves", "order", "hero"),
+        ),
+        HubEntry(
+            group = "Appearance",
+            icon = Icons.Outlined.Vibration,
+            title = "Haptics",
+            detail = "Vibration feedback on presses and ticks",
+            action = { toggleHaptics.onChange(!haptics) },
+            toggle = toggleHaptics,
+            keywords = listOf("vibration", "feedback"),
         ),
         HubEntry(
             group = "Playback",
@@ -2171,6 +2457,7 @@ private fun SettingsHubBody(
             title = "Player",
             detail = playerSummary.ifBlank { "Autoplay, speed, audio" },
             action = { onOpen("player") },
+            keywords = listOf("video", "subtitles", "quality", "speed"),
         ),
         HubEntry(
             group = "Account",
@@ -2178,6 +2465,7 @@ private fun SettingsHubBody(
             title = "Linked accounts",
             detail = aniListDetail,
             action = { onOpen("mal") },
+            keywords = listOf("myanimelist", "mal", "list sync"),
         ),
         HubEntry(
             group = "Account",
@@ -2185,6 +2473,7 @@ private fun SettingsHubBody(
             title = "Devices",
             detail = if (demo) "Not available in the demo" else "Signed-in devices · IPs · TV pairing",
             action = { onOpen("devices") },
+            keywords = listOf("tv", "pair", "pairing"),
         ),
         HubEntry(
             group = "Extensions",
@@ -2192,6 +2481,7 @@ private fun SettingsHubBody(
             title = "Extensions",
             detail = "Active: $sourceName",
             action = { onOpen("sources") },
+            keywords = listOf("sources", "sites", "lookup order", "store"),
         ),
         HubEntry(
             group = "Extensions",
@@ -2199,6 +2489,7 @@ private fun SettingsHubBody(
             title = "Optional API",
             detail = "Not used for playback · $apiEndpoint",
             action = { onOpen("anifuse") },
+            keywords = listOf("hosted", "endpoint", "self-host"),
         ),
         HubEntry(
             group = "Downloads",
@@ -2216,11 +2507,20 @@ private fun SettingsHubBody(
             action = onOpenDownloads,
         ),
         HubEntry(
+            group = "Downloads",
+            icon = Icons.Outlined.Wifi,
+            title = "Download over Wi-Fi only",
+            detail = "Holds new downloads until the phone is on Wi-Fi",
+            action = { toggleWifiOnly.onChange(!wifiOnly) },
+            toggle = toggleWifiOnly,
+        ),
+        HubEntry(
             group = "Notifications",
             icon = FluentuiSystemIconsAlertOutline,
             title = "Notification centre",
             detail = "Airing, downloads, updates",
             action = onOpenInbox,
+            keywords = listOf("inbox", "alerts", "notifications"),
         ),
         HubEntry(
             group = "Account",
@@ -2228,6 +2528,7 @@ private fun SettingsHubBody(
             title = "Sync & backup",
             detail = "Cloud snapshots · restore a previous copy",
             action = { onOpenSnapshots?.invoke() },
+            keywords = listOf("cloud", "snapshots", "restore"),
         ),
         HubEntry(
             group = "Account",
@@ -2235,6 +2536,7 @@ private fun SettingsHubBody(
             title = "App lock",
             detail = "Fingerprint, face or screen lock",
             action = { onOpen("applock") },
+            keywords = listOf("fingerprint", "face", "privacy", "pin"),
         ),
         HubEntry(
             group = "Data",
@@ -2242,6 +2544,7 @@ private fun SettingsHubBody(
             title = "Clear cache",
             detail = "Artwork and thumbnails · your list stays",
             action = { onOpen("app") },
+            keywords = listOf("storage", "images", "thumbnails", "space"),
         ),
         HubEntry(
             group = "Data",
@@ -2249,6 +2552,15 @@ private fun SettingsHubBody(
             title = "Data report",
             detail = "Everything stored · export / restore",
             action = { onOpen("data") },
+            keywords = listOf("report", "stored", "privacy"),
+        ),
+        HubEntry(
+            group = "Data",
+            icon = Icons.Outlined.FileUpload,
+            title = "Settings backup",
+            detail = "Export or import your settings",
+            action = { onOpen("app") },
+            keywords = listOf("export", "import", "restore", "new phone", "backup", "transfer"),
         ),
         HubEntry(
             group = "Community",
@@ -2256,6 +2568,7 @@ private fun SettingsHubBody(
             title = "Leaderboard",
             detail = "Weekly and all-time XP ranks",
             action = { onOpen("leaderboard") },
+            keywords = listOf("rank", "xp", "level"),
         ),
         HubEntry(
             group = "Community",
@@ -2264,6 +2577,7 @@ private fun SettingsHubBody(
             detail = "Updates and polls from the AniFuse team",
             action = { onOpen("news") },
             value = if (newsUnread > 0) "$newsUnread new" else null,
+            keywords = listOf("announcements", "polls"),
         ),
         HubEntry(
             group = "Community",
@@ -2271,6 +2585,7 @@ private fun SettingsHubBody(
             title = "Watch stats",
             detail = "Hours, streak and most-watched shows",
             action = { onOpenStats?.invoke() },
+            keywords = listOf("statistics", "streak", "hours"),
         ),
         HubEntry(
             group = "Community",
@@ -2287,6 +2602,7 @@ private fun SettingsHubBody(
                     }
                 }
             },
+            keywords = listOf("bug", "support", "help"),
         ),
         HubEntry(
             group = "About",
@@ -2301,6 +2617,23 @@ private fun SettingsHubBody(
                     runCatching { uriHandler.openUri("https://anikitty.moe/changelog.html") }
                 }
             },
+            keywords = listOf("update", "release notes", "version", "build"),
+        ),
+        HubEntry(
+            group = "About",
+            icon = V3Icons.Download,
+            title = "Check for updates",
+            detail = "Newer build, release notes and install",
+            action = onOpenUpdatesPage,
+            keywords = listOf("update", "install", "upgrade", "new version", "apk"),
+        ),
+        HubEntry(
+            group = "About",
+            icon = Icons.Outlined.MenuBook,
+            title = "Tips",
+            detail = "The dock, sources and the chat bubble",
+            action = onOpenTips,
+            keywords = listOf("help", "guide", "first run", "how to"),
         ),
         HubEntry(
             group = "About",
@@ -2310,6 +2643,7 @@ private fun SettingsHubBody(
             action = {
                 runCatching { uriHandler.openUri(ANIFUSE_FLUXER_URL) }
             },
+            keywords = listOf("chat", "bubble", "fluxer"),
         ),
         HubEntry(
             group = "About",
@@ -2325,6 +2659,7 @@ private fun SettingsHubBody(
                 if (open != null) open() else onOpen("data")
             },
             alert = crashPending,
+            keywords = listOf("crash", "logs", "problems"),
         ),
         HubEntry(
             group = "About",
@@ -2332,6 +2667,7 @@ private fun SettingsHubBody(
             title = "About AniFuse",
             detail = "Discover. Stream. Enjoy.",
             action = { onOpen("app") },
+            keywords = listOf("version", "licence", "credits"),
         ),
     )
     val entries = buildList {
@@ -2393,20 +2729,171 @@ private fun SettingsHubBody(
         }
     }
 
+    // Settings that only live on another page. They never clutter the hub, but
+    // a search finds them and says which page opens them.
+    val deepEntries = listOf(
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Default audio",
+            detail = "Player page · sub or dub",
+            action = { onOpen("player") },
+            keywords = listOf("sub", "dub", "language", "audio"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Playback speed",
+            detail = "Player page · 0.75× to 2×",
+            action = { onOpen("player") },
+            keywords = listOf("speed", "faster", "slower"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Seek step",
+            detail = "Player page · how far a double tap jumps",
+            action = { onOpen("player") },
+            keywords = listOf("skip", "seconds", "double tap"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Streaming quality",
+            detail = "Player page · data saver, balanced, high, no limit",
+            action = { onOpen("player") },
+            keywords = listOf("quality", "resolution", "data saver", "bitrate"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Volume boost",
+            detail = "Player page · extra gain for quiet streams",
+            action = { onOpen("player") },
+            keywords = listOf("volume", "loud", "gain"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Video upscaling",
+            detail = "Player page · GPU pass over the picture",
+            action = { onOpen("player") },
+            keywords = listOf("upscale", "sharpen"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Playback",
+            icon = FluentuiSystemIconsPlayFilled,
+            title = "Reset player defaults",
+            detail = "Player page · back to autoplay on, 1.0×, sub",
+            action = { onOpen("player") },
+            keywords = listOf("reset", "defaults"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Appearance",
+            icon = FluentuiSystemIconsSettingsOutline,
+            title = "Surface",
+            detail = "App page · soft black or true black",
+            action = { onOpen("app") },
+            keywords = listOf("theme", "amoled", "true black", "glass"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Appearance",
+            icon = FluentuiSystemIconsSettingsOutline,
+            title = "Weekly goal",
+            detail = "App page · minutes of watching a week",
+            action = { onOpen("app") },
+            keywords = listOf("goal", "minutes", "target"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Appearance",
+            icon = FluentuiSystemIconsHomeOutline,
+            title = "Rotate the featured hero",
+            detail = "Home page · hero carousel autoplay",
+            action = { onOpen("home") },
+            keywords = listOf("hero", "carousel", "autoplay"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Notifications",
+            icon = Icons.Outlined.NotificationsActive,
+            title = "New episode alerts",
+            detail = "App page · alerts at airing time",
+            action = { onOpen("app") },
+            keywords = listOf("airing", "episode", "alerts", "notifications"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Extensions",
+            icon = Icons.Outlined.Extension,
+            title = "Source order",
+            detail = "Extensions page · drag to set lookup order",
+            action = { onOpen("sources") },
+            keywords = listOf("order", "priority", "reorder", "drag"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Data",
+            icon = Icons.Outlined.FileUpload,
+            title = "Export settings",
+            detail = "App page · save your settings to a file",
+            action = { onOpen("app") },
+            keywords = listOf("export", "backup", "save", "new phone"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Data",
+            icon = Icons.Outlined.FileDownload,
+            title = "Import settings",
+            detail = "App page · restore settings from a file",
+            action = { onOpen("app") },
+            keywords = listOf("import", "restore", "transfer"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Data",
+            icon = Icons.Outlined.FileUpload,
+            title = "Watch progress backup",
+            detail = "App page · export or import watch progress",
+            action = { onOpen("app") },
+            keywords = listOf("progress", "history", "backup"),
+            deep = true,
+        ),
+        HubEntry(
+            group = "Data",
+            icon = Icons.Outlined.DeleteOutline,
+            title = "Image cache",
+            detail = "App page · posters and backdrops on this phone",
+            action = { onOpen("app") },
+            keywords = listOf("cache", "images", "space"),
+            deep = true,
+        ),
+    )
+
     val trimmed = query.trim()
     val filtered = if (trimmed.isEmpty()) {
         entries
     } else {
-        entries.filter { entry ->
-            entry.title.contains(trimmed, ignoreCase = true) ||
-                entry.detail.contains(trimmed, ignoreCase = true) ||
-                entry.group.contains(trimmed, ignoreCase = true)
-        }
+        (entries + deepEntries).filter { it.matches(trimmed) }
     }
     val visibleGroups = hubGroupOrder.mapNotNull { name ->
         val rows = filtered.filter { it.group == name }
         if (rows.isEmpty()) null else name to rows
     }
+    // TV: a row the remote already left on restores itself, so the first
+    // Appearance row only grabs focus on a first visit — or when the remembered
+    // row is not on screen (a search hid it).
+    val rememberedRow = TvFocusMemory.lastRow(TV_SETTINGS_HUB_LIST)
+    val hubFocusRemembered = rememberedRow != null &&
+        filtered.any { hubRowKey(it.group, it) == rememberedRow }
 
     val renderGroups: @Composable (List<Pair<String, List<HubEntry>>>) -> Unit = { groups ->
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2415,8 +2902,15 @@ private fun SettingsHubBody(
                     rows.forEachIndexed { index, entry ->
                         if (index > 0) SettingsDivider()
                         val toggle = entry.toggle
+                        // TV: remember the row the remote was on and come back to it.
+                        val tvRow = rememberTvRowFocus(TV_SETTINGS_HUB_LIST, hubRowKey(name, entry))
                         if (entry.storage) {
-                            SettingsStorageRow(usedBytes = savedBytes, freeBytes = freeBytes, onClick = entry.action)
+                            SettingsStorageRow(
+                                usedBytes = savedBytes,
+                                freeBytes = freeBytes,
+                                onClick = entry.action,
+                                modifier = tvRow.modifier,
+                            )
                         } else if (toggle != null) {
                             SettingsToggleRow(
                                 icon = entry.icon,
@@ -2424,19 +2918,29 @@ private fun SettingsHubBody(
                                 checked = toggle.checked,
                                 onCheckedChange = toggle.onChange,
                                 detail = entry.detail,
+                                modifier = tvRow.modifier,
                             )
                         } else {
                             SettingsHubRow(
                                 icon = entry.icon,
                                 title = entry.title,
                                 detail = entry.detail,
-                                plain = true,
-                                grabFocus = wide && name == "Appearance" && index == 0,
+                                // A deep row only exists to say where the setting
+                                // lives, so its detail line stays visible.
+                                plain = !entry.deep,
+                                grabFocus = wide && name == "Appearance" && index == 0 && !hubFocusRemembered,
                                 onClick = entry.action,
                                 value = entry.value,
                                 alert = entry.alert,
+                                modifier = tvRow.modifier,
                             )
                         }
+                    }
+                    // Reading comfort belongs with the other appearance controls,
+                    // so the text-size cap and the transparency switch live here.
+                    if (name == "Appearance") {
+                        SettingsDivider()
+                        AccessibilitySettingsCard()
                     }
                 }
             }
@@ -2447,6 +2951,8 @@ private fun SettingsHubBody(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsUpdatePrompt(onOpenAll = onOpenUpdatesPage)
+
         SettingsSearchField(query) { query = it }
 
         when {
@@ -2533,10 +3039,12 @@ internal fun SettingsHubRow(
     value: String? = null,
     /** Plain rows hide their detail line unless it is a warning. */
     alert: Boolean = false,
+    /** Applied before the row's own press handling, so TV focus memory sees it. */
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(11.dp)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(KittyMono.Coal)
@@ -3423,6 +3931,129 @@ private fun ImageCacheCard() {
     }
 }
 
+/**
+ * Export and import the app's settings, so a new phone keeps the preferences as
+ * well as the watch and reading progress. The file carries player defaults,
+ * appearance, home layout, downloads, alerts and the reader — never a token, an
+ * email or a key.
+ */
+@Composable
+private fun SettingsBackupCard() {
+    val context = LocalContext.current
+    val palette = LocalKittyPalette.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val payload = withContext(Dispatchers.IO) {
+                runCatching { exportAppSettings(context) }.getOrNull()
+            }
+            val written = payload != null && withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray()) }
+                        ?: error("no stream")
+                }.isSuccess
+            }
+            note = when {
+                payload == null -> "Couldn't build the settings export."
+                written -> "Settings exported. Import the file on the new phone."
+                else -> "Couldn't write that file."
+            }
+            busy = false
+        }
+    }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        input.bufferedReader().use { reader ->
+                            val out = StringBuilder()
+                            val buf = CharArray(8192)
+                            while (out.length <= 2_000_000) {
+                                val count = reader.read(buf)
+                                if (count < 0) break
+                                val room = 2_000_001 - out.length
+                                out.append(buf, 0, minOf(count, room))
+                                if (count > room) break
+                            }
+                            out.toString()
+                        }
+                    }
+                }.getOrNull()
+            }
+            note = withContext(Dispatchers.IO) {
+                if (text == null) {
+                    "Couldn't read that file."
+                } else {
+                    runCatching { importAppSettings(context, text) }
+                        .getOrElse { "Import failed. That file isn't an AniFuse settings export." }
+                }
+            }
+            busy = false
+        }
+    }
+
+    SpaceCard {
+        Text("Settings backup", color = palette.text, style = KittyType.cardTitle)
+        Text(
+            "Player, appearance, home layout, downloads, alerts and the reader. " +
+                "Sign-in, keys and watch progress are never in this file.",
+            color = palette.muted,
+            style = KittyType.caption,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        Button(
+            onClick = { exportPicker.launch("anifuse-settings.json") },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            shape = RoundedCornerShape(KittyRadius.pill),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.accent,
+                contentColor = palette.onAccent,
+            ),
+        ) {
+            ButtonLeadingIcon(Icons.Outlined.FileUpload)
+            Text("Export settings", style = KittyType.button)
+        }
+        OutlinedButton(
+            onClick = {
+                importPicker.launch(
+                    arrayOf("application/json", "text/plain", "application/octet-stream"),
+                )
+            },
+            enabled = !busy,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp),
+            shape = RoundedCornerShape(KittyRadius.pill),
+            border = BorderStroke(1.dp, palette.hairline),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.text),
+        ) {
+            ButtonLeadingIcon(Icons.Outlined.FileDownload)
+            Text("Import settings", style = KittyType.button)
+        }
+        note?.let { message ->
+            Text(
+                message,
+                color = palette.text,
+                style = KittyType.caption,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
 private fun formatBytes(bytes: Long): String = when {
     bytes >= 1_048_576L -> "%.1f MB".format(bytes / 1_048_576.0)
     bytes >= 1024L -> "%.0f KB".format(bytes / 1024.0)
@@ -3461,10 +4092,12 @@ internal fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     detail: String? = null,
+    /** Applied before the row's own press handling, so TV focus memory sees it. */
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(11.dp)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(KittyMono.Coal)
@@ -3521,12 +4154,18 @@ internal fun SettingsToggleRow(
  * Same standalone UI v3 row card as [SettingsHubRow] so it sits with the rows around it.
  */
 @Composable
-internal fun SettingsStorageRow(usedBytes: Long?, freeBytes: Long, onClick: () -> Unit) {
+internal fun SettingsStorageRow(
+    usedBytes: Long?,
+    freeBytes: Long,
+    onClick: () -> Unit,
+    /** Applied before the row's own press handling, so TV focus memory sees it. */
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(11.dp)
     val fraction = if (usedBytes == null || usedBytes + freeBytes <= 0L) 0f
     else (usedBytes.toFloat() / (usedBytes + freeBytes)).coerceIn(0f, 1f)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(KittyMono.Coal)

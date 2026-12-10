@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -14,14 +15,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -29,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittySpace
 import site.anikitty.app.ui.theme.KittyType
@@ -77,6 +85,83 @@ internal fun HomeGreeting(
                 onClick = onLevel,
                 modifier = Modifier.padding(start = KittySpace.md, bottom = KittySpace.smd),
             )
+        }
+        HomeHiddenSections(
+            modifier = Modifier.padding(start = KittySpace.md, bottom = KittySpace.smd),
+        )
+    }
+}
+
+/**
+ * Small "N hidden sections" pill under the greeting. It only appears when a row
+ * is hidden, and opens the list that brings rows back — the other half of the
+ * hide control on every section header. The choice lives in the same
+ * `anikitty_home` preferences as the rest of the layout.
+ */
+@Composable
+private fun HomeHiddenSections(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val store = remember(context) { sharedHomeLayoutStore(context) }
+    var open by remember { mutableStateOf(false) }
+    val hidden = store.hiddenSections()
+    if (hidden.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    val pill = RoundedCornerShape(KittyRadius.pill)
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(pill)
+            .border(1.dp, Color.White, pill)
+            .spacePress { open = true }
+            .semantics {
+                role = Role.Button
+                contentDescription = "${hidden.size} hidden sections. Bring one back"
+            }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = palette.text, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (hidden.size == 1) "1 hidden section" else "${hidden.size} hidden sections",
+            style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.text,
+        )
+    }
+    if (open) {
+        KittyBottomSheet(title = "Hidden sections", onDismiss = { open = false }) {
+            hidden.forEach { section ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        section.title,
+                        style = KittyType.body,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "Show",
+                        style = KittyType.chip.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.text,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(pill)
+                            .border(1.dp, Color.White, pill)
+                            .spacePress { store.show(section.id) }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = "Show ${section.title} on Home"
+                            }
+                            .padding(horizontal = 14.dp),
+                    )
+                }
+            }
         }
     }
 }

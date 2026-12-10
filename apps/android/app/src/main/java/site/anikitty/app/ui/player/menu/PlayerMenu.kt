@@ -98,6 +98,8 @@ internal enum class PlayerMenuPage {
     Background,
     Resize,
     Sleep,
+    Seek,
+    Gesture,
     Episodes,
 }
 
@@ -114,6 +116,8 @@ internal fun playerMenuTitle(page: PlayerMenuPage): String = when (page) {
     PlayerMenuPage.Background -> "Subtitle Background"
     PlayerMenuPage.Resize -> "Picture"
     PlayerMenuPage.Sleep -> "Sleep timer"
+    PlayerMenuPage.Seek -> "Seek Step"
+    PlayerMenuPage.Gesture -> "Swipe Distance"
     PlayerMenuPage.Episodes -> "Episodes"
     PlayerMenuPage.None, PlayerMenuPage.Root -> "Settings"
 }

@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
@@ -75,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -96,6 +98,7 @@ import site.anikitty.app.data.extensions.isCatalogSite
 import site.anikitty.app.data.extensions.isRetiredExtension
 import site.anikitty.app.data.extensions.storeCardRole
 import site.anikitty.app.data.extensions.storeListingMatches
+import site.anikitty.app.data.extensions.storeVersionDiffers
 import site.anikitty.app.data.servers.HostHealthProbe
 import site.anikitty.app.data.servers.PlaybackHostHealth
 import site.anikitty.app.data.servers.ServerCatalog
@@ -118,7 +121,15 @@ import site.anikitty.app.ui.theme.kittyPageBrush
 import site.anikitty.app.ui.theme.prefersReducedMotion
 import site.anikitty.app.ui.theme.KittyTransition
 import site.anikitty.app.ui.theme.kittyTween
+import site.anikitty.app.ui.tv.TvConfirmDialog
+import site.anikitty.app.ui.tv.TvFocusMemory
+import site.anikitty.app.ui.tv.isTelevision
+import site.anikitty.app.ui.tv.rememberTvRowFocus
+import site.anikitty.app.ui.tv.tvFocusRing
 import site.anikitty.app.data.net.runCatchingCancellable
+
+/** TV focus-memory id of the store list. */
+private const val TV_STORE_LIST = "extension-store"
 
 /**
  * Extension Store — black glass panels, white selection.
@@ -137,6 +148,11 @@ fun ExtensionStoreFeed(
     val installedExt by catalog.extensions.installed.collectAsStateWithLifecycle()
     val resolvers by catalog.resolvers.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
+
+    val television = isTelevision()
+    val listState = rememberLazyListState()
+    // A remote makes a mis-press easy, so removing an extension asks first on TV.
+    var confirmUninstall by remember { mutableStateOf<StoreListing?>(null) }
 
     var query by remember { mutableStateOf("") }
     var githubUrl by remember { mutableStateOf("") }
@@ -410,9 +426,29 @@ fun ExtensionStoreFeed(
         }
     }
 
+    // Items the list emits before the cards: header, race dock, search field,
+    // filter chips, the update row and the empty state. A card's index in
+    // [rows] only becomes a list index after this offset.
+    val leadingItems = 3 +
+        (if (liveDock.isNotEmpty()) 1 else 0) +
+        (if (updates.isNotEmpty()) 1 else 0) +
+        (if (filtered.isEmpty() && !busy) 1 else 0)
+
+    // Coming back to the store on a TV lands on the row the remote left, not the
+    // top one: scroll it into view first so the card is composed and can take focus.
+    LaunchedEffect(rows, television, leadingItems) {
+        if (!television || !TvFocusMemory.awaiting(TV_STORE_LIST)) return@LaunchedEffect
+        val remembered = TvFocusMemory.lastRow(TV_STORE_LIST) ?: return@LaunchedEffect
+        val index = rows.indexOfFirst { row ->
+            row is StoreRow.Card && storeRowKey(row.listing.id) == remembered
+        }
+        if (index >= 0) listState.scrollToItem(leadingItems + index)
+    }
+
     LookState.ensure(context)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxHeight()
             .widthIn(max = 1100.dp)
@@ -622,10 +658,12 @@ fun ExtensionStoreFeed(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it.take(80) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tvFocusRing(KittyRadius.search),
                 singleLine = true,
                 textStyle = KittyType.body,
-                placeholder = { Text("Search extensions", style = KittyType.body, color = KittyMono.Ash) },
+                placeholder = { Text("Search extensions by name", style = KittyType.body, color = KittyMono.Ash) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = palette.text,
                     unfocusedTextColor = palette.text,
@@ -727,7 +765,7 @@ fun ExtensionStoreFeed(
             key = { row ->
                 when (row) {
                     is StoreRow.Head -> "head-${row.title}"
-                    is StoreRow.Card -> "store-${row.listing.id}"
+                    is StoreRow.Card -> storeRowKey(row.listing.id)
                 }
             },
             contentType = { row ->
@@ -750,12 +788,20 @@ fun ExtensionStoreFeed(
             val installedManifest = installedExt.firstOrNull { it.id == listing.id }
             val installed = isBundled || installedManifest != null
             val newer = updates[listing.id]
+            // Installed build next to what the store offers; they differ → update available.
+            val installedVersion = installedManifest?.version?.takeIf { it.isNotBlank() }
+            val availableVersion = listing.version?.takeIf { it.isNotBlank() }
+            val updateAvailable = !isBundled &&
+                storeVersionDiffers(installedVersion, availableVersion)
             val onDevice = resolvers.any { it.server.id == listing.id }
             val selected = selectedId == listing.id
             val cold = listing.id.lowercase() in coldKeys ||
                 listing.name.trim().lowercase() in coldKeys
             val icon = listing.iconUrl
                 ?: resolvers.firstOrNull { it.server.id == listing.id }?.server?.iconUrl
+            // TV: remember the card the remote left, and bring it back on return.
+            val tvRow = rememberTvRowFocus(TV_STORE_LIST, storeRowKey(listing.id))
+            var cardFocused by remember { mutableStateOf(false) }
 
             // v3 card: 12dp on a #292929 edge. The active card keeps a white edge.
             val cardShape = RoundedCornerShape(KittyRadius.sm)
@@ -765,6 +811,17 @@ fun ExtensionStoreFeed(
                     .clip(cardShape)
                     .background(KittyMono.Coal)
                     .border(1.dp, if (selected) KittyMono.White else KittyMono.Line, cardShape)
+                    .onFocusChanged { state ->
+                        cardFocused = state.hasFocus
+                        if (state.hasFocus) {
+                            TvFocusMemory.focused(TV_STORE_LIST, storeRowKey(listing.id))
+                        }
+                    }
+                    .border(
+                        width = if (television && cardFocused) 2.dp else 0.dp,
+                        color = if (television && cardFocused) KittyMono.White else Color.Transparent,
+                        shape = cardShape,
+                    )
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -819,6 +876,20 @@ fun ExtensionStoreFeed(
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
+                            // The installed build is not the one the store offers.
+                            if (updateAvailable) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    "UPDATE AVAILABLE",
+                                    style = KittyType.chip,
+                                    color = KittyMono.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(KittyRadius.pill))
+                                        .background(KittyMono.White.copy(alpha = 0.02f))
+                                        .border(1.dp, KittyMono.White.copy(alpha = 0.34f), RoundedCornerShape(KittyRadius.pill))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
                         }
                         if (listing.description.isNotBlank()) {
                             Text(
@@ -855,14 +926,10 @@ fun ExtensionStoreFeed(
                                     installed -> {
                                         if (isNotEmpty()) append(" · ")
                                         append("installed")
-                                        val current = installedManifest?.version
-                                            ?.takeIf { it.isNotBlank() }
-                                        when {
-                                            current != null && newer != null ->
-                                                append(" · v$current → v$newer")
-                                            current != null -> append(" · v$current")
-                                            newer != null -> append(" · v$newer ready")
-                                        }
+                                        if (installedVersion != null) append(" v$installedVersion")
+                                        // What the store offers, next to what is on the device.
+                                        val available = availableVersion ?: newer
+                                        if (available != null) append(" · available v$available")
                                         appendProtocol(listing.protocol)
                                     }
                                     else -> {
@@ -903,7 +970,7 @@ fun ExtensionStoreFeed(
                                 }
                             },
                             enabled = !busy,
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier.tvFocusRing(KittyRadius.button).height(48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.accent,
@@ -931,7 +998,10 @@ fun ExtensionStoreFeed(
                         StoreCardRole.Selected -> OutlinedButton(
                             onClick = { status = "Already using ${listing.name}" },
                             enabled = !busy,
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier
+                                .then(tvRow.modifier)
+                                .tvFocusRing(KittyRadius.button)
+                                .height(48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             border = BorderStroke(1.dp, KittyMono.Line),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = KittyMono.Silver),
@@ -956,7 +1026,10 @@ fun ExtensionStoreFeed(
                                 }
                             },
                             enabled = !busy,
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier
+                                .then(tvRow.modifier)
+                                .tvFocusRing(KittyRadius.button)
+                                .height(48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             border = if (updateCta) BorderStroke(1.dp, KittyMono.Line) else null,
                             colors = ButtonDefaults.buttonColors(
@@ -993,7 +1066,10 @@ fun ExtensionStoreFeed(
                                 }
                             },
                             enabled = !busy && role != StoreCardRole.Example,
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier
+                                .then(tvRow.modifier)
+                                .tvFocusRing(KittyRadius.button)
+                                .height(48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             border = if (updateCta) BorderStroke(1.dp, KittyMono.Line) else null,
                             colors = ButtonDefaults.buttonColors(
@@ -1023,7 +1099,9 @@ fun ExtensionStoreFeed(
                                     Intent(Intent.ACTION_VIEW, Uri.parse(listing.github)),
                                 )
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier
+                                .tvFocusRing(KittyRadius.button)
+                                .defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             border = BorderStroke(1.dp, KittyMono.Line),
                             colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
@@ -1039,7 +1117,9 @@ fun ExtensionStoreFeed(
                                     Intent(Intent.ACTION_VIEW, Uri.parse(listing.siteUrl)),
                                 )
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier
+                                .tvFocusRing(KittyRadius.button)
+                                .defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             border = BorderStroke(1.dp, KittyMono.Line),
                             colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
@@ -1051,11 +1131,17 @@ fun ExtensionStoreFeed(
                     if (installed && !isBundled) {
                         TextButton(
                             onClick = {
-                                catalog.uninstallExtension(listing.id)
-                                status = "Removed ${listing.name}"
+                                if (television) {
+                                    confirmUninstall = listing
+                                } else {
+                                    catalog.uninstallExtension(listing.id)
+                                    status = "Removed ${listing.name}"
+                                }
                             },
                             enabled = !busy,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier
+                                .tvFocusRing(KittyRadius.button)
+                                .defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             border = BorderStroke(1.dp, KittyMono.Line),
                             colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
@@ -1077,6 +1163,7 @@ fun ExtensionStoreFeed(
                     .clip(panelShape)
                     .background(KittyMono.Coal)
                     .border(1.dp, KittyMono.Line, panelShape)
+                    .tvFocusRing(KittyRadius.sm)
                     .clickable { showGithub = !showGithub }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
@@ -1125,7 +1212,9 @@ fun ExtensionStoreFeed(
                         OutlinedTextField(
                             value = githubUrl,
                             onValueChange = { githubUrl = it.take(300) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .tvFocusRing(KittyRadius.search),
                             singleLine = true,
                             textStyle = KittyType.body,
                             placeholder = {
@@ -1164,7 +1253,7 @@ fun ExtensionStoreFeed(
                                 }
                             },
                             enabled = !busy && githubUrl.trim().length >= 3,
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier.tvFocusRing(KittyRadius.button).height(48.dp),
                             shape = RoundedCornerShape(KittyRadius.button),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.accent,
@@ -1193,7 +1282,10 @@ fun ExtensionStoreFeed(
                         context.startActivity(Intent(Intent.ACTION_VIEW, fallback))
                     }
                 },
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tvFocusRing(KittyRadius.button)
+                    .defaultMinSize(minHeight = 48.dp),
                 shape = RoundedCornerShape(KittyRadius.button),
                 border = BorderStroke(1.dp, KittyMono.Line),
                 colors = ButtonDefaults.textButtonColors(contentColor = KittyMono.Silver),
@@ -1205,6 +1297,22 @@ fun ExtensionStoreFeed(
                 )
             }
         }
+    }
+    // TV only: removing an extension takes a second, deliberate press.
+    val pendingRemoval = confirmUninstall
+    if (pendingRemoval != null) {
+        TvConfirmDialog(
+            title = "Remove ${pendingRemoval.name}?",
+            body = "It leaves the playback race and the source list. " +
+                "You can install it again from the store.",
+            confirmLabel = "Remove",
+            onConfirm = {
+                confirmUninstall = null
+                catalog.uninstallExtension(pendingRemoval.id)
+                status = "Removed ${pendingRemoval.name}"
+            },
+            onDismiss = { confirmUninstall = null },
+        )
     }
     }
 }
@@ -1269,6 +1377,9 @@ private sealed interface StoreRow {
     data class Head(val title: String, val subtitle: String) : StoreRow
     data class Card(val listing: StoreListing) : StoreRow
 }
+
+/** Lazy item key of one store card, and its TV focus-memory key. */
+private fun storeRowKey(id: String): String = "store-$id"
 
 private fun providerSource(id: String): String = when (id) {
     "anikoto" -> "https://github.com/fampep/anikitty-extensions/tree/main/providers/anikoto"

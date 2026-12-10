@@ -36,7 +36,14 @@ fun parsePresence(root: JSONObject): List<RoomMember> {
     val arr = root.optJSONArray("users") ?: return emptyList()
     val out = ArrayList<RoomMember>(arr.length())
     for (i in 0 until arr.length()) {
-        val row = arr.optJSONObject(i) ?: continue
+        val row = arr.optJSONObject(i)
+        if (row == null) {
+            // An entry that is only a name still says who is here.
+            if (arr.isNull(i)) continue
+            val bare = arr.optString(i).trim()
+            if (bare.isNotEmpty()) out += RoomMember(username = bare)
+            continue
+        }
         val name = row.optString("username").trim()
         if (name.isEmpty()) continue
         val w: JSONObject? = row.optJSONObject("watching")

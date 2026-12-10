@@ -86,9 +86,12 @@ object KittyHaptics {
 
     @Suppress("DEPRECATION") // No replacement for the system haptics toggle.
     private fun enabled(context: Context): Boolean =
-        Settings.System.getInt(
-            context.contentResolver,
-            Settings.System.HAPTIC_FEEDBACK_ENABLED,
-            1,
-        ) == 1
+        // The app's own switch, then the system one.
+        context.getSharedPreferences("anikitty_player", Context.MODE_PRIVATE)
+            .getBoolean("haptics", true) &&
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                1,
+            ) == 1
 }

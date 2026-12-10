@@ -184,6 +184,8 @@ data class PublicProfileDto(
     val likesReceived: Long,
     val level: Int = 0,
     val staffRole: String? = null,
+    /** When the account was made, as the server sends it (`created`); null when it does not say. */
+    val createdAt: String? = null,
 )
 
 /** One row of `/v1/users/{username}/activity`. */
@@ -337,6 +339,8 @@ internal fun parsePublicProfile(json: JSONObject): PublicProfileDto {
         likesReceived = u.optLong("likes_received"),
         level = u.optInt("level"),
         staffRole = u.optStringOrNull("staff_role"),
+        // The public profile calls it "created"; never filled in when the server leaves it out.
+        createdAt = u.optStringOrNull("created") ?: u.optStringOrNull("created_at"),
     )
 }
 

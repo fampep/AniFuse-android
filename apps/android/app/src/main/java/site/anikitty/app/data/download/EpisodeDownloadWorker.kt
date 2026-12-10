@@ -241,7 +241,10 @@ class EpisodeDownloadWorker(
     private suspend fun downloadHls(dao: EpisodeDownloadDao, row: EpisodeDownloadEntity): Result {
         val headers = decodeHeaders(row.headersJson)
         val userAgent = headers["User-Agent"] ?: DOWNLOAD_USER_AGENT
-        val streams = when (val chosen = hlsPlanFor(dao, row, headers, userAgent)) {
+        // The quality chosen in Downloads, read at save time so a later change
+        // only affects new saves.
+        val maxHeight = DownloadSettings.quality(applicationContext).maxHeight
+        val streams = when (val chosen = hlsPlanFor(dao, row, headers, userAgent, maxHeight)) {
             HlsPlanChoice.Stopped -> return Result.success()
             HlsPlanChoice.EveryRendition -> null
             is HlsPlanChoice.One -> encodeHlsStreams(chosen.plan)
@@ -336,9 +339,10 @@ class EpisodeDownloadWorker(
         row: EpisodeDownloadEntity,
         headers: Map<String, String>,
         userAgent: String,
+        maxHeight: Int,
     ): HlsPlanChoice {
         decodeHlsStreams(row.hlsStreams)?.let { return HlsPlanChoice.One(it) }
-        val plan = readHlsPlan(row.url, headers, userAgent) ?: return HlsPlanChoice.EveryRendition
+        val plan = readHlsPlan(row.url, headers, userAgent, maxHeight) ?: return HlsPlanChoice.EveryRendition
         val wrote = dao.setHlsStreams(
             row.anilistId,
             row.episode,
@@ -353,6 +357,7 @@ class EpisodeDownloadWorker(
         url: String,
         headers: Map<String, String>,
         userAgent: String,
+        maxHeight: Int,
     ): HlsSavePlan? = try {
         val request = Request.Builder().url(url).header("User-Agent", userAgent)
         headers.forEach { (key, value) ->
@@ -368,7 +373,7 @@ class EpisodeDownloadWorker(
             val body = response.body ?: return null
             val playlist = HlsPlaylistParser().parse(android.net.Uri.parse(url), body.byteStream())
             if (playlist !is HlsMultivariantPlaylist) return null
-            hlsPlanFromPlaylist(playlist)
+            hlsPlanFromPlaylist(playlist, maxHeight)
         }
     } catch (rejected: DownloadHostRejectedException) {
         throw rejected

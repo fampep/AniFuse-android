@@ -25,7 +25,12 @@ internal fun downloadNotificationId(anilistId: Int, episode: Int): Int {
 internal fun downloadCancelRemovesRow(phase: String): Boolean =
     phase == DownloadPhase.QUEUED.name || phase == DownloadPhase.RUNNING.name
 
-internal enum class DownloadPhase { QUEUED, RUNNING, READY, FAILED }
+/**
+ * PAUSED is a phase the reader asked for, not a failure: the lane never picks
+ * it up ([EpisodeDownloadDao.active] only drains QUEUED / RUNNING) and Resume
+ * puts the row back in line. It is a plain phase value, so no schema change.
+ */
+internal enum class DownloadPhase { QUEUED, RUNNING, READY, FAILED, PAUSED }
 
 /** A saved episode the player can use without Room or WorkManager. */
 internal data class SavedEpisode(
@@ -145,6 +150,7 @@ internal fun downloadStatus(
             removeLabel = "Cancel",
         )
         DownloadPhase.READY -> DownloadStatus("Saved", canStart = false, canRemove = true)
+        DownloadPhase.PAUSED -> DownloadStatus("Paused", canStart = true, canRemove = true)
         DownloadPhase.FAILED -> DownloadStatus(
             label = row.error?.takeIf { it.isNotBlank() }?.let { "Retry · $it" } ?: "Retry download",
             canStart = true,
@@ -302,18 +308,23 @@ internal data class HlsSavePlan(
 )
 
 /**
- * Prefer the tallest rendition that is still 720p or below. When heights are
- * missing, stay under 2.5 Mbps. If every rendition is larger, keep the smallest.
+ * Prefer the tallest rendition that is still [maxHeight] or below. When heights
+ * are missing, stay under 2.5 Mbps. If every rendition is larger, keep the smallest.
  * Keyframe-only trick-play rungs are ignored. A separate audio group is saved
  * whole, not just its default language.
+ *
+ * [maxHeight] comes from the remembered download quality: 720 by default, a
+ * taller cap for 1080p, and 0 (or less) for "Best", which takes the tallest
+ * rendition the playlist offers and lifts the bandwidth ceiling with it.
  */
 internal fun chooseHlsSavePlan(
     variants: List<HlsVariantFacts>,
     audios: List<HlsAudioFacts>,
+    maxHeight: Int = MAX_HLS_HEIGHT,
 ): HlsSavePlan? {
     val watchable = variants.withIndex().filter { !it.value.trickPlay }
     if (watchable.isEmpty()) return null
-    val variantIndex = pickHlsVariantIndex(watchable)
+    val variantIndex = pickHlsVariantIndex(watchable, maxHeight)
     val group = variants[variantIndex].audioGroupId?.takeIf { it.isNotEmpty() }
     val audioIndices = if (group == null) {
         emptyList()
@@ -340,17 +351,28 @@ internal fun decodeHlsStreams(raw: String?): HlsSavePlan? {
     return HlsSavePlan(variant, indices)
 }
 
-private fun pickHlsVariantIndex(variants: List<IndexedValue<HlsVariantFacts>>): Int {
-    val byHeight = variants.filter { it.value.height in 1..MAX_HLS_HEIGHT }
+/**
+ * Tallest rung inside the cap; otherwise the best bitrate the cap allows.
+ * "Best" (no cap) takes the tallest rung and, when heights are missing, the
+ * fastest one instead of falling back to the smallest.
+ */
+private fun pickHlsVariantIndex(variants: List<IndexedValue<HlsVariantFacts>>, maxHeight: Int): Int {
+    val uncapped = maxHeight <= 0
+    val cap = if (uncapped) Int.MAX_VALUE else maxHeight
+    val byHeight = variants.filter { it.value.height in 1..cap }
     if (byHeight.isNotEmpty()) return byHeight.maxBy { it.value.height }.index
-    val byBandwidth = variants.filter { it.value.bandwidth in 1..MAX_HLS_BANDWIDTH }
+    val byBandwidth = if (uncapped) {
+        variants.filter { it.value.bandwidth > 0 }
+    } else {
+        variants.filter { it.value.bandwidth in 1..MAX_HLS_BANDWIDTH }
+    }
     if (byBandwidth.isNotEmpty()) return byBandwidth.maxBy { it.value.bandwidth }.index
     return variants.minBy { facts ->
         facts.value.bandwidth.takeIf { it > 0 } ?: Int.MAX_VALUE
     }.index
 }
 
-private const val MAX_HLS_HEIGHT = 720
+internal const val MAX_HLS_HEIGHT = 720
 private const val MAX_HLS_BANDWIDTH = 2_500_000
 private val HLS_STREAMS = Regex("""v(\d+)(?:a(\d+(?:,\d+)*))?""")
 

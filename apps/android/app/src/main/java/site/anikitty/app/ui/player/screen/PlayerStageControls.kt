@@ -139,11 +139,13 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
     var phoneSeekArmedAt by ctx.phoneSeekArmedAtState
     var playbackEnded by ctx.playbackEndedState
     var sleepChoice by ctx.sleepChoiceState
+    var sleepRemainingMs by ctx.sleepRemainingMsState
     var librarySubtitles by ctx.librarySubtitlesState
     var captionsLoading by ctx.captionsLoadingState
     var muted by ctx.mutedState
     var nearEndOffer by ctx.nearEndOfferState
     var inPip by ctx.inPipState
+    var pipEnabled by ctx.pipEnabledState
     fun leaveTheater(): Unit = ctx.actions.leaveTheaterLocal()
     fun goNextEpisode(): Unit = ctx.actions.goNextEpisodeLocal()
     fun goPreviousEpisode(): Unit = ctx.actions.goPreviousEpisodeLocal()
@@ -280,7 +282,7 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                     showCenterTransport = error == null &&
                         !(nearEndOffer || showEndAutoplay),
                     speedLabel = speedLabel(playbackSpeed),
-                    sleepLeft = if (sleepChoice != 0) "Sleep ${sleepLabel(sleepChoice)}" else null,
+                    sleepLeft = sleepChromeLabel(sleepChoice, sleepRemainingMs),
                     qualityLabel = shortQuality(qualityLabel),
                     // Provider that resolved the stream. Reads ctx.source, so a
                     // failover walk / shadow swap updates the dock with it.
@@ -380,7 +382,7 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                     castMode = castScreenUp || isCasting,
                     muted = muted,
                     onMute = { toggleMute() },
-                    onPip = if (!playbackEnded && !castBlocks) {
+                    onPip = if (pipEnabled && !playbackEnded && !castBlocks) {
                         { enterPip() }
                     } else {
                         null
@@ -630,7 +632,7 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
                                     controlsVisible = true
                                 },
                             )
-                            if (!compactPills && !television) {
+                            if (pipEnabled && !compactPills && !television) {
                                 PillIcon(
                                     icon = Icons.Outlined.PictureInPicture,
                                     description = "Picture in picture",

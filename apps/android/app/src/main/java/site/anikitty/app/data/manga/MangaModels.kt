@@ -85,6 +85,14 @@ data class MangaPage(
     val height: Int = 0,
     /** Some image hosts only answer a request that looks like a browser. */
     val referer: String? = null,
+    /**
+     * A smaller copy of the same page, when the source publishes one.
+     *
+     * The data saver loads this instead of [url] while the phone is on mobile
+     * data. Null means the source offers no smaller size, so the full page
+     * loads either way — nothing is guessed from the url.
+     */
+    val smallUrl: String? = null,
 )
 
 /** A chapter plus the neighbour ids the reader uses for prev/next. */

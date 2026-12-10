@@ -24,13 +24,38 @@ import android.util.Rational
  *
  * [playWhenReady] covers the opening buffer: the viewer already asked it to
  * play, so Home should not drop them back to the catalog while it buffers.
+ * [setting] is the player's picture-in-picture switch — off means the player
+ * never shrinks into a floating window.
  */
 fun shouldAutoEnterPip(
     localPlaying: Boolean,
     playbackEnded: Boolean,
     castBlocks: Boolean,
     playWhenReady: Boolean = false,
-): Boolean = (localPlaying || playWhenReady) && !playbackEnded && !castBlocks
+    setting: Boolean = true,
+): Boolean = setting && (localPlaying || playWhenReady) && !playbackEnded && !castBlocks
+
+/**
+ * Player setting: picture-in-picture.
+ *
+ * Off means the player never shrinks into a floating window when the app is
+ * left, and the manual PiP controls stay out of the chrome. Stored in the same
+ * `anikitty_player` SharedPreferences the rest of the player uses.
+ */
+object PipPreference {
+    private const val PREFS = "anikitty_player"
+    private const val KEY = "picture_in_picture"
+
+    fun enabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+
+    fun setEnabled(context: Context, value: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY, value)
+            .apply()
+    }
+}
 
 /** Width/height clamped to the range Android accepts for a PiP window. */
 internal fun pipAspectRatio(width: Int, height: Int): Pair<Int, Int> {

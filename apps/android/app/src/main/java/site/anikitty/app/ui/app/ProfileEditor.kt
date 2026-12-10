@@ -62,6 +62,7 @@ import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.account.AccountUser
 import site.anikitty.app.data.account.GifDto
+import site.anikitty.app.ui.components.KittySwitch
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
@@ -90,6 +91,47 @@ internal fun AccountProfileEditor(
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<String?>(null) }
+    // What the account shows publicly, read from the same endpoint other people see.
+    var sharing by remember { mutableStateOf<PublicSharing?>(null) }
+    var sharingBusy by remember { mutableStateOf(false) }
+    var sharingNote by remember { mutableStateOf<String?>(null) }
+
+    val username = profile?.username?.takeIf { it.isNotBlank() }
+        ?: accountStore.username?.takeIf { it.isNotBlank() }
+
+    LaunchedEffect(username) {
+        if (username == null) {
+            sharing = null
+            return@LaunchedEffect
+        }
+        val remote = runCatchingCancellable { accountApi.publicProfile(username) }.getOrNull()
+        sharing = PublicSharing(
+            loaded = remote != null,
+            activityPublic = remote?.activityPublic ?: false,
+            level = remote?.level ?: 0,
+        )
+    }
+
+    fun setActivityPublic(next: Boolean) {
+        if (sharingBusy) return
+        val token = accountStore.sessionToken ?: run {
+            sharingNote = "Sign in first"
+            return
+        }
+        sharingBusy = true
+        scope.launch {
+            sharingNote = runCatchingCancellable {
+                accountApi.putProfileSummary(token, null, activityPublic = next)
+            }.fold(
+                onSuccess = {
+                    sharing = sharing?.copy(activityPublic = next)
+                    if (next) "Activity is public again" else "Activity is private"
+                },
+                onFailure = { userFailure(it, "Could not update") },
+            )
+            sharingBusy = false
+        }
+    }
 
     fun save() {
         if (busy) return
@@ -254,6 +296,13 @@ internal fun AccountProfileEditor(
                 unfocusedLabelColor = KittyMono.Silver,
                 cursorColor = KittyMono.White,
             ),
+        )
+
+        ProfileSharingSection(
+            state = sharing,
+            busy = sharingBusy,
+            note = sharingNote,
+            onActivity = { next -> setActivityPublic(next) },
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -440,5 +489,93 @@ private fun GifPickerDialog(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** What the account shows other people, as the public profile endpoint reports it. */
+private data class PublicSharing(
+    val loaded: Boolean,
+    val activityPublic: Boolean,
+    val level: Int,
+)
+
+/**
+ * The parts of the account that are public, with the switch the account API
+ * actually has. Activity is the only part `/v1/me/profile-summary` can turn
+ * off; lists and level have no switch on the server, so they are shown
+ * read-only with the reason, never faked.
+ */
+@Composable
+private fun ProfileSharingSection(
+    state: PublicSharing?,
+    busy: Boolean,
+    note: String?,
+    onActivity: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("What your profile shares", style = KittyType.button, color = KittyMono.White)
+        Text(
+            "These are the parts other people can see. Everything else stays on this phone.",
+            style = KittyType.meta,
+            color = KittyMono.Ash,
+        )
+        when {
+            state == null -> Text("Checking…", style = KittyType.meta, color = KittyMono.Ash)
+            !state.loaded -> Text(
+                "Couldn't read your public profile, so nothing here can be changed right now.",
+                style = KittyType.meta,
+                color = KittyMono.Ash,
+            )
+            else -> {
+                Row(
+                    Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Activity", style = KittyType.button, color = KittyMono.White)
+                        Text(
+                            if (state.activityPublic) {
+                                "Comments, forum posts and room messages show on your profile."
+                            } else {
+                                "Only you can see your activity feed."
+                            },
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
+                        )
+                    }
+                    KittySwitch(
+                        checked = state.activityPublic,
+                        onCheckedChange = onActivity,
+                        enabled = !busy,
+                    )
+                }
+                SharingReadOnlyRow(
+                    title = "Lists",
+                    value = "Not shared",
+                    why = "Your lists are not on your public profile, and the server has no switch for them.",
+                )
+                SharingReadOnlyRow(
+                    title = "Level",
+                    value = if (state.level > 0) "Public · Lv ${state.level}" else "Public",
+                    why = "The server always shows your level; it has no switch to hide it.",
+                )
+            }
+        }
+        note?.let { Text(it, style = KittyType.meta, color = KittyMono.Ash) }
+    }
+}
+
+/** One part with no server switch: what it is now, and why it cannot be changed here. */
+@Composable
+private fun SharingReadOnlyRow(title: String, value: String, why: String) {
+    Row(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = KittyType.button, color = KittyMono.White)
+            Text(why, style = KittyType.meta, color = KittyMono.Ash)
+        }
+        Text(value, style = KittyType.meta, color = KittyMono.Silver)
     }
 }

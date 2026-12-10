@@ -115,11 +115,16 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
     var playbackSpeed by ctx.playbackSpeedState
     var volumeBoost by ctx.volumeBoostState
     var autoNext by ctx.autoNextState
+    var seekStepSeconds by ctx.seekStepSecondsState
+    var subShiftMs by ctx.subShiftMsState
+    var swipeTravelId by ctx.swipeTravelState
     var isCasting by ctx.isCastingState
     var mediaVolume by ctx.mediaVolumeState
     var mediaVolumeMax by ctx.mediaVolumeMaxState
     var playbackEnded by ctx.playbackEndedState
     var sleepChoice by ctx.sleepChoiceState
+    var sleepArmedAt by ctx.sleepArmedAtState
+    var sleepRemainingMs by ctx.sleepRemainingMsState
     var sleepNote by ctx.sleepNoteState
     var hostHealthTick by ctx.hostHealthTickState
     var librarySubtitles by ctx.librarySubtitlesState
@@ -127,6 +132,10 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
     var volumeHintDismissed by ctx.volumeHintDismissedState
     var shadowPrefetchHot by ctx.shadowPrefetchHotState
     var shelfMinutes by ctx.shelfMinutesState
+    var pipEnabled by ctx.pipEnabledState
+    var nightMode by ctx.nightModeState
+    var tvShortcutHint by ctx.tvShortcutHintState
+    val television = ctx.television
     fun shadowReadyNow(leaveOffline: Boolean = false): Boolean = ctx.actions.shadowReadyNowLocal(leaveOffline)
     fun swapToShadow(resumeMs: Long, leaveOffline: Boolean = false): Boolean = ctx.actions.swapToShadowLocal(resumeMs, leaveOffline)
     fun pickQuality(index: Int): Unit = ctx.actions.pickQualityLocal(index)
@@ -151,14 +160,20 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
             autoSkip = autoSkip,
             autoSkipCredits = autoSkipCredits,
             autoNext = autoNext,
+            seekStepSeconds = seekStepSeconds,
+            swipeTravelLabel = playerSwipeTravel(swipeTravelId).label,
             subLabel = subLabel,
             showEpisodes = !isMovie && onPickEpisode != null && totalEpisodes > 1,
             episode = episode,
             showNext = onNextEpisode != null && episode < totalEpisodes,
             resizeMode = resizeMode,
             sleepChoice = sleepChoice,
+            sleepRemainingMs = sleepRemainingMs,
             playbackEnded = playbackEnded,
             castBlocks = castBlocks,
+            pipEnabled = pipEnabled,
+            nightMode = nightMode,
+            television = television,
             menuActions = menuActions,
             onAutoSkip = { value ->
                 autoSkip = value
@@ -172,6 +187,19 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
                 autoNext = value
                 playerPrefs.edit().putBoolean("auto_next", value).apply()
             },
+            onPipEnabled = { value ->
+                pipEnabled = value
+                PipPreference.setEnabled(context, value)
+            },
+            onNightMode = { value ->
+                nightMode = value
+                playerPrefs.edit().putBoolean(NIGHT_MODE_KEY, value).apply()
+            },
+            onShowShortcuts = {
+                // Close the sheet first so the list is not drawn under it.
+                panel = PlayerMenuPage.None
+                tvShortcutHint = true
+            },
             onOpenSources = {
                 sourcePanelFocus = true
                 panel = PlayerMenuPage.Quality
@@ -179,6 +207,22 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
             onOpenQuality = {
                 sourcePanelFocus = false
                 panel = PlayerMenuPage.Quality
+            },
+        )
+        PlayerMenuPage.Seek -> PlayerSeekStepPage(
+            seekStepSeconds = seekStepSeconds,
+            onSelect = { seconds ->
+                seekStepSeconds = seconds
+                // Same key Settings → Playback writes, so both surfaces agree.
+                playerPrefs.edit().putInt("seek_step_seconds", seconds).apply()
+            },
+        )
+        PlayerMenuPage.Gesture -> PlayerSwipeTravelPage(
+            travelId = swipeTravelId,
+            onSelect = { id ->
+                swipeTravelId = id
+                // Remembered in the same prefs file the rest of the player uses.
+                playerPrefs.edit().putInt(PLAYER_SWIPE_TRAVEL_KEY, id).apply()
             },
         )
         PlayerMenuPage.Speed -> PlayerSpeedPage(
@@ -404,6 +448,14 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
             Spacer(modifier = Modifier.height(10.dp))
             SubtitleSizePanel(style = subStyle, onChange = { subStyle = it }, compact = true)
             SubtitleTimingPanel(style = subStyle, onChange = { subStyle = it }, compact = true)
+            SubtitleDelayPanel(
+                shiftMs = subShiftMs,
+                onChange = { next ->
+                    subShiftMs = next
+                    // Explicit pick — remember it for this show.
+                    ShowTrackPrefs.rememberSubShift(context, anilistId, next)
+                },
+            )
             CaptionColorSwatches(style = subStyle, onChange = { subStyle = it })
             CaptionEdgeChips(style = subStyle, onChange = { subStyle = it })
             SubtitleBackgroundPanel(style = subStyle, onChange = { subStyle = it }, compact = true)
@@ -471,9 +523,13 @@ internal fun PlayerPanelContents(ctx: PlayerScreenContext, menuActions: PlayerMe
         )
         PlayerMenuPage.Sleep -> PlayerSleepPage(
             sleepChoice = sleepChoice,
+            remainingMs = sleepRemainingMs,
             onSelect = { value ->
                 sleepNote = null
                 sleepChoice = value
+                // The deadline lives outside the screen so the timer keeps
+                // running when the player is closed.
+                sleepArmedAt = SleepTimer.arm(context, value)
             },
         )
         PlayerMenuPage.Episodes -> {

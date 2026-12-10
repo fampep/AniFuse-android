@@ -3243,6 +3243,23 @@ private fun HomeFeed(
     val continueWatching = remember(history, hiddenContinue, releasedEpisodes) {
         continueQueue(history, hiddenContinue, releasedEpisodes).take(12)
     }
+    // Manga you were reading joins the same Continue row, newest first. The
+    // anime half is the very queue above, so its cards land exactly as before.
+    val mangaProgress by manga.visibleProgress.collectAsStateWithLifecycle()
+    val resumeContinueNow by androidx.compose.runtime.rememberUpdatedState(onResumeContinue)
+    val openContinueTitleNow by androidx.compose.runtime.rememberUpdatedState(onOpenContinueTitle)
+    val openMangaNow by androidx.compose.runtime.rememberUpdatedState(onOpenManga)
+    val continueItems = remember(continueWatching, mangaProgress, releasedEpisodes, hiddenContinue) {
+        homeContinueItems(
+            anime = continueWatching,
+            manga = mangaProgress,
+            onOpenEpisode = { entry, episode -> resumeContinueNow(entry, episode) },
+            onOpenManga = { summary -> openMangaNow(summary) },
+            onOpenAnimeTitle = { entry -> openContinueTitleNow(entry) },
+            releasedEpisodes = releasedEpisodes,
+            hiddenAnimeIds = hiddenContinue,
+        )
+    }
     // History starts as an empty list until Room's first emission; wait for it so
     // the Continue empty state never flashes on launch.
     val historyReady by produceState(initialValue = demo) {
@@ -3658,7 +3675,9 @@ private fun HomeFeed(
                                     }
                                 }
                                 // Empty state for a first run: say what lands here and offer one way in.
-                                if (historyReady && continueWatching.isEmpty() && !demo && trending.isNotEmpty()) {
+                                if (historyReady && continueWatching.isEmpty() && continueItems.isEmpty() &&
+                                    !demo && trending.isNotEmpty()
+                                ) {
                                     item(key = "continue-empty", contentType = "note") {
                                         HomeBlock(title = "Continue watching") {
                                             KittyEmptyState(
@@ -3671,33 +3690,14 @@ private fun HomeFeed(
                                         }
                                     }
                                 }
-                                if (continueWatching.isNotEmpty()) item(key = "continue", contentType = "continue") {
+                                if (continueItems.isNotEmpty()) item(key = "continue", contentType = "continue") {
                                     HomeBlock(
                                         title = "Continue watching",
-                                        subtitle = "${continueWatching.size}",
+                                        subtitle = "${continueItems.size}",
                                         note = "in progress",
                                         onMore = onSeeAllContinue,
                                     ) {
-                                        ContinueWatchRow(
-                                            entries = continueWatching,
-                                            releasedEpisodes = releasedEpisodes,
-                                            onOpen = onResumeContinue,
-                                            onOpenTitle = onOpenContinueTitle,
-                                            onRemove = { entry ->
-                                                ContinueHidden.hide(context, entry.anilistId)
-                                                UndoBar.show(continueUndoMessage(entry.title)) {
-                                                    ContinueHidden.reveal(context, entry.anilistId)
-                                                }
-                                            },
-                                            onMarkWatched = { entry, episode ->
-                                                scope.launch {
-                                                    val anime = summaryFrom(entry)
-                                                    val finished = historyDao.markEpisode(anime, episode)
-                                                        ?: return@launch
-                                                    onFinishedEpisode(anime, finished)
-                                                }
-                                            },
-                                        )
+                                        HomeContinueMixedRow(continueItems)
                                     }
                                 }
                             }

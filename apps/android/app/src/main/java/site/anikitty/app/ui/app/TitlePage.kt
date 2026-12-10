@@ -132,7 +132,9 @@ import site.anikitty.app.data.tmdb.VideoClip
 import site.anikitty.app.data.servers.AnipmAvailability
 import site.anikitty.app.data.servers.AnipmEpisodeAvailability
 import site.anikitty.app.data.servers.EpisodeArtCatalog
+import site.anikitty.app.data.servers.EpisodeSourceAvailability
 import site.anikitty.app.data.servers.SiteEpisodeArt
+import site.anikitty.app.data.servers.SourceEpisodeAvailability
 import site.anikitty.app.data.servers.StreamServer
 import site.anikitty.app.data.tenrai.TenraiAnime
 import site.anikitty.app.data.tenrai.TenraiAnimeStore
@@ -461,6 +463,22 @@ internal fun TitleStage(
     }
     LaunchedEffect(detail.id) {
         anipmAudio = runCatchingCancellable { AnipmAvailability.load(detail.id) }.getOrNull()
+    }
+    // Which installed sources actually have the selected episode. Nothing is
+    // resolved here: the row only reads what the last race, ani.pm's core JSON
+    // and the resolve cache already know, so an unasked source stays unknown
+    // instead of looking like a miss.
+    var sourceAvailability by remember(detail.id) {
+        mutableStateOf<List<SourceEpisodeAvailability>>(emptyList())
+    }
+    val availabilityRevision by EpisodeSourceAvailability.revision.collectAsState()
+    LaunchedEffect(detail.id, episode, availabilityRevision) {
+        val catalog = (context.applicationContext as? site.anikitty.app.AnikittyApp)
+            ?.streamServers
+            ?: return@LaunchedEffect
+        sourceAvailability = runCatchingCancellable {
+            catalog.episodeSourceAvailability(detail.id, episode.coerceAtLeast(1))
+        }.getOrDefault(emptyList())
     }
     val metaSlides = remember(slides, tenrai, art) {
         val meta = tenrai?.byNumber.orEmpty()
@@ -1395,6 +1413,8 @@ internal fun TitleStage(
                         selectedArc = selectedArc,
                         onSelectArc = { selectedArc = it },
                         audioAvailability = anipmAudio,
+                        sourceAvailability = sourceAvailability,
+                        onSources = onSources,
                         thumbRows = spine,
                         communityRatings = communityRating?.episodes.orEmpty(),
                         onEpisodeComments = { number ->
@@ -2815,6 +2835,8 @@ private fun EpisodeBlock(
     selectedArc: String? = null,
     onSelectArc: (String?) -> Unit = {},
     audioAvailability: AnipmEpisodeAvailability? = null,
+    sourceAvailability: List<SourceEpisodeAvailability> = emptyList(),
+    onSources: () -> Unit = {},
     thumbRows: Boolean = false,
     communityRatings: Map<Int, site.anikitty.app.data.account.EpisodeRatingSummary> = emptyMap(),
     onEpisodeComments: ((Int) -> Unit)? = null,
@@ -3097,6 +3119,15 @@ private fun EpisodeBlock(
                 }
             }
         }
+        // Sources that actually have the selected episode, marked from what the
+        // last race / ani.pm / the resolve cache already know.
+        if (sourceAvailability.any { it.hasEpisode != null }) {
+            EpisodeSourceRow(
+                episode = episode.coerceAtLeast(1),
+                sources = sourceAvailability,
+                onSources = onSources,
+            )
+        }
         Spacer(Modifier.height(KittySpace.sm))
         if (shownSlides.isNotEmpty()) {
             if (episodeView == "rows") {
@@ -3218,6 +3249,121 @@ private fun EpisodeBlock(
             )
         }
     }
+}
+
+/**
+ * Sources that have the selected episode.
+ *
+ * Marks come from data the app already has — the last resolve's answers, the
+ * ani.pm core JSON and the resolve cache — so a source that was never asked is
+ * shown as unknown ("?") instead of being drawn as a miss. Tapping a chip
+ * opens the sources sheet.
+ */
+@Composable
+private fun EpisodeSourceRow(
+    episode: Int,
+    sources: List<SourceEpisodeAvailability>,
+    onSources: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KittySpace.md)
+            .padding(top = KittySpace.sm),
+    ) {
+        Text(
+            "EP $episode · SOURCES",
+            color = palette.muted,
+            style = KittyType.label,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            sources.forEach { row ->
+                SourceAvailabilityChip(row = row, episode = episode, onClick = onSources)
+            }
+        }
+    }
+}
+
+/** One source chip: ✓ has the episode, — does not, ? not checked yet. */
+@Composable
+private fun SourceAvailabilityChip(
+    row: SourceEpisodeAvailability,
+    episode: Int,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKittyPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    val has = row.hasEpisode
+    val mark = when (has) {
+        true -> "✓"
+        false -> "—"
+        null -> "?"
+    }
+    val audio = when {
+        row.sub && row.dub -> "SUB · DUB"
+        row.sub -> "SUB"
+        row.dub -> "DUB"
+        else -> null
+    }
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (has == true) 0.10f else 0.05f))
+            .border(
+                0.5.dp,
+                Color.White.copy(alpha = if (has == true) 0.32f else 0.14f),
+                shape,
+            )
+            .spacePress(onClick)
+            .semantics { contentDescription = sourceAvailabilityDescription(row, episode) }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            mark,
+            color = when (has) {
+                true -> KittyGreen
+                false -> palette.muted
+                null -> KittyMono.Ash
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            row.serverName,
+            color = if (has == false) palette.muted else palette.text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (audio != null && has != false) {
+            Text(
+                audio,
+                color = KittyMono.Ash,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun sourceAvailabilityDescription(
+    row: SourceEpisodeAvailability,
+    episode: Int,
+): String = "${row.serverName}, " + when (row.hasEpisode) {
+    true -> "has episode $episode"
+    false -> "does not have episode $episode"
+    null -> "episode $episode not checked yet"
 }
 
 /**

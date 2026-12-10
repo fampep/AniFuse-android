@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,19 +45,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +89,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.tv.TvConfirmDialog
+import site.anikitty.app.ui.tv.TvFocusMemory
+import site.anikitty.app.ui.tv.awaitTvFocus
+import site.anikitty.app.ui.tv.isTelevision
+import site.anikitty.app.ui.tv.rememberTvRowFocus
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -96,6 +110,13 @@ import site.anikitty.app.ui.theme.kittyStateSpec
 
 /** Lazy item key for one reorderable extension row. */
 internal fun extensionRowKey(id: String): String = "ext-row-$id"
+
+/**
+ * Default TV focus-memory id for the source / extension order rows. Both the
+ * settings Extensions page and the manga sources page use it; a caller that
+ * shows two such lists at once passes its own [ExtensionOrderRow.tvListId].
+ */
+internal const val TV_SOURCE_ORDER_LIST = "source-order"
 
 /**
  * UI v3 extension icon: an 8dp plate on a #101010 fill with a #292929 edge.
@@ -277,6 +298,11 @@ internal const val EXT_SEARCH_MIN = 6
  * priority number, thumbnail, name, a status line from real provider health,
  * a monochrome toggle and a six-dot drag handle. Long-press anywhere or drag
  * the handle. TalkBack gets Move up / Move down actions.
+ *
+ * On a TV the grip becomes the row's reorder control: while it holds focus,
+ * D-pad up / down (and channel up / down from anywhere in the row) move the row
+ * one place, keep focus on it and announce the new position. Uninstall asks for
+ * confirmation first.
  */
 @Composable
 internal fun ExtensionOrderRow(
@@ -296,11 +322,22 @@ internal fun ExtensionOrderRow(
     onUninstall: (() -> Unit)?,
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Which list this row belongs to, for TV focus memory. */
+    tvListId: String = TV_SOURCE_ORDER_LIST,
 ) {
     val reduced = prefersReducedMotion()
     val dragging = drag.draggingId == id
     val enabled = health != ExtensionHealth.Off
     val shape = RoundedCornerShape(KittyRadius.sm)
+    val television = isTelevision()
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    // On a TV the grip is the row's D-pad target: it carries the focus memory and
+    // the up / down reorder. Left / right still walk the switch and the actions,
+    // which stay siblings of the grip.
+    val gripFocus = rememberTvRowFocus(tvListId, extensionRowKey(id))
+    var gripFocused by remember { mutableStateOf(false) }
+    var confirmUninstall by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         targetValue = if (dragging && !reduced) 1.03f else 1f,
         animationSpec = kittySpringSpec(KittySpring.press()),
@@ -316,11 +353,32 @@ internal fun ExtensionOrderRow(
         ExtensionHealth.Unreachable -> "Unreachable"
         ExtensionHealth.Off -> "Off"
     }
+
+    /** One move, from the D-pad or a TalkBack action: reorder, announce, keep focus. */
+    fun moveRow(up: Boolean) {
+        val move = (if (up) onMoveUp else onMoveDown) ?: return
+        move()
+        val landed = if (up) position - 1 else position + 1
+        runCatching { view.announceForAccessibility("$name moved to position $landed of $count") }
+        if (television) {
+            scope.launch {
+                delay(60)
+                awaitTvFocus(gripFocus.requester)
+            }
+        }
+    }
+
+    /** Uninstall asks first on a TV, where a mis-press is easy. */
+    fun askUninstall() {
+        val uninstall = onUninstall ?: return
+        if (television) confirmUninstall = true else uninstall()
+    }
+
     val actions = buildList {
-        if (onMoveUp != null) add(CustomAccessibilityAction("Move up") { onMoveUp(); true })
-        if (onMoveDown != null) add(CustomAccessibilityAction("Move down") { onMoveDown(); true })
+        if (onMoveUp != null) add(CustomAccessibilityAction("Move up") { moveRow(true); true })
+        if (onMoveDown != null) add(CustomAccessibilityAction("Move down") { moveRow(false); true })
         if (onRetry != null) add(CustomAccessibilityAction("Check again") { onRetry(); true })
-        if (onUninstall != null) add(CustomAccessibilityAction("Uninstall") { onUninstall(); true })
+        if (onUninstall != null) add(CustomAccessibilityAction("Uninstall") { askUninstall(); true })
     }
     // Outer box is the slot. While lifted it shows the dashed drop marker.
     Box(
@@ -352,7 +410,47 @@ internal fun ExtensionOrderRow(
                 }
                 .clip(shape)
                 .background(if (dragging) KittySurfaces.raised else KittySurfaces.card)
-                .border(1.dp, outline, shape)
+                .border(
+                    width = if (television && gripFocused) 2.dp else 1.dp,
+                    color = if (television && gripFocused) KittyMono.White else outline,
+                    shape = shape,
+                )
+                .then(
+                    if (television) {
+                        // The row itself takes no focus — the grip, the switch and the
+                        // actions stay siblings — but it remembers which row the remote
+                        // was on and hands the reorder keys to the row.
+                        Modifier
+                            .onFocusChanged { state ->
+                                if (state.hasFocus) {
+                                    TvFocusMemory.focused(tvListId, extensionRowKey(id))
+                                }
+                            }
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                val pressed = event.key
+                                val channel = pressed == Key.ChannelUp || pressed == Key.ChannelDown ||
+                                    pressed == Key.PageUp || pressed == Key.PageDown
+                                val up = pressed == Key.DirectionUp ||
+                                    pressed == Key.ChannelUp || pressed == Key.PageUp
+                                val down = pressed == Key.DirectionDown ||
+                                    pressed == Key.ChannelDown || pressed == Key.PageDown
+                                if (!up && !down) return@onPreviewKeyEvent false
+                                // D-pad up / down reorders while the move grip holds focus;
+                                // from the switch or an action, up / down still walks the
+                                // list. Channel keys reorder from anywhere in the row.
+                                if (!gripFocused && !channel) return@onPreviewKeyEvent false
+                                // No move that way: let the key through so focus can leave.
+                                if ((if (up) onMoveUp else onMoveDown) == null) {
+                                    return@onPreviewKeyEvent false
+                                }
+                                moveRow(up)
+                                true
+                            }
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(
                     if (dragEnabled) {
                         Modifier.pointerInput(id) {
@@ -437,7 +535,7 @@ internal fun ExtensionOrderRow(
                                     Icons.Outlined.Delete,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .spacePress(onUninstall),
+                                        .spacePress(onClick = { askUninstall() }),
                                     tint = KittyMono.Ash,
                                 ) {
                                     Text("Uninstall", color = KittyMono.Ash, style = KittyType.button)
@@ -453,8 +551,30 @@ internal fun ExtensionOrderRow(
                 onDragStart = { drag.start(id) },
                 onDrag = { drag.dragBy(it) },
                 onDragEnd = { drag.end() },
+                modifier = if (television) {
+                    // The grip is what the remote moves: focus memory, then up / down.
+                    Modifier
+                        .then(gripFocus.modifier)
+                        .onFocusChanged { gripFocused = it.isFocused }
+                        .focusable()
+                } else {
+                    Modifier
+                },
             )
         }
+    }
+    if (confirmUninstall) {
+        TvConfirmDialog(
+            title = "Uninstall $name?",
+            body = "It leaves the lookup order and stops joining playback. " +
+                "You can install it again from the store.",
+            confirmLabel = "Uninstall",
+            onConfirm = {
+                confirmUninstall = false
+                onUninstall?.invoke()
+            },
+            onDismiss = { confirmUninstall = false },
+        )
     }
 }
 
@@ -577,6 +697,8 @@ private fun StatusDot(filled: Boolean) {
 @Composable
 private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val view = LocalView.current
+    val television = isTelevision()
+    var focused by remember { mutableStateOf(false) }
     val knobX by animateDpAsState(
         targetValue = if (checked) 22.dp else 0.dp,
         animationSpec = kittySpringSpec(KittySpring.toggle()),
@@ -594,6 +716,7 @@ private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     )
     Box(
         modifier = Modifier
+            .onFocusChanged { focused = it.isFocused }
             .toggleable(
                 value = checked,
                 role = Role.Switch,
@@ -609,6 +732,8 @@ private fun MonoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
             .size(width = 52.dp, height = 30.dp)
             .clip(CircleShape)
             .background(track)
+            // A remote needs to see which control has focus.
+            .border(if (television && focused) 2.dp else 0.dp, KittyMono.White, CircleShape)
             .padding(4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -629,7 +754,10 @@ private fun DragHandle(
     onDragStart: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    // A remote cannot drag, so the grip shows what the D-pad does instead.
+    val television = isTelevision()
     Box(
         modifier = Modifier
             .size(width = 48.dp, height = 48.dp)
@@ -650,14 +778,36 @@ private fun DragHandle(
                 } else {
                     Modifier
                 },
-            ),
+            )
+            // TV: focus requester, focus memory and focusable, in that order.
+            .then(modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(width = 14.dp, height = 22.dp)) {
-            val r = 1.8.dp.toPx()
-            val xs = listOf(size.width * 0.18f, size.width * 0.82f)
-            val ys = listOf(size.height * 0.1f, size.height * 0.5f, size.height * 0.9f)
-            for (x in xs) for (y in ys) drawCircle(Color(0xFFA1A1A1), radius = r, center = Offset(x, y))
+        if (television) {
+            Canvas(Modifier.size(width = 14.dp, height = 22.dp)) {
+                val stroke = Stroke(width = 1.6.dp.toPx())
+                val w = size.width
+                val h = size.height
+                val up = Path().apply {
+                    moveTo(w * 0.08f, h * 0.36f)
+                    lineTo(w * 0.5f, h * 0.1f)
+                    lineTo(w * 0.92f, h * 0.36f)
+                }
+                val down = Path().apply {
+                    moveTo(w * 0.08f, h * 0.64f)
+                    lineTo(w * 0.5f, h * 0.9f)
+                    lineTo(w * 0.92f, h * 0.64f)
+                }
+                drawPath(up, color = Color(0xFFA1A1A1), style = stroke)
+                drawPath(down, color = Color(0xFFA1A1A1), style = stroke)
+            }
+        } else {
+            Canvas(Modifier.size(width = 14.dp, height = 22.dp)) {
+                val r = 1.8.dp.toPx()
+                val xs = listOf(size.width * 0.18f, size.width * 0.82f)
+                val ys = listOf(size.height * 0.1f, size.height * 0.5f, size.height * 0.9f)
+                for (x in xs) for (y in ys) drawCircle(Color(0xFFA1A1A1), radius = r, center = Offset(x, y))
+            }
         }
     }
 }

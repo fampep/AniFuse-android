@@ -148,13 +148,49 @@ internal fun releaseNoteInline(raw: String): AnnotatedString = buildAnnotatedStr
     }
 }
 
+/**
+ * Blocks whose text mentions [query], so a reader can search the notes. A blank
+ * query keeps every block, which is what an unfiltered page wants.
+ */
+internal fun releaseNoteBlocksMatching(
+    blocks: List<ReleaseNoteBlock>,
+    query: String,
+): List<ReleaseNoteBlock> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return blocks
+    return blocks.filter { block ->
+        when (block) {
+            is ReleaseNoteBlock.Heading -> block.text.contains(needle, ignoreCase = true)
+            is ReleaseNoteBlock.Bullet -> block.text.contains(needle, ignoreCase = true)
+            is ReleaseNoteBlock.Paragraph -> block.text.contains(needle, ignoreCase = true)
+            is ReleaseNoteBlock.Callout ->
+                block.title?.contains(needle, ignoreCase = true) == true ||
+                    block.lines.any { it.contains(needle, ignoreCase = true) }
+        }
+    }
+}
+
 @Composable
 fun ReleaseNotes(
     body: String,
     modifier: Modifier = Modifier,
+    /** Narrows the notes to the blocks that mention it; blank shows everything. */
+    query: String = "",
 ) {
-    val blocks = remember(body) { parseReleaseNotes(body) }
-    if (blocks.isEmpty()) return
+    val blocks = remember(body, query) {
+        releaseNoteBlocksMatching(parseReleaseNotes(body), query)
+    }
+    if (blocks.isEmpty()) {
+        if (query.isNotBlank()) {
+            Text(
+                "Nothing in these notes matches “${query.trim()}”.",
+                color = KittyMono.Ash,
+                style = KittyType.body,
+                modifier = modifier,
+            )
+        }
+        return
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(KittySpace.sm),

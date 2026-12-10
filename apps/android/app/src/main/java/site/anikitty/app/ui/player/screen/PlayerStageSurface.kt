@@ -73,6 +73,7 @@ internal fun BoxScope.PlayerStageSurface(ctx: PlayerScreenContext, layout: Playe
     var gestureDragging by ctx.gestureDraggingState
     var seekFlashMs by ctx.seekFlashMsState
     var inPip by ctx.inPipState
+    val nightMode by ctx.nightModeState
     val watchSlotAlign = layout.watchSlotAlign
     fun Modifier.watchVideoSlot(): Modifier = with(layout) { this@watchVideoSlot.slot() }
     LaunchedEffect(holdBoost) {
@@ -174,6 +175,13 @@ internal fun BoxScope.PlayerStageSurface(ctx: PlayerScreenContext, layout: Playe
         )
     }
     if (player != null && error == null && !castScreenUp) {
+        val videoModifier = if (theater || television || inPip) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier
+                .align(watchSlotAlign)
+                .watchVideoSlot()
+        }
         AndroidView(
             factory = { ctx ->
                 (LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView).apply {
@@ -202,14 +210,11 @@ internal fun BoxScope.PlayerStageSurface(ctx: PlayerScreenContext, layout: Playe
                 applyCaptionStyle(it, subStyle)
                 playerViewRef = it
             },
-            modifier = if (theater || television || inPip) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
-                    .align(watchSlotAlign)
-                    .watchVideoSlot()
-            },
+            modifier = videoModifier,
         )
+        // Night mode sits on the picture and under everything else, so the
+        // gestures, HUD and controls are untouched.
+        PlayerNightScrim(enabled = nightMode, modifier = videoModifier)
     }
 
 }

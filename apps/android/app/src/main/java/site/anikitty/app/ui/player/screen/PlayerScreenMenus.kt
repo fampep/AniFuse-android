@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -42,12 +43,15 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureInPicture
+import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.runtime.Composable
@@ -66,18 +70,27 @@ internal fun PlayerSettingsRoot(
     autoSkip: Boolean,
     autoSkipCredits: Boolean,
     autoNext: Boolean,
+    seekStepSeconds: Int,
+    swipeTravelLabel: String = "Normal",
     subLabel: String,
     showEpisodes: Boolean,
     episode: Int,
     showNext: Boolean,
     resizeMode: Int,
     sleepChoice: Int,
+    sleepRemainingMs: Long = 0L,
     playbackEnded: Boolean,
     castBlocks: Boolean,
+    pipEnabled: Boolean = true,
+    nightMode: Boolean = false,
+    television: Boolean = false,
     menuActions: PlayerMenuActions,
     onAutoSkip: (Boolean) -> Unit,
     onAutoSkipCredits: (Boolean) -> Unit,
     onAutoNext: (Boolean) -> Unit,
+    onPipEnabled: (Boolean) -> Unit = {},
+    onNightMode: (Boolean) -> Unit = {},
+    onShowShortcuts: () -> Unit = {},
     onOpenSources: () -> Unit,
     onOpenQuality: () -> Unit,
 ) {
@@ -129,7 +142,7 @@ internal fun PlayerSettingsRoot(
         selected = autoSkipCredits,
         onClick = { onAutoSkipCredits(!autoSkipCredits) },
     )
-    if (showEpisodes) {
+    if (showEpisodes || showNext) {
         PlayerMenuRow(
             label = "Autoplay next episode",
             icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
@@ -137,6 +150,20 @@ internal fun PlayerSettingsRoot(
             onClick = { onAutoNext(!autoNext) },
         )
     }
+    PlayerMenuRow(
+        label = "Seek step",
+        value = "${seekStepSeconds}s",
+        icon = Icons.Outlined.Replay,
+        showChevron = true,
+        onClick = { menuActions.openPage(PlayerMenuPage.Seek) },
+    )
+    PlayerMenuRow(
+        label = "Swipe distance",
+        value = swipeTravelLabel,
+        icon = Icons.Outlined.SwapVert,
+        showChevron = true,
+        onClick = { menuActions.openPage(PlayerMenuPage.Gesture) },
+    )
     PlayerMenuSectionLabel("Captions")
     PlayerMenuRow(
         label = "Subtitles & style",
@@ -171,8 +198,20 @@ internal fun PlayerSettingsRoot(
         onClick = { menuActions.openPage(PlayerMenuPage.Resize) },
     )
     PlayerMenuRow(
+        label = "Night mode",
+        icon = Icons.Outlined.DarkMode,
+        selected = nightMode,
+        onClick = { onNightMode(!nightMode) },
+    )
+    PlayerMenuRow(
+        label = "Picture in picture",
+        icon = Icons.Outlined.PictureInPicture,
+        selected = pipEnabled,
+        onClick = { onPipEnabled(!pipEnabled) },
+    )
+    PlayerMenuRow(
         label = "Sleep timer",
-        value = sleepLabel(sleepChoice),
+        value = sleepMenuValue(sleepChoice, sleepRemainingMs),
         icon = Icons.Outlined.Bedtime,
         showChevron = true,
         onClick = { menuActions.openPage(PlayerMenuPage.Sleep) },
@@ -190,9 +229,9 @@ internal fun PlayerSettingsRoot(
             showChevron = true,
             onClick = menuActions.screenshot,
         )
-        if (!playbackEnded && !castBlocks) {
+        if (pipEnabled && !playbackEnded && !castBlocks) {
             PlayerMenuRow(
-                label = "Picture in picture",
+                label = "Enter picture in picture",
                 icon = Icons.Outlined.PictureInPicture,
                 showChevron = true,
                 onClick = menuActions.enterPip,
@@ -200,6 +239,14 @@ internal fun PlayerSettingsRoot(
         }
     }
     PlayerMenuSectionLabel("Help")
+    if (television) {
+        PlayerMenuRow(
+            label = "Remote shortcuts",
+            icon = Icons.Outlined.SettingsRemote,
+            showChevron = true,
+            onClick = onShowShortcuts,
+        )
+    }
     PlayerMenuRow(
         label = "Report a problem",
         icon = Icons.Outlined.Flag,
@@ -237,7 +284,7 @@ internal fun PlayerSpeedPage(
     }
 }
 
-/** Big speed readout with fine −/+ steps and a slider (0.25× to 3×). */
+/** Big speed readout with ±0.1× steps and a slider (0.5× to 3×). */
 @Composable
 private fun PlayerSpeedReadout(
     playbackSpeed: Float,
@@ -452,6 +499,7 @@ internal fun PlayerResizePage(
 @Composable
 internal fun PlayerSleepPage(
     sleepChoice: Int,
+    remainingMs: Long = 0L,
     onSelect: (Int) -> Unit,
 ) {
     listOf(
@@ -459,10 +507,17 @@ internal fun PlayerSleepPage(
         15 to "15 minutes",
         30 to "30 minutes",
         45 to "45 minutes",
+        60 to "60 minutes",
         -1 to "End of this episode",
     ).forEach { (value, label) ->
         PlayerMenuRow(
             label = label,
+            // The armed row shows what is left, not just the length picked.
+            value = if (value > 0 && value == sleepChoice && remainingMs > 0L) {
+                sleepRemainingLabel(remainingMs)
+            } else {
+                ""
+            },
             selected = sleepChoice == value,
             onClick = { onSelect(value) },
         )
@@ -475,4 +530,56 @@ internal fun autoSkipFor(kind: String, intros: Boolean, credits: Boolean): Boole
     "intro" -> intros
     "credits", "preview" -> credits
     else -> false
+}
+
+/**
+ * The decision the skip loop actually makes, in one place. A marker that jumps
+ * on its own must never also raise the Skip chip — otherwise the chip flashes
+ * for a frame before the seek lands. With the setting off this is false for
+ * intros and outros, so the chip stays up and the viewer is asked.
+ */
+internal fun autoSkipActive(kind: String, intros: Boolean, credits: Boolean): Boolean =
+    kind == "recap" || autoSkipFor(kind, intros, credits)
+
+/** Seek step for double-tap and the rewind / forward buttons. */
+@Composable
+internal fun PlayerSeekStepPage(
+    seekStepSeconds: Int,
+    onSelect: (Int) -> Unit,
+) {
+    PlayerMenuSectionLabel("Double-tap and seek buttons")
+    PLAYER_SEEK_STEP_OPTIONS.forEach { seconds ->
+        PlayerMenuRow(
+            label = "$seconds seconds",
+            selected = seekStepSeconds == seconds,
+            onClick = { onSelect(seconds) },
+        )
+    }
+}
+
+/** The step choices the player offers. Settings → Playback writes the same key. */
+internal val PLAYER_SEEK_STEP_OPTIONS = listOf(5, 10, 30)
+
+/**
+ * How far a vertical edge swipe must travel before volume / brightness
+ * moves. Short needs half the stage for the full range, Long one and a half.
+ */
+@Composable
+internal fun PlayerSwipeTravelPage(
+    travelId: Int,
+    onSelect: (Int) -> Unit,
+) {
+    PlayerMenuSectionLabel("Volume and brightness swipes")
+    PlayerSwipeTravel.entries.forEach { travel ->
+        PlayerMenuRow(
+            label = travel.label,
+            value = when (travel) {
+                PlayerSwipeTravel.Short -> "Half the screen"
+                PlayerSwipeTravel.Normal -> "Whole screen"
+                PlayerSwipeTravel.Long -> "One and a half"
+            },
+            selected = travelId == travel.id,
+            onClick = { onSelect(travel.id) },
+        )
+    }
 }

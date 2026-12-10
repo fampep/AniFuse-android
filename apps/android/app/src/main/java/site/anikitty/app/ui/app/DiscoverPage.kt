@@ -122,6 +122,33 @@ private class FilterJob {
     var job: Job? = null
 }
 
+/** How the seasonal and airing lists are ordered. Default keeps the source order. */
+internal enum class DiscoverListSort(val label: String) {
+    DEFAULT("Featured"),
+    SCORE("Score"),
+    POPULARITY("Popularity"),
+    TITLE("Title"),
+}
+
+/** Sorts a Discover list in place-safe fashion; unknown score / popularity sinks to the bottom. */
+internal fun sortDiscoverList(items: List<AnimeSummary>, sort: DiscoverListSort): List<AnimeSummary> = when (sort) {
+    DiscoverListSort.DEFAULT -> items
+    DiscoverListSort.SCORE -> items.sortedByDescending { it.shownScore ?: -1 }
+    DiscoverListSort.POPULARITY -> items.sortedByDescending { it.popularity ?: -1 }
+    DiscoverListSort.TITLE -> items.sortedBy { it.title.lowercase() }
+}
+
+/** The airing week rows carry their air time; every other order reads the anime. */
+internal fun sortAiringRows(
+    rows: List<Pair<LocalScheduleRow, AnimeSummary>>,
+    sort: DiscoverListSort,
+): List<Pair<LocalScheduleRow, AnimeSummary>> = when (sort) {
+    DiscoverListSort.DEFAULT -> rows
+    DiscoverListSort.SCORE -> rows.sortedByDescending { it.second.shownScore ?: -1 }
+    DiscoverListSort.POPULARITY -> rows.sortedByDescending { it.second.popularity ?: -1 }
+    DiscoverListSort.TITLE -> rows.sortedBy { it.second.title.lowercase() }
+}
+
 private val DISCOVER_CATEGORIES = listOf(
     "Trending",
     "Popular",
@@ -176,6 +203,10 @@ fun DiscoverFeed(
     var tenraiSeasonItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     var tenraiUpcomingItems by remember { mutableStateOf<List<AnimeSummary>>(emptyList()) }
     val filterJob = remember { FilterJob() }
+    // Order of the seasonal and airing lists; it never re-fetches, it only reorders.
+    var listSortName by rememberSaveable { mutableStateOf(DiscoverListSort.DEFAULT.name) }
+    val listSort = DiscoverListSort.entries.firstOrNull { it.name == listSortName }
+        ?: DiscoverListSort.DEFAULT
     // "Airing this week" in the viewer's own time (MAL schedule via public Tenrai).
     var airingDay by rememberSaveable { mutableStateOf(java.time.LocalDate.now().dayOfWeek.value) }
     var airingRows by remember { mutableStateOf<List<Pair<LocalScheduleRow, AnimeSummary>>>(emptyList()) }
@@ -347,10 +378,18 @@ fun DiscoverFeed(
     val pool = remember(trending, popular) {
         (trending + popular).distinctBy { it.id }
     }
+    // The seasonal and airing lists follow [listSort]; the other categories keep
+    // the order their source gave them.
+    val seasonSorted = remember(tenraiSeasonItems, listSort) {
+        sortDiscoverList(tenraiSeasonItems, listSort)
+    }
+    val airingSorted = remember(airingRows, listSort) {
+        sortAiringRows(airingRows, listSort)
+    }
     val categoryItems = when (category) {
         "Popular" -> popular
         "Top Rated" -> topRated
-        "Seasonal" -> seasonNow
+        "Seasonal" -> sortDiscoverList(seasonNow, listSort)
         "Upcoming" -> upcoming
         "Recently Added" -> recent
         "Hidden Gems" -> gems
@@ -466,11 +505,19 @@ fun DiscoverFeed(
                         }
                     }
                 }
+                if (tenraiSeasonItems.isNotEmpty() || (airingSeen && airingRows.isNotEmpty())) {
+                    item(key = "list-sort") {
+                        DiscoverListSortRow(
+                            selected = listSort,
+                            onSelect = { listSortName = it.name },
+                        )
+                    }
+                }
                 if (tenraiSeasonItems.isNotEmpty()) {
                     item(key = "tenrai-season") {
                         TenraiSeasonRail(
                             label = tenraiSeasonLabel,
-                            items = tenraiSeasonItems,
+                            items = seasonSorted,
                             onOpen = { openTitle(it) },
                             onMore = { onOpenChart("season") },
                         )
@@ -491,7 +538,7 @@ fun DiscoverFeed(
                     item(key = "airing-week") {
                         AiringWeekSection(
                             day = airingDay,
-                            rows = airingRows,
+                            rows = airingSorted,
                             onDay = { airingDay = it },
                             onOpen = { openTitle(it) },
                         )
@@ -922,6 +969,45 @@ private fun TenraiSeasonRail(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Order chips for the seasonal rail and the airing week list. Reordering is
+ * local: the same rows come back in a different order, nothing is re-fetched.
+ */
+@Composable
+private fun DiscoverListSortRow(
+    selected: DiscoverListSort,
+    onSelect: (DiscoverListSort) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "SORT",
+            style = KittyType.label,
+            color = KittyMono.Silver,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DiscoverListSort.entries.forEach { option ->
+                SpaceChip(
+                    label = option.label,
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                )
             }
         }
     }

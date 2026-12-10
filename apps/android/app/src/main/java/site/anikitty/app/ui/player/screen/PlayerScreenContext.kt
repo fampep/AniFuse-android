@@ -85,6 +85,10 @@ internal class PlayerScreenContext(
     val displaySlides: List<EpisodeSlide>,
     val playerPrefs: SharedPreferences,
     val seekStepMs: Int,
+    val seekStepSecondsState: MutableIntState,
+    val subShiftMsState: MutableIntState,
+    /** Edge-swipe travel choice (volume / brightness). */
+    val swipeTravelState: MutableIntState,
     val audioManager: AudioManager,
     val castHelper: CastSessionHelper?,
     val castRouteReason: String?,
@@ -140,6 +144,8 @@ internal class PlayerScreenContext(
     val didSeekStartState: MutableState<Boolean>,
     val resumeAtMsState: MutableLongState,
     val allowHistoryFallbackState: MutableState<Boolean>,
+    /** "Resuming at 12:40" pill after the opening resume seek lands. */
+    val resumeNoteState: MutableState<String?>,
     val panelState: MutableState<PlayerMenuPage>,
     val sourcePanelFocusState: MutableState<Boolean>,
     val episodeJumpFocusState: MutableState<Boolean>,
@@ -185,6 +191,8 @@ internal class PlayerScreenContext(
     val autoplaySecLeftState: MutableIntState,
     val nextTriggeredState: MutableState<Boolean>,
     val sleepChoiceState: MutableIntState,
+    val sleepArmedAtState: MutableLongState,
+    val sleepRemainingMsState: MutableLongState,
     val sleepNoteState: MutableState<String?>,
     val hostHealthTickState: MutableIntState,
     val librarySubtitlesState: MutableState<List<SubtitleTrack>>,
@@ -199,5 +207,10 @@ internal class PlayerScreenContext(
     val nearEndOfferState: MutableState<Boolean>,
     val shelfMinutesState: MutableIntState,
     val inPipState: MutableState<Boolean>,
+    val pipEnabledState: MutableState<Boolean>,
+    /** Night mode: dim + slightly warm picture. Off by default, remembered. */
+    val nightModeState: MutableState<Boolean>,
+    /** TV remote shortcut list, up over the stage. */
+    val tvShortcutHintState: MutableState<Boolean>,
     val actions: PlayerScreenActions,
 )

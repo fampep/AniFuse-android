@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,7 @@ import site.anikitty.app.ui.app.UnifiedLibrarySection
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
@@ -159,6 +161,21 @@ internal fun MangaProgressCell(
                     .background(KittyMono.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 5.dp, vertical = 2.dp),
             )
+            // The source has published chapters the reader has not seen yet.
+            if (progress.newChapters > 0) {
+                Text(
+                    text = if (progress.newChapters == 1) "1 new" else "${progress.newChapters} new",
+                    color = KittyMono.Black,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(KittyGreen)
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
         }
         Text(
             text = progress.title,

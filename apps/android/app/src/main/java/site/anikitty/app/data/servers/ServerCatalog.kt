@@ -425,10 +425,11 @@ class ServerCatalog(
         val preferred = ordered.first()
         val preferredCold = preferred.server.id.lowercase() in down ||
             preferred.server.name.trim().lowercase() in down
-        // A selected provider is a pin, not just a suggestion: let it finish
-        // before the next extension starts. A provider already marked down is
-        // the one exception — it still leads the order, but it no longer holds
-        // the episode for a full timeout; the parallel window opens around it.
+        // A selected provider is a pin, not just a suggestion: it starts first
+        // and keeps a head start before anyone else joins. A provider already
+        // marked down is the one exception — it still leads the order, but it
+        // no longer holds the episode for a full timeout; the parallel window
+        // opens around it.
         val pinnedToSelection = avoidHost.isNullOrBlank() &&
             preferredId.isNotBlank() &&
             preferred.server.id.equals(preferredId, ignoreCase = true) &&
@@ -439,10 +440,23 @@ class ServerCatalog(
             preferredCold = preferredCold,
             warmLead = warmLead,
         )
+        // The pin races the top few sources behind it instead of resolving in
+        // strict order: a slow pin no longer gates the episode on its own
+        // timeout. The first source with a playable stream wins and the other
+        // racers are cancelled; the ordered list behind the window is still the
+        // failover walk, so a full miss fails exactly as it did before.
         val raced = raceHeadStart(
             count = ordered.size,
-            parallel = if (pinnedToSelection) 1 else resolveParallel(ordered.size, warmLead),
-            headStartMs = if (pinnedToSelection) 0L else headStartMs,
+            parallel = if (pinnedToSelection) {
+                pinnedRaceParallel(ordered.size)
+            } else {
+                resolveParallel(ordered.size, warmLead)
+            },
+            headStartMs = if (pinnedToSelection) {
+                pinnedRaceHeadStartMs(preferredCold = preferredCold, warmLead = warmLead)
+            } else {
+                headStartMs
+            },
             timeoutMs = RESOLVE_TIMEOUT_MS,
         ) { index ->
             val resolver = ordered[index]
@@ -485,6 +499,14 @@ class ServerCatalog(
                         if (expectedMiss) null else err,
                     )
                     rememberProviderDown(resolver, msg)
+                    // A site that could not be reached proves nothing about the
+                    // episode; "does not have this episode" does.
+                    EpisodeSourceAvailability.note(
+                        anilistId = anilistId,
+                        episode = episode,
+                        serverId = resolver.server.id,
+                        hasEpisode = if (isHardProviderFailure(msg)) null else false,
+                    )
                     null
                 }
             }
@@ -504,6 +526,12 @@ class ServerCatalog(
                             LogCategory.SOURCES,
                             "${resolver.server.name} returned no sources for E$episode",
                         )
+                        EpisodeSourceAvailability.note(
+                            anilistId = anilistId,
+                            episode = episode,
+                            serverId = resolver.server.id,
+                            hasEpisode = false,
+                        )
                     }
                     null
                 }
@@ -522,6 +550,14 @@ class ServerCatalog(
                             LogCategory.SOURCES,
                             "${resolver.server.name} only offered the failing host (E$episode)",
                         )
+                        // It did answer with files for this episode — only the
+                        // host we are avoiding was unusable.
+                        EpisodeSourceAvailability.note(
+                            anilistId = anilistId,
+                            episode = episode,
+                            serverId = resolver.server.id,
+                            hasEpisode = true,
+                        )
                         null
                     } else {
                         ProviderStats.attempt(resolver.server.name, win = true, ms = resolveMs)
@@ -531,6 +567,12 @@ class ServerCatalog(
                                 (showLabel?.let { " · $it" } ?: "") +
                                 " in ${resolveMs}ms " +
                                 "(${accepted.size} source${if (accepted.size == 1) "" else "s"})",
+                        )
+                        EpisodeSourceAvailability.note(
+                            anilistId = anilistId,
+                            episode = episode,
+                            serverId = resolver.server.id,
+                            hasEpisode = true,
                         )
                         Triple(resolver, accepted, resolveMs)
                     }
@@ -616,6 +658,52 @@ class ServerCatalog(
                 }
             },
         )
+    }
+
+    /**
+     * Which installed sources have this episode, from what the app already
+     * knows: the last race's answers ([EpisodeSourceAvailability]), the ani.pm
+     * core JSON's per-episode Sub/Dub rows ([AnipmAvailability]) and any
+     * provider episode list sitting in [ResolveCache].
+     *
+     * Nothing is resolved here — a source that was never asked comes back
+     * unknown rather than "no episode".
+     */
+    suspend fun episodeSourceAvailability(
+        anilistId: Int,
+        episode: Int,
+    ): List<SourceEpisodeAvailability> {
+        if (anilistId <= 0 || episode <= 0) return emptyList()
+        val list = _resolvers.value
+        if (list.isEmpty()) return emptyList()
+        val anipm = runCatchingCancellable { AnipmAvailability.load(anilistId) }.getOrNull()
+        return withContext(Dispatchers.IO) {
+            list.map { resolver ->
+                val id = resolver.server.id
+                val name = resolver.server.name
+                val noted = EpisodeSourceAvailability.recall(anilistId, episode, id)
+                val cached = resolveCache.getShow(id, anilistId)?.let { show ->
+                    resolveCache.getEpisodes(id, show.siteId)?.firstOrNull { it.number == episode }
+                }
+                val anipmRow = if (isAnipmAlias(id, name, resolver.server.siteUrl)) {
+                    anipm?.episodes?.get(episode)
+                } else {
+                    null
+                }
+                SourceEpisodeAvailability(
+                    serverId = id,
+                    serverName = name,
+                    hasEpisode = when {
+                        noted != null -> noted
+                        cached != null -> true
+                        anipmRow != null -> anipmRow.sub || anipmRow.dub
+                        else -> null
+                    },
+                    sub = cached?.hasSub ?: anipmRow?.sub ?: false,
+                    dub = cached?.hasDub ?: anipmRow?.dub ?: false,
+                )
+            }
+        }
     }
 
     fun uninstallExtension(id: String) {

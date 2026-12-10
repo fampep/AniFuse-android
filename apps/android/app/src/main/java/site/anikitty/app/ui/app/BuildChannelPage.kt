@@ -9,6 +9,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -242,6 +245,9 @@ fun BuildChannelPage(onBack: () -> Unit) {
     var replaceUrl by remember { mutableStateOf<String?>(null) }
     var forge by remember { mutableStateOf<ForgePulse?>(null) }
     var checkedAt by remember { mutableStateOf<Long?>(null) }
+    // Reader controls for the notes: search them, or narrow to one version.
+    var notesQuery by rememberSaveable { mutableStateOf("") }
+    var onlyTag by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun reload(force: Boolean = false) {
         loading = force || releases.isEmpty()
@@ -276,6 +282,16 @@ fun BuildChannelPage(onBack: () -> Unit) {
     val newerDev = devs.firstOrNull()?.takeIf { isNewerAppBuild(it.versionName, installed) }
     val groups = if (channel == BuildChannel.Dev) devs else listOfNotNull(stable)
     val channelLabel = if (channel == BuildChannel.Dev) "Dev" else "Stable"
+    val needle = notesQuery.trim()
+    val shownGroups = groups.filter { build ->
+        (onlyTag == null || build.tag == onlyTag) &&
+            (
+                needle.isEmpty() ||
+                    build.versionName.contains(needle, ignoreCase = true) ||
+                    build.notes.contains(needle, ignoreCase = true) ||
+                    build.pullRequests.any { it.title.contains(needle, ignoreCase = true) }
+                )
+    }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -383,6 +399,36 @@ fun BuildChannelPage(onBack: () -> Unit) {
                     color = KittyMono.Ash,
                     style = KittyType.meta,
                 )
+            }
+        }
+        if (groups.size > 1 || groups.any { it.notes.isNotBlank() }) {
+            item(key = "notes-search") {
+                // LibraryFilterField brings its own 16dp gutter; this list
+                // already has one, so pull it back to the card edge.
+                LibraryFilterField(
+                    query = notesQuery,
+                    onQuery = { notesQuery = it },
+                    modifier = Modifier.padding(horizontal = (-16).dp),
+                    placeholder = "Search release notes",
+                )
+            }
+        }
+        if (groups.size > 1) {
+            item(key = "notes-versions") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SpaceChip("All versions", selected = onlyTag == null) { onlyTag = null }
+                    groups.forEach { build ->
+                        SpaceChip(
+                            label = build.versionName,
+                            selected = onlyTag == build.tag,
+                        ) { onlyTag = if (onlyTag == build.tag) null else build.tag }
+                    }
+                }
             }
         }
         forge?.let { pulse ->
@@ -640,7 +686,17 @@ fun BuildChannelPage(onBack: () -> Unit) {
                         }
                     }
                 }
-                groups.forEach { build ->
+                if (shownGroups.isEmpty()) {
+                    item(key = "notes-no-match") {
+                        Text(
+                            "No build matches that filter.",
+                            color = KittyMono.Silver,
+                            style = KittyType.body,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+                shownGroups.forEach { build ->
                     item(key = build.tag) {
                         Column(
                             modifier = Modifier
@@ -669,10 +725,16 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .buildCard()
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
+                                query = needle,
                             )
                         }
                     }
-                    if (build.pullRequests.isNotEmpty()) {
+                    val changes = if (needle.isEmpty()) {
+                        build.pullRequests
+                    } else {
+                        build.pullRequests.filter { it.title.contains(needle, ignoreCase = true) }
+                    }
+                    if (changes.isNotEmpty()) {
                         if (build.notes.isNotBlank()) {
                             item(key = "${build.tag}-changes") {
                                 Text(
@@ -683,7 +745,7 @@ fun BuildChannelPage(onBack: () -> Unit) {
                                 )
                             }
                         }
-                        items(build.pullRequests, key = { "${build.tag}-${it.number}" }) { change ->
+                        items(changes, key = { "${build.tag}-${it.number}" }) { change ->
                             PullRequestRow(change)
                         }
                     } else if (build.notes.isBlank()) {

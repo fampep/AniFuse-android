@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import site.anikitty.app.data.anilist.AniListAuthStore
+import site.anikitty.app.data.local.MangaProgressEntity
 import site.anikitty.app.data.local.WatchHistoryDao
 import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.mal.MalAccount
@@ -613,6 +614,225 @@ class AccountSync(
             advancedScores = o.optString("advancedScores").takeIf { it.isNotBlank() },
             startedAtEpochMs = o.optLong("startedAtEpochMs", 0L).takeIf { it > 0L },
             createdAtEpochMs = o.optLong("createdAtEpochMs", 0L).takeIf { it > 0L },
+        )
+    }
+}
+
+/**
+ * Manga reading progress as a portable file — the twin of the watch-progress
+ * backup, so a new phone keeps both halves of the library.
+ *
+ * Only reading facts travel. No session token, no email, and no cover URL: a
+ * CDN cover can carry a signature in its query string, so the file leaves it
+ * out and an import keeps whatever art this phone already cached.
+ *
+ * Merging follows the account sync: the row with the later
+ * [MangaProgressEntity.updatedAtEpochMs] wins, so an older file can never roll
+ * a reader back. Chapters already marked read here stay read.
+ */
+internal object MangaProgressBackup {
+    private const val MAX_CHARS = 2_000_000
+    private const val KIND = "manga-progress"
+
+    /** One row of an exported reading-progress file. */
+    data class Entry(
+        val sourceId: String,
+        val mangaId: String,
+        val chapterId: String,
+        val readerSource: String,
+        val chapterNumber: Double,
+        val page: Int,
+        val pageCount: Int,
+        val title: String,
+        val readChapters: List<String>,
+        val isAdult: Boolean,
+        val updatedAtEpochMs: Long,
+    ) {
+        val key: String get() = "$sourceId:$mangaId"
+    }
+
+    data class BackupFile(val entries: List<Entry>, val skipped: Int)
+
+    data class Merge(val added: Int, val updated: Int, val kept: Int)
+
+    /** The JSON an export shares. Pretty-printed so it stays readable in a file manager. */
+    fun toJson(rows: List<MangaProgressEntity>): String {
+        val progress = JSONArray()
+        rows.forEach { row ->
+            progress.put(
+                JSONObject()
+                    .put("sourceId", row.sourceId)
+                    .put("mangaId", row.mangaId)
+                    .put("chapterId", row.chapterId)
+                    .put("readerSource", row.readerSource)
+                    .put("chapterNumber", row.chapterNumber)
+                    .put("page", row.page)
+                    .put("pageCount", row.pageCount)
+                    .put("title", row.title)
+                    .put(
+                        "readChapters",
+                        JSONArray().apply {
+                            row.readChapters.split(',').filter { it.isNotBlank() }.forEach { put(it) }
+                        },
+                    )
+                    .put("isAdult", row.isAdult)
+                    .put("updatedAtEpochMs", row.updatedAtEpochMs),
+            )
+        }
+        return JSONObject()
+            .put("app", "anikitty")
+            .put("kind", KIND)
+            .put("exportedAtEpochMs", System.currentTimeMillis())
+            .put("progress", progress)
+            .toString(2)
+    }
+
+    /** Hands the export to the share sheet, exactly like the watch backup does. */
+    fun share(context: Context, rows: List<MangaProgressEntity>) {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("application/json")
+            .putExtra(android.content.Intent.EXTRA_SUBJECT, "AniFuse reading progress")
+            .putExtra(android.content.Intent.EXTRA_TEXT, toJson(rows))
+        context.startActivity(
+            android.content.Intent.createChooser(send, "Export reading progress")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    /**
+     * Read the JSON [toJson] writes. Null means the file is not a reading
+     * backup; rows without a series or chapter id are counted in [BackupFile.skipped].
+     */
+    fun read(raw: String): BackupFile? {
+        if (raw.length > MAX_CHARS) return null
+        val root = runCatching { JSONObject(raw.trim().removePrefix("\uFEFF")) }.getOrNull() ?: return null
+        val app = root.optString("app", "").trim()
+        if (app.isNotEmpty() && !app.equals("anikitty", ignoreCase = true)) return null
+        val kind = root.optString("kind", "").trim()
+        if (kind.isNotEmpty() && !kind.equals(KIND, ignoreCase = true)) return null
+        val progress = root.optJSONArray("progress") ?: return null
+        val entries = ArrayList<Entry>(progress.length())
+        var skipped = 0
+        for (index in 0 until progress.length()) {
+            val row = progress.optJSONObject(index)
+            val entry = row?.toEntry()
+            if (entry == null) skipped++ else entries += entry
+        }
+        return BackupFile(entries, skipped)
+    }
+
+    /** Local wins when it is at least as new; a newer file moves the reader. */
+    fun merged(local: MangaProgressEntity?, incoming: Entry): MangaProgressEntity {
+        if (local == null) return incoming.toEntity(coverUrl = null)
+        if (incoming.updatedAtEpochMs <= local.updatedAtEpochMs) return local
+        val read = (local.readChapters.split(',') + incoming.readChapters)
+            .filter { it.isNotBlank() }
+            .distinct()
+        return local.copy(
+            chapterId = incoming.chapterId,
+            readerSource = incoming.readerSource.ifBlank { local.readerSource },
+            chapterNumber = incoming.chapterNumber,
+            page = incoming.page,
+            pageCount = incoming.pageCount,
+            title = incoming.title.ifBlank { local.title },
+            readChapters = read.joinToString(","),
+            isAdult = incoming.isAdult,
+            updatedAtEpochMs = incoming.updatedAtEpochMs,
+        )
+    }
+
+    /**
+     * Merge each file row against the row stored now, then write the result.
+     * [current] must read fresh: a page can be saved while the picker is open.
+     */
+    suspend fun apply(
+        entries: List<Entry>,
+        current: suspend (String) -> MangaProgressEntity?,
+        write: suspend (MangaProgressEntity) -> Unit,
+    ): Merge {
+        var added = 0
+        var updated = 0
+        var kept = 0
+        for (entry in entries) {
+            val before = current(entry.key)
+            val after = merged(before, entry)
+            when {
+                before == null -> {
+                    added++
+                    write(after)
+                }
+                after != before -> {
+                    updated++
+                    write(after)
+                }
+                else -> kept++
+            }
+        }
+        return Merge(added, updated, kept)
+    }
+
+    fun summary(added: Int, updated: Int, kept: Int, skipped: Int): String {
+        if (added == 0 && updated == 0 && kept == 0) {
+            return if (skipped > 0) "Skipped $skipped" else "No reading progress found in that file"
+        }
+        val lead = if (added == 0 && updated == 0) {
+            "Nothing to change"
+        } else {
+            buildString {
+                append("Imported")
+                if (added > 0) append(" $added new")
+                if (added > 0 && updated > 0) append(",")
+                if (updated > 0) append(" $updated updated")
+            }
+        }
+        val tail = buildList {
+            if (kept > 0) add("kept $kept already newer")
+            if (skipped > 0) add("skipped $skipped")
+        }
+        if (tail.isEmpty()) return lead
+        return "$lead. ${tail.joinToString(", ").replaceFirstChar { it.uppercase() }}"
+    }
+
+    private fun Entry.toEntity(coverUrl: String?) = MangaProgressEntity(
+        key = key,
+        sourceId = sourceId,
+        mangaId = mangaId,
+        chapterId = chapterId,
+        readerSource = readerSource,
+        chapterNumber = chapterNumber,
+        page = page,
+        pageCount = pageCount,
+        title = title.ifBlank { "Manga" },
+        coverUrl = coverUrl,
+        readChapters = readChapters.joinToString(","),
+        isAdult = isAdult,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
+
+    private fun JSONObject.toEntry(): Entry? {
+        val sourceId = optString("sourceId").trim()
+        val mangaId = optString("mangaId").trim()
+        val chapterId = optString("chapterId").trim()
+        if (sourceId.isEmpty() || mangaId.isEmpty() || chapterId.isEmpty()) return null
+        val page = if (has("page")) optInt("page", -1) else -1
+        val pageCount = if (has("pageCount")) optInt("pageCount", -1) else -1
+        val updatedAt = if (has("updatedAtEpochMs")) optLong("updatedAtEpochMs", -1L) else -1L
+        if (page < 0 || pageCount < 0 || updatedAt < 0L) return null
+        val readChapters = optJSONArray("readChapters")?.let { arr ->
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        } ?: optString("readChapters").split(',').filter { it.isNotBlank() }
+        return Entry(
+            sourceId = sourceId,
+            mangaId = mangaId,
+            chapterId = chapterId,
+            readerSource = optString("readerSource"),
+            chapterNumber = optDouble("chapterNumber", 0.0),
+            page = page,
+            pageCount = pageCount,
+            title = optString("title"),
+            readChapters = readChapters,
+            isAdult = optBoolean("isAdult", false),
+            updatedAtEpochMs = updatedAt,
         )
     }
 }

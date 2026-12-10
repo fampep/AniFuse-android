@@ -46,6 +46,7 @@ internal fun PlayerSubtitleAttachEffects(
     selectedTextId: String,
     textOptions: List<TextOption>,
     subsEnabled: Boolean,
+    subShiftMs: Int,
     onApplyTextSelection: (DefaultTrackSelector, String, List<TextOption>, Boolean) -> Unit,
 ) {
     LaunchedEffect(anilistId, episode, sourceUrl) {
@@ -71,7 +72,9 @@ internal fun PlayerSubtitleAttachEffects(
 
     // Do NOT key quiet inputs — cast-end would SoftReplace the pre-cast READY
     // item before playlist setMediaItem. Gate only; bake captions on apply.
-    LaunchedEffect(player, librarySubtitles.value, playbackSource?.url) {
+    // subShiftMs IS keyed: moving the subtitle timing re-times the sidecar, so
+    // the configs have to be rebuilt and swapped in without a reload.
+    LaunchedEffect(player, librarySubtitles.value, playbackSource?.url, subShiftMs) {
         val applyMedia = castPhoneShouldApplyMedia(
             casting = isCasting,
             handoff = castAttachStarted && !isCasting && !castClientGaveUp,
@@ -101,7 +104,7 @@ internal fun PlayerSubtitleAttachEffects(
             return@LaunchedEffect
         }
         val configs = tracks.mapIndexedNotNull { index, track ->
-            subtitleConfiguration(track, default = index == 0)
+            subtitleConfiguration(track, default = index == 0, shiftMs = subShiftMs)
         }
         if (configs.isEmpty()) {
             if (ccPhase.value != SubtitleAttachPhase.Fetch) {
@@ -190,10 +193,11 @@ internal fun PlayerSubtitleAttachEffects(
 internal fun subtitleConfiguration(
     track: SubtitleTrack,
     default: Boolean = false,
+    shiftMs: Int = 0,
 ): MediaItem.SubtitleConfiguration? {
     val uri = track.playableUri() ?: return null
     val mime = track.resolvedMime()
-    return MediaItem.SubtitleConfiguration.Builder(uri)
+    return MediaItem.SubtitleConfiguration.Builder(subShiftUri(uri, shiftMs))
         .setMimeType(mime)
         .setLanguage(track.language ?: "en")
         .setLabel(track.label)

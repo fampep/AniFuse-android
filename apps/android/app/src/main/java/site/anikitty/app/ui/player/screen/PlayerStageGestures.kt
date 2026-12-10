@@ -60,6 +60,7 @@ internal fun BoxScope.PlayerStageGestures(ctx: PlayerScreenContext) {
     var castSeekArmedAt by ctx.castSeekArmedAtState
     var phoneSeekArmedAt by ctx.phoneSeekArmedAtState
     var muted by ctx.mutedState
+    val swipeTravel = playerSwipeTravel(ctx.swipeTravelState.intValue)
     fun seekBy(deltaMs: Long, revealControls: Boolean = true): Unit = ctx.actions.seekByLocal(deltaMs, revealControls)
     // Tap-to-reveal sits on the video, below the chrome. The stage no
     // longer owns a full-screen pointer layer, so the chrome buttons can
@@ -68,7 +69,9 @@ internal fun BoxScope.PlayerStageGestures(ctx: PlayerScreenContext) {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(controlsLocked) {
+                // Keyed on the step too: the block captures seekStepMs, so a
+                // step picked in the menu must restart it, not wait for a lock flip.
+                .pointerInput(controlsLocked, seekStepMs) {
                     if (controlsLocked) return@pointerInput
                     detectTapGestures(
                         onTap = { if (!swallowCenterClick) controlsVisible = true },
@@ -81,7 +84,7 @@ internal fun BoxScope.PlayerStageGestures(ctx: PlayerScreenContext) {
                         },
                     )
                 }
-        .pointerInput(controlsLocked, panel) {
+        .pointerInput(controlsLocked, panel, swipeTravel) {
             // Lives on the chrome-down overlay, so the visible chrome keeps
             // its own taps. Edge swipes for brightness / volume, a centre
             // hold for 2x, a sideways drag to seek and a pinch for zoom.
@@ -110,7 +113,9 @@ internal fun BoxScope.PlayerStageGestures(ctx: PlayerScreenContext) {
                             return@withTimeoutOrNull false
                         }
                         // Brightness / volume only from screen edges — center is scrub + double-tap.
-                        if (edgeZone != PlayerEdgeZone.Center && dy > 28f && dy > dx) {
+                        // How far the finger has to travel before it takes over
+                        // is the Swipe distance setting.
+                        if (edgeZone != PlayerEdgeZone.Center && dy > swipeStartSlopPx(swipeTravel) && dy > dx) {
                             dragged = true
                             return@withTimeoutOrNull false
                         }
@@ -141,11 +146,17 @@ internal fun BoxScope.PlayerStageGestures(ctx: PlayerScreenContext) {
                     if (controlsLocked) return@awaitEachGesture
                     holdBoost = true
                     swallowCenterClick = true
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.none { it.pressed }) break
+                    // The pointer coroutine is cancelled when this overlay leaves
+                    // composition (panel opens, PiP, app backgrounded). Without a
+                    // finally the boost would stick at 2× with no finger down.
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.none { it.pressed }) break
+                        }
+                    } finally {
+                        holdBoost = false
                     }
-                    holdBoost = false
                 } else if (dragged && horizontal) {
                     // Drive the same scrubbing path as GlassScrubber so SeekPreview + clock update.
                     gestureDragging = true
@@ -188,11 +199,14 @@ internal fun BoxScope.PlayerStageGestures(ctx: PlayerScreenContext) {
                     val startVolume = volumeFraction(context)
                     val startCastVolume = castHelper?.readDeviceVolume() ?: startVolume
                     val brightnessEdge = edgeZone == PlayerEdgeZone.Brightness
+                    // Swipe distance setting: the share of the stage height a
+                    // finger crosses for the whole 0..1 range.
+                    val travelPx = (size.height * swipeTravelFraction(swipeTravel)).coerceAtLeast(1f)
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.pressed }
                         if (change == null) break
-                        val delta = (start.y - change.position.y) / size.height
+                        val delta = (start.y - change.position.y) / travelPx
                         change.consume()
                         if (brightnessEdge && activity != null) {
                             val level = (startBrightness + delta).coerceIn(0.01f, 1f)

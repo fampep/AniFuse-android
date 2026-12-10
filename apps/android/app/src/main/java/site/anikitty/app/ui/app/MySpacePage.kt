@@ -534,6 +534,8 @@ fun MySpaceFeed(
     var librarySort by rememberSaveable { mutableStateOf("newest") }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryGrid by rememberSaveable { mutableStateOf(false) }
+    /** Library tab: hides rows that are already finished. */
+    var libraryUnwatchedOnly by rememberSaveable { mutableStateOf(false) }
     // Manga rows with 18+ titles taken out while the adult switch is off.
     val mangaRows by manga.visibleProgress.collectAsState()
     val favouritesShown = remember(favourites, libraryQuery) {
@@ -689,6 +691,8 @@ fun MySpaceFeed(
                     grid = libraryGrid,
                     historyDao = historyDao,
                     cloudLists = cloudLists,
+                    unwatchedOnly = libraryUnwatchedOnly,
+                    onUnwatchedOnly = { libraryUnwatchedOnly = it },
                     downloadsTab = {
                         OfflineDownloadsShelf(
                             downloads = downloads,
@@ -773,6 +777,7 @@ fun MySpaceFeed(
                             kind = libraryKind,
                             query = libraryQuery,
                             sort = librarySort,
+                            unwatchedOnly = libraryUnwatchedOnly,
                         ).filterIsInstance<LibraryEntry.Anime>().map { it.entry.anilistId }
                     }
                     val extra = favouritesShown.map { it.id }
@@ -1053,6 +1058,7 @@ private fun OfflineDownloadsShelf(
         onCancel = onRemoveDownload,
         onDelete = { row -> onRemoveDownloadsLater(listOf(row)) },
         onClearWatched = onRemoveDownloadsLater,
+        onDeleteFinished = onRemoveDownloadsLater,
         onDeleteSelected = { rows -> onRemoveDownloadsLater(rows) },
         onCancelSelection = {
             dlSelectedIds = emptySet()

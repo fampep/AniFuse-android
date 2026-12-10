@@ -4,6 +4,7 @@
 package site.anikitty.app.data.download
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -139,7 +140,7 @@ internal fun hlsStreamKeys(raw: String?): List<StreamKey> {
 }
 
 @UnstableApi
-internal fun hlsPlanFromPlaylist(playlist: HlsMultivariantPlaylist): HlsSavePlan? {
+internal fun hlsPlanFromPlaylist(playlist: HlsMultivariantPlaylist, maxHeight: Int = MAX_HLS_HEIGHT): HlsSavePlan? {
     if (playlist.variants.isEmpty()) return null
     return chooseHlsSavePlan(
         variants = playlist.variants.map { variant ->
@@ -153,6 +154,7 @@ internal fun hlsPlanFromPlaylist(playlist: HlsMultivariantPlaylist): HlsSavePlan
         audios = playlist.audios.map { audio ->
             HlsAudioFacts(groupId = audio.groupId)
         },
+        maxHeight = maxHeight,
     )
 }
 
@@ -190,3 +192,27 @@ internal fun removeSavedBytes(context: Context, row: EpisodeDownloadEntity, keep
     val prefix = episodeCachePrefix(row.anilistId, row.episode)
     cache.keys.filter { it.startsWith(prefix) }.toList().forEach { cache.removeResource(it) }
 }
+
+/**
+ * Bytes this row has on disk: the progressive file, or the cached HLS segments
+ * under its episode prefix. Reads the media cache, so call it off the main thread.
+ */
+@OptIn(UnstableApi::class)
+internal fun downloadRowSavedBytes(context: Context, row: EpisodeDownloadEntity): Long {
+    val path = row.localPath?.takeIf { it.isNotBlank() }
+    if (path != null) {
+        val file = File(path)
+        if (file.isFile) return file.length().coerceAtLeast(0L)
+    }
+    if (!row.hls) return 0L
+    return runCatching {
+        val cache = EpisodeDownloadCache.get(context)
+        val prefix = episodeCachePrefix(row.anilistId, row.episode)
+        cache.keys.filter { it.startsWith(prefix) }.sumOf { key -> cache.getCachedLength(key).coerceAtLeast(0L) }
+    }.getOrDefault(0L)
+}
+
+/** Total bytes every row in [rows] has on disk — the whole saved library. */
+@OptIn(UnstableApi::class)
+internal fun downloadSavedBytes(context: Context, rows: List<EpisodeDownloadEntity>): Long =
+    rows.sumOf { row -> downloadRowSavedBytes(context, row) }

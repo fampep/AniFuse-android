@@ -25,3 +25,17 @@ private fun versionParts(raw: String): List<Int> {
         piece.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
     }
 }
+
+/**
+ * True when [installed] and [available] are both known and are not the same
+ * version. A leading v is ignored, so "v1.2.0" and "1.2.0" are the same build.
+ * An unknown version on either side is never a difference.
+ */
+fun storeVersionDiffers(installed: String?, available: String?): Boolean {
+    val a = comparableVersion(installed) ?: return false
+    val b = comparableVersion(available) ?: return false
+    return a != b
+}
+
+private fun comparableVersion(raw: String?): String? =
+    raw?.trim()?.removePrefix("v")?.removePrefix("V")?.takeIf { it.isNotEmpty() }

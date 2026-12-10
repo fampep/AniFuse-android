@@ -4,6 +4,8 @@
 package site.anikitty.app.ui.player
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.RestartAlt
 import site.anikitty.app.ui.components.IconTextAction
 import androidx.annotation.OptIn
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -32,6 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -414,5 +421,114 @@ internal fun SubtitleBackgroundPanel(
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * Subtitle timing — moves every caption line earlier or later by a fraction of
+ * a second. Media3 cannot offset cues, so the sidecar is re-timed at load
+ * (see [SubtitleShiftDataSource]); this panel only owns the number.
+ */
+@Composable
+internal fun SubtitleDelayPanel(
+    shiftMs: Int,
+    onChange: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            "TIMING",
+            color = Color.White.copy(alpha = 0.45f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SubtitleDelayStepButton(
+                icon = Icons.Outlined.Remove,
+                description = "Subtitles earlier",
+                enabled = shiftMs > -SUB_SHIFT_LIMIT_MS,
+                onClick = {
+                    onChange((shiftMs - SUB_SHIFT_STEP_MS).coerceIn(-SUB_SHIFT_LIMIT_MS, SUB_SHIFT_LIMIT_MS))
+                },
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    subtitleShiftLabel(shiftMs),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                )
+                Text(
+                    if (shiftMs == 0) "ON TIME" else if (shiftMs > 0) "LATER" else "EARLIER",
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.2.sp,
+                )
+            }
+            SubtitleDelayStepButton(
+                icon = Icons.Outlined.Add,
+                description = "Subtitles later",
+                enabled = shiftMs < SUB_SHIFT_LIMIT_MS,
+                onClick = {
+                    onChange((shiftMs + SUB_SHIFT_STEP_MS).coerceIn(-SUB_SHIFT_LIMIT_MS, SUB_SHIFT_LIMIT_MS))
+                },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Shifts every line of this show. Saved for the next episode.",
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        if (shiftMs != 0) {
+            captionToggleChip("On time", false) { onChange(0) }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SubtitleDelayStepButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .border(
+                1.dp,
+                if (enabled) site.anikitty.app.ui.theme.KittyMono.Line else Color.White.copy(alpha = 0.12f),
+                CircleShape,
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color(0xFFE8E8E8).copy(alpha = if (enabled) 1f else 0.32f),
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/** "+0.3s" / "−0.2s" / "0.0s" — one decimal, always signed so the direction is obvious. */
+internal fun subtitleShiftLabel(shiftMs: Int): String {
+    val seconds = kotlin.math.abs(shiftMs) / 1000f
+    val text = String.format(java.util.Locale.US, "%.1fs", seconds)
+    return when {
+        shiftMs > 0 -> "+$text"
+        shiftMs < 0 -> "−$text"
+        else -> text
     }
 }

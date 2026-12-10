@@ -12,6 +12,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +119,9 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var replaceUrl by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
+    // Reader controls: search the notes, or narrow the list to one version.
+    var query by rememberSaveable { mutableStateOf("") }
+    var onlyTag by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun reload(force: Boolean) {
         loading = true
@@ -136,6 +142,15 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
 
     val offer = availableUpdate(installed, channel, releases)
     val entries = changelogEntries(releases, installed)
+    val needle = query.trim()
+    val visibleEntries = entries.filter { entry ->
+        (onlyTag == null || entry.tag == onlyTag) &&
+            (
+                needle.isEmpty() ||
+                    entry.versionName.contains(needle, ignoreCase = true) ||
+                    entry.changes.any { it.contains(needle, ignoreCase = true) }
+                )
+    }
     val card = when {
         offer != null && offer.versionName == postponed -> UpdateCardState.Postponed(offer)
         offer != null -> UpdateCardState.Available(offer)
@@ -221,6 +236,34 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = KittySpace.xs),
                 )
             }
+            if (entries.isNotEmpty()) {
+                item(key = "notes-search") {
+                    // LibraryFilterField brings its own 16dp gutter; this list
+                    // already has one, so pull it back to the card edge.
+                    LibraryFilterField(
+                        query = query,
+                        onQuery = { query = it },
+                        modifier = Modifier.padding(horizontal = (-KittySpace.gutter)),
+                        placeholder = "Search release notes",
+                    )
+                }
+                item(key = "notes-versions") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+                    ) {
+                        SpaceChip("All versions", selected = onlyTag == null) { onlyTag = null }
+                        entries.forEach { entry ->
+                            SpaceChip(
+                                label = entry.versionName,
+                                selected = onlyTag == entry.tag,
+                            ) { onlyTag = if (onlyTag == entry.tag) null else entry.tag }
+                        }
+                    }
+                }
+            }
             when {
                 loading && entries.isEmpty() -> item { ReleaseSkeleton() }
                 error != null && entries.isEmpty() -> item {
@@ -233,12 +276,21 @@ fun UpdateChangelogPage(onBack: () -> Unit) {
                 entries.isEmpty() -> item {
                     KittyEmptyState(title = "No releases yet", body = "No releases have been published yet.")
                 }
+                visibleEntries.isEmpty() -> item {
+                    Text(
+                        "No release matches that filter.",
+                        style = KittyType.body,
+                        color = KittyMono.Silver,
+                        modifier = Modifier.padding(horizontal = KittySpace.xs),
+                    )
+                }
                 else -> {
-                    items(entries, key = { it.tag }) { entry ->
+                    items(visibleEntries, key = { it.tag }) { entry ->
                         val open = entry.tag in expanded
                         ReleaseRow(
                             entry = entry,
                             expanded = open,
+                            query = needle,
                             onToggle = {
                                 expanded = if (open) expanded - entry.tag else expanded + entry.tag
                             },
@@ -335,6 +387,17 @@ private fun UpdateCard(
                     style = KittyType.meta,
                     color = KittyMono.Silver,
                 )
+                // The prompt is no use without the notes: what this build changes
+                // is the reason to install it.
+                if (build.notes.isNotBlank()) {
+                    ReleaseNotes(body = build.notes, modifier = Modifier.fillMaxWidth())
+                } else {
+                    Text(
+                        "No release notes were published for this build.",
+                        style = KittyType.meta,
+                        color = KittyMono.Ash,
+                    )
+                }
                 if (busy) DownloadBar(progress)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -383,12 +446,26 @@ private fun UpdateCard(
 }
 
 @Composable
-private fun ReleaseRow(entry: ChangelogEntry, expanded: Boolean, onToggle: () -> Unit) {
+private fun ReleaseRow(
+    entry: ChangelogEntry,
+    expanded: Boolean,
+    /** Blank shows the release as it is; anything else keeps only matching lines. */
+    query: String = "",
+    onToggle: () -> Unit,
+) {
     val reduced = prefersReducedMotion()
-    val notes = entry.notes(limit = if (expanded) Int.MAX_VALUE else ChangelogEntry.PREVIEW_LINES)
-    val canExpand = entry.changes.size > ChangelogEntry.PREVIEW_LINES
-    val headline = notes.lines.firstOrNull()
-    val body = notes.lines.drop(1)
+    val searching = query.isNotBlank()
+    val notes = entry.notes(
+        limit = if (expanded || searching) Int.MAX_VALUE else ChangelogEntry.PREVIEW_LINES,
+    )
+    val lines = if (searching) {
+        notes.lines.filter { it.contains(query, ignoreCase = true) }
+    } else {
+        notes.lines
+    }
+    val canExpand = entry.changes.size > ChangelogEntry.PREVIEW_LINES && !searching
+    val headline = lines.firstOrNull()
+    val body = lines.drop(1)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -413,9 +490,13 @@ private fun ReleaseRow(entry: ChangelogEntry, expanded: Boolean, onToggle: () ->
                 textAlign = TextAlign.End,
             )
         }
-        if (notes.isEmpty) {
+        if (lines.isEmpty()) {
             Text(
-                "No release notes were published for this build.",
+                if (searching) {
+                    "Nothing in this release matches “$query”."
+                } else {
+                    "No release notes were published for this build."
+                },
                 style = KittyType.body,
                 color = KittyMono.Ash,
             )

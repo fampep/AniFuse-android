@@ -31,6 +31,7 @@ import site.anikitty.app.R
 import site.anikitty.app.data.anilist.AniListOAuth
 import site.anikitty.app.ui.components.KittyFace
 import site.anikitty.app.ui.theme.KittyMuted
+import site.anikitty.app.ui.theme.ProvideKittyTextScale
 
 /** Sign-in for a remote. Same actions as the phone login, 10-foot type, D-pad focus. */
 @Composable
@@ -45,6 +46,7 @@ fun TvLoginScreen(
     val body = tvSp(R.dimen.tv_body)
     val row = tvSp(R.dimen.tv_row_title)
     LaunchedEffect(Unit) { awaitTvFocus(signIn) }
+    ProvideKittyTextScale {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -120,5 +122,6 @@ fun TvLoginScreen(
         Spacer(Modifier.width(48.dp))
         TvPairQr(LocalTvPairing.current?.offer)
         }
+    }
     }
 }

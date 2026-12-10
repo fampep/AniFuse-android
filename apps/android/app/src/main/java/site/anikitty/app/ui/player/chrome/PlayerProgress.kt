@@ -392,6 +392,8 @@ internal fun NextEpisodePrompt(
     /** Next episode's title and still, so the offer names the episode, not just its number. */
     nextTitle: String? = null,
     nextArt: String? = null,
+    /** Next episode's length in minutes, when the catalog knows it. */
+    nextRuntimeMinutes: Int? = null,
 ) {
     var remainSec by remember { mutableIntStateOf(secondsLeft) }
     LaunchedEffect(player, ended, durationMs) {
@@ -443,6 +445,20 @@ internal fun NextEpisodePrompt(
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight(650),
                     maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+                // Number and length, so the offer says how long the next one is.
+                Text(
+                    buildString {
+                        append("Episode ")
+                        append(nextEpisode)
+                        nextRuntimeMinutes?.takeIf { it > 0 }?.let { append(" · $it min") }
+                    },
+                    color = site.anikitty.app.ui.theme.KittyMono.Ash,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight(600),
+                    maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
                 )

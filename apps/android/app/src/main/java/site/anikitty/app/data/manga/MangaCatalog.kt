@@ -41,6 +41,15 @@ class MangaCatalog(
     val progress = MangaProgressStore(database.mangaProgressDao()) { sync?.onProgressSaved() }
     val readerPrefs = MangaReaderPrefs(context)
 
+    /** Chapters saved on the device, so a chapter reads with no connection. */
+    val downloads = MangaDownloadStore(context)
+
+    /** Chapters the sources have published since the reader last looked. */
+    val updates = MangaUpdates(context)
+
+    /** The last few manga searches, shown under an empty search field. */
+    val searchHistory = MangaSearchHistory(context)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val raw: List<MangaSource> = listOf(MangaDotSource(), ComixSource(context), MangaFireSource(context), ToonkotsuSource())
@@ -81,13 +90,37 @@ class MangaCatalog(
     val visibleProgress: StateFlow<List<MangaProgress>> = combine(
         progress.rows,
         store.adult,
-    ) { rows, adultOn ->
-        if (adultOn) rows else rows.filterNot { it.isMature }
+        updates.newChapters,
+    ) { rows, adultOn, fresh ->
+        // The 18+ filter comes first and the marker second, so a hidden row
+        // never carries a "new chapters" count anywhere.
+        (if (adultOn) rows else rows.filterNot { it.isMature }).map { row -> row.withNew(fresh) }
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
-        initialValue = progress.rows.value.filterNot { it.isMature },
+        initialValue = progress.rows.value
+            .filterNot { it.isMature }
+            .map { row -> row.withNew(updates.newChapters.value) },
     )
+
+    private fun MangaProgress.withNew(fresh: Map<String, Int>): MangaProgress =
+        copy(newChapters = fresh["$sourceId:$mangaId"] ?: 0)
+
+    /**
+     * Asks every source that is on for the chapters of the series being read,
+     * so the library can mark the ones that have chapters the reader has not
+     * seen. Called when the manga tab opens.
+     *
+     * Reads [visibleProgress]: an 18+ series is never asked about while the
+     * adult switch is off, exactly as it stays out of the library. The caller
+     * owns the coroutine, so leaving the tab cancels the check.
+     */
+    suspend fun checkForNewChapters() {
+        val active = activeSources()
+        updates.check(visibleProgress.value) { sourceId ->
+            active.firstOrNull { it.info.id == sourceId }
+        }
+    }
 
     fun source(id: String): MangaSource? = bundled.firstOrNull { it.info.id == id }
 
@@ -123,6 +156,11 @@ private class AdultFilterSource(
 
     override suspend fun search(query: String, page: Int): MangaPageResult =
         inner.search(query, page).withoutMature()
+
+    override suspend fun related(mangaId: String, detail: MangaDetail): List<MangaSummary> =
+        inner.related(mangaId, detail).let { rows ->
+            if (adultAllowed()) rows else rows.filterNot { it.isMature }
+        }
 
     private fun MangaPageResult.withoutMature(): MangaPageResult =
         if (adultAllowed()) this else copy(items = items.filterNot { it.isMature })

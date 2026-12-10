@@ -26,15 +26,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +60,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -78,8 +84,10 @@ import site.anikitty.app.data.local.WatchHistoryEntity
 import site.anikitty.app.data.local.continueCue
 import site.anikitty.app.data.local.continueQueue
 import site.anikitty.app.data.mediaFormatLabel
+import site.anikitty.app.ui.app.sectionHeading
 import site.anikitty.app.ui.app.summaryFrom
 import site.anikitty.app.ui.components.KittyImage
+import site.anikitty.app.ui.theme.ProvideKittyTextScale
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -146,6 +154,7 @@ fun TvShell(
         }
     }
 
+    ProvideKittyTextScale {
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -209,6 +218,7 @@ fun TvShell(
                 )
             }
         }
+    }
     }
 }
 
@@ -411,9 +421,12 @@ private fun TvHome(
                                     key = "c-${entry.anilistId}",
                                     title = entry.title,
                                     imageUrl = match?.bannerImageUrl ?: entry.coverImageUrl,
-                                    subtitle = match?.cardMeta() ?: "Episode $episode",
+                                    // The episode is what this row resumes, so it always leads.
+                                    subtitle = listOfNotNull("Episode $episode", match?.cardMeta())
+                                        .joinToString("  ·  "),
                                     badge = "E$episode",
                                     progress = cue?.progress?.takeIf { it > 0.02f },
+                                    action = "Resume",
                                     onClick = { onResume(entry, episode) },
                                 )
                             },
@@ -592,8 +605,23 @@ private data class TvCard(
     val subtitle: String?,
     val badge: String? = null,
     val progress: Float? = null,
+    /** Spoken verb for the reader, such as "Resume" on a Continue card. */
+    val action: String? = null,
     val onClick: () -> Unit,
 )
+
+/**
+ * One line for the screen reader. The card art is decorative — the title under
+ * it already says the same thing — so a card announces itself exactly once.
+ */
+private fun TvCard.spokenLabel(): String {
+    val episode = badge?.takeIf { it.length > 1 && it[0] == 'E' }?.drop(1)?.toIntOrNull()
+    return listOfNotNull(
+        action?.let { "$it $title" } ?: title,
+        subtitle?.takeIf { it.isNotBlank() },
+        episode?.let { "Episode $it" },
+    ).distinct().joinToString(", ")
+}
 
 @Composable
 private fun TvRowTitle(title: String, showPlay: Boolean) {
@@ -617,6 +645,34 @@ private fun TvRowTitle(title: String, showPlay: Boolean) {
             color = Color.White,
             fontSize = rowTitle,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.sectionHeading(),
+        )
+    }
+}
+
+/**
+ * Trailing edge of a row that still has cards off screen: a short "More" chip so
+ * the viewer knows the D-pad can scroll it. It takes no focus and stays out of
+ * the screen reader, which has its own scroll actions.
+ */
+@Composable
+private fun TvRowMoreHint(visible: Boolean) {
+    if (!visible) return
+    Row(
+        modifier = Modifier
+            .padding(end = 10.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.62f))
+            .clearAndSetSemantics {}
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("More", color = TvMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = TvMuted,
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -630,17 +686,25 @@ private fun TvWideRow(
     firstFocus: FocusRequester? = null,
 ) {
     val gap = dimensionResource(R.dimen.tv_card_gap)
+    val state = rememberLazyListState()
+    val more by remember { derivedStateOf { state.canScrollForward } }
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.padding(start = inset, bottom = 12.dp)) {
             TvRowTitle(title, showPlay)
         }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            contentPadding = PaddingValues(start = inset, end = 48.dp, top = 6.dp, bottom = 8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            itemsIndexed(cards, key = { _, card -> card.key }) { index, card ->
-                TvWideCard(card = card, requester = if (index == 0) firstFocus else null)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                state = state,
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                contentPadding = PaddingValues(start = inset, end = 48.dp, top = 6.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                itemsIndexed(cards, key = { _, card -> card.key }) { index, card ->
+                    TvWideCard(card = card, requester = if (index == 0) firstFocus else null)
+                }
+            }
+            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                TvRowMoreHint(more)
             }
         }
     }
@@ -655,7 +719,8 @@ private fun TvWideCard(
     Column(
         modifier = Modifier
             .width(216.dp)
-            .tvActivate(card.onClick, requester, shape = RoundedCornerShape(12.dp)),
+            .tvActivate(card.onClick, requester, shape = RoundedCornerShape(12.dp))
+            .semantics(mergeDescendants = true) { contentDescription = card.spokenLabel() },
     ) {
         Box(
             modifier = Modifier
@@ -665,7 +730,7 @@ private fun TvWideCard(
         ) {
             KittyImage(
                 url = card.imageUrl,
-                contentDescription = card.title,
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 widthPx = 640,
                 heightPx = 360,
@@ -682,7 +747,8 @@ private fun TvWideCard(
                         .padding(8.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clearAndSetSemantics {},
                 )
             }
             val progress = card.progress
@@ -711,7 +777,9 @@ private fun TvWideCard(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .clearAndSetSemantics {},
         )
         if (!card.subtitle.isNullOrBlank()) {
             Text(
@@ -720,7 +788,9 @@ private fun TvWideCard(
                 fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .clearAndSetSemantics {},
             )
         }
     }
@@ -734,21 +804,31 @@ private fun TvPosterRow(
     firstFocus: FocusRequester? = null,
 ) {
     val gap = dimensionResource(R.dimen.tv_card_gap)
+    val state = rememberLazyListState()
+    val more by remember { derivedStateOf { state.canScrollForward } }
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             title,
             color = Color.White,
             fontSize = tvSp(R.dimen.tv_row_title),
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = inset, bottom = 12.dp),
+            modifier = Modifier
+                .padding(start = inset, bottom = 12.dp)
+                .sectionHeading(),
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            contentPadding = PaddingValues(start = inset, end = 48.dp, top = 8.dp, bottom = 8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            itemsIndexed(cards, key = { _, card -> card.key }) { index, card ->
-                TvPoster(card = card, requester = if (index == 0) firstFocus else null)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                state = state,
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                contentPadding = PaddingValues(start = inset, end = 48.dp, top = 8.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                itemsIndexed(cards, key = { _, card -> card.key }) { index, card ->
+                    TvPoster(card = card, requester = if (index == 0) firstFocus else null)
+                }
+            }
+            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                TvRowMoreHint(more)
             }
         }
     }
@@ -765,11 +845,12 @@ private fun TvPoster(
     Column(
         modifier = Modifier
             .width(width)
-            .tvActivate(card.onClick, requester),
+            .tvActivate(card.onClick, requester)
+            .semantics(mergeDescendants = true) { contentDescription = card.spokenLabel() },
     ) {
         KittyImage(
             url = card.imageUrl,
-            contentDescription = card.title,
+            contentDescription = null,
             modifier = Modifier
                 .width(width)
                 .height(height)
@@ -785,7 +866,9 @@ private fun TvPoster(
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .clearAndSetSemantics {},
         )
         if (!card.subtitle.isNullOrBlank()) {
             Text(
@@ -794,7 +877,9 @@ private fun TvPoster(
                 fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .clearAndSetSemantics {},
             )
         }
     }
@@ -817,6 +902,9 @@ private fun TvSearch(
     val rowTitle = tvSp(R.dimen.tv_row_title)
     val cardWidth = dimensionResource(R.dimen.tv_card_width)
     val stroke = dimensionResource(R.dimen.tv_focus_stroke)
+    // Search is one rail press away from Home, so the field is typed into
+    // straight away: whenever this screen opens, the field takes the focus.
+    LaunchedEffect(Unit) { awaitTvFocus(fieldFocus) }
     LaunchedEffect(query, demo) {
         val typed = query.trim()
         if (typed.length < 2) {
@@ -860,6 +948,7 @@ private fun TvSearch(
                 .fillMaxWidth(0.48f)
                 .focusRequester(fieldFocus)
                 .onFocusChanged { fieldFocused = it.isFocused }
+                .semantics { contentDescription = "Search titles, genres, specials" }
                 .clip(RoundedCornerShape(12.dp))
                 .background(TvInk)
                 .border(
@@ -1102,6 +1191,7 @@ private fun TvLibrary(
                             subtitle = "Episode $episode",
                             badge = "E$episode",
                             progress = continueCue(entry)?.progress?.takeIf { it > 0.02f },
+                            action = "Resume",
                             onClick = { onResume(entry, episode) },
                         )
                     },

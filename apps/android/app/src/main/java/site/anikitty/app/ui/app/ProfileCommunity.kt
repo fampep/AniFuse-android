@@ -11,8 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +38,8 @@ import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.ActivityDto
 import site.anikitty.app.data.account.GenreCountDto
+import site.anikitty.app.ui.components.KittyBottomSheet
+import site.anikitty.app.ui.icons.V3Icons
 import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
@@ -71,6 +78,22 @@ internal fun ProfileCommunityCard(
     var activity by remember { mutableStateOf<List<ActivityDto>?>(null) }
     var activityPublic by remember { mutableStateOf<Boolean?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    // The full feed behind the row below; loaded only when the row is opened.
+    var feedOpen by remember { mutableStateOf(false) }
+    var feed by remember { mutableStateOf<List<ActivityDto>?>(null) }
+    var feedNote by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(feedOpen, username) {
+        if (!feedOpen) return@LaunchedEffect
+        feed = null
+        feedNote = null
+        val token = accountStore.sessionToken
+        feed = runCatchingCancellable { accountApi.activity(username, token, limit = 30) }
+            .getOrElse { failure ->
+                feedNote = userFailure(failure, "Could not load the activity")
+                emptyList()
+            }
+    }
 
     LaunchedEffect(username, loadGenres != null) {
         val local = loadGenres?.let { load -> runCatching { load() }.getOrNull() }
@@ -191,7 +214,43 @@ internal fun ProfileCommunityCard(
             rows.isEmpty() -> Text("Nothing yet — comments, forum posts and room messages show here.", style = KittyType.bodySmall, color = KittyMono.Ash)
             else -> rows.forEach { item -> ActivityRow(item) }
         }
+        // The row that opens the whole public feed, not just the few rows above.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .spacePress { feedOpen = true },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Recent public activity", style = KittyType.button, color = KittyMono.White)
+                Text(
+                    "Every comment, forum post and room message",
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
+                )
+            }
+            Icon(V3Icons.ChevronRight, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(20.dp))
+        }
         note?.let { Text(it, style = KittyType.caption, color = KittyMono.Ash) }
+    }
+
+    if (feedOpen) {
+        KittyBottomSheet(title = "Recent activity", onDismiss = { feedOpen = false }) {
+            val all = feed
+            when {
+                all == null -> Text("Loading…", style = KittyType.bodySmall, color = KittyMono.Ash)
+                all.isEmpty() -> Text(
+                    "Nothing yet — comments, forum posts and room messages show here.",
+                    style = KittyType.bodySmall,
+                    color = KittyMono.Ash,
+                )
+                else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+                    items(all, key = { "${it.type}-${it.id}" }) { item -> ActivityRow(item) }
+                }
+            }
+            feedNote?.let { Text(it, style = KittyType.caption, color = KittyMono.Ash) }
+        }
     }
 }
 

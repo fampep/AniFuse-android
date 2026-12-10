@@ -5,11 +5,12 @@ package site.anikitty.app.ui.app
 
 import site.anikitty.app.data.download.EpisodeDownloadEntity
 
-/** Downloads shelf filter: everything, ready to watch, still moving, or needing a retry. */
+/** Downloads shelf filter: everything, ready to watch, still moving, held, or needing a retry. */
 internal enum class DownloadFilter(val label: String) {
     All("All"),
     Ready("Ready"),
     Active("In progress"),
+    Paused("Paused"),
     Failed("Failed"),
 }
 
@@ -17,6 +18,7 @@ internal fun DownloadFilter.matches(phase: String): Boolean = when (this) {
     DownloadFilter.All -> true
     DownloadFilter.Ready -> phase == "READY"
     DownloadFilter.Active -> phase == "QUEUED" || phase == "RUNNING"
+    DownloadFilter.Paused -> phase == "PAUSED"
     DownloadFilter.Failed -> phase == "FAILED"
 }
 

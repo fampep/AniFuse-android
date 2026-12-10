@@ -80,6 +80,7 @@ internal fun playerToolDescription(
 
 internal fun episodeCellDescription(number: Int, selected: Boolean, watched: Boolean): String {
     val state = when {
+        selected && watched -> "playing, watched"
         selected -> "playing"
         watched -> "watched"
         else -> null

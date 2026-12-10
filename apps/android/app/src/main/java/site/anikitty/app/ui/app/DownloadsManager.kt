@@ -18,20 +18,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +51,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import site.anikitty.app.data.download.DownloadPhase
+import site.anikitty.app.data.download.DownloadQuality
+import site.anikitty.app.data.download.DownloadSettings
 import site.anikitty.app.data.download.EpisodeDownloadEntity
+import site.anikitty.app.data.download.EpisodeDownloads
+import site.anikitty.app.data.download.downloadHoldReason
+import site.anikitty.app.data.download.downloadNetworkUnmetered
+import site.anikitty.app.data.download.downloadSavedBytes
 import site.anikitty.app.data.download.downloadShelfSubtitle
 import site.anikitty.app.data.download.formatDownloadBytes
 import site.anikitty.app.ui.components.KittyImage
@@ -88,9 +105,17 @@ internal fun downloadRowBytes(row: EpisodeDownloadEntity): Long {
     return runCatching { java.io.File(path).length().coerceAtLeast(0L) }.getOrDefault(0L)
 }
 
+/** One show in the "delete a show" picker. */
+private data class DownloadShow(val anilistId: Int, val title: String, val count: Int)
+
+/** The show name, without the " · " suffix a row title can carry. */
+private fun downloadShowTitle(row: EpisodeDownloadEntity): String =
+    row.title.substringBefore(" · ").ifBlank { "Show ${row.anilistId}" }
+
 /**
  * The Downloads manager: storage card with a split bar, Retry / Clear watched,
- * the auto-delete switch, then Downloading, Ready and Failed sections.
+ * Delete finished / Delete a show, the auto-delete switch, the remembered save
+ * quality, then Downloading, Paused, Ready and Failed sections.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -110,19 +135,67 @@ internal fun DownloadsManager(
     onCancel: (EpisodeDownloadEntity) -> Unit,
     onDelete: (EpisodeDownloadEntity) -> Unit,
     onClearWatched: (List<EpisodeDownloadEntity>) -> Unit,
+    /** Removes every finished (READY) row at once — behind the confirm dialog. */
+    onDeleteFinished: (List<EpisodeDownloadEntity>) -> Unit,
     onDeleteSelected: (List<EpisodeDownloadEntity>) -> Unit,
     onCancelSelection: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var autoDelete by remember { mutableStateOf(DownloadPrefs.autoDelete(context)) }
     val watched = watchedDownloads(downloads, finished)
     val watchedBytes = watched.sumOf { downloadRowBytes(it) }
     val active = downloads.filter { it.phase == DownloadPhase.QUEUED.name || it.phase == DownloadPhase.RUNNING.name }
         .sortedBy { it.updatedAtEpochMs }
+    val paused = downloads.filter { it.phase == DownloadPhase.PAUSED.name }
+        .sortedBy { it.updatedAtEpochMs }
     val ready = downloads.filter { it.phase == DownloadPhase.READY.name }
         .sortedWith(compareByDescending<EpisodeDownloadEntity> { it.updatedAtEpochMs }.thenBy { it.episode })
     val failed = downloads.filter { it.phase == DownloadPhase.FAILED.name }
     val (unwatchedShare, watchedShare, _) = downloadStorageSplit(usedBytes, watchedBytes, freeBytes)
+    // One entry per show, for the "delete every download of this show" picker.
+    val shows = remember(downloads) {
+        downloads.groupBy { it.anilistId }
+            .map { (id, rows) -> DownloadShow(id, downloadShowTitle(rows.first()), rows.size) }
+            .sortedBy { it.title.lowercase() }
+    }
+
+    // Everything saved on this phone, cached HLS segments included. Measured off
+    // the main thread because it walks the media cache.
+    var savedTotal by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(downloads) {
+        savedTotal = withContext(Dispatchers.IO) {
+            runCatching { downloadSavedBytes(context, downloads) }.getOrDefault(0L)
+        }
+    }
+    // Wi-Fi only holds a queued save: the row says why until the phone is on Wi-Fi.
+    var wifiOnly by remember { mutableStateOf(DownloadSettings.wifiOnly(context)) }
+    var unmetered by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            wifiOnly = DownloadSettings.wifiOnly(context)
+            unmetered = withContext(Dispatchers.IO) {
+                runCatching { downloadNetworkUnmetered(context) }.getOrDefault(true)
+            }
+            delay(3_000L)
+        }
+    }
+    val held = active.count { row -> downloadHoldReason(row.phase, wifiOnly, unmetered) != null }
+    var confirmFinished by remember { mutableStateOf(false) }
+    // Remembered quality for the next save, and the two-step delete-a-show flow.
+    var quality by remember { mutableStateOf(DownloadSettings.quality(context)) }
+    var pickingShow by remember { mutableStateOf(false) }
+    var confirmShow by remember { mutableStateOf<DownloadShow?>(null) }
+
+    // Pause / resume / delete-a-show act on the row itself, so they work even
+    // when the list is showing an older snapshot. The caller re-reads the table.
+    fun pauseRow(row: EpisodeDownloadEntity) {
+        scope.launch { runCatching { EpisodeDownloads.pause(context, row) } }
+    }
+
+    fun resumeRow(row: EpisodeDownloadEntity) {
+        scope.launch { runCatching { EpisodeDownloads.resume(context, row) } }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         ManagerCard {
@@ -158,6 +231,20 @@ internal fun DownloadsManager(
                 Spacer(Modifier.weight(1f))
                 Text("${formatDownloadBytes(freeBytes)} free", style = KittyType.meta, color = KittyMono.Silver)
             }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Total saved",
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = savedTotal?.let { formatDownloadBytes(it) } ?: "Measuring…",
+                    style = KittyType.meta.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -178,6 +265,38 @@ internal fun DownloadsManager(
                 enabled = watched.isNotEmpty(),
                 icon = Icons.Outlined.DeleteOutline,
                 onClick = { onClearWatched(watched) },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (downloads.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DeleteFinishedPill(
+                    label = if (ready.isEmpty()) "Delete finished" else "Delete ${ready.size} finished",
+                    enabled = ready.isNotEmpty(),
+                    onClick = { confirmFinished = true },
+                )
+                DeleteFinishedPill(
+                    label = "Delete a show",
+                    enabled = shows.isNotEmpty(),
+                    onClick = { pickingShow = true },
+                )
+            }
+        }
+        if (held > 0) {
+            Text(
+                text = if (held == 1) {
+                    "1 download is waiting for Wi-Fi"
+                } else {
+                    "$held downloads are waiting for Wi-Fi"
+                },
+                style = KittyType.meta,
+                color = KittyMono.Silver,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
         Row(
@@ -202,6 +321,35 @@ internal fun DownloadsManager(
                     if (on && watched.isNotEmpty()) onClearWatched(watched)
                 },
             )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            Text("Save quality", style = KittyType.cardTitle, color = Color.White)
+            Text(
+                "Remembered for the next episode you save. A source with one file saves as it streams.",
+                style = KittyType.meta,
+                color = KittyMono.Ash,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DownloadQuality.entries.forEach { option ->
+                    QualityPill(
+                        label = option.label,
+                        selected = option == quality,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            quality = option
+                            DownloadSettings.setQuality(context, option)
+                        },
+                    )
+                }
+            }
         }
         if (downloads.isEmpty()) {
             Column(
@@ -255,6 +403,7 @@ internal fun DownloadsManager(
         }
         val sections = listOf(
             Triple("DOWNLOADING", active, false),
+            Triple("PAUSED", paused, false),
             Triple("READY", ready, false),
             Triple("FAILED", failed, true),
         )
@@ -283,6 +432,7 @@ internal fun DownloadsManager(
                                         selecting -> onRowTapWhileSelecting(row)
                                         row.phase == DownloadPhase.READY.name -> onPlay(row)
                                         row.phase == DownloadPhase.FAILED.name -> onRetry(row)
+                                        row.phase == DownloadPhase.PAUSED.name -> resumeRow(row)
                                         else -> Unit
                                     }
                                 },
@@ -320,6 +470,9 @@ internal fun DownloadsManager(
                                     bytes.takeIf { it > 0 }?.let { formatDownloadBytes(it) },
                                     "Ready to play",
                                 ).joinToString(" · ")
+                            } else if (downloadHoldReason(row.phase, wifiOnly, unmetered) != null) {
+                                // Held by the Wi-Fi only switch, not by the queue behind it.
+                                "EP ${row.episode} · Waiting for Wi-Fi"
                             } else {
                                 subtitleFor(row)
                             }
@@ -377,13 +530,132 @@ internal fun DownloadsManager(
                             }
                             DownloadPhase.FAILED.name ->
                                 RowCircle(Icons.Outlined.Refresh, "Retry episode ${row.episode}", filled = true) { onRetry(row) }
-                            else ->
+                            DownloadPhase.PAUSED.name -> {
+                                RowCircle(Icons.Outlined.PlayArrow, "Resume episode ${row.episode}", filled = true) { resumeRow(row) }
+                                Spacer(Modifier.width(8.dp))
                                 RowCircle(Icons.Outlined.Close, "Cancel episode ${row.episode}") { onCancel(row) }
+                            }
+                            else -> {
+                                RowCircle(Icons.Outlined.Pause, "Pause episode ${row.episode}") { pauseRow(row) }
+                                Spacer(Modifier.width(8.dp))
+                                RowCircle(Icons.Outlined.Close, "Cancel episode ${row.episode}") { onCancel(row) }
+                            }
                         }
                     }
                 }
             }
             Spacer(Modifier.height(14.dp))
+        }
+        if (confirmFinished) {
+            AlertDialog(
+                onDismissRequest = { confirmFinished = false },
+                containerColor = KittyMono.Coal,
+                title = {
+                    Text("Delete all finished downloads?", color = Color.White, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Text(
+                        text = "This removes ${ready.size} saved " +
+                            (if (ready.size == 1) "episode" else "episodes") +
+                            " from this phone. Downloads still saving stay.",
+                        color = KittyMono.Silver,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmFinished = false
+                            onDeleteFinished(ready)
+                        },
+                    ) {
+                        Text("Delete", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmFinished = false }) {
+                        Text("Cancel", color = KittyMono.Silver)
+                    }
+                },
+            )
+        }
+        if (pickingShow) {
+            AlertDialog(
+                onDismissRequest = { pickingShow = false },
+                containerColor = KittyMono.Coal,
+                title = {
+                    Text("Delete a show", color = Color.White, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        shows.forEach { show ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .spacePress {
+                                        pickingShow = false
+                                        confirmShow = show
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    show.title,
+                                    style = KittyType.body,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    if (show.count == 1) "1 download" else "${show.count} downloads",
+                                    style = KittyType.meta,
+                                    color = KittyMono.Silver,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { pickingShow = false }) {
+                        Text("Cancel", color = KittyMono.Silver)
+                    }
+                },
+            )
+        }
+        confirmShow?.let { show ->
+            AlertDialog(
+                onDismissRequest = { confirmShow = null },
+                containerColor = KittyMono.Coal,
+                title = {
+                    Text("Delete every download of ${show.title}?", color = Color.White, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Text(
+                        text = "This removes " +
+                            (if (show.count == 1) "1 download" else "${show.count} downloads") +
+                            " from this phone, saved episodes included.",
+                        color = KittyMono.Silver,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmShow = null
+                            scope.launch {
+                                runCatching { EpisodeDownloads.removeShow(context, show.anilistId) }
+                            }
+                        },
+                    ) {
+                        Text("Delete", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmShow = null }) {
+                        Text("Cancel", color = KittyMono.Silver)
+                    }
+                },
+            )
         }
     }
 }
@@ -411,11 +683,15 @@ private fun LegendDot(color: Color) {
     )
 }
 
+/**
+ * One row action. 48dp so every control in the list is a real touch target;
+ * the icon keeps the 19dp size the manager has always drawn.
+ */
 @Composable
 private fun RowCircle(icon: ImageVector, description: String, filled: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(if (filled) Color.White else Color.Transparent)
             .border(1.dp, if (filled) Color.White else KittyMono.Line, CircleShape)
@@ -424,5 +700,57 @@ private fun RowCircle(icon: ImageVector, description: String, filled: Boolean = 
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (filled) Color.Black else Color.White, modifier = Modifier.size(19.dp))
+    }
+}
+
+/** One of the four save-quality choices: solid white when it is the remembered one. */
+@Composable
+private fun QualityPill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .height(48.dp)
+            .clip(MonoPillShape)
+            .background(if (selected) Color.White else Color.Transparent)
+            .border(1.dp, if (selected) Color.White else KittyMono.Ash, MonoPillShape)
+            .spacePress(onClick)
+            .semantics { contentDescription = "Save quality $label" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = KittyType.chip,
+            color = if (selected) Color.Black else Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Outline pill at the 48dp touch target the rest of the manager uses. */
+@Composable
+private fun DeleteFinishedPill(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(48.dp)
+            .clip(MonoPillShape)
+            .border(1.dp, if (enabled) KittyMono.Ash else KittyMono.Line, MonoPillShape)
+            .spacePress { if (enabled) onClick() }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Outlined.DeleteOutline,
+                contentDescription = null,
+                tint = if (enabled) Color.White else KittyMono.Ash,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = KittyType.chip, color = if (enabled) Color.White else KittyMono.Ash)
+        }
     }
 }

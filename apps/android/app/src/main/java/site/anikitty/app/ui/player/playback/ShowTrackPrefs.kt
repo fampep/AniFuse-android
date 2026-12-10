@@ -48,6 +48,21 @@ internal object ShowTrackPrefs {
     fun videoId(context: Context, anilistId: Int): String? =
         readString(context, "video_id", anilistId)
 
+    /** Remembered playback speed for this show, or null when none was picked. */
+    fun speed(context: Context, anilistId: Int): Float? =
+        readString(context, "speed", anilistId)?.toFloatOrNull()?.takeIf { it > 0f }
+
+    /**
+     * Remembered subtitle timing shift for this show, in milliseconds. Positive
+     * shows a line later, negative shows it earlier. Zero means "on time" and is
+     * also what a show with no saved shift reads.
+     */
+    fun subShiftMs(context: Context, anilistId: Int): Int {
+        if (anilistId <= 0) return 0
+        val raw = prefs(context).getInt(key("sub_shift_ms", anilistId), 0)
+        return raw.coerceIn(-SUB_SHIFT_LIMIT_MS, SUB_SHIFT_LIMIT_MS)
+    }
+
     /** Captions on/off for this show. Null means "no saved choice yet". */
     fun subsEnabled(context: Context, anilistId: Int): Boolean? {
         if (anilistId <= 0) return null
@@ -76,4 +91,24 @@ internal object ShowTrackPrefs {
         if (id.isBlank()) return
         write(context, "video_id", anilistId, id)
     }
+
+    /** Save an explicit speed pick (speed sheet, ± step, reset to 1×). */
+    fun rememberSpeed(context: Context, anilistId: Int, speed: Float) {
+        if (!speed.isFinite() || speed <= 0f) return
+        write(context, "speed", anilistId, speed.toString())
+    }
+
+    /** Save an explicit subtitle timing shift (the ± steps or reset to on time). */
+    fun rememberSubShift(context: Context, anilistId: Int, shiftMs: Int) {
+        if (anilistId <= 0) return
+        prefs(context).edit()
+            .putInt(key("sub_shift_ms", anilistId), shiftMs.coerceIn(-SUB_SHIFT_LIMIT_MS, SUB_SHIFT_LIMIT_MS))
+            .apply()
+    }
 }
+
+/** How far a caption line may be moved from its own timing, either way. */
+internal const val SUB_SHIFT_LIMIT_MS = 5_000
+
+/** One tap of the subtitle timing control — a fraction of a second. */
+internal const val SUB_SHIFT_STEP_MS = 100

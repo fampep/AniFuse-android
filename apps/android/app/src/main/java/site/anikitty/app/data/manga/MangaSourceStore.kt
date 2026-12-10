@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Order, on/off state and the adult switch for **manga** sources.
@@ -36,6 +37,47 @@ class MangaSourceStore(context: Context) {
 
     /** Adult titles are opt-in. Off until the reader turns them on. */
     val adult: StateFlow<Boolean> = _adult.asStateFlow()
+
+    private val _seriesSources = MutableStateFlow(decodeSeries(prefs.getString(KEY_SERIES_SOURCE, null)))
+
+    /**
+     * Where a series was last read, by [mangaSeriesKey] of its title.
+     *
+     * The same series often lives on more than one source, and every source
+     * knows it by a different id, so what is remembered is the pair: which
+     * source, and the id that source uses.
+     */
+    fun lastSeriesSource(seriesKey: String): MangaSeriesSource? =
+        _seriesSources.value[seriesKey]
+            ?.takeIf { it.sourceId.isNotBlank() && it.mangaId.isNotBlank() }
+
+    /**
+     * Remembers that [summary] was read on its own source. The newest entry
+     * wins, and the store keeps only the most recent few hundred series so it
+     * cannot grow without bound.
+     */
+    fun rememberSeriesSource(summary: MangaSummary) {
+        val key = mangaSeriesKey(summary.title)
+        if (key.isBlank() || summary.sourceId.isBlank() || summary.id.isBlank()) return
+        val current = _seriesSources.value
+        val known = current[key]
+        if (known != null && known.sourceId == summary.sourceId && known.mangaId == summary.id) return
+        val next = LinkedHashMap(current)
+        next.remove(key)
+        next[key] = MangaSeriesSource(
+            sourceId = summary.sourceId,
+            mangaId = summary.id,
+            title = summary.title,
+            coverUrl = summary.coverUrl,
+            isAdult = summary.isMature,
+        )
+        while (next.size > MAX_SERIES_SOURCES) {
+            val oldest = next.keys.first()
+            next.remove(oldest)
+        }
+        _seriesSources.value = next
+        prefs.edit().putString(KEY_SERIES_SOURCE, encodeSeries(next)).apply()
+    }
 
     fun setOrder(ids: List<String>) {
         val clean = ids.distinct()
@@ -83,11 +125,74 @@ class MangaSourceStore(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    private fun encodeSeries(rows: Map<String, MangaSeriesSource>): String {
+        val json = JSONObject()
+        rows.forEach { (key, row) ->
+            json.put(
+                key,
+                JSONObject()
+                    .put("sourceId", row.sourceId)
+                    .put("mangaId", row.mangaId)
+                    .put("title", row.title)
+                    .put("coverUrl", row.coverUrl ?: "")
+                    .put("isAdult", row.isAdult),
+            )
+        }
+        return json.toString()
+    }
+
+    private fun decodeSeries(raw: String?): Map<String, MangaSeriesSource> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val json = JSONObject(raw)
+            val out = LinkedHashMap<String, MangaSeriesSource>()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val row = json.optJSONObject(key) ?: continue
+                val sourceId = row.optString("sourceId")
+                val mangaId = row.optString("mangaId")
+                if (sourceId.isBlank() || mangaId.isBlank()) continue
+                out[key] = MangaSeriesSource(
+                    sourceId = sourceId,
+                    mangaId = mangaId,
+                    title = row.optString("title"),
+                    coverUrl = row.optString("coverUrl").takeIf { it.isNotBlank() },
+                    isAdult = row.optBoolean("isAdult", false),
+                )
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+
     private companion object {
         const val PREFS = "anikitty_manga_sources"
         const val KEY_ORDER = "order"
         const val KEY_ORDER_CUSTOM = "order_custom"
         const val KEY_DISABLED = "disabled"
         const val KEY_ADULT = "adult"
+        const val KEY_SERIES_SOURCE = "series_source"
+
+        /** How many series keep a remembered source; the oldest fall off. */
+        const val MAX_SERIES_SOURCES = 200
     }
 }
+
+/** The source a series was last read on, and the id that source knows it by. */
+data class MangaSeriesSource(
+    val sourceId: String,
+    val mangaId: String,
+    val title: String,
+    val coverUrl: String? = null,
+    val isAdult: Boolean = false,
+)
+
+/**
+ * What a series is remembered by when it can come from more than one source:
+ * its title with everything but letters and digits dropped, so "One Piece" and
+ * "one  piece!" are the same series.
+ *
+ * Sources have no shared id, so the title is the only thing they agree on.
+ */
+fun mangaSeriesKey(title: String): String =
+    title.lowercase().filter { it.isLetterOrDigit() }

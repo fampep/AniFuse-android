@@ -24,16 +24,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import site.anikitty.app.R
 import site.anikitty.app.ui.theme.KittyMotion
@@ -112,4 +118,36 @@ fun TvPill(
             fontWeight = FontWeight.SemiBold,
         )
     }
+}
+
+/**
+ * White focus stroke for a control that paints its own fill over its whole
+ * bounds — a Material button, a text field — where an outer border would be
+ * painted over. The ring is drawn after the content, half a stroke inside the
+ * edge, so it stays visible on any container colour.
+ *
+ * Put it first in the control's modifier chain so it sees the control's focus.
+ * No-op on a phone.
+ */
+@Composable
+fun Modifier.tvFocusRing(radius: Dp = 12.dp, stroke: Dp = 2.dp): Modifier {
+    val television = isTelevision()
+    var focused by remember { mutableStateOf(false) }
+    if (!television) return this
+    return this
+        .onFocusChanged { focused = it.isFocused }
+        .drawWithContent {
+            drawContent()
+            if (focused) {
+                val width = stroke.toPx()
+                val inset = width / 2f
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                    cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
+                    style = Stroke(width = width),
+                )
+            }
+        }
 }

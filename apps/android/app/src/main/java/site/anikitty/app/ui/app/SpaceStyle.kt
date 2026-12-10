@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -351,6 +352,9 @@ fun SpaceChromeAction(
 /**
  * Circular icon twin of [SpaceChromeAction] — nested inside [SpaceHeaderChrome]
  * or floated alone on hero / continue art / theater chrome (kittyGlassRail, white when selected).
+ *
+ * The icon inside carries its own description; [label] is the spoken name for a
+ * control whose content has none of its own (a spinner while refreshing, say).
  */
 @Composable
 fun SpaceChromeIcon(
@@ -358,6 +362,7 @@ fun SpaceChromeIcon(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     size: Dp = 48.dp,
+    label: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalKittyPalette.current
@@ -374,7 +379,14 @@ fun SpaceChromeIcon(
                     Modifier.kittyGlassRail(shape = CircleShape, elevation = 0.dp)
                 },
             )
-            .spacePress(onClick),
+            .spacePress(onClick)
+            .then(
+                if (label != null) {
+                    Modifier.semantics { contentDescription = label }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
         content = content,
     )

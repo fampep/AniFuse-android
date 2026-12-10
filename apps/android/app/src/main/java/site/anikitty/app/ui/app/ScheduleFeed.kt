@@ -32,12 +32,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,13 +54,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import site.anikitty.app.data.airingLabel
+import kotlinx.coroutines.delay
 import site.anikitty.app.data.friendlyFailure
 import site.anikitty.app.data.anilist.AiringSlot
 import site.anikitty.app.data.anilist.AniListClient
@@ -110,6 +116,14 @@ fun ScheduleFeed(
     var audio by rememberSaveable { mutableStateOf("all") }
     var reloadTick by remember { mutableIntStateOf(0) }
     var availability by remember { mutableStateOf(ScheduleAvailability()) }
+
+    // One clock for the whole feed, so every row's "in 2h 05m" ticks together.
+    val nowSec by produceState(System.currentTimeMillis() / 1000L) {
+        while (true) {
+            value = System.currentTimeMillis() / 1000L
+            delay(30_000L)
+        }
+    }
 
     LaunchedEffect(reloadTick) {
         if (demo) {
@@ -362,7 +376,6 @@ fun ScheduleFeed(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (day == 0) {
-                            val nowSec = System.currentTimeMillis() / 1000L
                             val next = nextUpSlot(daySlots, nowSec, followedEpisodes.keys)
                             if (next != null) {
                                 item(key = "next-up", contentType = "next-up") {
@@ -397,6 +410,7 @@ fun ScheduleFeed(
                                         inProgress = slot.anime.id in inProgressIds,
                                     ),
                                     sources = availability.sourcesById[slot.anime.id] ?: 0,
+                                    nowSec = nowSec,
                                     onOpen = onOpen,
                                 )
                             }
@@ -426,11 +440,14 @@ private fun ScheduleRow(
     timeLabel: String,
     listLabel: String?,
     sources: Int = 0,
+    nowSec: Long,
     onOpen: (AnimeSummary, Int) -> Unit,
 ) {
     val palette = LocalKittyPalette.current
-    val now = System.currentTimeMillis() / 1000L
-    val relative = airingLabel(slot.airingAtEpochSec, now, timeLabel)
+    val left = slot.airingAtEpochSec - nowSec
+    // How long until this episode airs. The old label only counted down inside
+    // six hours and fell back to the clock after that.
+    val countdown = if (left > 0L) nextUpCountdown(left) else "Aired"
     val hasDub = (slot.dubEpisodes ?: 0) >= slot.episode
     val hasSub = (slot.subEpisodes ?: 0) >= slot.episode
     val dot = when {
@@ -439,6 +456,8 @@ private fun ScheduleRow(
         else -> palette.accent
     }
     val hasTrack = hasSub || hasDub
+    // The bell is the same reminder action the title page and the player use.
+    val reminder = rememberReminderToggle(slot.anime.id)
     // Timeline row: time on the left, a hairline rail with a dot, then a
     // hairline card with the cover, the title and an EP pill.
     Row(
@@ -524,14 +543,14 @@ private fun ScheduleRow(
                     }
                     Text(
                         buildString {
-                            if (relative != timeLabel) append(relative)
+                            append(countdown)
                             if (sources > 0) {
-                                if (isNotEmpty()) append(" · ")
+                                append(" · ")
                                 append("$sources src")
                             }
                         }.ifBlank { if (hasTrack) "" else timeLabel },
                         style = KittyType.meta,
-                        color = KittyMono.Ash,
+                        color = if (left > 0L) KittyMono.Silver else KittyMono.Ash,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -559,6 +578,30 @@ private fun ScheduleRow(
                     .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Ash, RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
+            // Reminder bell: the same toggle the title page and the player use,
+            // reachable straight from the row that carries the countdown.
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .spacePress { reminder.toggle() }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = if (reminder.on) {
+                            "Reminder on for ${slot.anime.title}. Turn off"
+                        } else {
+                            "Remind me when ${slot.anime.title} airs"
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (reminder.on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
+                    contentDescription = null,
+                    tint = if (reminder.on) KittyGreen else palette.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

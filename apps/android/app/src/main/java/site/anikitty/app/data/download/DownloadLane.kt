@@ -252,11 +252,16 @@ internal fun downloadShelfSubtitle(
     url: String,
     playingHost: String?,
     ahead: Int,
+    /** Wi-Fi only is on and the phone is off Wi-Fi: the save is held, not queued behind others. */
+    wifiOnly: Boolean = false,
+    unmetered: Boolean = true,
 ): String {
     val place = when {
         phase == DownloadPhase.READY.name -> "Saved"
+        phase == DownloadPhase.PAUSED.name -> "Paused"
         phase == DownloadPhase.FAILED.name -> error?.takeIf { it.isNotBlank() } ?: "Failed"
         phase == DownloadPhase.RUNNING.name && percent > 0 -> "Saving $percent%"
+        downloadHoldReason(phase, wifiOnly, unmetered) != null -> "Waiting for Wi-Fi"
         downloadYields(url, playingHost, phase) -> "Waiting"
         phase == DownloadPhase.QUEUED.name && ahead > 0 -> "In line"
         phase == DownloadPhase.QUEUED.name -> "Queued"
@@ -275,6 +280,7 @@ internal fun downloadShelfPhaseChip(
     ahead: Int,
 ): String = when {
     phase == DownloadPhase.READY.name -> "SAVED"
+    phase == DownloadPhase.PAUSED.name -> "PAUSED"
     phase == DownloadPhase.FAILED.name -> "FAILED"
     downloadYields(url, playingHost, phase) -> "WAITING"
     phase == DownloadPhase.RUNNING.name -> if (percent > 0) "SAVING $percent%" else "SAVING"
@@ -283,12 +289,13 @@ internal fun downloadShelfPhaseChip(
     else -> "QUEUED"
 }
 
-internal enum class DownloadShelfAction { Play, Retry, Open, Cancel }
+internal enum class DownloadShelfAction { Play, Retry, Resume, Open, Cancel }
 
 /** Tap routing for a download shelf card. */
 internal fun downloadShelfAction(phase: String): DownloadShelfAction = when (phase) {
     DownloadPhase.READY.name -> DownloadShelfAction.Play
     DownloadPhase.FAILED.name -> DownloadShelfAction.Retry
+    DownloadPhase.PAUSED.name -> DownloadShelfAction.Resume
     DownloadPhase.QUEUED.name, DownloadPhase.RUNNING.name -> DownloadShelfAction.Cancel
     else -> DownloadShelfAction.Open
 }
@@ -320,6 +327,7 @@ internal fun downloadButtonLabel(status: DownloadStatus): String = when {
     status.label == "Waiting" -> "Waiting"
     status.label == "In line" -> "In line"
     status.label == "Queued" -> "Queued"
+    status.label == "Paused" -> "Paused"
     status.label == "Saving…" -> "Saving"
     status.label == "Saved" -> "Saved"
     status.label.startsWith("Saving ") -> status.label.removePrefix("Saving ")

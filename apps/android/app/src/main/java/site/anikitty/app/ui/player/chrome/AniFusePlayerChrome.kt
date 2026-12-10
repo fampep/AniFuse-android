@@ -453,8 +453,14 @@ internal fun AniFusePlayerChrome(
                 // Intro chapter: the scrubber cuts notches at its edges; the
                 // label sits under the start of the chapter like the spec.
                 val intro = skipTimes.intro
-                if (intro != null && durationMs > 0) {
+                val labelMax = (maxWidth - 104.dp).coerceAtLeast(56.dp)
+                val introX = if (intro != null && durationMs > 0) {
                     val frac = (intro.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    (maxWidth * frac - 24.dp).coerceIn(56.dp, labelMax)
+                } else {
+                    null
+                }
+                if (introX != null) {
                     Text(
                         "Intro",
                         color = Color.White.copy(alpha = 0.78f),
@@ -467,12 +473,28 @@ internal fun AniFusePlayerChrome(
                             // narrow player the upper bound can fall below the
                             // left keep-out, so clamp it before coerceIn (an
                             // empty range would throw).
-                            .offset(
-                                x = (maxWidth * frac - 24.dp)
-                                    .coerceIn(56.dp, (maxWidth - 104.dp).coerceAtLeast(56.dp)),
-                                y = 2.dp,
-                            ),
+                            .offset(x = introX, y = 2.dp),
                     )
+                }
+                // Outro / credits chapter gets the same label, so both markers
+                // are named and not just a brighter stretch of the line. It
+                // steps aside when it would sit on top of the intro label.
+                val outro = skipTimes.outro
+                if (outro != null && durationMs > 0) {
+                    val outroFrac = (outro.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    val outroX = (maxWidth * outroFrac - 24.dp).coerceIn(56.dp, labelMax)
+                    if (introX == null || (outroX - introX).value >= 56f) {
+                        Text(
+                            "Outro",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .width(48.dp)
+                                .offset(x = outroX, y = 2.dp),
+                        )
+                    }
                 }
             }
             // Controls row: pause, -10s, +10s, CC, spacer, "1080p", "SUB",
@@ -785,6 +807,8 @@ internal fun PortraitStageDock(
     bufferedFraction: Float = 0f,
     /** Sideways split: the clock moves into the button row when there is room. */
     compact: Boolean = false,
+    /** Intro / outro windows, so the flat seek line shows where they sit. */
+    skipTimes: SkipTimes = SkipTimes(),
 ) {
     val fraction = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -826,6 +850,7 @@ internal fun PortraitStageDock(
             buffered = bufferedFraction,
             enabled = durationMs > 0L,
             durationMs = durationMs,
+            skipTimes = skipTimes,
             onScrub = onScrub,
             onScrubFinished = onScrubFinished,
             modifier = Modifier.fillMaxWidth(),
@@ -936,6 +961,7 @@ private fun FlatScrubber(
     buffered: Float = 0f,
     enabled: Boolean,
     durationMs: Long = 0L,
+    skipTimes: SkipTimes = SkipTimes(),
     onScrub: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -1008,6 +1034,28 @@ private fun FlatScrubber(
                 .clip(track)
                 .background(site.anikitty.app.ui.theme.KittyGreen),
         )
+        // Intro / outro windows sit on the line as brighter segments, so the
+        // viewer can see where they are before scrubbing into them.
+        if (durationMs > 0L && !skipTimes.isEmpty) {
+            val dur = durationMs.coerceAtLeast(1L).toFloat()
+            skipTimes.segments.forEach { (kind, iv) ->
+                val start = (iv.startMs / dur).coerceIn(0f, 1f)
+                val end = (iv.endMs / dur).coerceIn(0f, 1f)
+                val marker = when (kind) {
+                    "intro" -> Color.White.copy(alpha = 0.55f)
+                    "credits" -> Color.White.copy(alpha = 0.32f)
+                    else -> Color.White.copy(alpha = 0.22f)
+                }
+                Box(
+                    Modifier
+                        .padding(start = travel * start)
+                        .width((travel * (end - start)).coerceAtLeast(3.dp))
+                        .height(3.dp)
+                        .clip(track)
+                        .background(marker),
+                )
+            }
+        }
         Box(
             Modifier
                 .padding(start = travel * shown)

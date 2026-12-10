@@ -28,6 +28,12 @@ data class MangaProgress(
     val readChapters: Set<String> = emptySet(),
     /** True when the series is rated 18+, so the library can hide it. */
     val isAdult: Boolean = false,
+    /**
+     * Chapters the source has published since the reader last looked at the
+     * list. Never stored: it is filled in from [MangaUpdates] when the row is
+     * handed to a page, so the database stays the record of what was read.
+     */
+    val newChapters: Int = 0,
     val updatedAtMs: Long,
 ) {
     /** The series this row belongs to, ready for the detail page. */
@@ -83,7 +89,14 @@ class MangaProgressStore(
         title: String,
         coverUrl: String?,
         isAdult: Boolean = false,
+        /**
+         * True once the reader has reached the last page, which is what makes
+         * a chapter read. Saving a page on its own never marks it: opening a
+         * chapter is not finishing it.
+         */
+        read: Boolean = false,
     ) {
+        val known = last(chapter.sourceId, chapter.mangaId)?.readChapters.orEmpty()
         val entity = MangaProgressEntity(
             key = key(chapter.sourceId, chapter.mangaId),
             sourceId = chapter.sourceId,
@@ -95,8 +108,7 @@ class MangaProgressStore(
             pageCount = pageCount,
             title = title,
             coverUrl = coverUrl,
-            readChapters = (last(chapter.sourceId, chapter.mangaId)?.readChapters.orEmpty() + chapter.id)
-                .joinToString(","),
+            readChapters = (if (read) known + chapter.id else known).joinToString(","),
             isAdult = isAdult,
             updatedAtEpochMs = System.currentTimeMillis(),
         )

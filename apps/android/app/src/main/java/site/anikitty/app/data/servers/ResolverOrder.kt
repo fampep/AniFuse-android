@@ -80,3 +80,24 @@ internal fun resolveParallel(count: Int, warmLead: Boolean): Int = when {
     warmLead -> count.coerceAtLeast(1)
     else -> 4.coerceAtMost(count.coerceAtLeast(1))
 }
+
+/**
+ * The pin still leads, but it no longer races alone.
+ *
+ * A viewer-pinned source that answers fast still wins on its own head start.
+ * A slow pin used to hold the episode for its whole timeout before the next
+ * source was even tried, so the top few now join in parallel behind it and the
+ * first one with a playable stream takes the episode. The losing racers are
+ * cancelled by [raceHeadStart]; the ordered list behind the window is the same
+ * failover walk as before.
+ */
+internal fun pinnedRaceParallel(count: Int): Int = 3.coerceAtMost(count.coerceAtLeast(1))
+
+/**
+ * Head start the pin keeps before the runners-up join its race. A pin already
+ * known to be cold, or a warm next-episode lead, opens the window at once.
+ */
+internal fun pinnedRaceHeadStartMs(preferredCold: Boolean, warmLead: Boolean): Long = when {
+    warmLead || preferredCold -> 0L
+    else -> 1_200L
+}

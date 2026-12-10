@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,24 @@ internal val UnifiedLibrarySorts: List<Pair<String, String>> = listOf(
 )
 
 /**
+ * A row the user has finished: the list says COMPLETED, the row carries a
+ * completed stamp, or the watched count caught up with the known episode total.
+ *
+ * Manga keeps no series total on the device, so a manga row never reads as
+ * finished and the filter leaves it on screen.
+ */
+internal fun libraryRowFinished(entry: LibraryEntry): Boolean = when (entry) {
+    is LibraryEntry.Anime -> {
+        val row = entry.entry
+        val total = row.totalEpisodes?.takeIf { it > 0 }
+        row.listStatus?.equals("COMPLETED", ignoreCase = true) == true ||
+            row.completedAtEpochMs != null ||
+            (total != null && row.episodesFinished() >= total)
+    }
+    is LibraryEntry.Manga -> false
+}
+
+/**
  * The merged library, filtered by kind and title and ordered by [sort].
  *
  * Score, new-episode and airing order only know about anime rows, so manga rows
@@ -101,6 +120,8 @@ internal fun unifiedLibraryRows(
     scores: Map<Int, Int> = emptyMap(),
     freshIds: Set<Int> = emptySet(),
     airingIds: Set<Int> = emptySet(),
+    /** Drops every row the user has finished. */
+    unwatchedOnly: Boolean = false,
 ): List<LibraryEntry> {
     val rows = mergedLibrary(history, manga).filter { entry ->
         val kindOk = when (kind) {
@@ -109,7 +130,9 @@ internal fun unifiedLibraryRows(
             else -> true
         }
         val needle = query.trim()
-        kindOk && (needle.isEmpty() || entry.title.contains(needle, ignoreCase = true))
+        kindOk &&
+            (!unwatchedOnly || !libraryRowFinished(entry)) &&
+            (needle.isEmpty() || entry.title.contains(needle, ignoreCase = true))
     }
     return when (sort) {
         "alpha" -> rows.sortedBy { it.title.lowercase() }
@@ -171,6 +194,9 @@ internal fun UnifiedLibrarySection(
     /** Anime-only shelf (offline downloads) shown under its own pill. */
     downloadsTab: (@Composable () -> Unit)? = null,
     downloadsCount: Int = 0,
+    /** Hides rows the user has finished. Owns its own state when the caller does not. */
+    unwatchedOnly: Boolean? = null,
+    onUnwatchedOnly: (Boolean) -> Unit = {},
     onBrowse: () -> Unit = {},
     onSeeAllContinue: (() -> Unit)? = null,
     onOpenEpisode: (WatchHistoryEntity, Int) -> Unit = { entry, _ -> onOpenAnime(summaryFor(entry)) },
@@ -178,6 +204,15 @@ internal fun UnifiedLibrarySection(
     val palette = LocalKittyPalette.current
     val showingLog = view == LibraryViewLog
     val hidden = ContinueHidden.ids
+
+    // The filter keeps its own state unless the caller (the Library tab, which
+    // also selects every visible row) hands one down.
+    var localUnwatched by rememberSaveable { mutableStateOf(false) }
+    val hideFinished = unwatchedOnly ?: localUnwatched
+    val setHideFinished: (Boolean) -> Unit = { next ->
+        localUnwatched = next
+        onUnwatchedOnly(next)
+    }
 
     // MAL (Tenrai) fills a missing score / cover for anime rows; cached only.
     val animeCards = remember(history) { history.map { summaryFor(it) } }
@@ -204,8 +239,8 @@ internal fun UnifiedLibrarySection(
             .map { it.media.id }
             .toSet()
     }
-    val rows = remember(history, manga, kind, query, sort, scores, freshIds, airingIds) {
-        unifiedLibraryRows(history, manga, kind, query, sort, scores, freshIds, airingIds)
+    val rows = remember(history, manga, kind, query, sort, scores, freshIds, airingIds, hideFinished) {
+        unifiedLibraryRows(history, manga, kind, query, sort, scores, freshIds, airingIds, hideFinished)
     }
     val continueRows = remember(history, manga, kind, query, hidden) {
         unifiedContinueRows(history, manga, kind, query, hidden)
@@ -357,6 +392,13 @@ internal fun UnifiedLibrarySection(
             kinds.forEach { (key, label) ->
                 LibraryTabPill(label = label, selected = kind == key, onClick = { onKind(key) })
             }
+            if (kind != LibraryKindDownloads) {
+                LibraryTabPill(
+                    label = "Unwatched only",
+                    selected = hideFinished,
+                    onClick = { setHideFinished(!hideFinished) },
+                )
+            }
         }
 
         LibraryFilterField(
@@ -386,17 +428,19 @@ internal fun UnifiedLibrarySection(
             LibraryEmptyCard(
                 title = when {
                     query.isNotBlank() -> "No titles match \"${query.trim()}\""
+                    hideFinished -> "Nothing left to watch"
                     kind == LibraryKindAnime -> "No anime in the library yet"
                     kind == LibraryKindManga -> "No manga in the library yet"
                     else -> "Nothing in the library yet"
                 },
                 body = when {
                     query.isNotBlank() -> null
+                    hideFinished -> "Every row here is finished. Turn Unwatched only off to see them."
                     kind == LibraryKindAnime -> "Watch an episode and the show lands here."
                     kind == LibraryKindManga -> "Open a chapter and it shows up here, right where you stopped."
                     else -> "Anime you watch and manga you read share this shelf."
                 },
-                actionLabel = if (query.isBlank()) "Browse seasonal" else null,
+                actionLabel = if (query.isBlank() && !hideFinished) "Browse seasonal" else null,
                 onAction = onBrowse,
             )
             return@Column

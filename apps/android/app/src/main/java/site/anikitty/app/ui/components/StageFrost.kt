@@ -18,12 +18,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import site.anikitty.app.ui.theme.KittyA11y
+import site.anikitty.app.ui.theme.kittyCappedDensity
 
 internal val LocalStageHaze = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalStageBackPose = compositionLocalOf { StageBackPose.Rest }
@@ -45,9 +48,16 @@ private val DockFrost = HazeStyle(
     fallbackTint = HazeTint(Color(0xE6131314)),
 )
 
+/** Opaque plate drawn in place of [NightFrost] when transparency is reduced. */
+private val NightPlate = Color(0xFF080808)
+
+/** Opaque plate drawn in place of [DockFrost] when transparency is reduced. */
+private val DockPlate = Color(0xFF131314)
+
 /**
  * One haze source and one predictive-back pose for the shell under this call.
  * Inline so screen `return`s inside [content] still leave the host composable.
+ * The text scale is capped here too, so the whole shell reads at one size.
  */
 @Composable
 internal fun ProvideStageChrome(
@@ -58,6 +68,7 @@ internal fun ProvideStageChrome(
     CompositionLocalProvider(
         LocalStageHaze provides haze,
         LocalStageBackPose provides pose,
+        LocalDensity provides kittyCappedDensity(),
         content = content,
     )
 }
@@ -74,6 +85,9 @@ internal fun Modifier.stageHazeSource(): Modifier {
  * artwork at the top of a page (a header cluster over a hero). Docks and control
  * bars never use it: they are flat. Real backdrop blur on API 31+ when the
  * device is not low-RAM; otherwise a solid #080808 scrim. No sheen, no light variant.
+ *
+ * With "Reduce transparency" on, the blur is skipped entirely and [solidFill] is
+ * painted opaque — the same plate, without anything showing through it.
  */
 @Composable
 internal fun Modifier.stageFrosted(
@@ -81,15 +95,17 @@ internal fun Modifier.stageFrosted(
     style: HazeStyle = NightFrost,
     stroke: Color = StageGlassStroke,
     strokeWidth: androidx.compose.ui.unit.Dp = 0.5.dp,
+    solidFill: Color = NightPlate,
 ): Modifier {
     val state = LocalStageHaze.current
     val blur = frostBlurEnabled()
-    val frosted = if (state != null) {
-        this.clip(shape).hazeEffect(state, style) {
+    KittyA11y.ensure(LocalContext.current)
+    val frosted = when {
+        KittyA11y.reduceTransparency -> this.clip(shape).background(solidFill)
+        state != null -> this.clip(shape).hazeEffect(state, style) {
             blurEnabled = blur
         }
-    } else {
-        this.clip(shape).background(StageGlassFill)
+        else -> this.clip(shape).background(StageGlassFill)
     }
     return frosted.border(strokeWidth, stroke, shape)
 }
@@ -97,7 +113,7 @@ internal fun Modifier.stageFrosted(
 /**
  * The UI v3 floating dock surface: blurred glass at 66% over whatever scrolls
  * underneath, with a 9% white hairline. Falls back to a solid plate on API < 31
- * or a low-RAM device.
+ * or a low-RAM device, and on a reduced-transparency setting.
  */
 @Composable
 internal fun Modifier.stageDockGlass(shape: androidx.compose.ui.graphics.Shape): Modifier =
@@ -106,6 +122,7 @@ internal fun Modifier.stageDockGlass(shape: androidx.compose.ui.graphics.Shape):
         style = DockFrost,
         stroke = Color.White.copy(alpha = 0.09f),
         strokeWidth = 1.dp,
+        solidFill = DockPlate,
     )
 
 @Composable

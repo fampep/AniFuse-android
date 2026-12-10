@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import site.anikitty.app.R
+import site.anikitty.app.ui.theme.KittyA11y
 
 /**
  * True on Android TV. The system selects [R.bool.is_television] from
@@ -37,7 +38,13 @@ fun selectsTelevision(resourceFlag: Boolean, uiMode: Int): Boolean {
     return resourceFlag || type == Configuration.UI_MODE_TYPE_TELEVISION
 }
 
-/** `sp` dimens already include font scale in [android.content.res.Resources.getDimension]. */
+/**
+ * `sp` dimens already include the system font scale in
+ * [android.content.res.Resources.getDimension], so they are divided back out
+ * here. When [KittyA11y.textScaleCap] holds text back, the value is scaled by
+ * the same ratio, so the television type lands on the capped size whether or
+ * not the caller sits under a capped density.
+ */
 @Composable
 @ReadOnlyComposable
 fun tvSp(@DimenRes id: Int): TextUnit {
@@ -45,7 +52,10 @@ fun tvSp(@DimenRes id: Int): TextUnit {
     val density = LocalDensity.current
     val scale = density.density * density.fontScale
     if (scale == 0f) return 18.sp
-    return (px / scale).sp
+    val system = LocalConfiguration.current.fontScale
+    val cap = KittyA11y.textScaleCap
+    val hold = if (cap > 0f && system > 0f) minOf(1f, cap / system) else 1f
+    return (px * hold / scale).sp
 }
 
 suspend fun awaitTvFocus(requester: FocusRequester) {

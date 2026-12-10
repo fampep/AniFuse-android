@@ -30,9 +30,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,6 +70,7 @@ import site.anikitty.app.data.pair.PhoneRemoteGate
 import site.anikitty.app.data.pair.PairedDeviceStore
 import site.anikitty.app.data.pair.postPair
 import site.anikitty.app.data.pair.thisDeviceName
+import site.anikitty.app.data.updates.FirstRunTips
 import site.anikitty.app.data.anifuse.AnifuseApi
 import site.anikitty.app.data.anifuse.AnifuseApiStore
 import site.anikitty.app.ui.tv.LocalTvPairing
@@ -170,6 +174,9 @@ fun AppRoot(
     val context = LocalContext.current
     val malAccount by site.anikitty.app.data.mal.MalAccount.state.collectAsState()
     LookState.ensure(context)
+    // First-run tips: once, straight after the welcome card. Settings can ask
+    // for them again, which is why the flag lives outside the theme state.
+    var tipsSeen by remember { mutableStateOf(FirstRunTips.seen(context)) }
     val television = isTelevision()
     val pairing = remember { TvPairingState() }
     var pairRequest by remember { mutableStateOf(pendingPair) }
@@ -281,6 +288,13 @@ fun AppRoot(
             WelcomeOverlay(
                 television = television,
                 onDismiss = { LookState.setWelcomed(context) },
+            )
+        } else if (!tipsSeen && !television) {
+            FirstRunTipsSheet(
+                onDismiss = {
+                    FirstRunTips.markSeen(context)
+                    tipsSeen = true
+                },
             )
         }
         val tvCode = accountPairCode
@@ -714,6 +728,75 @@ private fun WelcomeOverlay(television: Boolean, onDismiss: () -> Unit) {
             ) {
                 ButtonLeadingIcon(Icons.AutoMirrored.Outlined.ArrowForward)
                 Text(if (danish) "Lad os" else "Let's go", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** One short tip: a bold line and the sentence under it. */
+@Composable
+private fun FirstRunTip(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, color = KittyText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+        Text(body, color = KittyMuted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * First-run tips sheet: the dock, the sources list and the chat bubble.
+ * Shown once from [AppRoot] and again on demand from Settings. It is a sheet
+ * (its own window), so it can be composed from anywhere in the tree.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FirstRunTipsSheet(onDismiss: () -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        containerColor = KittySurface,
+        dragHandle = null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "Three things worth knowing",
+                color = KittyText,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            FirstRunTip(
+                title = "The dock",
+                body = "The bar at the bottom moves between Home, Search, Library and your profile. " +
+                    "Your profile is where Settings, sources and the store live.",
+            )
+            FirstRunTip(
+                title = "Sources",
+                body = "Settings → Extensions sets the order sites are tried in and switches any of them off. " +
+                    "Top is checked first, so put your fastest site there.",
+            )
+            FirstRunTip(
+                title = "The chat bubble",
+                body = "The small bubble above the dock opens the community chat. Drag it anywhere " +
+                    "and it stays there.",
+            )
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = KittyAccent,
+                    contentColor = KittyOnAccent,
+                ),
+            ) {
+                ButtonLeadingIcon(Icons.Outlined.Check)
+                Text("Got it", fontWeight = FontWeight.Bold)
             }
         }
     }

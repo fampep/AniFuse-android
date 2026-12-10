@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -122,6 +124,7 @@ import site.anikitty.app.data.search.PagedFeed
 import site.anikitty.app.data.search.didYouMean
 import site.anikitty.app.data.tenrai.TenraiScheduleStore
 import site.anikitty.app.ui.components.KittyEmptyState
+import site.anikitty.app.ui.components.KittyBottomSheet
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.sharedPoster
 import site.anikitty.app.ui.theme.KittyMono
@@ -230,6 +233,13 @@ fun SearchFeed(
     var moreJob by remember { mutableStateOf<Job?>(null) }
     // A failed next page pauses paging until the user taps retry (no request spam).
     var moreError by remember { mutableStateOf<String?>(null) }
+
+    // Narrowing of the results already on screen (see [ResultNarrow]). Kept apart
+    // from `filter` on purpose: these three never re-run the query.
+    var narrowFormat by rememberSaveable { mutableStateOf<String?>(null) }
+    var narrowYear by rememberSaveable { mutableStateOf<Int?>(null) }
+    var narrowGenre by rememberSaveable { mutableStateOf<String?>(null) }
+    var narrowOpen by remember { mutableStateOf(false) }
 
     // Nothing typed and no filter: the page is an endless browse feed (popular first)
     // under the quick chips and rails, so scrolling never runs dry.
@@ -664,6 +674,14 @@ fun SearchFeed(
     // position can be hundreds of rows down, which looked like an empty page.
     LaunchedEffect(q, filter, searchScope) { gridState.scrollToItem(0) }
 
+    // A different query or server filter is a different result set, so the local
+    // narrowing starts clean instead of hiding a page it was never meant for.
+    LaunchedEffect(q, filter) {
+        narrowFormat = null
+        narrowYear = null
+        narrowGenre = null
+    }
+
     val nearEnd by remember {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
@@ -672,6 +690,12 @@ fun SearchFeed(
     }
     // MAL card data is read from cache only while typing; the batch fetch waits for settled results.
     val shownTitles = rememberTenraiCards(titles, warm = !titlesLoading && !suggesting)
+    // Local narrowing: format / year / genre over what is already loaded. It
+    // never touches `filter`, so a pick costs no request and paging keeps filling
+    // the list underneath it.
+    val narrow = ResultNarrow(format = narrowFormat, year = narrowYear, genre = narrowGenre)
+    val narrowedTitles = remember(shownTitles, narrow) { narrowTitles(shownTitles, narrow) }
+    val narrowChoices = remember(shownTitles) { narrowOptions(shownTitles) }
     val searching = !emptyState
     val animeListShown = searching && !suggesting && (searchScope == SearchScope.ALL || searchScope == SearchScope.ANIME)
     val scrolling by remember {
@@ -858,7 +882,7 @@ fun SearchFeed(
                             query = q,
                             filter = filter,
                             interim = interim,
-                            titles = if (interim) localHits.map { it.anime } else shownTitles,
+                            titles = if (interim) localHits.map { it.anime } else narrowedTitles,
                             loading = titlesLoading,
                             error = titlesError,
                             savedOnly = savedOnly,
@@ -876,6 +900,15 @@ fun SearchFeed(
                                 (history.map { it.title } + trending.map { it.title } + recent +
                                     LocalSearchMemory.snapshot().map { it.title }).distinct()
                             },
+                            narrow = narrow,
+                            narrowTotal = if (interim) localHits.size else shownTitles.size,
+                            narrowChoices = narrowChoices,
+                            onNarrow = { next ->
+                                narrowFormat = next.format
+                                narrowYear = next.year
+                                narrowGenre = next.genre
+                            },
+                            onOpenNarrow = { narrowOpen = true },
                             onOpen = ::open,
                             onLayout = ::pickLayout,
                             onSort = { applyFilter(filter.copy(sort = it)) },
@@ -903,6 +936,19 @@ fun SearchFeed(
                 sheetOpen = false
             },
             count = { draft -> if (demo) null else engine.count(q, draft) },
+        )
+    }
+
+    if (narrowOpen) {
+        ResultNarrowSheet(
+            narrow = narrow,
+            choices = narrowChoices,
+            onNarrow = { next ->
+                narrowFormat = next.format
+                narrowYear = next.year
+                narrowGenre = next.genre
+            },
+            onDismiss = { narrowOpen = false },
         )
     }
 }
@@ -1099,6 +1145,13 @@ private fun LazyGridScope.emptyStateItems(
     marks: Map<Int, String>,
     onRetryFeed: () -> Unit,
 ) {
+    // Recent searches sit right under the search field, above the browse chips.
+    if (recent.isNotEmpty()) {
+        sectionLabel("e-recent-h", "Recent", "Clear", onClearRecents)
+        recent.take(6).forEach { text ->
+            full("e-recent-$text") { RecentRow(text, { onRecent(text) }, { onRemoveRecent(text) }) }
+        }
+    }
     full("e-quick") {
         val (season, year) = remember { currentSeason() }
         val chips = remember(season, year) {
@@ -1123,12 +1176,6 @@ private fun LazyGridScope.emptyStateItems(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             CATALOG_GENRES.forEach { genre -> SpaceChip(label = genre, selected = false, onClick = { onGenre(genre) }) }
-        }
-    }
-    if (recent.isNotEmpty()) {
-        sectionLabel("e-recent-h", "Recent", "Clear", onClearRecents)
-        recent.take(6).forEach { text ->
-            full("e-recent-$text") { RecentRow(text, { onRecent(text) }, { onRemoveRecent(text) }) }
         }
     }
     sectionLabel("e-trend-h", "Trending now", "Charts", onCharts)
@@ -1225,7 +1272,7 @@ private fun RecentRow(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(48.dp)
             .spacePress(onClick)
             .semantics { contentDescription = "Search $text again" },
         verticalAlignment = Alignment.CenterVertically,
@@ -1436,6 +1483,11 @@ private fun LazyGridScope.animeResultItems(
     layout: SearchLayout,
     marks: Map<Int, String>,
     candidates: () -> List<String>,
+    narrow: ResultNarrow,
+    narrowTotal: Int,
+    narrowChoices: NarrowOptions,
+    onNarrow: (ResultNarrow) -> Unit,
+    onOpenNarrow: () -> Unit,
     onOpen: (AnimeSummary) -> Unit,
     onLayout: (SearchLayout) -> Unit,
     onSort: (String) -> Unit,
@@ -1450,6 +1502,19 @@ private fun LazyGridScope.animeResultItems(
             Box(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
                 FilterPillsRow(filter, onRemovePill, onClearFilters)
             }
+        }
+    }
+    // Local narrowing only makes sense once there is something to narrow.
+    if (!narrowChoices.isEmpty() && narrowTotal > 0) {
+        full("r-narrow") {
+            ResultNarrowRow(
+                narrow = narrow,
+                shown = titles.size,
+                total = narrowTotal,
+                onOpen = onOpenNarrow,
+                onClear = { onNarrow(ResultNarrow()) },
+                onRemove = { field -> onNarrow(narrow.without(field)) },
+            )
         }
     }
     full("r-count") {
@@ -1469,6 +1534,16 @@ private fun LazyGridScope.animeResultItems(
         titles.isEmpty() && loading -> repeat(if (layout == SearchLayout.GRID) 9 else 6) { i ->
             if (layout == SearchLayout.GRID) item(key = "r-skel-$i") { SearchSkeleton(layout) }
             else full("r-skel-$i") { SearchSkeleton(layout) }
+        }
+        // Everything on this page is hidden by the local narrowing: say so instead
+        // of claiming the search itself found nothing.
+        titles.isEmpty() && narrow.active() && narrowTotal > 0 -> full("r-narrowed-out") {
+            KittyEmptyState(
+                title = "Nothing here matches",
+                body = "None of the $narrowTotal loaded results match this narrowing. Scroll for more, or clear it.",
+                actionLabel = "Clear narrowing",
+                onAction = { onNarrow(ResultNarrow()) },
+            )
         }
         titles.isEmpty() && error == OFFLINE_MESSAGE -> full("r-offline") {
             KittyEmptyState(
@@ -1513,6 +1588,148 @@ private fun LazyGridScope.animeResultItems(
                 endFooter("r-end")
             }
         }
+    }
+}
+
+/**
+ * "Narrow" chip plus the active format / year / genre pills. Every pick here
+ * works on the rows already loaded, so it never re-runs the search.
+ */
+@Composable
+private fun ResultNarrowRow(
+    narrow: ResultNarrow,
+    shown: Int,
+    total: Int,
+    onOpen: () -> Unit,
+    onClear: () -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SpaceChip(
+            label = if (narrow.active()) "$shown of $total" else "Narrow",
+            selected = narrow.active(),
+            icon = Icons.Outlined.Tune,
+            onClick = onOpen,
+        )
+        narrow.format?.let { value ->
+            SpaceChip(
+                label = CatalogFilter.formatName(value),
+                selected = true,
+                onClick = { onRemove("format") },
+            )
+        }
+        narrow.year?.let { value ->
+            SpaceChip(label = "$value", selected = true, onClick = { onRemove("year") })
+        }
+        narrow.genre?.let { value ->
+            SpaceChip(label = value, selected = true, onClick = { onRemove("genre") })
+        }
+        if (narrow.active()) {
+            Text(
+                "Clear",
+                style = KittyType.chip,
+                color = KittyMono.Ash,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spacePress(onClear)
+                    .semantics { role = Role.Button }
+                    .padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+/** Format / year / genre picks built from what the loaded results actually carry. */
+@Composable
+private fun ResultNarrowSheet(
+    narrow: ResultNarrow,
+    choices: NarrowOptions,
+    onNarrow: (ResultNarrow) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    KittyBottomSheet(title = "Narrow results", onDismiss = onDismiss) {
+        Text(
+            "Hides rows that are already loaded — no new search. Scroll the results to load more.",
+            style = KittyType.meta,
+            color = KittyMono.Ash,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        if (choices.formats.isNotEmpty()) {
+            NarrowGroup("FORMAT") {
+                choices.formats.forEach { value ->
+                    SpaceChip(
+                        label = CatalogFilter.formatName(value),
+                        selected = narrow.format == value,
+                        onClick = {
+                            onNarrow(narrow.copy(format = if (narrow.format == value) null else value))
+                        },
+                    )
+                }
+            }
+        }
+        if (choices.years.isNotEmpty()) {
+            NarrowGroup("YEAR") {
+                choices.years.forEach { value ->
+                    SpaceChip(
+                        label = "$value",
+                        selected = narrow.year == value,
+                        onClick = {
+                            onNarrow(narrow.copy(year = if (narrow.year == value) null else value))
+                        },
+                    )
+                }
+            }
+        }
+        if (choices.genres.isNotEmpty()) {
+            NarrowGroup("GENRE") {
+                choices.genres.forEach { value ->
+                    SpaceChip(
+                        label = value,
+                        selected = narrow.genre == value,
+                        onClick = {
+                            onNarrow(narrow.copy(genre = if (narrow.genre == value) null else value))
+                        },
+                    )
+                }
+            }
+        }
+        if (narrow.active()) {
+            Text(
+                "Clear narrowing",
+                style = KittyType.chip,
+                color = KittyMono.White,
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spacePress { onNarrow(ResultNarrow()) }
+                    .semantics { role = Role.Button },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NarrowGroup(title: String, content: @Composable RowScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text(
+            title,
+            style = KittyType.label,
+            color = KittyMono.Silver,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
     }
 }
 

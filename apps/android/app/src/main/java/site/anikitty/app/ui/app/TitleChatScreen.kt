@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mood
 import androidx.compose.material.icons.outlined.PushPin
@@ -58,6 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -85,6 +88,7 @@ import site.anikitty.app.data.account.ChatReplyDto
 import site.anikitty.app.data.account.GifDto
 import site.anikitty.app.data.account.PinnedMessageDto
 import site.anikitty.app.data.account.ReactionFrame
+import site.anikitty.app.data.account.RoomMember
 import site.anikitty.app.data.account.applyReaction
 import site.anikitty.app.data.account.asReply
 import site.anikitty.app.data.account.chatAttachmentFrame
@@ -93,9 +97,11 @@ import site.anikitty.app.data.account.chatSendFrame
 import site.anikitty.app.data.account.mediaKind
 import site.anikitty.app.data.account.mediaUrl
 import site.anikitty.app.data.account.parseChatMessage
+import site.anikitty.app.data.account.parsePresence
 import site.anikitty.app.data.account.parseReactionFrame
 import site.anikitty.app.data.account.reactionCounts
 import site.anikitty.app.data.account.roomSocketUrl
+import site.anikitty.app.data.account.watchLine
 import site.anikitty.app.data.net.runCatchingCancellable
 import site.anikitty.app.data.userFailure
 import site.anikitty.app.ui.components.KittyBottomSheet
@@ -149,6 +155,10 @@ internal fun TitleChatScreen(
     var imageUrl by remember { mutableStateOf("") }
     var staffRole by remember { mutableStateOf<String?>(null) }
     var jumpedTo by remember { mutableStateOf<Long?>(null) }
+    // Who the server says is in the room, kept from the presence frames.
+    var members by remember { mutableStateOf<List<RoomMember>>(emptyList()) }
+    var membersOpen by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     val me = accountStore?.userId?.takeIf { it > 0 }
     val myName = accountStore?.username?.trim().orEmpty()
     val staff = isStaff(staffRole)
@@ -245,8 +255,13 @@ internal fun TitleChatScreen(
                                 }
                             }
                             "presence" -> {
-                                val count = root.optJSONArray("users")?.length() ?: return
-                                scope.launch { online = count }
+                                // Only a frame that carries the list says anything about the room.
+                                if (root.optJSONArray("users") == null) return
+                                val people = parsePresence(root)
+                                scope.launch {
+                                    members = people
+                                    online = people.size
+                                }
                             }
                             "" -> {
                                 val msg = runCatching { parseChatMessage(root) }.getOrNull() ?: return
@@ -460,6 +475,17 @@ internal fun TitleChatScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            Box(
+                modifier = Modifier.size(48.dp).spacePress { membersOpen = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.Groups,
+                    contentDescription = "Who is in the chat",
+                    tint = KittyMono.White,
+                    modifier = Modifier.size(22.dp),
+                )
             }
             Box(
                 modifier = Modifier.size(48.dp).spacePress(onBack),
@@ -755,6 +781,16 @@ internal fun TitleChatScreen(
                 replyTo = msg.asReply()
                 actionsFor = null
             }
+            // The text, or the link when the message is only a GIF or an image.
+            val copyText = msg.body.ifBlank { msg.mediaUrl() }
+            ChatSheetRow(
+                label = "Copy",
+                hint = if (msg.body.isNotBlank()) "Put the message on the clipboard" else "Put the link on the clipboard",
+                enabled = copyText.isNotBlank(),
+            ) {
+                clipboard.setText(AnnotatedString(copyText))
+                actionsNote = "Copied to the clipboard"
+            }
             if (staff && !own && msg.id > 0) {
                 ChatSheetRow("Hide this message", "Takes it out of the room for everyone", enabled = !actionsBusy) {
                     hideMessage(msg)
@@ -767,6 +803,49 @@ internal fun TitleChatScreen(
                     color = KittyMono.Silver,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+            }
+        }
+    }
+
+    // The header's people button: everyone the last presence frame named.
+    if (membersOpen) {
+        KittyBottomSheet(title = "In this chat", onDismiss = { membersOpen = false }) {
+            val people = members
+            when {
+                accountStore?.signedIn != true -> Text(
+                    "Sign in to see who is in the chat.",
+                    style = KittyType.body,
+                    color = KittyMono.Silver,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                people.isEmpty() -> Text(
+                    text = when {
+                        !live -> "Waiting for the room to say who is here…"
+                        online > 0 -> "$online here — names arrive with the room's next update."
+                        else -> "Nobody is here right now."
+                    },
+                    style = KittyType.body,
+                    color = KittyMono.Silver,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                else -> {
+                    if (!live) {
+                        Text(
+                            "Reconnecting — this list may be out of date.",
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                        items(people, key = { it.username.lowercase() }) { person ->
+                            ChatMemberRow(
+                                member = person,
+                                own = myName.isNotEmpty() && person.username.equals(myName, ignoreCase = true),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -851,6 +930,69 @@ private fun ChatSheetRow(
     }
 }
 
+/**
+ * One person in the room, from a presence frame: avatar, name with the level
+ * and staff tags the frame carried, and what they chose to share.
+ */
+@Composable
+private fun ChatMemberRow(member: RoomMember, own: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(KittyMono.Coal)
+                .border(1.dp, KittyMono.Line, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (member.avatarUrl.isNotBlank()) {
+                KittyImage(
+                    url = member.avatarUrl,
+                    contentDescription = null,
+                    widthPx = 96,
+                    heightPx = 96,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                )
+            } else {
+                Text(
+                    text = member.username.take(1).uppercase(),
+                    style = KittyType.button,
+                    color = KittyMono.White,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (own) "${member.username} (you)" else member.username,
+                    style = KittyType.button,
+                    color = KittyMono.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                RoleTags(member.level, member.role, Modifier.padding(start = 6.dp))
+            }
+            member.watching?.let { watching ->
+                Text(
+                    text = watchLine(watching),
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 /** 1s, 2s, 4s, then 8s for every later try. */
 private fun reconnectDelayMs(attempt: Int): Long =
     (1_000L shl attempt.coerceIn(0, 3)).coerceAtMost(8_000L)
@@ -927,14 +1069,8 @@ private fun ChatLine(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (message.authorLevel > 0) {
-                    Text(
-                        text = "LV ${message.authorLevel}",
-                        style = KittyType.meta,
-                        color = KittyMono.Ash,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
-                }
+                // Level and staff tag, exactly as the message carries them; nothing when the server said neither.
+                RoleTags(message.authorLevel, message.authorRole, Modifier.padding(start = 6.dp))
                 Text(
                     text = roomClock(message.createdAt),
                     style = KittyType.meta,

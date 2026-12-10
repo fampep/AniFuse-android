@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -699,6 +700,44 @@ private fun heroMeta(anime: AnimeSummary): String {
         .joinToString(" \u2022 ")
 }
 
+/**
+ * "Hide this row" control for a Home section header. The choice is persisted by
+ * [HomeLayoutStore] in the same `anikitty_home` preferences the layout uses, and
+ * a hidden row comes back from the hidden-sections list (the Home greeting pill
+ * or Settings → Home). An undo bar keeps a mis-tap cheap.
+ */
+@Composable
+internal fun HomeSectionHideButton(
+    sectionId: String,
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val store = remember(context) { sharedHomeLayoutStore(context) }
+    val palette = LocalKittyPalette.current
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .spacePress {
+                store.hide(sectionId)
+                UndoBar.show("$title hidden from Home") { store.show(sectionId) }
+            }
+            .semantics {
+                contentDescription = "Hide $title from Home"
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Outlined.VisibilityOff,
+            contentDescription = null,
+            tint = palette.faint,
+            modifier = Modifier.size(17.dp),
+        )
+    }
+}
+
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun HomeBlock(
@@ -706,6 +745,8 @@ internal fun HomeBlock(
     subtitle: String? = null,
     note: String? = null,
     onMore: (() -> Unit)? = null,
+    /** Catalogue row this block is; resolved from [title] when not given. */
+    sectionId: String? = null,
     content: @Composable () -> Unit,
 ) {
     // UI v3 section head: a 16/750 title and a silver "See all" with a 13dp
@@ -752,6 +793,12 @@ internal fun HomeBlock(
                         modifier = Modifier.size(13.dp),
                     )
                 }
+            }
+            // Every catalogue row can be hidden from its own header; rows that are
+            // not catalogue rows (a network or collection name) offer nothing.
+            val hideId = sectionId ?: homeSectionIdForTitle(title)
+            if (hideId != null) {
+                HomeSectionHideButton(sectionId = hideId, title = title)
             }
         }
         Spacer(modifier = Modifier.height(5.dp))
@@ -903,6 +950,8 @@ internal fun HomeSeasonalSection(
                     )
                 }
             }
+            // The season rail is the "This season" row, so it hides like any other.
+            HomeSectionHideButton(sectionId = "season", title = "Seasonal")
         }
         Spacer(modifier = Modifier.height(KittySpace.sm))
         when {
@@ -1221,6 +1270,209 @@ private fun ContinueArt(card: HomeContinueCard) {
 
 /** Clamp continue-row progress for the glass rail. */
 internal fun continueRailProgress(progress: Float): Float = progress.coerceIn(0f, 1f)
+
+/** Which half of the library a Continue card came from. */
+internal enum class HomeContinueKind { ANIME, MANGA }
+
+/**
+ * One Continue card, anime or manga, already resolved to where a tap lands:
+ * the episode for a show, the series (which resumes the chapter) for manga.
+ */
+internal data class HomeContinueItem(
+    val key: String,
+    val kind: HomeContinueKind,
+    /** AniList id, or a stable negative id for manga so poster keys never clash. */
+    val id: Int,
+    val title: String,
+    val imageUrl: String?,
+    val label: String,
+    val progress: Float,
+    val updatedAtEpochMs: Long,
+    val onOpen: () -> Unit,
+    val onOpenTitle: () -> Unit = onOpen,
+)
+
+/** "Episode 12 · 4m left" / "Episode 13 · Up next". */
+internal fun animeContinueLabel(episode: Int, minutesLeft: Int?, next: Boolean): String = buildString {
+    append("Episode ")
+    append(episode)
+    when {
+        minutesLeft != null -> append(" · ${minutesLeft}m left")
+        next -> append(" · Up next")
+    }
+}
+
+/** "Ch. 12 · 34%" — the chapter last open and how far into it the reader got. */
+internal fun mangaContinueLabel(row: site.anikitty.app.data.manga.MangaProgress): String {
+    val number = row.chapterNumber
+    val chapter = if (number % 1.0 == 0.0) number.toInt().toString() else number.toString()
+    val percent = mangaContinueProgress(row).takeIf { it > 0f }?.let { (it * 100).toInt().coerceIn(1, 100) }
+    return if (percent != null) "Ch. $chapter · $percent%" else "Ch. $chapter"
+}
+
+/** How far through the open chapter the reader is; 0 when the source gave no page count. */
+internal fun mangaContinueProgress(row: site.anikitty.app.data.manga.MangaProgress): Float {
+    val pages = row.pageCount
+    if (pages <= 0) return 0f
+    return (row.page.toFloat() / pages.toFloat()).coerceIn(0f, 1f)
+}
+
+/** Stable negative id for a manga row, so it can share the poster key space. */
+private fun mangaContinueId(sourceId: String, mangaId: String): Int {
+    val hash = "$sourceId:$mangaId".hashCode() and 0x7fffffff
+    return -(hash + 1)
+}
+
+/**
+ * Anime you were watching and manga you were reading in one Continue list,
+ * newest first. Anime keeps the same cue as the rest of the app ([continueCue]),
+ * manga opens its series, and finished or hidden rows stay out.
+ */
+internal fun homeContinueItems(
+    anime: List<site.anikitty.app.data.local.WatchHistoryEntity>,
+    manga: List<site.anikitty.app.data.manga.MangaProgress>,
+    onOpenEpisode: (site.anikitty.app.data.local.WatchHistoryEntity, Int) -> Unit,
+    onOpenManga: (site.anikitty.app.data.manga.MangaSummary) -> Unit,
+    onOpenAnimeTitle: (site.anikitty.app.data.local.WatchHistoryEntity) -> Unit = { entry ->
+        onOpenEpisode(entry, entry.episode.coerceAtLeast(1))
+    },
+    releasedEpisodes: Map<Int, Int> = emptyMap(),
+    hiddenAnimeIds: Set<Int> = emptySet(),
+    showMatureManga: Boolean = true,
+    limit: Int = 24,
+): List<HomeContinueItem> {
+    val items = ArrayList<HomeContinueItem>(anime.size + manga.size)
+    anime.forEach { entry ->
+        if (entry.anilistId in hiddenAnimeIds) return@forEach
+        val cue = site.anikitty.app.data.local.continueCue(entry, releasedEpisodes[entry.anilistId])
+            ?: return@forEach
+        items += HomeContinueItem(
+            key = "anime-${entry.anilistId}",
+            kind = HomeContinueKind.ANIME,
+            id = entry.anilistId,
+            title = entry.title,
+            imageUrl = entry.bannerImageUrl ?: entry.coverImageUrl,
+            label = animeContinueLabel(cue.episode, cue.minutesLeft, cue.next),
+            progress = cue.progress,
+            updatedAtEpochMs = entry.updatedAtEpochMs,
+            onOpen = { onOpenEpisode(entry, cue.episode) },
+            onOpenTitle = { onOpenAnimeTitle(entry) },
+        )
+    }
+    manga.forEach { row ->
+        if (!showMatureManga && row.isMature) return@forEach
+        items += HomeContinueItem(
+            key = "manga-${row.sourceId}:${row.mangaId}",
+            kind = HomeContinueKind.MANGA,
+            id = mangaContinueId(row.sourceId, row.mangaId),
+            title = row.title,
+            imageUrl = row.coverUrl,
+            label = mangaContinueLabel(row),
+            progress = mangaContinueProgress(row),
+            updatedAtEpochMs = row.updatedAtMs,
+            onOpen = { onOpenManga(row.toSummary()) },
+            onOpenTitle = { onOpenManga(row.toSummary()) },
+        )
+    }
+    return items
+        .sortedByDescending { it.updatedAtEpochMs }
+        .distinctBy { it.key }
+        .take(limit)
+}
+
+/** Spoken line for one Continue card: what it is, where it is, and where a tap lands. */
+internal fun homeContinueDescription(item: HomeContinueItem): String = buildString {
+    append(if (item.kind == HomeContinueKind.MANGA) "Manga. " else "Anime. ")
+    append(item.title.trim())
+    append(". ")
+    append(item.label)
+}
+
+/**
+ * Continue rail for both halves of the library: a 16:9 still with a small
+ * ANIME / MANGA flag, the "EP n · Xm left" line, the title and the green bar.
+ * A tap resumes; a long press opens the title page instead.
+ */
+@Composable
+internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
+    if (entries.isEmpty()) return
+    val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
+    val shape = RoundedCornerShape(KittyRadius.md)
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = KittySpace.md),
+        horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
+    ) {
+        items(entries, key = { it.key }, contentType = { it.kind.name }) { item ->
+            Column(
+                modifier = Modifier
+                    .width(homeAdaptive.continueWidth)
+                    .clip(shape)
+                    .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+                    .border(1.dp, site.anikitty.app.ui.theme.KittySurfaces.hairline, shape)
+                    .spacePress(
+                        onClick = { item.onOpen() },
+                        onLongClick = { item.onOpenTitle() },
+                    )
+                    .semantics { contentDescription = homeContinueDescription(item) },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
+                ) {
+                    KittyImage(
+                        url = item.imageUrl,
+                        contentDescription = null,
+                        widthPx = 480,
+                        heightPx = 270,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize().sharedPoster(item.id),
+                    )
+                    Text(
+                        if (item.kind == HomeContinueKind.MANGA) "MANGA" else "ANIME",
+                        color = Color.White,
+                        style = KittyType.label,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
+                    Text(
+                        item.label,
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        item.title,
+                        color = palette.text,
+                        style = KittyType.button,
+                        maxLines = 2,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    StageProgressBar(
+                        fraction = continueRailProgress(item.progress),
+                        barHeight = 4.dp,
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
 
 internal data class HomeAiringCard(
     val key: String,
@@ -1579,6 +1831,8 @@ internal fun HomeLatestEpisodes(
                     audioPref = "dub"
                     prefs.edit().putString("audio", "dub").apply()
                 }
+                // "Latest Episodes" is the fresh row, hidden like any other.
+                HomeSectionHideButton(sectionId = "fresh", title = "Latest Episodes")
         }
         Spacer(modifier = Modifier.height(12.dp))
         if (providersDown && active.isNotEmpty()) {

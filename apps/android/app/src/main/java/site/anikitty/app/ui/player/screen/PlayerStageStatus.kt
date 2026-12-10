@@ -62,7 +62,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
     val onClose = ctx.onClose
     val onDismiss = ctx.onDismiss
     val onNextEpisode = ctx.onNextEpisode
-    val episodeSlides = ctx.episodeSlides
+    val episodeSlides = ctx.displaySlides
     val fallbackArt = ctx.fallbackArt
     val accountStore = ctx.accountStore
     val accountApi = ctx.accountApi
@@ -122,6 +122,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
     var volumeHintDismissed by ctx.volumeHintDismissedState
     var nearEndOffer by ctx.nearEndOfferState
     var inPip by ctx.inPipState
+    var resumeNote by ctx.resumeNoteState
     fun leaveTheater(): Unit = ctx.actions.leaveTheaterLocal()
     fun enterTheater(): Unit = ctx.actions.enterTheaterLocal()
     fun goNextEpisode(): Unit = ctx.actions.goNextEpisodeLocal()
@@ -295,6 +296,20 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
         PlayerHintPill(text = castHint.orEmpty())
     }
 
+    // "Resuming at 12:40" after an episode is reopened on a saved spot. It
+    // shares the top slot with the cast hint, so only one of them is up.
+    AnimatedVisibility(
+        visible = !inPip && resumeNote != null && castHint == null,
+        enter = site.anikitty.app.ui.theme.KittyTransition.chromeIn(reducedStatus) { -it / 4 },
+        exit = site.anikitty.app.ui.theme.KittyTransition.chromeOut(reducedStatus) { -it / 4 },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(top = 72.dp, start = 20.dp, end = 20.dp),
+    ) {
+        PlayerHintPill(text = resumeNote.orEmpty())
+    }
+
     // A video-only source should say so and offer the fix, rather than
     // looking like a device volume problem.
     AnimatedVisibility(
@@ -363,6 +378,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
                 busy = nextTriggered,
                 nextTitle = episodeSlides.firstOrNull { it.number == episode + 1 }?.title,
                 nextArt = episodeSlides.firstOrNull { it.number == episode + 1 }?.imageUrl ?: fallbackArt,
+                nextRuntimeMinutes = episodeSlides.firstOrNull { it.number == episode + 1 }?.runtimeMinutes,
                 onPlayNow = { goNextEpisode() },
                 playNowFocus = playNowFocus,
                 onDismiss = {

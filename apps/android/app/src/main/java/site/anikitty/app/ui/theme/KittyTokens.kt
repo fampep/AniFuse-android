@@ -3,10 +3,20 @@
 
 package site.anikitty.app.ui.theme
 
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -184,3 +194,86 @@ object KittyElevation {
 
 // Durations, easing and springs live in Motion.kt, next to the reduced-motion
 // switch every one of them honours.
+
+/**
+ * The two reading-comfort switches, kept next to the type scale they change.
+ *
+ * [textScaleCap] is the largest system font scale the app will draw at; 0 means
+ * "follow the system" with no ceiling. [reduceTransparency] swaps the frosted
+ * glass for a solid plate. Both live in their own prefs file, so a settings
+ * page only has to call [setTextScaleCap] / [setReduceTransparency].
+ */
+object KittyA11y {
+    private const val PREFS = "anikitty_a11y"
+
+    /** Caps offered in Settings; 0 follows the system scale. */
+    val textScaleCaps: List<Pair<Float, String>> = listOf(
+        0f to "System",
+        1.15f to "115%",
+        1.3f to "130%",
+        1.5f to "150%",
+    )
+
+    /** Largest system font scale drawn, or 0 to follow the system. */
+    var textScaleCap by mutableStateOf(0f)
+        private set
+
+    /** True while frosted glass is replaced by a solid plate. */
+    var reduceTransparency by mutableStateOf(false)
+        private set
+
+    private var loaded = false
+
+    fun ensure(context: Context) {
+        if (loaded) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        textScaleCap = prefs.getFloat("text_scale_cap", 0f).takeIf { it == 0f || it in 1f..2f } ?: 0f
+        reduceTransparency = prefs.getBoolean("reduce_transparency", false)
+        loaded = true
+    }
+
+    fun setTextScaleCap(context: Context, cap: Float) {
+        textScaleCap = cap.takeIf { it == 0f || it in 1f..2f } ?: 0f
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("text_scale_cap", textScaleCap)
+            .apply()
+    }
+
+    fun setReduceTransparency(context: Context, on: Boolean) {
+        reduceTransparency = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("reduce_transparency", on)
+            .apply()
+    }
+}
+
+/**
+ * The system font scale with [KittyA11y.textScaleCap] applied. A cap only ever
+ * holds text back: a system scale below 1 stays as it is.
+ */
+@Composable
+fun kittyFontScale(): Float {
+    val system = LocalConfiguration.current.fontScale
+    val cap = KittyA11y.textScaleCap
+    return if (cap <= 0f || system <= 0f) system else minOf(system, cap)
+}
+
+/**
+ * This composition's density with the font scale capped, so a very large system
+ * text size cannot break the layout. `dp` is untouched — only `sp` shrinks.
+ */
+@Composable
+fun kittyCappedDensity(): Density {
+    KittyA11y.ensure(LocalContext.current)
+    val density = LocalDensity.current
+    val scale = kittyFontScale()
+    return if (density.fontScale == scale) density else Density(density.density, scale)
+}
+
+/** Wraps [content] in the capped text scale. The phone shell and the TV roots use it. */
+@Composable
+fun ProvideKittyTextScale(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDensity provides kittyCappedDensity(), content = content)
+}

@@ -5,6 +5,7 @@ package site.anikitty.app.ui.manga
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -16,6 +17,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +86,7 @@ import coil.request.ImageRequest
 import androidx.compose.ui.graphics.painter.ColorPainter
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaChapter
+import site.anikitty.app.data.manga.MangaDataSaver
 import site.anikitty.app.data.manga.MangaPage
 import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.data.manga.isMature
@@ -97,9 +101,6 @@ import site.anikitty.app.ui.theme.kittySheetIn
 
 private enum class ReaderSheet { Chapters, Settings, Help }
 
-/** Pages fetched ahead of the one on screen. */
-private const val PRELOAD_AHEAD = 3
-
 private const val PAGE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -109,12 +110,15 @@ private const val PAGE_USER_AGENT =
  *
  * Pages swipe sideways, never vertically, and the window is pinned to portrait
  * for the whole session: a manga page is a tall image, so a landscape reader
- * would only letterbox it and hand the reader a smaller page. The lock is
- * released back to the app's own sensor-portrait on exit.
+ * would only letterbox it and hand the reader a smaller page. The reader
+ * settings can release that pin for a reader who wants a wide spread sideways;
+ * either way the app's own orientation comes back on exit.
  *
  * The chrome floats instead of framing the page: a chapter chip and next
  * chapter top right, the scanlator under it, a vertical rail on the right edge
- * and a page counter bottom left. A tap hides all of it.
+ * and a page counter bottom left. A tap hides all of it, unless tap zones are
+ * on: then the left edge goes back a page, the right edge goes forward and
+ * only the middle hides the chrome.
  *
  * Pinch or double tap zooms the current page and a one finger drag pans it
  * once zoomed; at 1x the pager keeps every swipe, so zooming never costs the
@@ -133,6 +137,8 @@ fun MangaReaderScreen(
     val activity = LocalContext.current as? Activity
     val source = remember(chapter.sourceId) { catalog.source(chapter.sourceId) }
     val prefs = catalog.readerPrefs
+    // Zoom and page fit are both remembered per series, under the same key.
+    val seriesKey = "${manga.sourceId}:${manga.id}"
     val reducedChrome = site.anikitty.app.ui.theme.prefersReducedMotion()
 
     var loading by remember { mutableStateOf(true) }
@@ -145,8 +151,16 @@ fun MangaReaderScreen(
     var sheet by remember { mutableStateOf<ReaderSheet?>(null) }
 
     var rightToLeft by remember { mutableStateOf(prefs.rightToLeft) }
-    var fitWidth by remember { mutableStateOf(prefs.fitWidth) }
+    // Page fit is per series, the way zoom is: this series opens on the size it
+    // was left on and never on whatever another series chose.
+    var fitWidth by remember(seriesKey) { mutableStateOf(prefs.fitWidthFor(seriesKey)) }
     var backgroundKey by remember { mutableStateOf(prefs.background) }
+    var preloadAhead by remember { mutableIntStateOf(prefs.preloadAhead) }
+    var tapZones by remember { mutableStateOf(prefs.tapZones) }
+    var dataSaver by remember { mutableStateOf(prefs.dataSaver) }
+    var brightness by remember { mutableFloatStateOf(prefs.brightness) }
+    // Off, the reader holds the window upright; on, the pin is released.
+    var allowLandscape by remember { mutableStateOf(prefs.allowLandscape) }
 
     // Manhwa and manhua are webtoons: they read as one continuous column even
     // when the source does not flag the title as a long strip. The rail can
@@ -168,13 +182,55 @@ fun MangaReaderScreen(
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
     var pinching by remember { mutableStateOf(false) }
 
+    // The brightness the window already had, so the phone gets it back the
+    // moment the reader closes: the reader's own setting never leaks into the
+    // rest of the app.
+    val windowBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness ?: MangaReaderPrefs.SYSTEM_BRIGHTNESS
+    }
+
+    // The orientation the app itself asked for, read before the reader touches
+    // it, so leaving the reader hands the window back exactly as it found it
+    // rather than to a value the reader guessed.
+    val appOrientation = remember(activity) {
+        activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    }
+
     DisposableEffect(activity) {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            activity?.requestedOrientation = appOrientation
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.window?.let { window ->
+                window.attributes = window.attributes.apply { screenBrightness = windowBrightness }
+            }
         }
+    }
+
+    // The pin itself. It lives in its own effect so flipping the setting turns
+    // the phone straight away, without the reader being torn down and rebuilt
+    // in between; the effect above puts the app's orientation back on exit.
+    LaunchedEffect(allowLandscape, activity) {
+        activity?.requestedOrientation = if (allowLandscape) {
+            // Released: the window follows the sensor, so a wide spread can be
+            // read sideways whichever way the phone is held.
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    // The page area's own brightness, remembered between opens. Following the
+    // phone is the default; moving the slider takes the window over until the
+    // reader closes.
+    LaunchedEffect(brightness, activity) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val next = if (brightness >= 0f) {
+            brightness.coerceIn(MangaReaderPrefs.MIN_BRIGHTNESS, 1f)
+        } else {
+            windowBrightness
+        }
+        window.attributes = window.attributes.apply { screenBrightness = next }
     }
 
     LaunchedEffect(chapter.id, chapter.readerSource) {
@@ -183,6 +239,16 @@ fun MangaReaderScreen(
         pages = emptyList()
         previousId = null
         nextId = null
+        // A chapter saved on the device reads from the device: no request goes
+        // out at all, so it opens the same way with no connection.
+        val saved = catalog.downloads.savedPages(chapter)
+        if (saved != null) {
+            pages = saved.pages
+            previousId = saved.previousChapterId
+            nextId = saved.nextChapterId
+            loading = false
+            return@LaunchedEffect
+        }
         runCatchingCancellable {
             source?.pages(chapter) ?: error("This manga source is turned off.")
         }.onSuccess { loaded ->
@@ -196,16 +262,46 @@ fun MangaReaderScreen(
         }
     }
 
-    val progressRows by catalog.progress.rows.collectAsStateWithLifecycle()
+    // 18+ rows stay out of the list while the adult switch is off, so the
+    // reader reads the visible rows and never the raw progress rows.
+    val progressRows by catalog.visibleProgress.collectAsStateWithLifecycle()
     val resumePage = remember(chapter.id, chapter.readerSource, progressRows) {
         catalog.progress.pageFor(chapter)
     }
+    // Chapters this series has finished, for the chapter list in the reader.
+    val readIds = remember(progressRows, chapter.sourceId, chapter.mangaId) {
+        progressRows
+            .firstOrNull { it.sourceId == chapter.sourceId && it.mangaId == chapter.mangaId }
+            ?.readChapters
+            .orEmpty()
+    }
+    // Chapters on the device, so the chapter list can say which ones read with
+    // no connection.
+    val savedChapters by catalog.downloads.saved.collectAsStateWithLifecycle()
     var positioned by remember(chapter.id) { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     // A long strip (webtoon) reads as one continuous column, exactly as the
     // site renders it; everything else is paged.
     val stripState = rememberLazyListState()
     val currentPage = if (strip) stripState.firstVisibleItemIndex else pagerState.currentPage
+
+    // One page back or forward, for the edge tap zones. The live index is read
+    // here rather than captured, so a tap always turns from the page on screen.
+    val pageScope = rememberCoroutineScope()
+    fun turnPage(direction: Int) {
+        val count = pages.size
+        if (count == 0) return
+        val from = if (strip) stripState.firstVisibleItemIndex else pagerState.currentPage
+        val target = (from + direction).coerceIn(0, count - 1)
+        if (target == from) return
+        pageScope.launch {
+            if (strip) {
+                stripState.animateScrollToItem(target)
+            } else {
+                pagerState.animateScrollToPage(target)
+            }
+        }
+    }
 
     LaunchedEffect(chapter.id, pages.size, strip) {
         if (pages.isNotEmpty()) {
@@ -218,7 +314,17 @@ fun MangaReaderScreen(
     // overwrite the saved page with the pager's starting index.
     LaunchedEffect(currentPage, pages.size, positioned) {
         if (positioned && pages.isNotEmpty()) {
-            catalog.progress.save(chapter, currentPage, pages.size, manga.title, manga.coverUrl, manga.isMature)
+            // Reaching the last page is what makes a chapter read; a page saved
+            // half way through leaves it unread.
+            catalog.progress.save(
+                chapter = chapter,
+                page = currentPage,
+                pageCount = pages.size,
+                title = manga.title,
+                coverUrl = manga.coverUrl,
+                isAdult = manga.isMature,
+                read = currentPage >= pages.lastIndex,
+            )
         }
     }
     // A new page starts where this series was left: the zoom is remembered per
@@ -239,17 +345,30 @@ fun MangaReaderScreen(
 
     val context = LocalContext.current
 
+    // Mobile data loads the smaller page when the source offers one; Wi-Fi
+    // loads the full size. The network is watched, so walking out of the house
+    // mid-chapter switches page size without reopening the reader.
+    var onMobileData by remember { mutableStateOf(MangaDataSaver.onMobileData(context)) }
+    DisposableEffect(context) {
+        val stop = MangaDataSaver.observe(context) { onMobileData = it }
+        onDispose { stop() }
+    }
+    val savingData = dataSaver && onMobileData
+
     // Image hosts here answer 403 to a request without a browser user agent,
     // so every page goes out looking like one.
-    fun pageModel(page: MangaPage): ImageRequest =
-        ImageRequest.Builder(context)
-            .data(page.url)
+    fun pageModel(page: MangaPage): ImageRequest {
+        val resolved = MangaDataSaver.page(page, source, savingData)
+        return ImageRequest.Builder(context)
+            .data(resolved.url)
             .setHeader("User-Agent", PAGE_USER_AGENT)
-            .apply { page.referer?.let { setHeader("Referer", it) } }
+            .apply { resolved.referer?.let { setHeader("Referer", it) } }
             .build()
-    LaunchedEffect(pages, currentPage) {
+    }
+    LaunchedEffect(pages, currentPage, preloadAhead, savingData) {
+        if (preloadAhead <= 0) return@LaunchedEffect
         val loader = Coil.imageLoader(context)
-        pages.drop(currentPage + 1).take(PRELOAD_AHEAD).forEach { page ->
+        pages.drop(currentPage + 1).take(preloadAhead).forEach { page ->
             loader.enqueue(pageModel(page))
         }
     }
@@ -282,9 +401,20 @@ fun MangaReaderScreen(
         modifier = modifier
             .fillMaxSize()
             .background(background)
-            .pointerInput(strip) {
+            .pointerInput(strip, tapZones) {
                 detectTapGestures(
-                    onTap = { chrome = !chrome },
+                    onTap = { offset ->
+                        // Tap zones: the left edge goes back a page, the right
+                        // edge goes forward, the middle shows or hides the
+                        // controls. Off, a tap anywhere toggles them.
+                        val edge = size.width / 3f
+                        when {
+                            !tapZones -> chrome = !chrome
+                            offset.x < edge -> turnPage(-1)
+                            offset.x > size.width - edge -> turnPage(1)
+                            else -> chrome = !chrome
+                        }
+                    },
                     // A strip scrolls as one column; the site offers no zoom there.
                     onDoubleTap = if (strip) {
                         null
@@ -491,6 +621,7 @@ fun MangaReaderScreen(
                         onClick = {
                             fitWidth = !fitWidth
                             prefs.fitWidth = fitWidth
+                            prefs.setFitWidthFor(seriesKey, fitWidth)
                             scale = 1f
                             pan = Offset.Zero
                         },
@@ -571,34 +702,95 @@ fun MangaReaderScreen(
                         },
                         style = KittyType.heading,
                         color = KittyMono.White,
-                        modifier = Modifier.padding(bottom = 12.dp),
+                        modifier = Modifier.padding(
+                            bottom = if (open == ReaderSheet.Chapters) 4.dp else 12.dp,
+                        ),
                     )
+                    // How much of this series is behind the reader and how much
+                    // is still ahead, counted over the list the sheet shows.
+                    // The read ids come from the visible rows, so an 18+ series
+                    // never counts as read while the adult switch is off.
+                    if (open == ReaderSheet.Chapters && chapters.isNotEmpty()) {
+                        val readCount = remember(chapters, readIds) {
+                            chapters.count { it.id in readIds }
+                        }
+                        Text(
+                            text = chapterCountsLabel(readCount, chapters.size),
+                            style = KittyType.caption,
+                            color = KittyMono.Ash,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     when (open) {
-                        ReaderSheet.Chapters -> LazyColumn(
-                            modifier = Modifier.heightIn(max = 360.dp),
-                        ) {
-                            items(items = chapters, key = { "${it.readerSource}:${it.id}" }) { row ->
-                                val active = row.id == chapter.id
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .spacePress {
-                                            sheet = null
-                                            if (!active) onOpenChapter(row)
+                        ReaderSheet.Chapters -> {
+                            // Opens on the chapter being read, so a long list
+                            // never hides where the reader is.
+                            val chapterListState = rememberLazyListState()
+                            val activeIndex = remember(chapters, chapter.id) {
+                                chapters.indexOfFirst { it.id == chapter.id }.coerceAtLeast(0)
+                            }
+                            LaunchedEffect(activeIndex) { chapterListState.scrollToItem(activeIndex) }
+                            LazyColumn(
+                                state = chapterListState,
+                                modifier = Modifier.heightIn(max = 360.dp),
+                            ) {
+                                items(items = chapters, key = { "${it.readerSource}:${it.id}" }) { row ->
+                                    val active = row.id == chapter.id
+                                    val read = row.id in readIds
+                                    val saved = catalog.downloads.keyOf(row) in savedChapters
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .spacePress {
+                                                sheet = null
+                                                if (!active) onOpenChapter(row)
+                                            }
+                                            .padding(vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = chapterLabel(row),
+                                                style = KittyType.body,
+                                                color = when {
+                                                    active -> KittyGreen
+                                                    read -> KittyMono.Silver
+                                                    else -> KittyMono.White
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            // Who put this chapter out, when the
+                                            // source names a scanlator or group.
+                                            val credit = chapterCredit(row)
+                                            if (credit != null) {
+                                                Text(
+                                                    text = credit,
+                                                    style = KittyType.caption,
+                                                    color = KittyMono.Ash,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
-                                        .padding(vertical = 10.dp),
-                                ) {
-                                    Text(
-                                        text = chapterLabel(row),
-                                        style = KittyType.body,
-                                        color = if (active) KittyGreen else KittyMono.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                        if (active) {
+                                            ReaderBadge("Reading", KittyGreen, KittyGreen.copy(alpha = 0.45f))
+                                        } else if (read) {
+                                            ReaderBadge("Read", KittyMono.Ash, KittyMono.Line)
+                                        }
+                                        if (saved) {
+                                            ReaderBadge("Saved", KittyGreen, KittyGreen.copy(alpha = 0.45f))
+                                        }
+                                    }
                                 }
                             }
                         }
                         ReaderSheet.Settings -> Column(
+                            // The sheet grew with brightness, tap zones and the
+                            // data saver, so it scrolls instead of running off
+                            // the bottom of a short screen.
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             ReaderChoice(
@@ -663,17 +855,45 @@ fun MangaReaderScreen(
                                     prefs.rightToLeft = it
                                 },
                             )
-                            ReaderChoice(
-                                label = "Page size",
-                                options = listOf("Fill the width" to true, "Whole page" to false),
-                                selected = fitWidth,
-                                onSelect = {
-                                    fitWidth = it
-                                    prefs.fitWidth = it
-                                    scale = 1f
-                                    pan = Offset.Zero
-                                },
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ReaderChoice(
+                                    label = "Screen",
+                                    options = listOf("Upright" to false, "Turn sideways" to true),
+                                    selected = allowLandscape,
+                                    onSelect = {
+                                        allowLandscape = it
+                                        prefs.allowLandscape = it
+                                    },
+                                )
+                                Text(
+                                    text = if (allowLandscape) {
+                                        "The reader turns with the phone; the app goes back to its own orientation when you close it."
+                                    } else {
+                                        "The reader stays upright, which fits a tall page best."
+                                    },
+                                    style = KittyType.caption,
+                                    color = KittyMono.Ash,
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ReaderChoice(
+                                    label = "Page size",
+                                    options = listOf("Fill the width" to true, "Whole page" to false),
+                                    selected = fitWidth,
+                                    onSelect = {
+                                        fitWidth = it
+                                        prefs.fitWidth = it
+                                        prefs.setFitWidthFor(seriesKey, it)
+                                        scale = 1f
+                                        pan = Offset.Zero
+                                    },
+                                )
+                                Text(
+                                    text = "Remembered for this series; other series keep their own.",
+                                    style = KittyType.caption,
+                                    color = KittyMono.Ash,
+                                )
+                            }
                             ReaderChoice(
                                 label = "Background",
                                 options = listOf(
@@ -687,15 +907,110 @@ fun MangaReaderScreen(
                                     prefs.background = it
                                 },
                             )
+                            ReaderChoice(
+                                label = "Pages loaded ahead",
+                                options = MangaReaderPrefs.PRELOAD_CHOICES.map { count ->
+                                    (if (count <= 0) "None" else count.toString()) to count
+                                },
+                                selected = preloadAhead,
+                                onSelect = {
+                                    preloadAhead = it
+                                    prefs.preloadAhead = it
+                                },
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Brightness",
+                                        style = KittyType.meta,
+                                        color = KittyMono.Ash,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = if (brightness < 0f) {
+                                            "Follows the phone"
+                                        } else {
+                                            "${(brightness * 100).toInt()}%"
+                                        },
+                                        style = KittyType.meta,
+                                        color = KittyMono.Silver,
+                                    )
+                                }
+                                Slider(
+                                    value = if (brightness < 0f) systemBrightness(activity) else brightness,
+                                    onValueChange = { value ->
+                                        brightness = value.coerceIn(
+                                            MangaReaderPrefs.MIN_BRIGHTNESS,
+                                            1f,
+                                        )
+                                        prefs.brightness = brightness
+                                    },
+                                    valueRange = MangaReaderPrefs.MIN_BRIGHTNESS..1f,
+                                )
+                                Text(
+                                    text = "Follow the phone",
+                                    style = KittyType.chip,
+                                    color = if (brightness < 0f) KittyMono.Black else KittyMono.Silver,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (brightness < 0f) KittyMono.White else KittyMono.Carbon,
+                                        )
+                                        .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                                        .spacePress {
+                                            brightness = MangaReaderPrefs.SYSTEM_BRIGHTNESS
+                                            prefs.brightness = brightness
+                                        }
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                            ReaderChoice(
+                                label = "Tapping",
+                                options = listOf("Anywhere" to false, "Left · middle · right" to true),
+                                selected = tapZones,
+                                onSelect = {
+                                    tapZones = it
+                                    prefs.tapZones = it
+                                },
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ReaderChoice(
+                                    label = "Data saver",
+                                    options = listOf("On mobile data" to true, "Off" to false),
+                                    selected = dataSaver,
+                                    onSelect = {
+                                        dataSaver = it
+                                        prefs.dataSaver = it
+                                    },
+                                )
+                                Text(
+                                    text = when {
+                                        !dataSaver -> "Pages always load at full size."
+                                        onMobileData -> "On mobile data: smaller pages where the source has them."
+                                        else -> "On Wi-Fi: pages load at full size."
+                                    },
+                                    style = KittyType.caption,
+                                    color = KittyMono.Ash,
+                                )
+                            }
                         }
                         ReaderSheet.Help -> Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(
-                                "Tap anywhere to hide or show the controls.",
+                                if (tapZones) {
+                                    "Tap the left edge to go back a page, the right edge to go forward, the middle to hide or show the controls."
+                                } else {
+                                    "Tap anywhere to hide or show the controls."
+                                },
                                 "Swipe sideways to change page.",
                                 "Pinch or double tap to zoom, then drag to move around the page.",
                                 "The rail on the right holds the chapter list, page size and settings.",
+                                "The chapter list shows which chapters are read and which are saved on this phone.",
                             ).forEach { line ->
                                 Text(line, style = KittyType.bodySmall, color = KittyMono.Silver)
                             }
@@ -740,6 +1055,20 @@ private fun ReaderTag(
     ) {
         content()
     }
+}
+
+@Composable
+private fun ReaderBadge(text: String, color: Color, line: Color) {
+    Text(
+        text = text,
+        style = KittyType.chip,
+        color = color,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, line, RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
@@ -824,6 +1153,20 @@ private fun readerProgressLabel(page: Int, total: Int): String {
     return "${page + 1} / $total · $percent%"
 }
 
+/**
+ * The brightness the phone is showing right now, so the slider sits where the
+ * reader is when it follows the phone instead of pretending to know.
+ */
+private fun systemBrightness(activity: Activity?): Float {
+    val host = activity ?: return 0.5f
+    val window = host.window.attributes.screenBrightness
+    if (window >= 0f) return window.coerceIn(MangaReaderPrefs.MIN_BRIGHTNESS, 1f)
+    val raw = runCatching {
+        Settings.System.getInt(host.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+    }.getOrDefault(128)
+    return (raw / 255f).coerceIn(MangaReaderPrefs.MIN_BRIGHTNESS, 1f)
+}
+
 /** How far the current page can be dragged before its edge comes into view. */
 private fun panBounds(
     container: IntSize,
@@ -874,4 +1217,30 @@ internal fun chapterLabel(chapter: MangaChapter): String {
     }
     val title = chapter.title?.takeIf { it.isNotBlank() && !it.equals(base, ignoreCase = true) }
     return if (title == null) base else "$base · $title"
+}
+
+/**
+ * Who put this chapter out: the scanlator when the source names one, otherwise
+ * the group, or null when it names neither.
+ *
+ * A source often fills both fields with the same name, so the two are compared
+ * before both are shown — otherwise the row reads "MangaDot · MangaDot".
+ */
+internal fun chapterCredit(chapter: MangaChapter): String? {
+    val scanlator = chapter.scanlator?.trim()?.takeIf { it.isNotBlank() }
+    val group = chapter.group?.trim()?.takeIf { it.isNotBlank() }
+    return when {
+        scanlator == null -> group
+        group == null -> scanlator
+        scanlator.equals(group, ignoreCase = true) -> scanlator
+        else -> "$scanlator · $group"
+    }
+}
+
+/** "3 chapters read · 12 left" — the chapter sheet's own header line. */
+internal fun chapterCountsLabel(read: Int, total: Int): String {
+    val left = (total - read).coerceAtLeast(0)
+    val readPart = if (read == 1) "1 chapter read" else "$read chapters read"
+    val leftPart = if (left == 1) "1 left" else "$left left"
+    return "$readPart · $leftPart"
 }

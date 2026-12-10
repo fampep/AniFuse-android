@@ -137,8 +137,38 @@ internal fun sleepLabel(choice: Int): String = when (choice) {
     15 -> "15 min"
     30 -> "30 min"
     45 -> "45 min"
+    60 -> "60 min"
     -1 -> "End"
     else -> "Off"
+}
+
+/** "14:32" / "1:02:03" left on an armed sleep timer. */
+internal fun sleepRemainingLabel(remainingMs: Long): String {
+    val total = (remainingMs.coerceAtLeast(0L) + 999L) / 1_000L
+    val hours = total / 3_600L
+    val minutes = (total % 3_600L) / 60L
+    val seconds = total % 60L
+    return if (hours > 0L) {
+        String.format(java.util.Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(java.util.Locale.US, "%d:%02d", minutes, seconds)
+    }
+}
+
+/** Theater chrome line — the time left, not the length that was picked. */
+internal fun sleepChromeLabel(choice: Int, remainingMs: Long): String? = when {
+    choice <= 0 -> null
+    choice == -1 -> "Sleep · end of episode"
+    remainingMs > 0L -> "Sleep ${sleepRemainingLabel(remainingMs)}"
+    else -> "Sleep"
+}
+
+/** Settings row value for the sleep timer. */
+internal fun sleepMenuValue(choice: Int, remainingMs: Long): String = when {
+    choice <= 0 -> "Off"
+    choice == -1 -> "End"
+    remainingMs > 0L -> sleepRemainingLabel(remainingMs)
+    else -> sleepLabel(choice)
 }
 
 internal fun speedLabel(speed: Float): String = when {
@@ -148,22 +178,25 @@ internal fun speedLabel(speed: Float): String = when {
     else -> String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.') + "×"
 }
 
-/** Speed presets in the speed sheet. */
-internal val PLAYER_SPEED_PRESETS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+/** Speed presets in the speed sheet. Every preset sits on the 0.1× grid. */
+internal val PLAYER_SPEED_PRESETS = listOf(0.5f, 0.8f, 1f, 1.2f, 1.5f, 1.8f, 2f, 2.5f, 3f)
 
-internal const val PLAYER_SPEED_MIN = 0.25f
+internal const val PLAYER_SPEED_MIN = 0.5f
 internal const val PLAYER_SPEED_MAX = 3f
 
-/** One fine step (±0.05×) from [speed], snapped to the 0.05 grid and clamped. */
+/** One tap of the speed control: a tenth of a rate, end to end. */
+internal const val PLAYER_SPEED_STEP = 0.1f
+
+/** One step (±0.1×) from [speed], snapped to the 0.1 grid and clamped. */
 internal fun stepSpeed(speed: Float, up: Boolean): Float {
-    val grid = kotlin.math.round(speed * 20f) / 20f
-    val next = if (up) grid + 0.05f else grid - 0.05f
+    val grid = kotlin.math.round(speed * 10f) / 10f
+    val next = if (up) grid + PLAYER_SPEED_STEP else grid - PLAYER_SPEED_STEP
     return snapSpeed(next)
 }
 
-/** Clamp to the supported range and snap to 0.05× so labels stay clean. */
+/** Clamp to the supported range and snap to 0.1× so labels stay clean. */
 internal fun snapSpeed(speed: Float): Float =
-    (kotlin.math.round(speed.coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX) * 20f) / 20f)
+    (kotlin.math.round(speed.coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX) * 10f) / 10f)
         .coerceIn(PLAYER_SPEED_MIN, PLAYER_SPEED_MAX)
 
 /** Plain words for the speed readout. */

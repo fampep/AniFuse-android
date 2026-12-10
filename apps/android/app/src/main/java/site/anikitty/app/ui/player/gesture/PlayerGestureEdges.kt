@@ -37,3 +37,33 @@ internal fun gestureScrubFraction(
     val target = (originMs + deltaMs.toLong()).coerceIn(0L, durationMs.coerceAtLeast(0L))
     return (target.toFloat() / span).coerceIn(0f, 1f)
 }
+
+/**
+ * How far a vertical edge swipe has to travel before volume / brightness
+ * moves. [fullRange] is the share of the stage height a finger has to cross
+ * for the whole 0..1 range; Normal is the fixed behaviour the player had
+ * before this setting existed.
+ */
+internal enum class PlayerSwipeTravel(val id: Int, val label: String, val fullRange: Float) {
+    Short(0, "Short", 0.5f),
+    Normal(1, "Normal", 1f),
+    Long(2, "Long", 1.5f),
+}
+
+/** `anikitty_player` key holding the [PlayerSwipeTravel] id. */
+internal const val PLAYER_SWIPE_TRAVEL_KEY = "gesture_swipe_travel"
+
+/** Saved choice, falling back to Normal for anything unknown. */
+internal fun playerSwipeTravel(id: Int): PlayerSwipeTravel =
+    PlayerSwipeTravel.entries.firstOrNull { it.id == id } ?: PlayerSwipeTravel.Normal
+
+/**
+ * Pixels of vertical travel before an edge swipe takes over from a tap.
+ * A short swipe must still be a deliberate one, so the slop never drops
+ * below a fifth of the old fixed 28px.
+ */
+internal fun swipeStartSlopPx(travel: PlayerSwipeTravel): Float =
+    (28f * travel.fullRange).coerceAtLeast(20f)
+
+/** Stage-height share that maps a finger's travel onto the full 0..1 range. */
+internal fun swipeTravelFraction(travel: PlayerSwipeTravel): Float = travel.fullRange

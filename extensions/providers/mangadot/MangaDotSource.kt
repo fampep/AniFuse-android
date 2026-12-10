@@ -50,6 +50,36 @@ class MangaDotSource(
     override suspend fun search(query: String, page: Int): MangaPageResult =
         listing(page, query.trim())
 
+    /**
+     * MangaDot has no related listing, so the closest thing is its own genre
+     * filter: `/api/search?genres=` narrows the catalogue to the series that
+     * carry every genre asked for, and the same author fills the rest.
+     */
+    override suspend fun related(mangaId: String, detail: MangaDetail): List<MangaSummary> =
+        withContext(Dispatchers.IO) {
+            val out = LinkedHashMap<String, MangaSummary>()
+
+            fun take(rows: List<MangaSummary>) {
+                for (row in rows) {
+                    if (row.id.isBlank() || row.id == mangaId) continue
+                    out.putIfAbsent(row.id, row)
+                }
+            }
+
+            val genres = detail.summary.genres.map { it.trim() }.filter { it.isNotBlank() }
+            if (genres.isNotEmpty()) {
+                take(listing(1, "", genres.take(3).joinToString(",")).items)
+            }
+            if (out.size < MangaSource.RELATED_LIMIT) {
+                val name = (detail.authors + detail.artists).firstOrNull { it.isNotBlank() }
+                if (name != null) take(listing(1, name).items)
+            }
+            if (out.isEmpty()) {
+                take(listing(1, "").items)
+            }
+            out.values.take(MangaSource.RELATED_LIMIT)
+        }
+
     override suspend fun detail(mangaId: String): MangaDetail = withContext(Dispatchers.IO) {
         val json = JSONObject(get("$API/manga/$mangaId"))
         val manga = json.optJSONObject("manga") ?: error(MISSING)
@@ -133,12 +163,13 @@ class MangaDotSource(
         )
     }
 
-    private suspend fun listing(page: Int, query: String): MangaPageResult =
+    private suspend fun listing(page: Int, query: String, genres: String = ""): MangaPageResult =
         withContext(Dispatchers.IO) {
             val url = "$API/search".toHttpUrl().newBuilder()
                 .addQueryParameter("search", query)
                 .addQueryParameter("page", page.coerceAtLeast(1).toString())
                 .addQueryParameter("limit", PAGE_SIZE.toString())
+                .apply { if (genres.isNotBlank()) addQueryParameter("genres", genres) }
                 .apply { if (!includeAdult) addQueryParameter("hide_adult", "1") }
                 .build()
             val json = JSONObject(get(url.toString()))
@@ -214,7 +245,17 @@ class MangaDotSource(
     }
 
     private fun JSONObject.strings(key: String): List<String> {
-        val array = optJSONArray(key) ?: return emptyList()
+        val raw = opt(key)
+        val array = when (raw) {
+            is JSONArray -> raw
+            // Authors and artists arrive as a JSON array encoded in a string.
+            is String -> runCatching { JSONArray(raw) }.getOrNull()
+            else -> null
+        }
+        if (array == null) {
+            // A lone name rather than a list.
+            return listOfNotNull((raw as? String)?.takeIf { it.isNotBlank() })
+        }
         val out = ArrayList<String>(array.length())
         for (i in 0 until array.length()) {
             val value = array.opt(i)

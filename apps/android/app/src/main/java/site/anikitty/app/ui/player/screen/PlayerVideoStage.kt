@@ -15,6 +15,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -42,6 +43,7 @@ internal fun PlayerVideoStage(
     var chromeFocused by ctx.chromeFocusedState
     var panel by ctx.panelState
     var controlsLocked by ctx.controlsLockedState
+    var tvShortcutHint by ctx.tvShortcutHintState
     fun seekBy(deltaMs: Long, revealControls: Boolean = true): Unit = ctx.actions.seekByLocal(deltaMs, revealControls)
     fun playOnScreen(): Unit = ctx.actions.playOnScreenLocal()
     fun pauseOnScreen(): Unit = ctx.actions.pauseOnScreenLocal()
@@ -64,6 +66,12 @@ internal fun PlayerVideoStage(
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val showChrome = {
                 if (!controlsLocked) controlsVisible = true
+            }
+            // Back closes the shortcut list first. Every other key still
+            // reaches the focused controls under it.
+            if (tvShortcutHint && event.key == Key.Back) {
+                tvShortcutHint = false
+                return@onPreviewKeyEvent true
             }
             when (event.key) {
                 Key.MediaPlay -> {
@@ -125,6 +133,16 @@ internal fun PlayerVideoStage(
                         false
                     }
                 }
+                // Holding the remote's menu button lists what the buttons do.
+                // A plain press is left to the system, as it always was.
+                Key.Menu -> {
+                    if (television && event.nativeKeyEvent.repeatCount > 0) {
+                        tvShortcutHint = true
+                        true
+                    } else {
+                        false
+                    }
+                }
                 else -> false
             }
         }
@@ -135,5 +153,12 @@ internal fun PlayerVideoStage(
         PlayerStageStatus(ctx)
         PlayerStageControls(ctx, menuActions)
         PlayerStageWatchPage(ctx, layout)
+        CastReconnectOffer(ctx)
+        TvShortcutHintOverlay(
+            visible = television && tvShortcutHint,
+            seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
+            onDismiss = { tvShortcutHint = false },
+            modifier = Modifier.align(Alignment.Center),
+        )
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -107,7 +108,13 @@ object HomeCatalog {
  */
 class HomeLayoutStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("anikitty_home", Context.MODE_PRIVATE)
-    private var tick by mutableIntStateOf(0)
+
+    /**
+     * Process-wide recomposition tick. A row can be hidden from its own header
+     * (which holds its own store), so the feed reading [sections] from another
+     * instance has to see that write too.
+     */
+    private val tick: Int get() = layoutTick.intValue
 
     init {
         migrateToV3()
@@ -197,8 +204,15 @@ class HomeLayoutStore(context: Context) {
         val next = hidden().toMutableSet()
         if (enabled) next.remove(id) else next.add(id)
         prefs.edit().putString(HIDDEN, next.joinToString(",")).apply()
-        tick++
+        layoutTick.intValue++
     }
+
+    /** Rows the reader has hidden, in catalogue order — the "hidden sections" list. */
+    fun hiddenSections(): List<HomeSectionState> = sections().filter { !it.enabled }
+
+    fun hide(id: String) = setEnabled(id, false)
+
+    fun show(id: String) = setEnabled(id, true)
 
     fun move(id: String, delta: Int) {
         val ids = sections().map { it.id }.toMutableList()
@@ -209,7 +223,7 @@ class HomeLayoutStore(context: Context) {
         ids[target] = id
         ids[index] = displaced
         prefs.edit().putString(ORDER, ids.joinToString(",")).apply()
-        tick++
+        layoutTick.intValue++
     }
 
     fun reset() {
@@ -225,7 +239,7 @@ class HomeLayoutStore(context: Context) {
             .remove("order_tv")
             .remove("hidden_tv")
             .apply()
-        tick++
+        layoutTick.intValue++
     }
 
     /** Restore a saved order/visibility from a settings export. */
@@ -237,7 +251,7 @@ class HomeLayoutStore(context: Context) {
             .putString(ORDER, ids.joinToString(","))
             .putString(HIDDEN, hiddenIds.joinToString(","))
             .apply()
-        tick++
+        layoutTick.intValue++
     }
 
     /** Whether the featured hero carousel rotates on its own. */
@@ -265,8 +279,43 @@ class HomeLayoutStore(context: Context) {
         const val LEGACY_ORDER = "order_v2"
         const val LEGACY_HIDDEN = "hidden_v2"
         const val KEY_HERO_AUTOPLAY = "hero_autoplay"
+
+        /** Shared by every store instance; see [tick]. */
+        private val layoutTick = mutableIntStateOf(0)
     }
 }
+
+/** Headings that render a catalogue row under another name. */
+private val HOME_TITLE_ALIASES = mapOf(
+    "airing today" to "airing",
+    "seasonal" to "season",
+)
+
+/**
+ * Catalogue id for a rendered Home heading, or null when the heading is not a
+ * hideable row (a network or collection name, or the Upcoming block that has
+ * its own page). Lets a header offer "hide" without the feed passing an id.
+ */
+internal fun homeSectionIdForTitle(title: String): String? {
+    val key = title.trim().lowercase()
+    HomeCatalog.sections.firstOrNull { it.title.lowercase() == key }?.let { return it.id }
+    return HOME_TITLE_ALIASES[key]
+}
+
+/**
+ * One process-wide store for the in-page hide / restore controls, so they share
+ * the saved layout with the feed's own instance.
+ */
+private object HomeLayoutHolder {
+    @Volatile
+    var store: HomeLayoutStore? = null
+}
+
+internal fun sharedHomeLayoutStore(context: Context): HomeLayoutStore =
+    HomeLayoutHolder.store ?: synchronized(HomeLayoutHolder) {
+        HomeLayoutHolder.store ?: HomeLayoutStore(context.applicationContext)
+            .also { HomeLayoutHolder.store = it }
+    }
 
 @Composable
 fun HomeLayoutSettings(store: HomeLayoutStore) {
@@ -292,6 +341,36 @@ fun HomeLayoutSettings(store: HomeLayoutStore) {
                         store.setHeroAutoplay(it)
                     },
                 )
+            }
+        }
+        // Hidden rows first: the reader who hid one wants it back without hunting
+        // through every row below.
+        val hidden = sections.filter { !it.enabled }
+        if (hidden.isNotEmpty()) {
+            SpaceCard {
+                Text(
+                    "Hidden sections",
+                    color = KittyText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                )
+                hidden.forEach { section ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            section.title,
+                            color = KittyMuted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { store.show(section.id) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) { Text("Show") }
+                    }
+                }
             }
         }
         SpaceCard {

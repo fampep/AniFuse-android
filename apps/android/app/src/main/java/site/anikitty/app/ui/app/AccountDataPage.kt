@@ -3,8 +3,13 @@
 
 package site.anikitty.app.ui.app
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,16 +34,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import site.anikitty.app.AnikittyApp
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountSync
 import site.anikitty.app.data.account.BackupStatusDto
+import site.anikitty.app.data.account.MangaProgressBackup
 import site.anikitty.app.data.account.formatBytes
 import site.anikitty.app.ui.components.KittyImage
 import site.anikitty.app.ui.components.KittyShimmerBox
@@ -45,6 +58,7 @@ import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyType
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -68,6 +82,19 @@ internal fun AccountDataPage(
     var failed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var snapshots by remember { mutableStateOf<Int?>(null) }
+    var createdAt by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mangaNote by remember { mutableStateOf<String?>(null) }
+    var mangaBusy by remember { mutableStateOf(false) }
+    val mangaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            mangaBusy = true
+            mangaNote = withContext(Dispatchers.IO) { importMangaProgress(context, uri) }
+            mangaBusy = false
+        }
+    }
     LaunchedEffect(reload) {
         failed = false
         runCatchingCancellable { accountApi.backupStatus() }
@@ -77,6 +104,13 @@ internal fun AccountDataPage(
     LaunchedEffect(signedIn) {
         if (signedIn && accountSync != null) snapshots = accountSync.listRevisions().size
     }
+    // The public profile is the one place the server says when the account was made.
+    LaunchedEffect(signedIn, accountSync) {
+        createdAt = null
+        if (!signedIn) return@LaunchedEffect
+        val username = accountSync?.profile?.value?.username?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        createdAt = runCatchingCancellable { accountApi.publicProfile(username) }.getOrNull()?.createdAt
+    }
 
     Column(
         modifier = Modifier
@@ -85,6 +119,10 @@ internal fun AccountDataPage(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         MonoSubHeader("Account & data", onBack)
+        // Shown only when the server actually said when the account was made.
+        accountCreatedLabel(createdAt)?.let { made ->
+            MonoCard { MonoValueRow("Account created", made) }
+        }
         val current = status
         when {
             current != null -> BackupsCard(current, bannerUrl)
@@ -115,7 +153,7 @@ internal fun AccountDataPage(
                 if (signedIn) {
                     val synced = accountSync?.lastSyncedAtMs?.takeIf { it > 0 }
                     val parts = listOfNotNull(
-                        synced?.let { "Last synced ${backupTimeLabel(Instant.ofEpochMilli(it))}" },
+                        synced?.let { "This phone last synced ${backupTimeLabel(Instant.ofEpochMilli(it))}" },
                         snapshots?.let { "$it snapshot${if (it == 1) "" else "s"} kept" },
                     )
                     if (parts.isNotEmpty()) {
@@ -126,6 +164,48 @@ internal fun AccountDataPage(
                 }
                 Spacer(Modifier.height(8.dp))
                 MonoWhitePill("Export my data", modifier = Modifier.fillMaxWidth(), onClick = onExport, icon = Icons.Outlined.FileDownload)
+            }
+        }
+        MonoCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Reading progress backup", style = KittyType.heading, color = KittyMono.White)
+                Text(
+                    "Manga chapters and pages, so a new phone keeps both halves of your library. " +
+                        "A newer save on this phone stays.",
+                    style = KittyType.meta,
+                    color = KittyMono.Silver,
+                )
+                Spacer(Modifier.height(8.dp))
+                MonoWhitePill(
+                    label = "Export reading progress",
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.FileDownload,
+                    onClick = {
+                        scope.launch {
+                            val rows = withContext(Dispatchers.IO) { mangaProgressRows(context) }
+                            if (rows.isEmpty()) {
+                                mangaNote = "No reading progress to export yet"
+                                return@launch
+                            }
+                            mangaNote = runCatching { MangaProgressBackup.share(context, rows) }
+                                .fold(
+                                    onSuccess = { "Reading progress exported" },
+                                    onFailure = { "Couldn't open the share sheet" },
+                                )
+                        }
+                    },
+                )
+                AccountOutlinePill(
+                    label = if (mangaBusy) "Importing…" else "Import reading progress",
+                    icon = Icons.Outlined.FileUpload,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        mangaPicker.launch(
+                            arrayOf("application/json", "text/plain", "application/octet-stream"),
+                        )
+                    },
+                )
+                mangaNote?.let { Text(it, style = KittyType.mono, color = KittyMono.Ash) }
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -277,4 +357,85 @@ internal fun backupTimeLabel(at: Instant, zone: ZoneId = ZoneId.systemDefault(),
         today.minusDays(1) -> "Yesterday $time"
         else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) + " " + time
     }
+}
+
+/**
+ * "30 Nov 2026" from the server's RFC 3339 time, in the phone's zone. Null when
+ * the server sent nothing, so the page shows no row instead of a made-up date.
+ */
+internal fun accountCreatedLabel(raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val local = runCatching { OffsetDateTime.parse(text).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
+        ?: return null
+    return local.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+}
+
+/** Outline pill at the 48dp touch target the white pill beside it uses. */
+@Composable
+private fun AccountOutlinePill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .height(48.dp)
+            .clip(MonoPillShape)
+            .border(1.dp, KittyMono.Ash, MonoPillShape)
+            .spacePress(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = KittyType.body, color = KittyMono.White)
+        }
+    }
+}
+
+private const val MANGA_IMPORT_MAX_CHARS = 2_000_000
+
+/** Every reading-progress row on this phone, newest first. */
+private suspend fun mangaProgressRows(context: Context): List<site.anikitty.app.data.local.MangaProgressEntity> =
+    runCatching {
+        (context.applicationContext as AnikittyApp).database.mangaProgressDao().getAll()
+    }.getOrDefault(emptyList())
+
+/** Reads at most [MANGA_IMPORT_MAX_CHARS] so a huge file cannot be loaded whole. */
+private fun readImportText(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        input.bufferedReader().use { reader ->
+            val out = StringBuilder()
+            val buf = CharArray(8192)
+            while (out.length <= MANGA_IMPORT_MAX_CHARS) {
+                val count = reader.read(buf)
+                if (count < 0) break
+                val room = MANGA_IMPORT_MAX_CHARS + 1 - out.length
+                out.append(buf, 0, minOf(count, room))
+                if (count > room) break
+            }
+            out.toString()
+        }
+    }
+}.getOrNull()
+
+/**
+ * Merges one reading-progress file into this phone. Rows are written straight
+ * to the table the reader observes, so the library repaints on its own; the
+ * account keeps whichever copy is newer, so this never rolls the server back.
+ */
+private suspend fun importMangaProgress(context: Context, uri: Uri): String {
+    val text = readImportText(context, uri) ?: return "Couldn't read that file"
+    val file = MangaProgressBackup.read(text) ?: return "That file isn't an AniFuse reading backup"
+    val dao = runCatching {
+        (context.applicationContext as AnikittyApp).database.mangaProgressDao()
+    }.getOrNull() ?: return "Couldn't open the library on this phone"
+    val merge = MangaProgressBackup.apply(
+        entries = file.entries,
+        current = { key -> dao.get(key) },
+        write = { row -> dao.upsert(row) },
+    )
+    return MangaProgressBackup.summary(merge.added, merge.updated, merge.kept, file.skipped)
 }

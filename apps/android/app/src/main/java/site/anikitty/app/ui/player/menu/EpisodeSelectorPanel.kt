@@ -765,7 +765,9 @@ private fun EpisodeNumberGrid(
                     EpisodeNumberCell(
                         number = number,
                         selected = number == current,
-                        watched = watchedThrough > 0 && number <= watchedThrough && number != current,
+                        // A finished episode stays marked while it plays: the
+                        // marker says "done", the white cell says "on now".
+                        watched = watchedThrough > 0 && number <= watchedThrough,
                         progress = if (number == current) positionFraction.coerceIn(0f, 1f) else 0f,
                         filler = number in fillerEpisodes,
                         onClick = { onPick(number) },
@@ -819,13 +821,21 @@ private fun EpisodeNumberCell(
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (watched && !selected) {
+            // Watched dot: green on the dark cell, a darker green on the white
+            // playing cell so a finished episode still reads as finished.
+            if (watched) {
                 Box(
                     modifier = Modifier
                         .padding(end = 6.dp)
                         .size(6.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(site.anikitty.app.ui.theme.KittyGreen),
+                        .background(
+                            if (selected) {
+                                Color(0xFF1E8E3E)
+                            } else {
+                                site.anikitty.app.ui.theme.KittyGreen
+                            },
+                        ),
                 )
             }
             Text(
@@ -900,9 +910,14 @@ internal fun playerEpisodeRowMeta(
     filler: Boolean,
 ): String {
     val parts = mutableListOf("EP $number")
+    val finished = watchedThrough > 0 && number <= watchedThrough
     when {
-        number == current -> parts += minutesLeft?.takeIf { it > 0 }?.let { "$it min left" } ?: "Now playing"
-        watchedThrough > 0 && number <= watchedThrough -> {
+        number == current -> {
+            parts += minutesLeft?.takeIf { it > 0 }?.let { "$it min left" } ?: "Now playing"
+            // A finished episode stays marked while it plays.
+            if (finished) parts += "Watched"
+        }
+        finished -> {
             runtimeMinutes?.takeIf { it > 0 }?.let { parts += "${it}m" }
             parts += "Watched"
         }
@@ -936,7 +951,9 @@ private fun PlayerEpisodeRow(
     onToggleWatched: ((Int) -> Unit)?,
 ) {
     val playing = number == current
-    val watched = !playing && watchedThrough > 0 && number <= watchedThrough
+    // A finished episode stays marked while it plays — the row keeps its play
+    // disc and outline, and the meta line gains "Watched".
+    val watched = watchedThrough > 0 && number <= watchedThrough
     val shape = RoundedCornerShape(6.dp)
     val green = site.anikitty.app.ui.theme.KittyGreen
     Row(
