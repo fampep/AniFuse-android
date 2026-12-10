@@ -258,33 +258,28 @@ internal fun AniFusePlayerChrome(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FlatTopIcon(V3Icons.Back, "Back", onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                // Spec subtitle parts — speed / sleep / audio warnings append
-                // only when they are actually active. The whole line is one
-                // row so the top bar never grows a second line.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        when {
+                            audioWarning && onAudio != null -> Modifier.spacePress(onClick = onAudio)
+                            showEpisodes -> Modifier.spacePress(onClick = onEpisodes)
+                            else -> Modifier
+                        },
+                    ),
+            ) {
+                // Speed, sleep and a short source name sit under the title so a
+                // long show name is not cut off by them.
                 val speedPart = speedLabel.trim()
                     .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
                 val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
-                val titleLine = listOfNotNull(
-                    title.trim().takeIf { it.isNotEmpty() },
-                    episodeLine.trim().takeIf { it.isNotEmpty() },
-                    // Which source is playing (Nero, Lunar, …). The cast pill
-                    // carries a longer sentence, so only a short name fits here.
-                    statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
-                    speedPart,
-                    sleepPart,
-                    audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
-                ).joinToString(" · ")
                 if (!titleLogoUrl.isNullOrBlank()) {
                     coil.compose.AsyncImage(
                         model = titleLogoUrl,
                         contentDescription = title,
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier
-                            .height(if (wide) 32.dp else 26.dp)
-                            .then(
-                                if (showEpisodes) Modifier.spacePress(onClick = onEpisodes) else Modifier,
-                            ),
+                        modifier = Modifier.height(if (wide) 32.dp else 26.dp),
                     )
                     // The logo replaces the whole title line, so the provider
                     // would vanish with it. Keep episode · source · speed here.
@@ -308,24 +303,40 @@ internal fun AniFusePlayerChrome(
                         )
                     }
                 } else {
-                    Text(
-                        text = titleLine,
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight(650),
-                        fontFamily = KittySans,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.then(
-                            if (audioWarning && onAudio != null) {
-                                Modifier.spacePress(onClick = onAudio)
-                            } else if (showEpisodes) {
-                                Modifier.spacePress(onClick = onEpisodes)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    )
+                    // The show name gets its own line. Speed, sleep and the
+                    // source used to share it, so a long title was cut off
+                    // before you could read it.
+                    val headline = title.trim().ifEmpty { episodeLine.trim() }
+                    val meta = listOfNotNull(
+                        episodeLine.trim().takeIf { title.trim().isNotEmpty() && it.isNotEmpty() },
+                        statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
+                        speedPart,
+                        sleepPart,
+                        audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it" },
+                    ).joinToString(" · ")
+                    if (headline.isNotEmpty()) {
+                        Text(
+                            text = headline,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight(650),
+                            fontFamily = KittySans,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            text = meta,
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight(600),
+                            fontFamily = KittySans,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
                 }
             }
             // Quiet top row: picture-in-picture, cast (system route picker) and
@@ -404,7 +415,8 @@ internal fun AniFusePlayerChrome(
             if (skipLabel != null && onSkip != null) {
                 Row(
                     modifier = Modifier
-                        .padding(bottom = 6.dp)
+                        .align(Alignment.End)
+                        .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color.White)
                         .spacePress(onClick = onSkip)
@@ -449,7 +461,8 @@ internal fun AniFusePlayerChrome(
                     .fillMaxWidth()
                     .height(28.dp),
             )
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (skipTimes.intro != null || skipTimes.outro != null) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
                 // Intro chapter: the scrubber cuts notches at its edges; the
                 // label sits under the start of the chapter like the spec.
                 val intro = skipTimes.intro
@@ -473,7 +486,7 @@ internal fun AniFusePlayerChrome(
                             // narrow player the upper bound can fall below the
                             // left keep-out, so clamp it before coerceIn (an
                             // empty range would throw).
-                            .offset(x = introX, y = 2.dp),
+                            .offset(x = introX),
                     )
                 }
                 // Outro / credits chapter gets the same label, so both markers
@@ -492,10 +505,11 @@ internal fun AniFusePlayerChrome(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier
                                 .width(48.dp)
-                                .offset(x = outroX, y = 2.dp),
+                                .offset(x = outroX),
                         )
                     }
                 }
+            }
             }
             // Controls row: pause, -10s, +10s, CC, spacer, "1080p", "SUB",
             // then fullscreen. Plain text buttons, no pill.
@@ -547,12 +561,22 @@ internal fun AniFusePlayerChrome(
                     label = qualityLabel.trim().ifBlank { "Auto" },
                     onClick = onQuality,
                 )
-                ChromeTextButton(
-                    label = audioPill?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()?.take(4) ?: "SUB",
-                    onClick = onAudio ?: onSubtitles,
-                )
+                audioChipLabel(audioPill)?.let { chip ->
+                    ChromeTextButton(
+                        label = chip,
+                        onClick = onAudio ?: onSubtitles,
+                        description = "Audio $chip",
+                    )
+                }
+                if (showNext && wide) {
+                    ChromeTextButton(
+                        label = "Next",
+                        onClick = onNext,
+                        description = "Next episode",
+                    )
+                }
                 FlatCenterIcon(
-                    icon = V3Icons.Fullscreen,
+                    icon = Icons.Outlined.FullscreenExit,
                     description = "Exit full screen",
                     onClick = { onFullscreen?.invoke() },
                     iconSize = 19.dp,
@@ -740,6 +764,17 @@ private fun DockPill(
     }
 }
 
+/** Short dock label. Unknown audio is omitted, never shown as a guessed SUB. */
+internal fun audioChipLabel(raw: String?): String? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        text.equals("sub", true) -> "SUB"
+        text.equals("dub", true) -> "DUB"
+        text.length <= 4 -> text.uppercase()
+        else -> text.take(3).uppercase()
+    }
+}
+
 internal fun seekBackIcon(step: Int): ImageVector = when (step) {
     5 -> Icons.Rounded.Replay5
     30 -> Icons.Rounded.Replay30
@@ -834,17 +869,20 @@ internal fun PortraitStageDock(
         // v3 order: the clock, then the seek line, then the tools row. The row
         // is a left cluster and a right cluster around a spacer — not
         // SpaceBetween, which spread the buttons unevenly across the width.
-        Text(
-            clock,
-            color = Color(0xFFC9C9C9),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight(600),
-            fontFamily = KittySans,
-            maxLines = 1,
-            modifier = Modifier
-                .spacePress { showRemaining = !showRemaining }
-                .padding(start = 14.dp, top = 6.dp, bottom = 7.dp),
-        )
+        val inlineClock = dockClockInline(compact, maxWidth.value)
+        if (!inlineClock) {
+            Text(
+                clock,
+                color = Color(0xFFC9C9C9),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight(600),
+                fontFamily = KittySans,
+                maxLines = 1,
+                modifier = Modifier
+                    .spacePress { showRemaining = !showRemaining }
+                    .padding(start = 14.dp, top = 6.dp, bottom = 7.dp),
+            )
+        }
         FlatScrubber(
             fraction = fraction,
             buffered = bufferedFraction,
@@ -881,6 +919,19 @@ internal fun PortraitStageDock(
                 iconSize = 19.dp,
             )
             Spacer(Modifier.weight(1f))
+            if (inlineClock) {
+                Text(
+                    clock,
+                    color = Color(0xFFC9C9C9),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight(600),
+                    fontFamily = KittySans,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .spacePress { showRemaining = !showRemaining }
+                        .padding(end = 8.dp),
+                )
+            }
             // Same marks as fullscreen: cast, outlined quality pill, fullscreen.
             CastRouteButton(
                 unavailable = castUnavailable,
@@ -1081,12 +1132,12 @@ internal enum class PlayerOverflowItem(val label: String) {
 
 /** Overflow entries; ones without an action on this device are left out. */
 internal fun playerOverflowItems(
-    hasPip: Boolean,
+    @Suppress("UNUSED_PARAMETER") hasPip: Boolean,
     hasDownload: Boolean,
     hasFullscreen: Boolean,
 ): List<PlayerOverflowItem> = buildList {
     add(PlayerOverflowItem.Settings)
-    if (hasPip) add(PlayerOverflowItem.Pip)
+    // Picture in picture already has its own button on the top row.
     add(PlayerOverflowItem.Speed)
     add(PlayerOverflowItem.Episodes)
     add(PlayerOverflowItem.Next)

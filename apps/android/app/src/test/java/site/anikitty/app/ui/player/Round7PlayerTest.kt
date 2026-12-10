@@ -13,7 +13,8 @@ class Round7PlayerTest {
     @Test
     fun overflowDropsActionsTheDeviceLacks() {
         val all = playerOverflowItems(hasPip = true, hasDownload = true, hasFullscreen = true)
-        assertEquals(PlayerOverflowItem.entries.size, all.size)
+        assertFalse(PlayerOverflowItem.Pip in all)
+        assertEquals(PlayerOverflowItem.entries.size - 1, all.size)
         assertEquals(PlayerOverflowItem.Settings, all.first())
         val bare = playerOverflowItems(hasPip = false, hasDownload = false, hasFullscreen = false)
         assertFalse(PlayerOverflowItem.Pip in bare)

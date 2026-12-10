@@ -4196,7 +4196,7 @@ fun PlayerScreen(
         // Keep chrome up while locked so the unlock control stays reachable.
         if (controlsLocked) return@LaunchedEffect
         if (controlsVisible && playing && !scrubbing && panel == PlayerMenuPage.None && !chromeFocused) {
-            delay(if (isCasting) 5_500 else 3_800)
+            delay(if (isCasting) 6_000 else 5_000)
             controlsVisible = false
         }
     }

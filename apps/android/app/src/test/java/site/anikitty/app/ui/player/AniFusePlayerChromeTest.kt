@@ -10,6 +10,15 @@ import org.junit.Test
 
 class AniFusePlayerChromeTest {
     @Test
+    fun audioChipOmitsAGuessAndShortensALongTrack() {
+        assertEquals(null, audioChipLabel(null))
+        assertEquals(null, audioChipLabel("  "))
+        assertEquals("SUB", audioChipLabel("Sub"))
+        assertEquals("DUB", audioChipLabel("dub"))
+        assertEquals("JAP", audioChipLabel("Japanese"))
+    }
+
+    @Test
     fun plexTransportShowsEpisodeSkipWhenSeriesAllows() {
         assertTrue(chromeShowsPreviousEpisode(showEpisodes = true, episode = 3))
         assertFalse(chromeShowsPreviousEpisode(showEpisodes = true, episode = 1))
