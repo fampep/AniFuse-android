@@ -5,6 +5,8 @@ package site.anikitty.app.ui.manga
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import site.anikitty.app.data.manga.MangaCatalog
+import site.anikitty.app.data.manga.MangaPageResult
 import site.anikitty.app.data.manga.MangaSource
 import site.anikitty.app.data.manga.MangaSummary
 import site.anikitty.app.data.net.runCatchingCancellable
@@ -55,11 +58,15 @@ import site.anikitty.app.ui.theme.KittyMono
 import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
 
+/** Chip that searches every source that is on, instead of one. */
+private const val ALL_SOURCES = "__all__"
+
 /**
  * Manga catalogue: latest updates when the field is empty, search when it is not.
  *
  * Only enabled sources appear, and the reader picks between them with chips, so
  * a second manga source never has to fight the first one for the same screen.
+ * "All sources" searches every one of them at once.
  */
 @Composable
 fun MangaBrowsePage(
@@ -99,14 +106,25 @@ fun MangaBrowsePage(
         sources.firstOrNull { it.info.id == selectedId } ?: sources.firstOrNull()
     }
 
-    LaunchedEffect(source?.info?.id, query, retryTick, adult) {
+    LaunchedEffect(source?.info?.id, selectedId, query, retryTick, adult) {
         val active = source ?: return@LaunchedEffect
         // Typing should not fire a request per keystroke.
         if (query.isNotBlank()) delay(350)
         loading = true
         error = null
         runCatchingCancellable {
-            if (query.isBlank()) active.browse(1) else active.search(query, 1)
+            when {
+                query.isBlank() -> active.browse(1)
+                // "All sources" asks every source that is on and merges what
+                // answers; one dead source never empties the list.
+                selectedId == ALL_SOURCES -> {
+                    val merged = sources.map { candidate ->
+                        runCatchingCancellable { candidate.search(query, 1) }.getOrNull()?.items.orEmpty()
+                    }.flatten().distinctBy { "${it.sourceId}:${it.id}" }
+                    MangaPageResult(items = merged, page = 1, totalPages = 1, totalResults = merged.size)
+                }
+                else -> active.search(query, 1)
+            }
         }.onSuccess { result ->
             results = result.items
             page = result.page
@@ -173,11 +191,23 @@ fun MangaBrowsePage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Text(
+                    text = "All sources",
+                    style = KittyType.chip,
+                    color = if (selectedId == ALL_SOURCES) KittyMono.Black else KittyMono.Silver,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selectedId == ALL_SOURCES) KittyMono.White else KittyMono.Coal)
+                        .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
+                        .spacePress { selectedId = ALL_SOURCES }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
                 sources.forEach { candidate ->
-                    val selected = candidate.info.id == source?.info?.id
+                    val selected = selectedId != ALL_SOURCES && candidate.info.id == source?.info?.id
                     Text(
                         text = candidate.info.name,
                         style = KittyType.chip,
