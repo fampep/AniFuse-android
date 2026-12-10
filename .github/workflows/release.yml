@@ -177,8 +177,8 @@ jobs:
       - name: Publish release
         if: steps.commit.outputs.pushed == 'true'
         env:
-          # Publish to the PUBLIC releases repo (builds are public; source stays
-          # private). RELEASE_PAT must be able to write fampep/anifuse-releases.
+          # Publish on this repository, so the release and its APK sit next to
+          # the source. RELEASE_PAT must be able to write fampep/AniFuse-android.
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
           STABLE: ${{ steps.ver.outputs.stable }}
         run: |
@@ -190,13 +190,13 @@ jobs:
           [ -f docs/brand/anikitty-icon-512.png ] && icon="docs/brand/anikitty-icon-512.png"
 
           # Only the numbered release is published — no rolling `dev` tag.
-          if gh release view "$version" --repo fampep/anifuse-releases >/dev/null 2>&1; then
-            gh release delete "$version" --repo fampep/anifuse-releases --yes --cleanup-tag
+          if gh release view "$version" --repo fampep/AniFuse-android >/dev/null 2>&1; then
+            gh release delete "$version" --repo fampep/AniFuse-android --yes --cleanup-tag
           fi
           # A stable cut is not a prerelease: the site and the app treat a
           # prerelease as the dev channel.
           prerelease=""
           [ "$STABLE" = "true" ] || prerelease="--prerelease"
-          gh release create "$version" --repo fampep/anifuse-releases "$apk" $icon \
+          gh release create "$version" --repo fampep/AniFuse-android "$apk" $icon \
             $prerelease --title "$version" --notes-file notes.md
           echo "published $version"
