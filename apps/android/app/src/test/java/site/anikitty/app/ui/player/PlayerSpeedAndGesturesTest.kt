@@ -6,6 +6,7 @@ package site.anikitty.app.ui.player
 import androidx.media3.ui.AspectRatioFrameLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,6 +19,13 @@ class PlayerSpeedAndGesturesTest {
         assertEquals("1.5×", speedLabel(1.5f))
         assertEquals("0.75×", speedLabel(0.75f))
         assertEquals("0.25×", speedLabel(0.25f))
+    }
+
+    @Test
+    fun quietBadgeHidesWhenIdle() {
+        assertNull(playerQuietBadge(1f, 0, 0L))
+        assertEquals("1.5×", playerQuietBadge(1.5f, 0, 0L))
+        assertEquals("1.5× · Sleep 14:32", playerQuietBadge(1.5f, 30, 14 * 60_000L + 32_000L))
     }
 
     @Test

@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -174,6 +175,38 @@ internal fun BoxScope.PlayerStageHud(ctx: PlayerScreenContext, layout: PlayerSta
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
         }
+    }
+
+    val playbackSpeed by ctx.playbackSpeedState
+    val sleepChoice by ctx.sleepChoiceState
+    val sleepRemainingMs by ctx.sleepRemainingMsState
+    val quietBadge = playerQuietBadge(playbackSpeed, sleepChoice, sleepRemainingMs)
+    if (
+        quietBadge != null &&
+        !inPip &&
+        !castScreenUp &&
+        error == null &&
+        panel == PlayerMenuPage.None &&
+        (theater || television) &&
+        !controlsVisible &&
+        !controlsLocked
+    ) {
+        Text(
+            quietBadge,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(start = 16.dp, top = 14.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                .clickable { controlsVisible = true }
+                .clearAndSetSemantics { contentDescription = quietBadge }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
 
     val hud = gestureHud

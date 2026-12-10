@@ -588,7 +588,9 @@ private fun WatchInfoTab(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        next?.airLabel?.takeIf { it.isNotBlank() } ?: "Next episode",
+                        next?.airLabel?.takeIf { it.isNotBlank() }
+                            ?: next?.runtimeMinutes?.takeIf { it > 0 }?.let { "$it min" }
+                            ?: "Play next",
                         color = KittyGreen,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,

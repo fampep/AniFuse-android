@@ -172,6 +172,15 @@ internal fun sleepMenuValue(choice: Int, remainingMs: Long): String = when {
     else -> sleepLabel(choice)
 }
 
+/** Speed and sleep, shown while the controls are hidden. Null when both are idle. */
+internal fun playerQuietBadge(speed: Float, sleepChoice: Int, remainingMs: Long): String? {
+    val parts = listOfNotNull(
+        speedLabel(speed).takeIf { kotlin.math.abs(speed - 1f) >= 0.01f },
+        sleepChromeLabel(sleepChoice, remainingMs),
+    )
+    return parts.joinToString(" · ").ifBlank { null }
+}
+
 internal fun speedLabel(speed: Float): String = when {
     kotlin.math.abs(speed - 1f) < 0.01f -> "1×"
     speed == speed.toInt().toFloat() -> "${speed.toInt()}×"
