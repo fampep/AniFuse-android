@@ -26,7 +26,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_BASE || "https://anikitty.moe").replace(
 const FORGEJO_API = (
   process.env.FORGEJO_API || "https://api.github.com"
 ).replace(/\/$/, "");
-const REPO = process.env.FORGEJO_REPO || "fampep/anifuse-releases";
+const REPO = process.env.FORGEJO_REPO || "fampep/AniFuse-android";
 const TOKEN = process.env.FORGEJO_TOKEN || "";
 const BUILD_REPO = process.env.BUILD_REPO || "fampep/AniFuse-android";
 const GH_TOKEN = process.env.GH_TOKEN || TOKEN;
@@ -129,11 +129,17 @@ async function main() {
         });
         continue;
       }
-      // Store only the current build: the rolling `dev` aliases and the newest
-      // numbered release. Older numbered APKs are not mirrored (and any left on
-      // disk from before are pruned below), so builds/ holds one build, not a
-      // growing history of APKs.
-      if (!isDev && !isNewestNumbered) continue;
+      // Store only the current build on disk. Older releases keep their
+      // original download URL so the feed can still name them.
+      if (!isDev && !isNewestNumbered) {
+        nextAssets.push({
+          name,
+          browser_download_url: asset.browser_download_url,
+          size: asset.size,
+          content_type: asset.content_type || "application/vnd.android.package-archive",
+        });
+        continue;
+      }
       const src =
         asset.browser_download_url ||
         `https://github.com/${REPO}/releases/download/${rel.tag_name}/${name}`;
