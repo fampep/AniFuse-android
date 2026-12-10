@@ -147,6 +147,42 @@ class MangaProgressStore(
         }
         onSaved()
     }
+    /**
+     * Marks every chapter up to and including [chapter] read, without moving
+     * where the reader is. Chapters with the same or a lower number count.
+     */
+    fun markReadUpTo(
+        chapter: MangaChapter,
+        chapters: List<MangaChapter>,
+        title: String,
+        coverUrl: String?,
+        isAdult: Boolean = false,
+    ) {
+        val current = last(chapter.sourceId, chapter.mangaId)
+        val ids = current?.readChapters.orEmpty().toMutableSet()
+        chapters.filter { it.number <= chapter.number }.forEach { ids += it.id }
+        scope.launch {
+            dao.upsert(
+                MangaProgressEntity(
+                    key = key(chapter.sourceId, chapter.mangaId),
+                    sourceId = chapter.sourceId,
+                    mangaId = chapter.mangaId,
+                    chapterId = current?.chapterId ?: chapter.id,
+                    readerSource = current?.readerSource ?: chapter.readerSource,
+                    chapterNumber = current?.chapterNumber ?: chapter.number,
+                    page = current?.page ?: 0,
+                    pageCount = current?.pageCount ?: 0,
+                    title = title,
+                    coverUrl = coverUrl,
+                    readChapters = ids.joinToString(","),
+                    isAdult = isAdult,
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+        onSaved()
+    }
+
     fun clear(sourceId: String, mangaId: String) {
         scope.launch { dao.delete(key(sourceId, mangaId)) }
     }

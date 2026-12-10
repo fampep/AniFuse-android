@@ -334,6 +334,14 @@ fun MangaDetailPage(
                                 action = if (descending) "Oldest first" else "Newest first",
                                 onAction = { descending = !descending },
                             )
+                            Text(
+                                "Long-press a chapter to mark everything up to it read.",
+                                style = KittyType.meta,
+                                color = KittyMono.Ash,
+                                modifier = Modifier
+                                    .padding(horizontal = KittySpace.md)
+                                    .padding(bottom = KittySpace.sm),
+                            )
                             if (languages.size > 1) {
                                 Row(
                                     modifier = Modifier
@@ -384,6 +392,15 @@ fun MangaDetailPage(
                                 catalog.progress.setRead(
                                     chapter = chapter,
                                     read = chapter.id !in readIds,
+                                    title = summary.title,
+                                    coverUrl = summary.coverUrl,
+                                    isAdult = summary.isMature,
+                                )
+                            },
+                            onMarkUpTo = {
+                                catalog.progress.markReadUpTo(
+                                    chapter = chapter,
+                                    chapters = visible,
                                     title = summary.title,
                                     coverUrl = summary.coverUrl,
                                     isAdult = summary.isMature,
@@ -744,6 +761,7 @@ private fun MangaChapterRow(
     read: Boolean,
     onOpen: () -> Unit,
     onToggleRead: () -> Unit,
+    onMarkUpTo: () -> Unit,
 ) {
     val palette = LocalKittyPalette.current
     Row(
@@ -755,7 +773,8 @@ private fun MangaChapterRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .spacePress(onOpen)
+                // A long press marks everything up to this chapter read.
+                .spacePress(onOpen, onMarkUpTo)
                 .padding(vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
