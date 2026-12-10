@@ -80,6 +80,8 @@ internal fun AniFuseAccountCard(
     var busy by remember { mutableStateOf(false) }
     var signedIn by remember { mutableStateOf(accountStore.signedIn) }
     var editing by remember { mutableStateOf(false) }
+    var discordLinked by remember { mutableStateOf(false) }
+    var discordCode by remember { mutableStateOf<String?>(null) }
     // Set when the password was right but the account has two-factor on.
     var challenge by remember { mutableStateOf<String?>(null) }
     challenge?.let { c ->
@@ -102,7 +104,11 @@ internal fun AniFuseAccountCard(
 
     // Pick up GIFs set on the website without restarting the app.
     LaunchedEffect(signedIn) {
-        if (signedIn) accountSync.refreshProfile()
+        if (!signedIn) return@LaunchedEffect
+        accountSync.refreshProfile()
+        val token = accountStore.sessionToken ?: return@LaunchedEffect
+        runCatching { accountApi.discordLinkStatus(token) }
+            .onSuccess { (linked, _) -> discordLinked = linked }
     }
 
     Column(
@@ -239,6 +245,33 @@ internal fun AniFuseAccountCard(
                             color = palette.muted
                         )
                     }
+                }
+                Text(
+                    if (discordLinked) "Discord linked" else "Link Discord",
+                    color = palette.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .spacePress {
+                            if (busy || discordLinked) return@spacePress
+                            val token = accountStore.sessionToken ?: return@spacePress
+                            busy = true
+                            scope.launch {
+                                status = runCatchingCancellable { accountApi.discordLinkCode(token) }
+                                    .onSuccess { discordCode = it }
+                                    .exceptionOrNull()
+                                    ?.let { userFailure(it, "Could not start Discord link") }
+                                busy = false
+                            }
+                        }
+                        .padding(vertical = 4.dp),
+                )
+                discordCode?.let { code ->
+                    Text(
+                        "In Discord, open #roles and tap Link AniFuse account. Enter $code. It works once and expires in 8 minutes.",
+                        color = palette.text,
+                        fontSize = 12.sp,
+                    )
                 }
                 IconTextAction(
                     Icons.Outlined.Close,

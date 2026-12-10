@@ -506,6 +506,17 @@ class AccountApi(
         parseBackupCodes(postJson("/v1/me/2fa/backup-codes", JSONObject().put("code", code.trim()), token))
     }
 
+    /** True when this account is bound to a Discord user. The Discord id stays on the server. */
+    suspend fun discordLinkStatus(token: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val json = getJson("/v1/discord/link", token)
+        json.optBoolean("linked") to json.optString("name")
+    }
+
+    /** A short single-use code. Enter it in Discord, #roles, Link AniFuse account. */
+    suspend fun discordLinkCode(token: String): String = withContext(Dispatchers.IO) {
+        postJson("/v1/discord/link/code", JSONObject(), token).getString("code")
+    }
+
     suspend fun logout(token: String) = withContext(Dispatchers.IO) {
         runCatching { postJson("/v1/logout", JSONObject(), token) }
         Unit
