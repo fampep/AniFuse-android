@@ -109,7 +109,10 @@ object AccountLevels {
         val p = context.applicationContext.getSharedPreferences("anifuse_levels", Context.MODE_PRIVATE)
         prefs = p
         val owner = p.getLong(KEY_OWNER, 0L)
-        if (owner != 0L && owner == store.userId) {
+        // A cache written under an older XP curve would show the wrong level
+        // until the next sync; skip it and let syncNow() fetch the real one.
+        val sameCurve = p.getInt(KEY_CURVE, 0) == LevelRules.CURVE
+        if (owner != 0L && owner == store.userId && sameCurve) {
             _level.value = runCatching { parseLevel(JSONObject(p.getString(KEY_CACHE, "{}") ?: "{}")) }
                 .getOrNull()?.takeIf { p.contains(KEY_CACHE) }
         }
@@ -121,7 +124,7 @@ object AccountLevels {
     fun reset() {
         _level.value = null
         meters.clear()
-        prefs?.edit()?.remove(KEY_CACHE)?.remove(KEY_OWNER)?.remove(KEY_QUEUE)?.remove(KEY_METERS)?.apply()
+        prefs?.edit()?.remove(KEY_CACHE)?.remove(KEY_OWNER)?.remove(KEY_QUEUE)?.remove(KEY_METERS)?.remove(KEY_CURVE)?.apply()
     }
 
     // ——— watch meter (persisted so a resumed episode keeps what already played) ———
@@ -274,6 +277,7 @@ object AccountLevels {
         prefs?.edit()
             ?.putString(KEY_CACHE, levelToJson(l).toString())
             ?.putLong(KEY_OWNER, store?.userId ?: 0L)
+            ?.putInt(KEY_CURVE, LevelRules.CURVE)
             ?.apply()
     }
 
@@ -281,4 +285,5 @@ object AccountLevels {
     private const val KEY_OWNER = "owner"
     private const val KEY_QUEUE = "queue"
     private const val KEY_METERS = "meters"
+    private const val KEY_CURVE = "curve"
 }

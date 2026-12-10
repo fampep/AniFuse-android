@@ -26,13 +26,33 @@ object LevelRules {
     const val MAX_RATINGS_PER_DAY = 15
     const val MAX_COMMENTS_PER_DAY = 10
 
-    /** XP from level [level] to the next one. */
-    fun xpToNext(level: Int): Long = 100L + 6L * (level.coerceAtLeast(1) - 1)
+    /**
+     * Bumped with the server's `LevelCurve` when the curve changes; a cached
+     * level from an older curve is still fine to draw, it just refetches.
+     */
+    const val CURVE = 2
+
+    // The curve is a ramp that flattens: a level costs 60 + 4·(level-1) XP up
+    // to a ceiling of 500. Mirrors store.XPToNext / store.XPForLevel exactly.
+    private const val STEP_BASE = 60L
+    private const val STEP_GROW = 4L
+    private const val STEP_MAX = 500L
+
+    /** Levels that still follow the ramp (60 … 496 XP); 110. */
+    private const val RAMP_STEPS = (STEP_MAX - STEP_BASE) / STEP_GROW
+
+    /** XP from level [level] to the next one: 60, 64, 68, … 500, 500, 500. */
+    fun xpToNext(level: Int): Long {
+        val c = STEP_BASE + STEP_GROW * (level.coerceAtLeast(1) - 1)
+        return if (c < STEP_MAX) c else STEP_MAX
+    }
 
     /** Total XP at which [level] starts. */
     fun xpForLevel(level: Int): Long {
-        val n = (level.coerceIn(1, MAX_LEVEL) - 1).toLong()
-        return 100L * n + 3L * n * (n - 1)
+        val m = (level.coerceIn(1, MAX_LEVEL) - 1).toLong()
+        if (m <= RAMP_STEPS) return STEP_BASE * m + STEP_GROW * m * (m - 1) / 2
+        val ramp = STEP_BASE * RAMP_STEPS + STEP_GROW * RAMP_STEPS * (RAMP_STEPS - 1) / 2
+        return ramp + STEP_MAX * (m - RAMP_STEPS)
     }
 
     fun levelForXp(xp: Long): Int {
@@ -49,32 +69,34 @@ object LevelRules {
         if (days <= 1) XP_DAILY else XP_DAILY + minOf(XP_STREAK_STEP * (days - 1), XP_STREAK_MAX_BONUS)
 
     /**
-     * A level role: a named tier across 1–1000 with its own icon key; its
-     * colour is the level colour at its first level (role tags are the one
-     * place colour is allowed outside art). Mirrors the server list.
+     * A rank: a named rung of the ladder with a one-line tagline and its own
+     * icon key; its colour is the level colour at its first level (role tags
+     * are the one place colour is allowed outside art). Mirrors the server's
+     * `LevelTitles`, taglines included.
      */
-    data class Title(val minLevel: Int, val name: String, val id: String, val icon: String, val color: Long)
+    data class Title(
+        val minLevel: Int,
+        val name: String,
+        val id: String,
+        val icon: String,
+        val color: Long,
+        val tagline: String = "",
+    )
 
     val titles = listOf(
-        1 to Triple("Newcomer", "newcomer", "sprout"),
-        10 to Triple("Wanderer", "wanderer", "compass"),
-        25 to Triple("Adept", "adept", "bolt"),
-        50 to Triple("Vanguard", "vanguard", "shield"),
-        75 to Triple("Ace", "ace", "star"),
-        100 to Triple("Elite", "elite", "flame"),
-        150 to Triple("Master", "master", "crown"),
-        200 to Triple("Grandmaster", "grandmaster", "diamond"),
-        250 to Triple("Mythic", "mythic", "moon"),
-        300 to Triple("Celestial", "celestial", "sparkle"),
-        400 to Triple("Ascendant", "ascendant", "rocket"),
-        500 to Triple("Paragon", "paragon", "trophy"),
-        600 to Triple("Luminary", "luminary", "sun"),
-        700 to Triple("Voyager", "voyager", "planet"),
-        800 to Triple("Sovereign", "sovereign", "medal"),
-        900 to Triple("Titan", "titan", "mountain"),
-        950 to Triple("Immortal", "immortal", "phoenix"),
-        1000 to Triple("Eternal", "eternal", "infinity"),
-    ).map { (min, t) -> Title(min, t.first, t.second, t.third, levelColor(min)) }
+        Title(1, "Newcomer", "newcomer", "spark", levelColor(1), "First night in"),
+        Title(5, "Viewer", "viewer", "eye", levelColor(5), "Found a routine"),
+        Title(10, "Fan", "fan", "heart", levelColor(10), "Knows what it likes"),
+        Title(25, "Regular", "regular", "calendar", levelColor(25), "Here most days"),
+        Title(50, "Binger", "binger", "forward", levelColor(50), "One more episode"),
+        Title(100, "Devotee", "devotee", "flame", levelColor(100), "Never misses a day"),
+        Title(150, "Curator", "curator", "bookmark", levelColor(150), "Picks well, rates honestly"),
+        Title(250, "Archivist", "archivist", "archive", levelColor(250), "Keeps the whole shelf"),
+        Title(400, "Connoisseur", "connoisseur", "gem", levelColor(400), "Hard to impress"),
+        Title(600, "Luminary", "luminary", "sun", levelColor(600), "Others watch what it watches"),
+        Title(800, "Legend", "legend", "crown", levelColor(800), "The list is a mile long"),
+        Title(1000, "Eternal", "eternal", "infinity", levelColor(1000), "Still watching"),
+    )
 
     /** Badge hue for a level: one smooth sweep from sky blue (1) round the wheel to 1000. */
     fun levelHue(level: Int): Double {
@@ -118,6 +140,30 @@ object LevelRules {
         return titles[i] to titles.getOrNull(i + 1)
     }
 
+    /**
+     * Where [xp] sits between the rank held at [level] and the next one:
+     * the rank, the next rank (null at the top), the XP both start at, and
+     * how far through that stretch the account is.
+     */
+    data class RankProgress(
+        val current: Title,
+        val next: Title?,
+        val startXp: Long,
+        val endXp: Long,
+        val into: Long,
+        val fraction: Float,
+    )
+
+    fun rankProgress(level: Int, xp: Long): RankProgress {
+        val (cur, next) = titleFor(level)
+        val start = xpForLevel(cur.minLevel)
+        val end = next?.let { xpForLevel(it.minLevel) } ?: start
+        val span = end - start
+        val into = (xp - start).coerceAtLeast(0L)
+        val fraction = if (span <= 0L) 1f else (into.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+        return RankProgress(cur, next, start, end, into.coerceAtMost(span.coerceAtLeast(0L)), fraction)
+    }
+
     /** Staff roles sit above every level role. */
     data class Staff(val id: String, val name: String, val icon: String, val color: Long, val rank: Int)
 
@@ -132,6 +178,7 @@ object LevelRules {
 
     data class Badge(val id: String, val name: String, val about: String)
 
+    /** Mirrors the server's `Badges`, in the same order. */
     val badges = listOf(
         Badge("first_episode", "First episode", "Finish your first episode"),
         Badge("episodes_100", "Century", "Finish 100 episodes"),
@@ -145,21 +192,26 @@ object LevelRules {
         Badge("streak_30", "Month streak", "Watch 30 days in a row"),
         Badge("critic", "Critic", "Rate 25 titles"),
         Badge("voice", "Voice", "Post 25 comments"),
-        Badge("level_10", "Double digits", "Reach level 10"),
-        Badge("level_25", "Quarter way", "Reach level 25"),
-        Badge("level_50", "Fifty", "Reach level 50"),
-        Badge("level_100", "Hundred", "Reach level 100"),
-        Badge("level_250", "Mythic road", "Reach level 250"),
+        Badge("level_10", "Fan", "Reach level 10"),
+        Badge("level_25", "Regular", "Reach level 25"),
+        Badge("level_50", "Binger", "Reach level 50"),
+        Badge("level_100", "Devotee", "Reach level 100"),
+        Badge("level_150", "Curator", "Reach level 150"),
+        Badge("level_250", "Archivist", "Reach level 250"),
+        Badge("level_400", "Connoisseur", "Reach level 400"),
         Badge("level_500", "Halfway", "Reach level 500"),
+        Badge("level_600", "Luminary", "Reach level 600"),
+        Badge("level_800", "Legend", "Reach level 800"),
         Badge("level_1000", "Eternal", "Reach level 1000"),
     )
 
-    /** "How to earn" lines for the profile. */
+    /** "How to earn" lines for the profile; same rows as the server's `EarnLines`. */
     val earnLines = listOf(
         "Finish an episode" to "+$XP_EPISODE",
         "First episode of the day" to "+$XP_DAILY",
         "Each day of a streak" to "+$XP_STREAK_STEP more, up to +$XP_STREAK_MAX_BONUS",
         "Complete a series" to "+$XP_SERIES",
+        "Complete a movie or single" to "+$XP_SINGLE",
         "Rate a title" to "+$XP_RATING",
         "Post a comment" to "+$XP_COMMENT",
     )
@@ -193,8 +245,20 @@ data class LevelDto(
     val badges: List<EarnedBadgeDto>,
     /** "admin", "moderator" or null — decided by the server for this account. */
     val staffRole: String? = null,
+    /** XP at which the next rank starts; null when the server did not say. */
+    val nextTitleXp: Long? = null,
 ) {
     val role: LevelRules.Title get() = LevelRules.titleFor(level).first
+
+    /** Progress to the next rank, using the server's number when it sent one. */
+    val rank: LevelRules.RankProgress
+        get() {
+            val local = LevelRules.rankProgress(level, xp)
+            val end = nextTitleXp?.takeIf { it > local.startXp } ?: return local
+            val span = end - local.startXp
+            val into = (xp - local.startXp).coerceIn(0L, span)
+            return local.copy(endXp = end, into = into, fraction = if (span <= 0L) 1f else into.toFloat() / span.toFloat())
+        }
 
     /** 0..1 through the current level. */
     val progress: Float
@@ -207,6 +271,44 @@ data class LevelDto(
     val xpIntoLevel: Long get() = (xp - levelStartXp).coerceAtLeast(0L)
     val xpForThisLevel: Long get() = max(0L, nextLevelXp - levelStartXp)
     val maxed: Boolean get() = level >= LevelRules.MAX_LEVEL
+}
+
+/** A badge not held yet, with how far the counters are from earning it. */
+data class BadgeGoal(val badge: LevelRules.Badge, val have: Long, val need: Long) {
+    val fraction: Float get() = if (need <= 0L) 0f else (have.toFloat() / need.toFloat()).coerceIn(0f, 1f)
+}
+
+/**
+ * Progress toward a badge from the level counters: (have, need), or null
+ * when the app cannot tell (e.g. the one-day marathon).
+ */
+internal fun badgeGoal(id: String, l: LevelDto): Pair<Long, Long>? {
+    fun p(have: Number, need: Long) = have.toLong().coerceAtMost(need) to need
+    return when (id) {
+        "first_episode" -> p(l.episodes, 1)
+        "episodes_100" -> p(l.episodes, 100)
+        "episodes_500" -> p(l.episodes, 500)
+        "episodes_1000" -> p(l.episodes, 1000)
+        "finisher" -> p(l.completed, 1)
+        "completionist" -> p(l.completed, 10)
+        "collector" -> p(l.completed, 50)
+        "streak_7" -> p(maxOf(l.bestStreak, l.streakDays), 7)
+        "streak_30" -> p(maxOf(l.bestStreak, l.streakDays), 30)
+        "critic" -> p(l.ratings, 25)
+        "voice" -> p(l.comments, 25)
+        else -> id.removePrefix("level_").takeIf { id.startsWith("level_") }?.toLongOrNull()?.let { p(l.level, it) }
+    }
+}
+
+/** Up to [n] badges not held yet, closest first. */
+internal fun nextBadgeGoals(l: LevelDto, n: Int = 3): List<BadgeGoal> {
+    val held = l.badges.map { it.id }.toSet()
+    return LevelRules.badges
+        .filter { it.id !in held }
+        .mapNotNull { b -> badgeGoal(b.id, l)?.let { (have, need) -> BadgeGoal(b, have, need) } }
+        .filter { it.have < it.need }
+        .sortedByDescending { it.fraction }
+        .take(n)
 }
 
 data class XpResultDto(val clientId: String, val status: String, val xp: Int, val reason: String)
@@ -253,6 +355,7 @@ internal fun parseLevel(o: JSONObject): LevelDto {
         todayXp = o.optInt("today_xp"),
         badges = parseBadges(o.optJSONArray("badges")),
         staffRole = o.optStringOrNull("staff_role")?.takeIf { LevelRules.staffFor(it) != null },
+        nextTitleXp = if (o.has("next_title_xp") && !o.isNull("next_title_xp")) o.optLong("next_title_xp") else null,
     )
 }
 
@@ -260,6 +363,7 @@ internal fun levelToJson(l: LevelDto): JSONObject = JSONObject()
     .put("xp", l.xp).put("level", l.level).put("title", l.title)
     .put("level_start_xp", l.levelStartXp).put("next_level_xp", l.nextLevelXp)
     .put("next_title", l.nextTitle ?: "").put("next_title_level", l.nextTitleLevel ?: 0)
+    .put("next_title_xp", l.nextTitleXp ?: JSONObject.NULL)
     .put("episodes", l.episodes).put("completed", l.completed).put("ratings", l.ratings)
     .put("comments", l.comments).put("streak_days", l.streakDays).put("best_streak", l.bestStreak)
     .put("today_episodes", l.todayEpisodes).put("today_xp", l.todayXp)

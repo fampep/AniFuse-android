@@ -27,9 +27,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,54 +112,32 @@ import site.anikitty.app.data.account.levelShareText
 import site.anikitty.app.data.account.XpHistoryDto
 import site.anikitty.app.data.account.shortAge
 import site.anikitty.app.data.account.xpKindLabel
-import site.anikitty.app.data.account.nextBadges
+import site.anikitty.app.data.account.BadgeGoal
+import site.anikitty.app.data.account.nextBadgeGoals
 import site.anikitty.app.ui.components.rememberReducedMotion
+import site.anikitty.app.ui.icons.LevelIcons
 import site.anikitty.app.ui.theme.KittyGreen
 import site.anikitty.app.ui.theme.KittyMono
+import site.anikitty.app.ui.theme.KittyRadius
 import site.anikitty.app.ui.theme.KittyType
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
-// Levels and roles. The app is black and white; role tags are the one
-// approved exception: each role has its own colour and a soft glow, and that
-// colour never spreads to anything else on screen.
+// Levels, ranks and badges. Everything on the profile card is v3: 12dp cards
+// on #101010 with a #292929 edge, the app's type scale, monochrome glyphs and
+// the one green accent, used only for progress and for badges earned today.
+// The role pills used in lists keep their colour and glow; only their glyphs
+// changed.
 
-/** Glyph for a role or staff icon key from the server. */
-internal fun roleIcon(key: String): ImageVector = when (key) {
-    "sprout" -> Icons.Rounded.Spa
-    "compass" -> Icons.Rounded.Explore
-    "bolt" -> Icons.Rounded.Bolt
-    "shield" -> Icons.Rounded.Shield
-    "star" -> Icons.Rounded.Star
-    "flame" -> Icons.Rounded.LocalFireDepartment
-    "crown" -> Icons.Rounded.EmojiEvents
-    "diamond" -> Icons.Rounded.Diamond
-    "moon" -> Icons.Rounded.NightsStay
-    "sparkle" -> Icons.Rounded.AutoAwesome
-    "infinity" -> Icons.Rounded.AllInclusive
-    "rocket" -> Icons.Rounded.RocketLaunch
-    "trophy" -> Icons.Rounded.WorkspacePremium
-    "sun" -> Icons.Rounded.WbSunny
-    "planet" -> Icons.Rounded.Public
-    "medal" -> Icons.Rounded.MilitaryTech
-    "mountain" -> Icons.Rounded.Landscape
-    "phoenix" -> Icons.Rounded.Whatshot
-    "admin" -> Icons.Rounded.AdminPanelSettings
-    "gavel" -> Icons.Rounded.Gavel
-    else -> Icons.Rounded.Star
-}
+/** Glyph for a rank or staff icon key from the server (v3 line icons). */
+internal fun roleIcon(key: String): ImageVector = LevelIcons.rank(key)
 
-internal fun badgeIcon(id: String): ImageVector = when {
-    id == "first_episode" -> Icons.Rounded.PlayArrow
-    id.startsWith("episodes_") -> Icons.Rounded.Tv
-    id == "marathon" -> Icons.Rounded.Speed
-    id == "finisher" -> Icons.Rounded.CheckCircle
-    id == "completionist" -> Icons.Rounded.DoneAll
-    id == "collector" -> Icons.Rounded.CollectionsBookmark
-    id.startsWith("streak_") -> Icons.Rounded.LocalFireDepartment
-    id == "critic" -> Icons.Rounded.Grade
-    id == "voice" -> Icons.Rounded.Forum
-    id.startsWith("level_") -> Icons.Rounded.MilitaryTech
-    else -> Icons.Rounded.Star
+/**
+ * Glyph for a badge id. A level badge wears the emblem of the rank it
+ * unlocks, so the badge wall and the rank ladder read as one system.
+ */
+internal fun badgeIcon(id: String): ImageVector {
+    LevelRules.titles.firstOrNull { "level_${it.minLevel}" == id }?.let { return LevelIcons.rank(it.icon) }
+    return LevelIcons.badgeGlyph(id) ?: if (id == "level_500") LevelIcons.Flag else LevelIcons.Medal
 }
 
 /**
@@ -270,7 +250,7 @@ private fun richGlow(color: Color, tier: Int, enabled: Boolean): Pair<Modifier, 
 
 /**
  * One glowing role pill: icon + label in the role's colour on a dark tint.
- * [label] is e.g. "12" (compact), "Lv 12 · Wanderer" or "Admin".
+ * [label] is e.g. "12" (compact), "Lv 12 · Fan" or "Admin".
  * [glow] is the level's glow tier; [rich] turns on animation (profile and
  * level-up only, never in lists, and never with reduced motion).
  */
@@ -454,7 +434,263 @@ internal fun HomeLevelChip(level: LevelDto, onClick: () -> Unit, modifier: Modif
 
 private fun grouped(n: Long): String = "%,d".format(n)
 
-/** Profile card: ring, role, progress, streak, stats, badges, role ladder, how to earn. */
+/** UI v3 card: 12dp radius on #101010 with a #292929 edge. */
+@Composable
+private fun LevelCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, shape),
+        content = content,
+    )
+}
+
+/** UI v3 stat tile: big value over a caps label, on its own 12dp card. */
+@Composable
+private fun RowScope.LevelTile(value: String, label: String) {
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    Column(
+        Modifier
+            .weight(1f)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, shape)
+            .padding(vertical = 11.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            value,
+            style = KittyType.heading,
+            color = KittyMono.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            label.uppercase(),
+            style = KittyType.label,
+            color = KittyMono.Ash,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp),
+        )
+    }
+}
+
+/** Monochrome staff tag for the v3 level card (the list pills keep their colour). */
+@Composable
+private fun StaffTag(staff: LevelRules.Staff) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        Modifier
+            .clip(shape)
+            .border(1.dp, KittyMono.Line, shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .semantics { contentDescription = "${staff.name} staff" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(roleIcon(staff.icon), contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(10.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(staff.name.uppercase(), style = KittyType.label, color = KittyMono.White, maxLines = 1)
+    }
+}
+
+/** Rank, tagline and the progress to the next rank; the level ticks under it. */
+@Composable
+private fun RankCard(level: LevelDto) {
+    val rank = level.rank
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    LevelCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(shape)
+                        .background(KittyMono.Graphite)
+                        .border(1.dp, KittyMono.Line, shape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(roleIcon(rank.current.icon), contentDescription = null, tint = KittyMono.White, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("LEVEL ${level.level}", style = KittyType.label, color = KittyMono.Ash, maxLines = 1)
+                        LevelRules.staffFor(level.staffRole)?.let { StaffTag(it) }
+                    }
+                    Text(
+                        rank.current.name,
+                        style = KittyType.heading,
+                        color = KittyMono.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                    if (rank.current.tagline.isNotBlank()) {
+                        Text(
+                            rank.current.tagline,
+                            style = KittyType.meta,
+                            color = KittyMono.Silver,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+                Text("${grouped(level.xp)} XP", style = KittyType.chip, color = KittyMono.Silver, maxLines = 1)
+            }
+            // Progress to the next rank: numbers above a 6dp green bar.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    val next = rank.next
+                    if (next == null) {
+                        Text("Top rank reached", style = KittyType.chip, color = KittyMono.White, modifier = Modifier.weight(1f))
+                    } else {
+                        Text(grouped(rank.into), style = KittyType.chip.copy(fontWeight = FontWeight.Bold), color = KittyMono.White)
+                        Text(
+                            " / ${grouped(rank.endXp - rank.startXp)} XP",
+                            style = KittyType.chip,
+                            color = KittyMono.Ash,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${grouped((rank.endXp - level.xp).coerceAtLeast(0))} to ${next.name}",
+                            style = KittyType.chip,
+                            color = KittyMono.Silver,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(KittyMono.Graphite),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(rank.fraction.coerceIn(0f, 1f))
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(KittyGreen),
+                    )
+                }
+                Text(
+                    if (level.maxed) {
+                        "Level ${level.level} · top level"
+                    } else {
+                        "Level ${level.level} · ${grouped((level.nextLevelXp - level.xp).coerceAtLeast(0))} XP to level ${level.level + 1}"
+                    },
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Every badge: earned ones lit, the rest dimmed, with the closest goals first. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BadgesCard(level: LevelDto) {
+    val held = level.badges.associateBy { it.id }
+    val upcoming = nextBadgeGoals(level)
+    LevelCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("BADGES · ${held.size}/${LevelRules.badges.size}", style = KittyType.label, color = KittyMono.Ash)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LevelRules.badges.forEach { b ->
+                    BadgeTile(b.name, b.about, badgeIcon(b.id), earned = held.containsKey(b.id), fresh = held[b.id]?.earnedAt?.let(::earnedToday) == true)
+                }
+            }
+            if (upcoming.isNotEmpty()) {
+                Text("NEXT BADGES", style = KittyType.label, color = KittyMono.Ash)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    upcoming.forEach { goal -> BadgeGoalRow(goal) }
+                }
+            }
+        }
+    }
+}
+
+/** True when an RFC 3339 timestamp is within the last day: the "fresh" accent. */
+private fun earnedToday(iso: String): Boolean = runCatching {
+    java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() > System.currentTimeMillis() - 24L * 60 * 60 * 1000
+}.getOrDefault(false)
+
+/** One row of the rank ladder: emblem, name, tagline and the levels it covers. */
+@Composable
+private fun RankRow(title: LevelRules.Title, reached: Boolean, current: Boolean) {
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics {
+                contentDescription = "${title.name}, ${LevelRules.roleSpan(title)}. " +
+                    if (current) "Current rank" else if (reached) "Reached" else "Not yet"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(shape)
+                .background(if (current) KittyMono.Graphite else Color.Transparent)
+                .border(1.dp, if (current) KittyMono.White else KittyMono.Line, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                roleIcon(title.icon),
+                contentDescription = null,
+                tint = if (reached) KittyMono.White else KittyMono.Ash,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title.name,
+                style = KittyType.button,
+                color = if (reached) KittyMono.White else KittyMono.Ash,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (title.tagline.isNotBlank()) {
+                Text(
+                    title.tagline,
+                    style = KittyType.meta,
+                    color = KittyMono.Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            LevelRules.roleSpan(title),
+            style = KittyType.meta,
+            color = if (current) KittyMono.White else KittyMono.Silver,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Profile level surface: rank and progress to the next rank, the counters,
+ * the badges, what earns XP and the whole ladder — all in the v3 grammar
+ * (12dp cards on a #292929 edge, the app's type scale, 48dp touch targets).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileLevelCard(
@@ -467,7 +703,7 @@ internal fun ProfileLevelCard(
     loadXpHistory: (suspend () -> List<XpHistoryDto>)? = null,
 ) {
     val context = LocalContext.current
-    var showRules by rememberSaveable { mutableStateOf(false) }
+    var showRules by rememberSaveable { mutableStateOf(true) }
     var showLadder by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var history by remember { mutableStateOf<List<XpHistoryDto>?>(null) }
@@ -483,227 +719,118 @@ internal fun ProfileLevelCard(
             }
         }
     }
-    MonoCard(modifier.padding(horizontal = 14.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("LEVEL", style = KittyType.label, color = KittyMono.Ash, modifier = Modifier.sectionHeading())
-            if (level == null) {
-                Text(
-                    "Finish episodes, keep a daily streak, complete series, rate and comment to level up. Your level syncs with your AniFuse account.",
-                    style = KittyType.meta.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                    color = KittyMono.Silver,
-                )
-            } else {
-                val role = level.role
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LevelRing(level.progress, level.level, 84.dp, stroke = 5.dp, label = true)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LevelRules.staffFor(level.staffRole)?.let { StaffPill(it) }
-                            RolePill(
-                                role.icon,
-                                LevelRules.levelColor(level.level),
-                                role.name,
-                                description = "Role ${role.name}",
-                                glow = LevelRules.glowTier(level.level),
-                                rich = true,
-                            )
-                        }
-                        Text(
-                            role.name,
-                            style = KittyType.heading.copy(fontWeight = FontWeight.ExtraBold),
-                            color = KittyMono.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Text(
-                            buildString {
-                                append(grouped(level.xp)).append(" XP total")
-                                val next = level.nextTitle
-                                val at = level.nextTitleLevel
-                                if (next != null && at != null) append(" · ").append(next).append(" at Lv ").append(at)
-                            },
-                            style = KittyType.meta,
-                            color = KittyMono.Silver,
-                            maxLines = 2,
-                        )
-                    }
+    Column(modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (level == null) {
+            LevelCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LEVEL", style = KittyType.label, color = KittyMono.Ash, modifier = Modifier.sectionHeading())
+                    Text(
+                        "Finish episodes, keep a daily streak, complete series, rate and comment to level up. Your level syncs with your AniFuse account.",
+                        style = KittyType.bodySmall,
+                        color = KittyMono.Silver,
+                    )
                 }
-                // Progress to the next level: numbers above an 8dp bar.
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        if (level.maxed) {
-                            Text("Top level reached", style = KittyType.chip, color = KittyMono.White, modifier = Modifier.weight(1f))
-                        } else {
-                            Text(
-                                grouped(level.xpIntoLevel),
-                                style = KittyType.chip.copy(fontWeight = FontWeight.Bold),
-                                color = KittyMono.White,
-                            )
-                            Text(
-                                " / ${grouped(level.xpForThisLevel)} XP",
-                                style = KittyType.chip,
-                                color = KittyMono.Ash,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${grouped((level.xpForThisLevel - level.xpIntoLevel).coerceAtLeast(0))} to Lv ${level.level + 1}",
-                                style = KittyType.chip,
-                                color = KittyMono.Silver,
-                            )
-                        }
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(KittyMono.Graphite),
+            }
+        } else {
+            RankCard(level)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LevelTile("${level.streakDays}", "day streak")
+                LevelTile("+${level.todayXp}", "XP today")
+                LevelTile(grouped(level.episodes.toLong()), "episodes")
+                LevelTile("${level.completed}", "series")
+            }
+            BadgesCard(level)
+        }
+        // What earns XP — open by default, because it is the answer to "why am I stuck".
+        LevelCard {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                ExpandRow(if (showRules) "Hide how XP works" else "How XP works", showRules) { showRules = !showRules }
+                if (showRules) {
+                    Column(
+                        Modifier.padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(if (level.maxed) 1f else level.progress.coerceIn(0f, 1f))
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(KittyGreen),
+                        LevelRules.earnLines.forEach { (what, xp) ->
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(what, style = KittyType.bodySmall, color = KittyMono.White, modifier = Modifier.weight(1f))
+                                Text(xp, style = KittyType.bodySmall, color = KittyMono.Silver, maxLines = 1)
+                            }
+                        }
+                        Text(
+                            "An episode counts once, when most of it really played. Up to ${LevelRules.MAX_EPISODES_PER_DAY} episodes, " +
+                                "${LevelRules.MAX_RATINGS_PER_DAY} ratings and ${LevelRules.MAX_COMMENTS_PER_DAY} comments earn XP per day. " +
+                                "Days follow UTC. XP is checked and stored by the AniFuse account server; it works offline and syncs later.",
+                            style = KittyType.meta,
+                            color = KittyMono.Ash,
                         )
-                    }
-                }
-                Column {
-                    MonoHairline()
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
-                        LevelStat("${level.streakDays}", "day streak", Modifier.weight(1f))
-                        StatDivider()
-                        LevelStat("+${level.todayXp}", "XP today", Modifier.weight(1f))
-                        StatDivider()
-                        LevelStat(grouped(level.episodes.toLong()), "episodes", Modifier.weight(1f))
-                        StatDivider()
-                        LevelStat("${level.completed}", "series", Modifier.weight(1f))
-                    }
-                    MonoHairline()
-                }
-                Text("BADGES · ${level.badges.size}/${LevelRules.badges.size}", style = KittyType.label, color = KittyMono.Ash)
-                val held = level.badges.associateBy { it.id }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LevelRules.badges.forEach { b ->
-                        BadgeChip(b.name, b.about, badgeIcon(b.id), earned = held.containsKey(b.id))
-                    }
-                }
-                val upcoming = nextBadges(level)
-                if (upcoming.isNotEmpty()) {
-                    Text("NEXT BADGES", style = KittyType.label, color = KittyMono.Ash)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        upcoming.forEach { (b, have, need) -> BadgeProgressRow(b.name, b.about, badgeIcon(b.id), have, need) }
                     }
                 }
             }
-            // Entry rows: the same plain rows as Settings.
-            Column {
-                if (onLeaderboard != null) {
-                    SettingsHubRow(
-                        icon = Icons.Rounded.EmojiEvents,
-                        title = "Leaderboard",
-                        detail = "Weekly and all-time XP ranks",
-                        onClick = onLeaderboard,
-                        plain = true,
-                        value = rankLabel,
-                    )
-                }
-                if (level != null) {
-                    if (onLeaderboard != null) MonoHairline()
-                    SettingsHubRow(
-                        icon = Icons.Rounded.Share,
-                        title = "Share level",
-                        detail = "Send your level and badges",
-                        onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, levelShareText(level))
+        }
+        if (level != null) {
+            LevelCard {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    ExpandRow(if (showLadder) "Hide ranks" else "All ranks", showLadder) { showLadder = !showLadder }
+                    if (showLadder) {
+                        Column(Modifier.padding(bottom = 8.dp)) {
+                            LevelRules.titles.forEach { t ->
+                                RankRow(t, reached = level.level >= t.minLevel, current = t.id == level.role.id)
                             }
-                            runCatching { context.startActivity(Intent.createChooser(send, "Share level")) }
-                        },
-                        plain = true,
-                    )
+                        }
+                    }
                 }
+            }
+        }
+        // Entry rows: the same plain rows as Settings.
+        Column {
+            if (onLeaderboard != null) {
+                SettingsHubRow(
+                    icon = Icons.Rounded.EmojiEvents,
+                    title = "Leaderboard",
+                    detail = "Weekly and all-time XP ranks",
+                    onClick = onLeaderboard,
+                    plain = true,
+                    value = rankLabel,
+                )
             }
             if (level != null) {
-                if (loadXpHistory != null) {
+                if (onLeaderboard != null) MonoHairline()
+                SettingsHubRow(
+                    icon = Icons.Rounded.Share,
+                    title = "Share level",
+                    detail = "Send your level and badges",
+                    onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, levelShareText(level))
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(send, "Share level")) }
+                    },
+                    plain = true,
+                )
+            }
+        }
+        if (level != null && loadXpHistory != null) {
+            LevelCard {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                     ExpandRow(if (showHistory) "Hide recent XP" else "Recent XP", showHistory) { showHistory = !showHistory }
                     if (showHistory) {
                         val rows = history
-                        when {
-                            rows == null && historyFailed -> Text("Recent XP could not be loaded.", style = KittyType.meta, color = KittyMono.Silver)
-                            rows == null -> Text("Loading…", style = KittyType.meta, color = KittyMono.Silver)
-                            rows.isEmpty() -> Text("No XP yet. Finish an episode to start.", style = KittyType.meta, color = KittyMono.Silver)
-                            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                rows.take(20).forEach { e -> XpHistoryLine(e) }
-                            }
-                        }
-                    }
-                }
-                ExpandRow(if (showLadder) "Hide roles" else "All roles", showLadder) { showLadder = !showLadder }
-                if (showLadder) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LevelRules.titles.forEach { t ->
-                            val reached = level.level >= t.minLevel
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (reached) {
-                                    RolePill(t.icon, t.color, t.name, glow = LevelRules.glowTier(t.minLevel))
-                                } else {
-                                    Row(
-                                        Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .border(1.dp, KittyMono.Line, RoundedCornerShape(999.dp))
-                                            .padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Rounded.Lock, null, tint = KittyMono.Ash, modifier = Modifier.size(11.dp))
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(t.name, color = KittyMono.Ash, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
+                        Column(Modifier.padding(bottom = 12.dp)) {
+                            when {
+                                rows == null && historyFailed -> Text("Recent XP could not be loaded.", style = KittyType.meta, color = KittyMono.Silver)
+                                rows == null -> Text("Loading…", style = KittyType.meta, color = KittyMono.Silver)
+                                rows.isEmpty() -> Text("No XP yet. Finish an episode to start.", style = KittyType.meta, color = KittyMono.Silver)
+                                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rows.take(20).forEach { e -> XpHistoryLine(e) }
                                 }
-                                Spacer(Modifier.width(10.dp))
-                                Text(LevelRules.roleSpan(t), style = KittyType.meta, color = KittyMono.Silver)
                             }
                         }
                     }
-                }
-            }
-            ExpandRow(if (showRules) "Hide how XP works" else "How XP works", showRules) { showRules = !showRules }
-            if (showRules) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LevelRules.earnLines.forEach { (what, xp) ->
-                        Row {
-                            Text(what, style = KittyType.meta.copy(fontSize = 13.sp), color = KittyMono.White, modifier = Modifier.weight(1f))
-                            Text(xp, style = KittyType.meta.copy(fontSize = 13.sp), color = KittyMono.Silver)
-                        }
-                    }
-                    Text(
-                        "An episode counts once, when most of it really played. Up to ${LevelRules.MAX_EPISODES_PER_DAY} episodes, " +
-                            "${LevelRules.MAX_RATINGS_PER_DAY} ratings and ${LevelRules.MAX_COMMENTS_PER_DAY} comments earn XP per day. " +
-                            "Days follow UTC. XP is checked and stored by the AniFuse account server; it works offline and syncs later.",
-                        style = KittyType.meta,
-                        color = KittyMono.Ash,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun StatDivider() {
-    Box(
-        Modifier
-            .width(1.dp)
-            .fillMaxHeight()
-            .background(KittyMono.Line),
-    )
 }
 
 @Composable
@@ -719,12 +846,13 @@ private fun XpHistoryLine(e: XpHistoryDto) {
     }
 }
 
+/** A 48dp disclosure row; the whole row is the touch target. */
 @Composable
 private fun ExpandRow(label: String, open: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .spacePress(onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -733,32 +861,66 @@ private fun ExpandRow(label: String, open: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * One badge: a 48dp tile with its glyph and the name under it. Earned badges
+ * are white, the rest dimmed; a badge earned today gets the green edge, the
+ * one accent this surface is allowed.
+ */
 @Composable
-private fun LevelStat(value: String, label: String, modifier: Modifier = Modifier) {
+private fun BadgeTile(name: String, about: String, icon: ImageVector, earned: Boolean, fresh: Boolean) {
+    val shape = RoundedCornerShape(KittyRadius.sm)
     Column(
-        modifier.padding(horizontal = 4.dp),
+        Modifier
+            .width(64.dp)
+            .semantics { contentDescription = "$name: $about. " + if (earned) "Earned" else "Not yet" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(value, style = KittyType.section.copy(fontWeight = FontWeight.Black), color = KittyMono.White, maxLines = 1)
-        Text(label, style = KittyType.meta, color = KittyMono.Ash, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(shape)
+                .background(if (earned) KittyMono.Graphite else Color.Transparent)
+                .border(
+                    1.dp,
+                    when {
+                        fresh -> KittyGreen
+                        earned -> KittyMono.White
+                        else -> KittyMono.Line
+                    },
+                    shape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = if (earned) KittyMono.White else KittyMono.Ash, modifier = Modifier.size(22.dp))
+        }
+        Text(
+            name,
+            style = KittyType.meta,
+            color = if (earned) KittyMono.Silver else KittyMono.Ash,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
+/** A badge not held yet, with how far the counters are from earning it. */
 @Composable
-private fun BadgeProgressRow(name: String, about: String, icon: ImageVector, have: Long, need: Long) {
-    val fraction = if (need <= 0) 0f else (have.toFloat() / need).coerceIn(0f, 1f)
+private fun BadgeGoalRow(goal: BadgeGoal) {
+    val b = goal.badge
     Row(
         Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "$name: $about. $have of $need" },
+            .semantics { contentDescription = "${b.name}: ${b.about}. ${goal.have} of ${goal.need}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
+        Icon(badgeIcon(b.id), null, tint = KittyMono.Silver, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = KittyType.chip, color = KittyMono.White, modifier = Modifier.weight(1f), maxLines = 1)
-                Text("${grouped(have)} / ${grouped(need)}", style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
+                Text(b.name, style = KittyType.chip, color = KittyMono.White, modifier = Modifier.weight(1f), maxLines = 1)
+                Text("${grouped(goal.have)} / ${grouped(goal.need)}", style = KittyType.meta, color = KittyMono.Silver, maxLines = 1)
             }
             Box(
                 Modifier
@@ -769,7 +931,7 @@ private fun BadgeProgressRow(name: String, about: String, icon: ImageVector, hav
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(fraction)
+                        .fillMaxWidth(goal.fraction)
                         .height(4.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(KittyGreen),
@@ -779,27 +941,9 @@ private fun BadgeProgressRow(name: String, about: String, icon: ImageVector, hav
     }
 }
 
-@Composable
-private fun BadgeChip(name: String, about: String, icon: ImageVector, earned: Boolean) {
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        Modifier
-            .clip(shape)
-            .background(if (earned) KittyMono.White else Color.Transparent)
-            .border(1.dp, if (earned) KittyMono.White else KittyMono.Line, shape)
-            .semantics { contentDescription = "$name: $about. " + if (earned) "Earned" else "Not yet" }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = if (earned) KittyMono.Black else KittyMono.Ash, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(name, style = KittyType.chip, color = if (earned) KittyMono.Black else KittyMono.Ash, maxLines = 1)
-    }
-}
-
 /**
  * Level-ups and new badges, drawn over everything: a black scrim, the ring
- * filling once, the new role in its colour. With reduced motion it simply
+ * filling once, the new rank in its colour. With reduced motion it simply
  * appears. Tap anywhere or wait to dismiss. Also shows a quiet "+50 XP".
  */
 @Composable
@@ -873,7 +1017,7 @@ internal fun LevelMomentHost(suppressed: Boolean = false) {
                     rich = true,
                 )
                 if (m.level == role.minLevel && m.level > 1) {
-                    Text("New role unlocked", style = KittyType.meta.copy(fontSize = 13.sp), color = KittyMono.White)
+                    Text("New rank unlocked", style = KittyType.meta.copy(fontSize = 13.sp), color = KittyMono.White)
                 }
             }
             if (m.badges.isNotEmpty()) {

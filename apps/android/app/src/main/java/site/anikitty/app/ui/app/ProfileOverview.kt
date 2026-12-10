@@ -117,6 +117,8 @@ internal fun ProfileOverview(
         if (level != null && level.level > 0) {
             append(" · Lv ")
             append(level.level)
+            append(' ')
+            append(level.role.name)
         }
     }
     val banner = user?.bannerUrl?.takeIf { it.isNotBlank() }
