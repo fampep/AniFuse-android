@@ -161,7 +161,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
             } else if (sourceIndex > 0 && playlist.size > 1) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    "Source ${sourceIndex + 1} of ${playlist.size}",
+                    "Trying server ${sourceIndex + 1} of ${playlist.size}",
                     color = PlayerChrome.Paper,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -401,6 +401,8 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
                     )
                     .padding(end = 14.dp, bottom = 118.dp),
                 secondsLeft = if (showEndAutoplay) autoplaySecLeft else null,
+                nextEpisode = episode + 1,
+                nextTitle = episodeSlides.firstOrNull { it.number == episode + 1 }?.title,
                 busy = nextTriggered,
                 onPlayNow = { goNextEpisode() },
                 onDismiss = {
@@ -516,6 +518,8 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
         PlayerErrorCard(
             error = error!!,
             television = television,
+            isMovie = ctx.isMovie,
+            episode = episode,
             serverName = source?.serverName ?: source?.url?.let { playableHost(it) },
             otherServers = otherServerCount(servers, sourceIndex),
             retryInSeconds = retryCountdown,

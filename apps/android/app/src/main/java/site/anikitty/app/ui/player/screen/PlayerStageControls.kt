@@ -715,6 +715,7 @@ internal fun BoxScope.PlayerStageControls(ctx: PlayerScreenContext, menuActions:
 
     if (!inPip && showGestureHint) {
         PlayerGestureHint(
+            seekStepSeconds = (seekStepMs / 1000).coerceAtLeast(1),
             modifier = Modifier.align(Alignment.Center),
             onDismiss = {
                 showGestureHint = false

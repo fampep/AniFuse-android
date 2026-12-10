@@ -227,7 +227,11 @@ internal fun EpisodeEndScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "The series is finished. Your rating is kept on this device.",
+                        if (signedInToken != null) {
+                            "The series is finished. Your rating is saved to your account."
+                        } else {
+                            "The series is finished. Your rating stays on this device."
+                        },
                         color = KittyMono.Silver,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 4.dp),

@@ -75,6 +75,8 @@ internal fun PlayerErrorCard(
     attempt: Int = 0,
     maxAttempts: Int = 0,
     onBack: (() -> Unit)? = null,
+    isMovie: Boolean = false,
+    episode: Int = 0,
 ) {
     val view = LocalView.current
     LaunchedEffect(error) {
@@ -129,7 +131,11 @@ internal fun PlayerErrorCard(
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "Couldn't play this episode",
+                when {
+                    isMovie -> "Couldn't play this movie"
+                    episode > 0 -> "Couldn't play episode $episode"
+                    else -> "Couldn't play this"
+                },
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
@@ -247,7 +253,7 @@ internal fun PlayerErrorCard(
                     center = true,
                 ) {
                     Text(
-                        "Try another server",
+                        if (otherServers > 0) "Another server" else "Sources",
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,

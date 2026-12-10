@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
@@ -313,10 +314,28 @@ internal fun LiveTimeline(
  * [secondsLeft] is set while autoplay counts down, so the pill doubles as the
  * countdown. The small × beside it keeps autoplay cancellable.
  */
+internal fun nextEpisodeLabel(
+    busy: Boolean,
+    secondsLeft: Int?,
+    nextEpisode: Int,
+    nextTitle: String?,
+): String {
+    if (busy) return "Loading…"
+    val name = nextTitle?.takeIf { it.isNotBlank() }
+    val who = when {
+        name != null -> name
+        nextEpisode > 0 -> "Episode $nextEpisode"
+        else -> "Next episode"
+    }
+    return if (secondsLeft != null) "$who · ${secondsLeft}s" else who
+}
+
 @Composable
 internal fun NextEpisodePill(
     modifier: Modifier = Modifier,
     secondsLeft: Int? = null,
+    nextEpisode: Int = 0,
+    nextTitle: String? = null,
     busy: Boolean = false,
     onPlayNow: () -> Unit,
     onDismiss: () -> Unit,
@@ -361,16 +380,14 @@ internal fun NextEpisodePill(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    when {
-                        busy -> "Loading…"
-                        secondsLeft != null -> "Next Episode · ${secondsLeft}s"
-                        else -> "Next Episode"
-                    },
+                    nextEpisodeLabel(busy, secondsLeft, nextEpisode, nextTitle),
                     color = Color.Black,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight(650),
                     fontFamily = KittySans,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 220.dp),
                 )
             }
         }
