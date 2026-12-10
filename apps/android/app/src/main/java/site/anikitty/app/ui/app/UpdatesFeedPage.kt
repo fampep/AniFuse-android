@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import site.anikitty.app.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -334,16 +338,37 @@ fun UpdatesFeedPage(onBack: () -> Unit) {
         item { FeedLabel("COMMUNITY") }
         item {
             FeedCard {
-                Text(
-                    "Talk with other watchers",
-                    color = KittyMono.White,
-                    style = KittyType.button,
-                )
-                Text(
-                    "Release talk, clips and help. The AniFuse community is on Discord.",
-                    color = KittyMono.Silver,
-                    style = KittyType.body,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(KittyRadius.xs))
+                            .background(Color.White.copy(alpha = 0.05f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_discord),
+                            contentDescription = null,
+                            tint = KittyMono.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "AniFuse Discord",
+                            color = KittyMono.White,
+                            style = KittyType.button,
+                        )
+                        Text(
+                            "Releases, help, and status.",
+                            color = KittyMono.Silver,
+                            style = KittyType.body,
+                        )
+                    }
+                }
                 Row(modifier = Modifier.padding(top = 4.dp)) {
                     AccentPill(
                         label = "Join Discord",

@@ -2638,12 +2638,12 @@ private fun SettingsHubBody(
         HubEntry(
             group = "About",
             icon = Icons.Outlined.Forum,
-            title = "Community chat",
-            detail = "Join the AniFuse Discord",
+            title = "AniFuse Discord",
+            detail = "Releases, help, and status",
             action = {
                 runCatching { uriHandler.openUri(ANIFUSE_DISCORD_URL) }
             },
-            keywords = listOf("chat", "discord", "community"),
+            keywords = listOf("chat", "discord", "community", "server", "join"),
         ),
         HubEntry(
             group = "About",
