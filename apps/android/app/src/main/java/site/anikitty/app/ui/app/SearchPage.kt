@@ -1888,7 +1888,7 @@ private fun SearchField(
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
                 Text(
-                    "Anime, characters, people, studios",
+                    "Anime, manga, characters, people",
                     style = KittyType.body,
                     color = KittyMono.Ash,
                     maxLines = 1,

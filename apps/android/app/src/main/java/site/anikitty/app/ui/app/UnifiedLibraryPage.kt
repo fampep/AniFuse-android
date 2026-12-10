@@ -377,8 +377,8 @@ internal fun UnifiedLibrarySection(
         ) {
             val kinds = buildList {
                 add(LibraryKindAll to "All")
-                add(LibraryKindAnime to "Anime")
-                add(LibraryKindManga to "Manga")
+                add(LibraryKindAnime to if (history.isNotEmpty()) "Anime · ${history.size}" else "Anime")
+                add(LibraryKindManga to if (manga.isNotEmpty()) "Manga · ${manga.size}" else "Manga")
                 if (downloadsTab != null) {
                     add(
                         LibraryKindDownloads to if (downloadsCount > 0) {

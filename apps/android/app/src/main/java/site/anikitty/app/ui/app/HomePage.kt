@@ -339,7 +339,7 @@ internal fun HomeFeatured(
     val heroHeight = homeAdaptive.heroHeight
     StageSlider(
         pageCount = pages.size,
-        autoAdvanceMillis = if (heroAutoplay) 4_000L else 0L,
+        autoAdvanceMillis = if (heroAutoplay) 7_000L else 0L,
         showIndex = true,
         indexInset = 14.dp,
         indexAlignment = Alignment.TopEnd,
@@ -1511,6 +1511,8 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
     val palette = LocalKittyPalette.current
     val homeAdaptive = LocalHomeAdaptive.current
     val shape = RoundedCornerShape(KittyRadius.md)
+    val mixed = entries.any { it.kind == HomeContinueKind.ANIME } &&
+        entries.any { it.kind == HomeContinueKind.MANGA }
     LazyRow(
         contentPadding = PaddingValues(horizontal = KittySpace.md),
         horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
@@ -1552,18 +1554,20 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
                         alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize().sharedPoster(item.id),
                     )
-                    Text(
-                        if (item.kind == HomeContinueKind.MANGA) "MANGA" else "ANIME",
-                        color = Color.White,
-                        style = KittyType.label,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                    )
+                    if (mixed) {
+                        Text(
+                            if (item.kind == HomeContinueKind.MANGA) "MANGA" else "ANIME",
+                            color = Color.White,
+                            style = KittyType.label,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                        )
+                    }
                 }
                 Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
                     Text(
@@ -1925,7 +1929,7 @@ internal fun HomeLatestEpisodes(
     ) {
         KittySectionHeading(
             title = "Latest Episodes",
-            subtitle = if (active.isNotEmpty()) "${active.size}" else null,
+            subtitle = if (active.isNotEmpty()) "${active.size} just out" else null,
             onMore = onSeeAll,
             padded = false,
             mark = false,

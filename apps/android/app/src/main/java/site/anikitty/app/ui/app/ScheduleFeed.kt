@@ -10,7 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -228,6 +230,7 @@ fun ScheduleFeed(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -243,7 +246,7 @@ fun ScheduleFeed(
                 val dayShape = RoundedCornerShape(999.dp)
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .widthIn(min = 56.dp)
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(dayShape)
                         .background(if (on) KittyMono.White else Color.White.copy(alpha = 0.02f))

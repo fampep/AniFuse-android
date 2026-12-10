@@ -189,7 +189,7 @@ internal fun EpisodeEndScreen(
                     Text(xpLine, color = KittyGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Spacer(Modifier.height(96.dp))
+            Spacer(Modifier.height(28.dp))
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
                 if (nextEpisode > 0) {
                     UpNextCard(
