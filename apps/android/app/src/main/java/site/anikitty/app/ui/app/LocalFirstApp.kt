@@ -3660,6 +3660,9 @@ private fun HomeFeed(
                         item(key = "update", contentType = "update") {
                             SideloadUpdateBanner(onOpen = onOpenBuilds)
                         }
+                        item(key = "discord", contentType = "discord") {
+                            HomeDiscordBanner()
+                        }
                     }
                     enabledSections.forEach { section ->
                         if (section.id == "featured") return@forEach

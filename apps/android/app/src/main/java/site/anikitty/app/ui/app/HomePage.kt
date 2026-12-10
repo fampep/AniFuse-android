@@ -10,6 +10,7 @@ import site.anikitty.app.ui.components.KittyMenu
 import site.anikitty.app.ui.components.KittyMenuEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -56,6 +58,7 @@ import site.anikitty.app.ui.icons.FluentuiSystemIconsSearchSparkleOutline
 import site.anikitty.app.ui.icons.V3Icons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +81,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import site.anikitty.app.R
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import site.anikitty.app.ui.theme.KittyMono
@@ -1171,6 +1177,88 @@ private fun HomePosterCell(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
             )
+        }
+    }
+}
+
+/**
+ * Quiet home invite to the AniFuse Discord. Same card language as the update
+ * notice: hairline, no fill, one action. Dismiss hides it for good.
+ */
+@Composable
+internal fun HomeDiscordBanner() {
+    val context = LocalContext.current
+    val links = LocalUriHandler.current
+    val prefs = remember {
+        context.applicationContext.getSharedPreferences("anifuse_home", android.content.Context.MODE_PRIVATE)
+    }
+    var hidden by remember { mutableStateOf(prefs.getBoolean("discord_banner", false)) }
+    if (hidden) return
+    val shape = RoundedCornerShape(KittyRadius.sm)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(KittySurfaces.card)
+            .border(1.dp, KittyMono.Line, shape)
+            .clickable { runCatching { links.openUri(ANIFUSE_DISCORD_URL) } }
+            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(KittyRadius.xs))
+                .background(Color.White.copy(alpha = 0.05f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_discord),
+                contentDescription = null,
+                tint = KittyMono.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                "AniFuse Discord",
+                color = KittyMono.White,
+                style = KittyType.button,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "Releases, help, and status.",
+                color = KittyMono.Ash,
+                style = KittyType.meta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Text(
+            "Join",
+            color = KittyMono.Silver,
+            style = KittyType.button,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(KittyRadius.pill))
+                .border(1.dp, KittyMono.Line, RoundedCornerShape(KittyRadius.pill))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+        IconButton(
+            onClick = {
+                prefs.edit().putBoolean("discord_banner", true).apply()
+                hidden = true
+            },
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = KittyMono.Ash)
         }
     }
 }
