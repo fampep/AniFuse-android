@@ -55,41 +55,18 @@ data class HomeSectionState(
 
 object HomeCatalog {
     /**
-     * Home v2 order: what you are watching first, then discovery.
-     * "Upcoming" is no longer a home shelf — it has its own page.
+     * Home is four things: the hero, what you are watching, what just aired,
+     * and what is airing now. Everything else lives on its own page.
      */
     val sections = listOf(
         HomeSection("featured", "Featured"),
         HomeSection("continue", "Continue watching"),
         HomeSection("fresh", "Latest Episodes"),
-        HomeSection("manga", "Manga"),
         HomeSection("airing", "Top Airing"),
-        HomeSection("trending", "Trending Now"),
-        HomeSection("popular", "Popular Anime"),
-        HomeSection("rated", "Top Rated"),
-        HomeSection("recent", "Recently Added"),
-        HomeSection("season", "This season"),
-        HomeSection("foryou", "Recommended For You"),
-        HomeSection("because", "Because You Watched"),
-        HomeSection("gems", "Hidden Gems"),
-        HomeSection("top", "Top 10"),
-        HomeSection("plan", "Plan to watch"),
-        HomeSection("network", "Network"),
-        HomeSection("collection", "Collection"),
-        HomeSection("genres", "Genres"),
     )
 
-    /**
-     * Shelves that ship hidden. A fresh Home keeps the Miruro order: hero,
-     * continue, latest episodes, top airing, then discovery rows.
-     */
-    val hiddenByDefault: Set<String> = setOf(
-        "top",
-        "plan",
-        "network",
-        "collection",
-        "genres",
-    )
+    /** Nothing ships hidden: the page is already short. */
+    val hiddenByDefault: Set<String> = emptySet()
 
     /** Default order written by the previous layout version. */
     internal val legacyV3Order = listOf(

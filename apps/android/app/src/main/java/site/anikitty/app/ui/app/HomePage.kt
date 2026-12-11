@@ -981,9 +981,7 @@ internal fun HomeRankedList(
     items: List<AnimeSummary>,
     onOpen: (AnimeSummary) -> Unit,
     captions: Map<Int, String> = emptyMap(),
-    subById: Map<Int, Int> = emptyMap(),
-    dubById: Map<Int, Int> = emptyMap(),
-    limit: Int = 6,
+    limit: Int = 5,
 ) {
     val palette = LocalKittyPalette.current
     val shown = rememberTenraiCards(items, warm = true).distinctBy { it.id }.take(limit)
@@ -998,15 +996,6 @@ internal fun HomeRankedList(
             val shape = RoundedCornerShape(12.dp)
             val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
             val year = anime.seasonYear?.toString()
-            val sub = seasonalSubCount(
-                animeId = anime.id,
-                nextAiringEpisode = anime.nextAiring?.episode,
-                totalEpisodes = anime.episodes,
-                status = anime.status,
-                latestSub = subById[anime.id],
-                released = null,
-            )
-            val dub = seasonalDubCount(dubById[anime.id])
             val score = anime.shownScore
             Box(
                 modifier = Modifier
@@ -1070,8 +1059,6 @@ internal fun HomeRankedList(
                             format?.let { HomeMetaChip(it) }
                             year?.let { HomeMetaChip(it) }
                             captions[anime.id]?.takeIf { it.isNotBlank() }?.let { HomeMetaChip(it) }
-                            if (sub != null && sub > 0) HomeMetaChip("CC $sub")
-                            if (dub != null && dub > 0) HomeMetaChip("DUB $dub")
                             score?.let { HomeMetaChip("★ $it") }
                         }
                     }
@@ -2254,7 +2241,7 @@ internal fun HomeLatestEpisodes(
         } else {
             // A three-up poster grid: the episode and the time on the art, the
             // counts and the year as chips, then the title.
-            val shown = active.distinctBy { "${it.anime.id}:${it.episode}" }.take(9)
+            val shown = active.distinctBy { "${it.anime.id}:${it.episode}" }.take(6)
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 shown.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2486,8 +2473,6 @@ private fun HomeLatestPosterCell(
     val dub = audio.equals("dub", true)
     val subCount = slot.subEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { !dub && it > 0 }
     val dubCount = slot.dubEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { dub && it > 0 }
-    val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
-    val year = anime.seasonYear?.toString()
     val posterShape = RoundedCornerShape(10.dp)
     Column(
         modifier = modifier
@@ -2551,16 +2536,6 @@ private fun HomeLatestPosterCell(
         ) {
             site.anikitty.app.ui.components.AudioCountPill(dub = false, count = subCount)
             site.anikitty.app.ui.components.AudioCountPill(dub = true, count = dubCount)
-        }
-        if (format != null || year != null) {
-            Row(
-                modifier = Modifier.padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                format?.let { HomeMetaChip(it) }
-                year?.let { HomeMetaChip(it) }
-            }
         }
         Row(
             modifier = Modifier.padding(top = 6.dp),

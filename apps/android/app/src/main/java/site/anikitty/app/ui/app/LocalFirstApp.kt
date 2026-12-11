@@ -3620,38 +3620,17 @@ private fun HomeFeed(
                     val enabledSections = homeLayout.sections().filter { it.enabled }
                     val enabledIds = enabledSections.map { it.id }.toSet()
                     val showHero = "featured" in enabledIds && heroItems.isNotEmpty()
-                    val resumeFirst = "continue" in enabledIds && continueItems.isNotEmpty()
 
-                    // home.jpg: the brand bar, then the hero as an inset card
-                    // under it (not full-bleed behind the bar).
+                    // The brand bar, then the hero as an inset card under it
+                    // (not full-bleed behind the bar).
                     item(key = "hero", contentType = "hero") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             HomeBar(
                                 onOpenAccount = onOpenAccount,
                                 avatarUrl = profileAvatarUrl,
                             )
-                            HomeGreeting(
-                                greeting = homeGreeting(
-                                    java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
-                                    viewerName,
-                                ),
-                                line = homeGreetingLine(continueWatching.size, airingToday.size),
-                                onSurprise = shuffleCatalog.takeIf { trending.isNotEmpty() || seasonal.isNotEmpty() },
-                                level = rememberLevel(),
-                                onLevel = onOpenAccount,
-                            )
                             // One-time: AniList sync ended, connect MyAnimeList.
                             MalMovedNotice(Modifier.padding(top = 6.dp, bottom = 6.dp))
-                            if (resumeFirst) {
-                                HomeBlock(
-                                    title = "Continue watching",
-                                    subtitle = "${continueItems.size}",
-                                    note = "in progress",
-                                    onMore = onSeeAllContinue,
-                                ) {
-                                    HomeContinueMixedRow(continueItems)
-                                }
-                            }
                             if (showHero) {
                                 HomeFeatured(
                                     items = heroItems,
@@ -3663,7 +3642,6 @@ private fun HomeFeed(
                                     logos = heroLogos,
                                     inset = true,
                                     heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
-                                    short = resumeFirst,
                                 )
                             }
                         }
@@ -3677,45 +3655,7 @@ private fun HomeFeed(
                         if (section.id == "featured") return@forEach
                         when (section.id) {
                             "continue" -> {
-                                if (continueWatching.isNotEmpty() && LookState.abandonedReminders) {
-                                    val stale = continueWatching.firstOrNull {
-                                        System.currentTimeMillis() - it.updatedAtEpochMs >
-                                            14L * 24 * 60 * 60 * 1000
-                                    }
-                                    if (stale != null) item(key = "stale", contentType = "note") {
-                                        val episode = (
-                                            continueCue(stale, releasedEpisodes[stale.anilistId])?.episode
-                                                ?: stale.episode
-                                            ).coerceAtLeast(1)
-                                        Text(
-                                            "You left ${stale.title} a while ago. Tap to resume episode $episode.",
-                                            color = LocalKittyPalette.current.muted,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .clickable { onResumeContinue(stale, episode) }
-                                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                                // Empty state for a first run: say what lands here and offer one way in.
-                                if (historyReady && continueWatching.isEmpty() && continueItems.isEmpty() &&
-                                    !demo && trending.isNotEmpty()
-                                ) {
-                                    item(key = "continue-empty", contentType = "note") {
-                                        HomeBlock(title = "Continue watching") {
-                                            KittyEmptyState(
-                                                title = "Nothing in progress",
-                                                body = "Start an episode and it shows up here, right where you stopped.",
-                                                actionLabel = "Browse trending",
-                                                onAction = onOpenDiscover,
-                                                modifier = Modifier.padding(horizontal = homeAdaptive.gutter),
-                                            )
-                                        }
-                                    }
-                                }
-                                if (!resumeFirst && continueItems.isNotEmpty()) item(key = "continue", contentType = "continue") {
+                                if (continueItems.isNotEmpty()) item(key = "continue", contentType = "continue") {
                                     HomeBlock(
                                         title = "Continue watching",
                                         subtitle = "${continueItems.size}",
@@ -3754,20 +3694,6 @@ private fun HomeFeed(
                                 )
                             }
                             "airing" -> {
-                                // Home v2: a dense list with real air times breaks up the poster strips.
-                                val airingNowSec = System.currentTimeMillis() / 1000L
-                                if (homeAiringToday(airingToday, airingNowSec).isNotEmpty()) {
-                                    item(key = "airing-today", contentType = "airing-today") {
-                                        HomeBlock(title = "Airing today", onMore = onOpenSchedule) {
-                                            HomeAiringTodayList(
-                                                slots = airingToday,
-                                                nowSec = airingNowSec,
-                                                onOpen = { slot -> openAt(slot.anime, null) },
-                                                onMore = onOpenSchedule,
-                                            )
-                                        }
-                                    }
-                                }
                                 if (topAiringItems.isNotEmpty()) item(key = "airing", contentType = "airing") {
                                     HomeBlock(
                                         title = "Top Airing",
@@ -3778,22 +3704,6 @@ private fun HomeFeed(
                                         HomeRankedList(
                                             items = topAiringItems,
                                             onOpen = openCatalog,
-                                            subById = seasonSubById,
-                                            dubById = seasonDubById,
-                                        )
-                                    }
-                                }
-                                if (upcomingItems.isNotEmpty()) item(key = "upcoming", contentType = "posters") {
-                                    HomeBlock(
-                                        title = "Upcoming",
-                                        subtitle = "${upcomingItems.size}",
-                                        note = "not aired yet",
-                                        onMore = onOpenUpcoming,
-                                    ) {
-                                        HomeRankedList(
-                                            items = upcomingItems,
-                                            onOpen = openCatalog,
-                                            captions = upcomingDates,
                                         )
                                     }
                                 }
@@ -4059,14 +3969,6 @@ private fun HomeFeed(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                             )
                         }
-                    }
-                    if (!demo) {
-                        item(key = "discord", contentType = "discord") {
-                            HomeDiscordBanner()
-                        }
-                    }
-                    item(key = "security-note", contentType = "note") {
-                        HomeSecurityNote(onOpen = onOpenBuilds)
                     }
                 }
                 }
