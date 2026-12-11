@@ -86,7 +86,8 @@ class AnimetsuServer(
                 "$API/v2/api/anime/oppai/$id/$episode?server=${enc(serverId)}&source_type=$mode",
             ) ?: continue
             val opened = animetsuOpened(payload, mode) ?: continue
-            if (!playlistPlays(opened.url, opened.headers["Referer"].orEmpty())) continue
+            if (!animetsuProxyCanPlay(opened.url)) continue
+            if (!playlistPlays(opened.url, AnimetsuServer.SITE + "/")) continue
             return opened
         }
         return null
@@ -240,12 +241,12 @@ internal fun animetsuOpened(json: String, mode: String): PlayableSource? {
     val source = root.optJSONArray("sources")?.optJSONObject(0) ?: return null
     if (source.optString("type").equals("iframe", true)) return null
     val url = animetsuProxyUrl(source.optString("url")) ?: return null
-    val referer = animetsuReferer(root.optJSONObject("headers"))
     val quality = source.optString("quality").trim().ifBlank { "HD" }
     val fields = BuiltInSourceMeta.animegg(quality, mode)
+    // The proxy 403s when Referer is the upstream site. It answers for animetsu.site.
     return PlayableSource(
         url = url,
-        headers = animetsuPlaybackHeaders(AnimetsuServer.USER_AGENT, referer),
+        headers = animetsuPlaybackHeaders(AnimetsuServer.USER_AGENT, "${AnimetsuServer.SITE}/"),
         label = fields.quality ?: quality,
         subtitles = animetsuSubtitles(root),
         skip = animetsuSkip(root),
@@ -254,6 +255,23 @@ internal fun animetsuOpened(json: String, mode: String): PlayableSource? {
         audio = fields.audio,
         audioLanguage = requestedAudioLanguage(mode),
     )
+}
+
+/**
+ * The proxy can name a file it cannot fetch. Those playlists open and every
+ * segment 404s, so they must not win the race.
+ */
+internal fun animetsuProxyCanPlay(proxyUrl: String): Boolean {
+    val host = animetsuInnerHost(proxyUrl).lowercase()
+    if (host.isEmpty()) return false
+    if (host == "flixcloud.cc" || host.endsWith(".flixcloud.cc")) return false
+    if (host == "fernbucket.cc" || host.endsWith(".fernbucket.cc")) return false
+    return true
+}
+
+internal fun animetsuInnerHost(proxyUrl: String): String {
+    val inner = animetsuQuery(proxyUrl, "url") ?: return ""
+    return runCatching { URI(inner).host }.getOrNull().orEmpty()
 }
 
 internal fun animetsuProxyUrl(raw: String): String? {
@@ -285,12 +303,6 @@ internal fun animetsuPlaybackHeaders(userAgent: String, referer: String): Map<St
     "User-Agent" to userAgent,
     "Accept" to "*/*",
 )
-
-private fun animetsuReferer(headers: JSONObject?): String {
-    val named = headers?.optString("Referer").orEmpty().trim()
-    if (named.startsWith("https://") && !named.contains(" ")) return named
-    return "${AnimetsuServer.SITE}/"
-}
 
 private fun animetsuSubtitles(root: JSONObject): List<SubtitleTrack> {
     val rows = root.optJSONArray("subtitles") ?: root.optJSONArray("subs") ?: return emptyList()

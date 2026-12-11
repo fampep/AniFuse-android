@@ -63,6 +63,10 @@ class AnimetsuPlaybackTest {
         assertEquals(30.2, opened?.skip?.intro?.startSec ?: 0.0, 0.01)
         assertNull(animetsuOpened("""{"sources":[{"url":"https://flixcloud.cc/embed","type":"iframe"}]}""", "sub"))
         assertNull(animetsuProxyUrl("https://evil.example/proxy?url=https%3A%2F%2Fhls.example%2Fa.m3u8"))
+        val flix = "https://api.animetsu.site/proxy?url=" +
+            java.net.URLEncoder.encode("https://fetch8.flixcloud.cc/master.m3u8", "UTF-8")
+        assertFalse(animetsuProxyCanPlay(flix))
+        assertTrue(animetsuProxyCanPlay(proxy))
         val playlist = """
             #EXTM3U
             #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x1080

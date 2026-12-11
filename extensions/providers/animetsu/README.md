@@ -8,7 +8,7 @@ On-device resolver for [animetsu.site](https://animetsu.site/).
 2. `GET /v2/api/anime/audio/{id}/{episode}` — sub and dub availability.
 3. `GET /v2/api/anime/servers/{id}/{episode}` — server order. The default server leads.
 4. `GET /v2/api/anime/oppai/{id}/{episode}?server=&source_type=sub|dub` — proxy playlist, captions, and skip times.
-5. A server is kept only when the proxy playlist is HLS and its first segment answers. An embed iframe is never used.
+5. Playback uses `Referer: https://animetsu.site/`. The upstream site as Referer makes the proxy refuse the playlist. A server is kept only when the proxy playlist is HLS and its first segment answers. FlixCloud and embed iframes are skipped.
 
 A dub request never plays a sub file.
 
