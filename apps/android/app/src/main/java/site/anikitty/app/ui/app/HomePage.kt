@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +79,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -447,8 +450,20 @@ internal fun HomeFeatured(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 5.dp),
                 )
+                // The short description, three lines, above the actions.
+                plainSynopsis(anime.description)?.let { synopsis ->
+                    Text(
+                        synopsis,
+                        color = Color.White.copy(alpha = 0.86f),
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 Row(
-                    modifier = Modifier.padding(top = 11.dp),
+                    modifier = Modifier.padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -483,10 +498,11 @@ internal fun HomeFeatured(
                             )
                         }
                     }
+                    // Details: the quiet plate, beside the primary pill.
                     Row(
                         modifier = Modifier
                             .height(48.dp)
-                            .spacePress { onAdd(anime) },
+                            .spacePress { onOpen(anime) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
@@ -503,16 +519,46 @@ internal fun HomeFeatured(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                if (saved) Icons.Rounded.Check else V3Icons.Plus,
+                                Icons.Outlined.Info,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(15.dp),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (saved) "On My List" else "My list",
+                                "Details",
                                 color = Color.White,
                                 style = KittyType.button,
+                            )
+                        }
+                    }
+                    // Add to the list: a square button, a tick once it is saved.
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .spacePress { onAdd(anime) }
+                            .semantics {
+                                contentDescription = if (saved) "On My List" else "Add to My List"
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(KittyRadius.sm))
+                                .background(Color(0xFF0A0A0A).copy(alpha = 0.55f))
+                                .border(
+                                    1.dp,
+                                    Color.White.copy(alpha = 0.22f),
+                                    RoundedCornerShape(KittyRadius.sm),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (saved) Icons.Rounded.Check else V3Icons.Plus,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -920,6 +966,116 @@ internal fun HomePosterRow(
                     caption = captions[anime.id],
                     modifier = Modifier.width(homeAdaptive.posterWidth),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * A ranked list: the poster, a status dot and the title, then the facts as
+ * chips. The row's own art sits faintly behind it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun HomeRankedList(
+    items: List<AnimeSummary>,
+    onOpen: (AnimeSummary) -> Unit,
+    captions: Map<Int, String> = emptyMap(),
+    subById: Map<Int, Int> = emptyMap(),
+    dubById: Map<Int, Int> = emptyMap(),
+    limit: Int = 6,
+) {
+    val palette = LocalKittyPalette.current
+    val shown = rememberTenraiCards(items, warm = true).distinctBy { it.id }.take(limit)
+    if (shown.isEmpty()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        shown.forEach { anime ->
+            val shape = RoundedCornerShape(12.dp)
+            val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
+            val year = anime.seasonYear?.toString()
+            val sub = seasonalSubCount(
+                animeId = anime.id,
+                nextAiringEpisode = anime.nextAiring?.episode,
+                totalEpisodes = anime.episodes,
+                status = anime.status,
+                latestSub = subById[anime.id],
+                released = null,
+            )
+            val dub = seasonalDubCount(dubById[anime.id])
+            val score = anime.shownScore
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(site.anikitty.app.ui.theme.KittySurfaces.card)
+                    .border(1.dp, site.anikitty.app.ui.theme.KittyMono.Line, shape)
+                    .spacePress { onOpen(anime) },
+            ) {
+                val banner = anime.bannerImageUrl
+                if (!banner.isNullOrBlank()) {
+                    KittyImage(
+                        url = banner,
+                        contentDescription = null,
+                        widthPx = 480,
+                        heightPx = 270,
+                        alignment = Alignment.CenterEnd,
+                        modifier = Modifier.matchParentSize().alpha(0.16f),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    KittyImage(
+                        url = anime.coverImageUrl,
+                        contentDescription = null,
+                        widthPx = 180,
+                        heightPx = 270,
+                        modifier = Modifier
+                            .width(64.dp)
+                            .aspectRatio(2f / 3f)
+                            .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(site.anikitty.app.ui.theme.KittyGreen),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                anime.title,
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            format?.let { HomeMetaChip(it) }
+                            year?.let { HomeMetaChip(it) }
+                            captions[anime.id]?.takeIf { it.isNotBlank() }?.let { HomeMetaChip(it) }
+                            if (sub != null && sub > 0) HomeMetaChip("CC $sub")
+                            if (dub != null && dub > 0) HomeMetaChip("DUB $dub")
+                            score?.let { HomeMetaChip("★ $it") }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1562,21 +1718,39 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
                         alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize().sharedPoster(item.id),
                     )
+                    // A scrim along the bottom so the pills read on bright art.
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            V3Icons.Play,
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(14.dp),
-                        )
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                                ),
+                            ),
+                    )
+                    if (item.onRemove != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .clickable(role = Role.Button) { item.onRemove?.invoke() }
+                                .semantics {
+                                    contentDescription = "Remove ${item.title} from Continue watching"
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                     if (mixed) {
                         Text(
@@ -1592,16 +1766,48 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
                                 .padding(horizontal = 7.dp, vertical = 3.dp),
                         )
                     }
-                }
-                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)) {
+                    // Where you were, on the art.
                     Text(
                         item.label,
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 8.dp, bottom = 10.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
+                    // Progress along the bottom edge of the still.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.White.copy(alpha = 0.18f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(continueRailProgress(item.progress))
+                                .background(site.anikitty.app.ui.theme.KittyGreen),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(site.anikitty.app.ui.theme.KittyGreen),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         item.title,
                         color = palette.text,
@@ -1609,14 +1815,6 @@ internal fun HomeContinueMixedRow(entries: List<HomeContinueItem>) {
                         maxLines = 2,
                         minLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    StageProgressBar(
-                        fraction = continueRailProgress(item.progress),
-                        barHeight = 4.dp,
-                        modifier = Modifier
-                            .padding(top = 10.dp)
-                            .fillMaxWidth(),
                     )
                 }
             }
@@ -2054,18 +2252,23 @@ internal fun HomeLatestEpisodes(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
-            // v3 lists the latest drops as rows, not a poster rail: five rows,
-            // six apart, so the section stays one screen tall.
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                active.distinctBy { "${it.anime.id}:${it.episode}" }
-                    .take(5)
-                    .forEach { slot ->
-                        HomeLatestRow(
-                            slot = slot.forAudio(audio),
-                            audio = audio,
-                            onOpen = onOpen,
-                        )
+            // A three-up poster grid: the episode and the time on the art, the
+            // counts and the year as chips, then the title.
+            val shown = active.distinctBy { "${it.anime.id}:${it.episode}" }.take(9)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                shown.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { slot ->
+                            HomeLatestPosterCell(
+                                slot = slot.forAudio(audio),
+                                audio = audio,
+                                onOpen = onOpen,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
+                }
             }
         }
     }
@@ -2268,6 +2471,137 @@ private fun HomeLatestRow(
             modifier = Modifier.size(14.dp),
         )
     }
+}
+
+@Composable
+private fun HomeLatestPosterCell(
+    slot: AiringSlot,
+    audio: String,
+    onOpen: (AiringSlot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKittyPalette.current
+    val anime = slot.anime
+    val ago = watchedAgo(slot.airingAtEpochSec * 1000L)
+    val dub = audio.equals("dub", true)
+    val subCount = slot.subEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { !dub && it > 0 }
+    val dubCount = slot.dubEpisodes?.takeIf { it > 0 } ?: slot.episode.takeIf { dub && it > 0 }
+    val format = anime.format?.takeIf { it.isNotBlank() }?.let { mediaFormatLabel(it) }
+    val year = anime.seasonYear?.toString()
+    val posterShape = RoundedCornerShape(10.dp)
+    Column(
+        modifier = modifier
+            .spacePress { onOpen(slot) }
+            .semantics {
+                contentDescription = latestEpisodeDescription(anime.title, slot.episode, dub, ago)
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(posterShape)
+                .background(site.anikitty.app.ui.theme.KittySurfaces.raised),
+        ) {
+            KittyImage(
+                url = anime.coverImageUrl,
+                contentDescription = null,
+                widthPx = 360,
+                heightPx = 540,
+                modifier = Modifier.fillMaxSize().sharedPoster(anime.id),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                        ),
+                    ),
+            )
+            Text(
+                "EP ${slot.episode}",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 7.dp, bottom = 7.dp),
+            )
+            if (ago.isNotBlank()) {
+                Text(
+                    ago,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 7.dp, bottom = 7.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            site.anikitty.app.ui.components.AudioCountPill(dub = false, count = subCount)
+            site.anikitty.app.ui.components.AudioCountPill(dub = true, count = dubCount)
+        }
+        if (format != null || year != null) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                format?.let { HomeMetaChip(it) }
+                year?.let { HomeMetaChip(it) }
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 5.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(site.anikitty.app.ui.theme.KittyGreen),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                anime.title,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+        }
+    }
+}
+
+/** A small fact chip: format, year, an episode count or a score. */
+@Composable
+private fun HomeMetaChip(label: String) {
+    Text(
+        label,
+        color = Color.White.copy(alpha = 0.86f),
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
 }
 
 @Composable

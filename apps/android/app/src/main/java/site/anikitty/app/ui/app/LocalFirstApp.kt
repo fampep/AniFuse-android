@@ -3775,12 +3775,11 @@ private fun HomeFeed(
                                         note = "releasing now",
                                         onMore = onOpenSchedule,
                                     ) {
-                                        HomePosterRow(
+                                        HomeRankedList(
                                             items = topAiringItems,
                                             onOpen = openCatalog,
                                             subById = seasonSubById,
                                             dubById = seasonDubById,
-                                            releasedById = releasedEpisodes,
                                         )
                                     }
                                 }
@@ -3791,7 +3790,7 @@ private fun HomeFeed(
                                         note = "not aired yet",
                                         onMore = onOpenUpcoming,
                                     ) {
-                                        HomePosterRow(
+                                        HomeRankedList(
                                             items = upcomingItems,
                                             onOpen = openCatalog,
                                             captions = upcomingDates,
