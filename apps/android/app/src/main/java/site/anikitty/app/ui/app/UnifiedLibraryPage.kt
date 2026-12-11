@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -31,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -316,7 +319,8 @@ internal fun UnifiedLibrarySection(
         }
 
         if (kind != LibraryKindDownloads && continueRows.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LibraryResumeCard(continueRows.first(), onOpen = { tap(continueRows.first()) })
+            if (continueRows.size > 1) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,7 +351,7 @@ internal fun UnifiedLibrarySection(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     items(
-                        items = continueRows.take(12),
+                        items = continueRows.drop(1).take(12),
                         key = { it.key },
                         contentType = { "unified-continue" },
                     ) { entry ->
@@ -669,5 +673,69 @@ private fun UnifiedHistoryRow(row: LibraryHistoryEntry, onClick: () -> Unit) {
             style = KittyType.label,
             modifier = Modifier.padding(start = 8.dp),
         )
+    }
+}
+
+@Composable
+private fun LibraryResumeCard(entry: LibraryEntry, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibraryGutter)
+            .clip(shape)
+            .background(KittyMono.Coal)
+            .border(1.dp, KittyMono.Line, shape)
+            .spacePress(onOpen)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KittyImage(
+            url = entry.coverUrl,
+            contentDescription = null,
+            widthPx = 320,
+            heightPx = 180,
+            modifier = Modifier
+                .width(112.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        ) {
+            Text("Resume", style = KittyType.label, color = KittyMono.Ash)
+            Text(
+                entry.title,
+                color = KittyMono.White,
+                style = KittyType.button,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Text(
+                entry.factLine,
+                color = KittyMono.Silver,
+                style = KittyType.meta,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(KittyMono.Line),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(entry.progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(Color.White),
+                )
+            }
+        }
     }
 }

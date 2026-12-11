@@ -919,28 +919,11 @@ internal fun TitleStage(
                 }
                 titleItem(spine, key = "spine-head", contentType = "copy") {
                     Column(Modifier.fillMaxWidth()) {
-                        // v3 action row: Download / List / Share, 12dp under the title block.
-                        WatchActionRow(
-                            onDownload = { startDownload() },
-                            onList = { if (canEditList) listSheet = true else onMyList() },
-                            onShare = onShare,
-                        )
-                        downloadNote?.let { note ->
-                            Text(
-                                note,
-                                style = KittyType.meta,
-                                color = KittyMono.Silver,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .padding(top = 4.dp),
-                            )
-                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = KittySpace.md)
-                                .padding(top = KittySpace.mdl),
+                                .padding(top = KittySpace.sm),
                             horizontalArrangement = Arrangement.spacedBy(KittySpace.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -960,6 +943,22 @@ internal fun TitleStage(
                                     onClick = trailerClick,
                                 )
                             }
+                        }
+                        WatchActionRow(
+                            onDownload = { startDownload() },
+                            onList = { if (canEditList) listSheet = true else onMyList() },
+                            onShare = onShare,
+                        )
+                        downloadNote?.let { note ->
+                            Text(
+                                note,
+                                style = KittyType.meta,
+                                color = KittyMono.Silver,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp)
+                                    .padding(top = 4.dp),
+                            )
                         }
                         /* One stat callout row: score, rank, episodes, popularity — only real values. */
                         run {

@@ -332,6 +332,7 @@ internal fun HomeFeatured(
     inset: Boolean = true,
     onViewAll: (() -> Unit)? = null,
     heading: String = "Today released",
+    short: Boolean = false,
 ) {
     val pages = items.take(8)
     if (pages.isEmpty()) return
@@ -343,7 +344,7 @@ internal fun HomeFeatured(
     // UI v3 hero: a 14dp card on a #292929 hairline. Text sits bottom-left over
     // a left-to-right scrim; the page index stays top right.
     val stageShape = RoundedCornerShape(if (inset) KittyRadius.md else 0.dp)
-    val heroHeight = homeAdaptive.heroHeight
+    val heroHeight = if (short) minOf(homeAdaptive.heroHeight, 280.dp) else homeAdaptive.heroHeight
     StageSlider(
         pageCount = pages.size,
         autoAdvanceMillis = if (heroAutoplay) 7_000L else 0L,

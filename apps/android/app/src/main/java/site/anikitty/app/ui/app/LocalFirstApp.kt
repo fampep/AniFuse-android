@@ -3663,6 +3663,7 @@ private fun HomeFeed(
                                     logos = heroLogos,
                                     inset = true,
                                     heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
+                                    short = resumeFirst,
                                 )
                             }
                         }
