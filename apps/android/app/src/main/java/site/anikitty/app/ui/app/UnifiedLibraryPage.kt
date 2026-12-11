@@ -327,10 +327,10 @@ internal fun UnifiedLibrarySection(
                         .padding(horizontal = LibraryGutter),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("CONTINUE", style = KittyType.label, color = palette.muted)
+                    Text("ALSO IN PROGRESS", style = KittyType.label, color = palette.muted)
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        "${continueRows.size}",
+                        "${continueRows.size - 1}",
                         color = palette.muted,
                         style = KittyType.meta,
                     )
