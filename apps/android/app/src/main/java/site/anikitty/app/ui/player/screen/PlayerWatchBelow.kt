@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +78,9 @@ import coil.compose.AsyncImage
 import site.anikitty.app.data.account.AccountApi
 import site.anikitty.app.data.account.AccountStore
 import site.anikitty.app.data.account.AccountSync
+import site.anikitty.app.data.account.InstallIdentity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import site.anikitty.app.data.ratings.EpisodeRatings
 import site.anikitty.app.data.tenrai.TenraiAnime
 import site.anikitty.app.data.tenrai.TenraiAnimeStore
@@ -167,9 +171,23 @@ internal fun PlayerWatchBelow(
     val runtime = slides.firstOrNull { it.number == episode }?.runtimeMinutes?.takeIf { it > 0 }
         ?: meta?.durationMinutes?.takeIf { it > 0 }
 
+    // How many installs have this title open right now. The heartbeat answers
+    // with the count, so one request every 30 seconds does both jobs.
+    var watching by remember(anilistId) { mutableIntStateOf(0) }
+    LaunchedEffect(anilistId) {
+        if (anilistId <= 0) return@LaunchedEffect
+        val api = accountApi ?: AccountApi()
+        val install = InstallIdentity.installId(context)
+        while (isActive) {
+            api.watchingTouch(install, anilistId)?.let { watching = it }
+            delay(30_000)
+        }
+    }
+
     val actions: @Composable () -> Unit = {
         WatchActionRow(
             facts = watchFactsLine(isMovie, episode, totalEpisodes, runtime, minutesLeft),
+            watching = watching,
             title = title,
             episode = episode,
             anilistId = anilistId,
@@ -541,6 +559,7 @@ private fun WatchServerRow(
 @Composable
 private fun WatchActionRow(
     facts: String,
+    watching: Int,
     title: String,
     episode: Int,
     anilistId: Int,
@@ -559,23 +578,62 @@ private fun WatchActionRow(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(KittyGreen),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            facts.uppercase(),
-            color = KittyMono.Silver,
-            fontSize = 11.sp,
-            fontWeight = FontWeight(700),
-            letterSpacing = 0.8.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            if (watching > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(KittyGreen),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        watchingCountLabel(watching),
+                        color = KittyGreen,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight(800),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "WATCHING",
+                        color = KittyMono.Silver,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight(700),
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(120.dp)
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(listOf(KittyGreen, Color.Transparent)),
+                        ),
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(KittyGreen),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    facts.uppercase(),
+                    color = KittyMono.Silver,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight(700),
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (onDownload != null && !isMovie) {
             WatchIconButton(Icons.Outlined.Download, downloadLabel ?: "Download", onDownload)
         }
@@ -1049,6 +1107,16 @@ internal fun watchEpisodeTitle(raw: String?, episode: Int, isMovie: Boolean): St
     if (t.isEmpty()) return null
     if (t.equals("Episode $episode", ignoreCase = true) || t.equals("EP $episode", ignoreCase = true)) return null
     return t
+}
+
+/** "37", "2.1K", "1.2M" — the live viewer count, kept short. */
+internal fun watchingCountLabel(count: Int): String = when {
+    count < 1_000 -> count.toString()
+    count < 1_000_000 -> {
+        val thousands = count / 1_000.0
+        if (thousands >= 100) "${thousands.toInt()}K" else "${"%.1f".format(java.util.Locale.US, thousands).trimEnd('0').trimEnd('.')}K"
+    }
+    else -> "${"%.1f".format(java.util.Locale.US, count / 1_000_000.0).trimEnd('0').trimEnd('.')}M"
 }
 
 /** "EP 8 of 24 · 24m". Season is never guessed: AniList entries are per season. */

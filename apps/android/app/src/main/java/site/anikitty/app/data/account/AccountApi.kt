@@ -669,6 +669,25 @@ class AccountApi(
             }.getOrDefault(false)
         }
 
+    /**
+     * "Watching now" heartbeat for one title. The answer carries the live
+     * count, so one request does both jobs. Null when the call failed.
+     */
+    suspend fun watchingTouch(installId: String, anilistId: Int): Int? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject()
+                    .put("install_id", installId)
+                    .put("anilist_id", anilistId)
+                postJson("/v1/watching", body, token = null).optInt("watching")
+            }.getOrNull()
+        }
+
+    /** How many installs are on a title right now. Null when the call failed. */
+    suspend fun watchingCount(anilistId: Int): Int? = withContext(Dispatchers.IO) {
+        runCatching { getJson("/v1/watching/$anilistId", token = null).optInt("watching") }.getOrNull()
+    }
+
     suspend fun stats(): AccountStats = withContext(Dispatchers.IO) {
         val json = getJson("/v1/stats", token = null)
         AccountStats(

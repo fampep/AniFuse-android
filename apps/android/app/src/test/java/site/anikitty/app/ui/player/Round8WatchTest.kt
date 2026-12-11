@@ -71,6 +71,17 @@ class Round8WatchTest {
     }
 
     @Test
+    fun watchingCountStaysShort() {
+        assertEquals("0", watchingCountLabel(0))
+        assertEquals("37", watchingCountLabel(37))
+        assertEquals("1K", watchingCountLabel(1_000))
+        assertEquals("2.1K", watchingCountLabel(2_100))
+        assertEquals("12.3K", watchingCountLabel(12_345))
+        assertEquals("150K", watchingCountLabel(150_000))
+        assertEquals("1.2M", watchingCountLabel(1_200_000))
+    }
+
+    @Test
     fun malLineUsesStudioAndSeason() {
         assertEquals(listOf("MAL", "Studio Pine", "Fall 2024"), malMetaParts(meta()))
         assertEquals(listOf("MAL"), malMetaParts(meta(studios = emptyList(), season = null, year = null)))
