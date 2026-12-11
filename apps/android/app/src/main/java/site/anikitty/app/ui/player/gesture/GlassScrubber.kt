@@ -40,7 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Rect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -292,7 +292,7 @@ fun GlassScrubber(
             // v10 chapters are cuts in the line: a 1px gap at every chapter edge.
             val chapterEdges = if (vjs && durationMs > 0 && !skipTimes.isEmpty) {
                 skipTimes.segments
-                    .flatMap { listOf(it.startMs / dur, it.endMs / dur) }
+                    .flatMap { (_, iv) -> listOf(iv.startMs / dur, iv.endMs / dur) }
                     .filter { it > 0f && it < 1f }
                     .sorted()
                     .distinct()
