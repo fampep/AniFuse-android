@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.FullscreenExit
@@ -92,12 +95,16 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -118,8 +125,13 @@ import site.anikitty.app.ui.theme.kittyStateSpec
 import site.anikitty.app.ui.theme.prefersReducedMotion
 
 /**
- * Phone theater chrome. Flat black dock, white marks, no frosted pill.
- * The big play disc stays solid white. Cast, PiP and exit sit top-right.
+ * Phone theater chrome, drawn like the video.js v10 default skin.
+ *
+ * One translucent pill bar sits 8dp in from the edges: play, volume, the
+ * elapsed time, the seek line, then subtitles and full screen. The centre
+ * holds play or pause in a solid white pill with the two seek pills beside
+ * it. The title is plain text top-left and the secondary controls float as a
+ * small pill top-right. Scrims fall off smoothly above and below.
  * Engine remains Media3.
  */
 @Composable
@@ -190,13 +202,8 @@ internal fun AniFusePlayerChrome(
     onSkip: (() -> Unit)? = null,
 ) {
     val reduced = prefersReducedMotion()
-    // Tap the clock to swap total duration for time remaining.
+    // The clock shows the elapsed time alone; a tap brings up the time left.
     var showRemaining by rememberSaveable { mutableStateOf(false) }
-    val barAlpha by animateFloatAsState(
-        targetValue = if (scrubbing) 0.92f else 1f,
-        animationSpec = kittyStateSpec(),
-        label = "barAlpha",
-    )
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Tapping the video while the chrome is up hides it. Keeping this
@@ -211,20 +218,20 @@ internal fun AniFusePlayerChrome(
             )
         }
         val wide = maxWidth >= 700.dp
-        val dockMax = if (wide) 760.dp else 10000.dp
-        // Cinematic scrims — white chrome stays legible over bright scenes.
+        // Scrims: the v10 control gradients. They fall off smoothly, so there is
+        // no hard line where they end.
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(150.dp)
+                .height(maxOf(maxHeight * 0.4f, 160.dp))
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.72f),
-                            Color.Black.copy(alpha = 0.28f),
-                            Color.Transparent,
-                        ),
+                        0f to Color.Black.copy(alpha = 0.55f),
+                        0.25f to Color.Black.copy(alpha = 0.46f),
+                        0.50f to Color.Black.copy(alpha = 0.28f),
+                        0.75f to Color.Black.copy(alpha = 0.09f),
+                        1f to Color.Transparent,
                     ),
                 ),
         )
@@ -232,35 +239,33 @@ internal fun AniFusePlayerChrome(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(216.dp)
+                .height(maxOf(maxHeight * 0.5f, 240.dp))
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.42f),
-                            Color.Black.copy(alpha = 0.86f),
-                        ),
+                        0f to Color.Transparent,
+                        0.25f to Color.Black.copy(alpha = 0.09f),
+                        0.50f to Color.Black.copy(alpha = 0.30f),
+                        0.75f to Color.Black.copy(alpha = 0.51f),
+                        1f to Color.Black.copy(alpha = 0.60f),
                     ),
                 ),
         )
 
-        // Top row (v3 spec): 12dp from the top, 14dp sides, 12dp gaps. A back
-        // chevron, the one-line "title · episode" line, then PiP + Cast on the
-        // right. The overflow stays so settings / lock / download / speed /
-        // episodes / next stay reachable.
+        // Title: plain text top-left, the way the skin shows it. The secondary
+        // controls float as a small pill at the top right.
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FlatTopIcon(V3Icons.Back, "Back", onBack)
+            VjsButton(icon = V3Icons.Back, description = "Back", onClick = onBack)
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .padding(horizontal = 4.dp)
                     .then(
                         when {
                             audioWarning && onAudio != null -> Modifier.spacePress(onClick = onAudio)
@@ -274,6 +279,13 @@ internal fun AniFusePlayerChrome(
                 val speedPart = speedLabel.trim()
                     .takeIf { it.isNotEmpty() && it != "1×" && it != "1.0×" }
                 val sleepPart = sleepLeft?.trim()?.takeIf { it.isNotEmpty() }
+                val meta = listOfNotNull(
+                    episodeLine.trim().takeIf { title.trim().isNotEmpty() && it.isNotEmpty() },
+                    statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
+                    speedPart,
+                    sleepPart,
+                    audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it" },
+                ).joinToString(" · ")
                 if (!titleLogoUrl.isNullOrBlank()) {
                     coil.compose.AsyncImage(
                         model = titleLogoUrl,
@@ -281,149 +293,151 @@ internal fun AniFusePlayerChrome(
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         modifier = Modifier.height(if (wide) 32.dp else 26.dp),
                     )
-                    // The logo replaces the whole title line, so the provider
-                    // would vanish with it. Keep episode · source · speed here.
-                    val logoLine = listOfNotNull(
-                        episodeLine.trim().takeIf { it.isNotEmpty() },
-                        statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
-                        speedPart,
-                        sleepPart,
-                        audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it !" },
-                    ).joinToString(" · ")
-                    if (logoLine.isNotEmpty()) {
-                        Text(
-                            text = logoLine,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight(600),
-                            fontFamily = KittySans,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
                 } else {
-                    // The show name gets its own line. Speed, sleep and the
-                    // source used to share it, so a long title was cut off
-                    // before you could read it.
                     val headline = title.trim().ifEmpty { episodeLine.trim() }
-                    val meta = listOfNotNull(
-                        episodeLine.trim().takeIf { title.trim().isNotEmpty() && it.isNotEmpty() },
-                        statusPill.trim().takeIf { it.isNotEmpty() && it != "Player" && it.length <= 24 },
-                        speedPart,
-                        sleepPart,
-                        audioPill?.trim()?.takeIf { audioWarning && it.isNotEmpty() }?.let { "Audio · $it" },
-                    ).joinToString(" · ")
                     if (headline.isNotEmpty()) {
                         Text(
                             text = headline,
                             color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight(650),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight(500),
                             fontFamily = KittySans,
+                            letterSpacing = (-0.2).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (meta.isNotEmpty()) {
-                        Text(
-                            text = meta,
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight(600),
-                            fontFamily = KittySans,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 1.dp),
+                            style = TextStyle(shadow = ChromeTextShadow),
                         )
                     }
                 }
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight(500),
+                        fontFamily = KittySans,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(shadow = ChromeTextShadow),
+                    )
+                }
             }
-            // Quiet top row: picture-in-picture, cast (system route picker) and
-            // one overflow for everything else.
-            if (onPip != null) {
-                FlatTopIcon(V3Icons.PictureInPicture, "Picture in picture") { onPip.invoke() }
-            }
-            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                // The real MediaRouteButton stays the tap target; it is drawn
-                // transparent so the v3 cast mark is the one that shows.
-                CastRouteButton(
-                    unavailable = castUnavailable,
-                    onUnavailable = onCastUnavailable,
-                    modifier = Modifier.alpha(0f),
+            // Secondary group: picture-in-picture, cast (system route picker)
+            // and one overflow for everything else.
+            Row(
+                modifier = Modifier
+                    .height(44.dp)
+                    .vjsSurface(RoundedCornerShape(999.dp))
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onPip != null) {
+                    VjsButton(
+                        icon = V3Icons.PictureInPicture,
+                        description = "Picture in picture",
+                        onClick = { onPip.invoke() },
+                    )
+                }
+                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    // The real MediaRouteButton stays the tap target; it is drawn
+                    // transparent so the cast mark is the one that shows.
+                    CastRouteButton(
+                        unavailable = castUnavailable,
+                        onUnavailable = onCastUnavailable,
+                        modifier = Modifier.alpha(0f),
+                    )
+                    Icon(
+                        V3Icons.Cast,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                PlayerOverflowButton(
+                    items = playerOverflowItems(
+                        hasPip = onPip != null,
+                        hasDownload = onDownload != null,
+                        hasFullscreen = onFullscreen != null,
+                    ).filter { item ->
+                        // Episode actions only appear when this show actually has them.
+                        when (item) {
+                            PlayerOverflowItem.Episodes -> showEpisodes
+                            PlayerOverflowItem.Next -> showNext
+                            else -> true
+                        }
+                    },
+                    onPick = { item ->
+                        when (item) {
+                            PlayerOverflowItem.Remote -> PhoneRemoteGate.open = true
+                            PlayerOverflowItem.Pip -> onPip?.invoke()
+                            PlayerOverflowItem.Settings -> onSettings()
+                            PlayerOverflowItem.Speed -> onSpeed()
+                            PlayerOverflowItem.Episodes -> onEpisodes()
+                            PlayerOverflowItem.Next -> onNext()
+                            PlayerOverflowItem.Lock -> onLock()
+                            PlayerOverflowItem.Download -> onDownload?.invoke()
+                            PlayerOverflowItem.ExitFullscreen -> onFullscreen?.invoke()
+                        }
+                    },
                 )
-                Icon(
-                    V3Icons.Cast,
-                    contentDescription = null,
-                    tint = Color(0xFFE8E8E8),
-                    modifier = Modifier.size(19.dp),
-                )
             }
-            PlayerOverflowButton(
-                items = playerOverflowItems(
-                    hasPip = onPip != null,
-                    hasDownload = onDownload != null,
-                    hasFullscreen = onFullscreen != null,
-                ).filter { item ->
-                    // Episode actions only appear when this show actually has them.
-                    when (item) {
-                        PlayerOverflowItem.Episodes -> showEpisodes
-                        PlayerOverflowItem.Next -> showNext
-                        else -> true
-                    }
-                },
-                onPick = { item ->
-                    when (item) {
-                        PlayerOverflowItem.Remote -> PhoneRemoteGate.open = true
-                        PlayerOverflowItem.Pip -> onPip?.invoke()
-                        PlayerOverflowItem.Settings -> onSettings()
-                        PlayerOverflowItem.Speed -> onSpeed()
-                        PlayerOverflowItem.Episodes -> onEpisodes()
-                        PlayerOverflowItem.Next -> onNext()
-                        PlayerOverflowItem.Lock -> onLock()
-                        PlayerOverflowItem.Download -> onDownload?.invoke()
-                        PlayerOverflowItem.ExitFullscreen -> onFullscreen?.invoke()
-                    }
-                },
-            )
         }
 
-        // The disc only covers the picture while it is paused. While it plays,
-        // pause lives in the dock so the frame stays clear.
+        // Centre group, as the skin shows it on touch: play or pause in the
+        // middle with the two seek pills beside it. It leaves with the controls.
         AnimatedVisibility(
-            visible = showCenterTransport && !playing && !scrubbing,
+            visible = showCenterTransport && !scrubbing,
             enter = KittyTransition.chromeIn(reduced) { it / 8 },
             exit = KittyTransition.chromeOut(reduced) { it / 8 },
             modifier = Modifier.align(Alignment.Center),
         ) {
-            PlayerDiscButton(playing = playing, onClick = onPlayPause)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VjsCenterButton(
+                    icon = seekBackIcon(seekStepSeconds),
+                    description = "Back ${seekStepSeconds}s",
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    onClick = onSeekBack,
+                )
+                VjsCenterButton(
+                    icon = if (playing) V3Icons.Pause else V3Icons.Play,
+                    description = if (playing) "Pause" else "Play",
+                    size = 60.dp,
+                    iconSize = 28.dp,
+                    onClick = onPlayPause,
+                )
+                VjsCenterButton(
+                    icon = seekForwardIcon(seekStepSeconds),
+                    description = "Forward ${seekStepSeconds}s",
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    onClick = onSeekForward,
+                )
+            }
         }
 
-        // Bottom block (v3 spec): 14dp sides, 14dp from the bottom. Time line
-        // 7dp above a 3dp seek bar, then the plain controls row.
+        // Control bar: one translucent pill, 8dp in from the edges, with the
+        // skip or next chip floating just above it.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .widthIn(max = dockMax)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-                .graphicsLayer { alpha = barAlpha }
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.72f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
         ) {
             if (skipLabel != null && onSkip != null) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.End)
                         .padding(bottom = 8.dp)
+                        .height(40.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color.White)
                         .spacePress(onClick = onSkip)
-                        .padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -432,19 +446,19 @@ internal fun AniFusePlayerChrome(
                         tint = Color.Black,
                         modifier = Modifier.padding(end = 6.dp).size(18.dp),
                     )
-                    Text(skipLabel, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(skipLabel, color = Color.Black, fontWeight = FontWeight(600), fontSize = 14.sp)
                 }
             } else if (showNext) {
-                // Phones have no room for Next in the button row. It sits here
-                // instead, and steps aside while a skip chip is showing.
+                // Phones have no room for Next in the bar. It sits here instead,
+                // and steps aside while a skip chip is showing.
                 Row(
                     modifier = Modifier
                         .align(Alignment.End)
                         .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                        .height(40.dp)
+                        .vjsSurface(RoundedCornerShape(999.dp))
                         .spacePress(onClick = onNext)
-                        .padding(start = 12.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -456,223 +470,173 @@ internal fun AniFusePlayerChrome(
                     Text(
                         "Next episode",
                         color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight(600),
                         fontSize = 14.sp,
                     )
                 }
             }
-            // "12:04 / 23:40" — tap to swap the total for time remaining.
-            ChromeTimeLine(
-                player = player,
-                scrubbing = scrubbing,
-                scrubValue = scrubValue,
-                durationMs = durationMs,
-                showRemaining = showRemaining,
-                onToggle = { showRemaining = !showRemaining },
-            )
-            Spacer(Modifier.height(7.dp))
-            LiveTimeline(
-                player = player,
-                scrubbing = scrubbing,
-                scrubValue = scrubValue,
-                durationMs = durationMs,
-                skipTimes = skipTimes,
-                thumbnails = thumbnails,
-                mediaUrl = mediaUrl,
-                mediaHeaders = mediaHeaders,
-                previewEngine = previewEngine,
-                onScrub = onScrub,
-                onScrubFinished = onScrubFinished,
-                showClock = false,
-                thinScrubber = true,
-                vjsScrubber = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-            )
-            if (skipTimes.intro != null || skipTimes.outro != null) {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(16.dp)) {
-                // Intro chapter: the scrubber cuts notches at its edges; the
-                // label sits under the start of the chapter like the spec.
-                val intro = skipTimes.intro
-                val labelMax = (maxWidth - 104.dp).coerceAtLeast(56.dp)
-                val introX = if (intro != null && durationMs > 0) {
-                    val frac = (intro.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                    (maxWidth * frac - 24.dp).coerceIn(56.dp, labelMax)
-                } else {
-                    null
-                }
-                if (introX != null) {
-                    Text(
-                        "Intro",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier
-                            .width(48.dp)
-                            // Keep the label clear of both edges. On a very
-                            // narrow player the upper bound can fall below the
-                            // left keep-out, so clamp it before coerceIn (an
-                            // empty range would throw).
-                            .offset(x = introX),
+            // The plate is a sibling, so the scrub preview can rise above the
+            // bar without being clipped by its rounded shape.
+            Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Box(Modifier.matchParentSize().vjsSurface(RoundedCornerShape(999.dp)))
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VjsButton(
+                        icon = if (playing) V3Icons.Pause else V3Icons.Play,
+                        description = if (playing) "Pause" else "Play",
+                        onClick = onPlayPause,
                     )
-                }
-                // Outro / credits chapter gets the same label, so both markers
-                // are named and not just a brighter stretch of the line. It
-                // steps aside when it would sit on top of the intro label.
-                val outro = skipTimes.outro
-                if (outro != null && durationMs > 0) {
-                    val outroFrac = (outro.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                    val outroX = (maxWidth * outroFrac - 24.dp).coerceIn(56.dp, labelMax)
-                    if (introX == null || (outroX - introX).value >= 56f) {
-                        Text(
-                            "Outro",
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier
-                                .width(48.dp)
-                                .offset(x = outroX),
+                    if (onMute != null) {
+                        VjsButton(
+                            icon = if (muted) {
+                                Icons.AutoMirrored.Outlined.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Outlined.VolumeUp
+                            },
+                            description = if (muted) "Unmute" else "Mute",
+                            onClick = onMute,
                         )
                     }
-                }
-            }
-            }
-            // Controls row: pause, -10s, +10s, CC, spacer, "1080p", "SUB",
-            // then fullscreen. Plain text buttons, no pill.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FlatCenterIcon(
-                    icon = if (playing) V3Icons.Pause else V3Icons.Play,
-                    description = if (playing) "Pause" else "Play",
-                    onClick = onPlayPause,
-                    iconSize = 22.dp,
-                )
-                FlatCenterIcon(
-                    icon = seekBackIcon(seekStepSeconds),
-                    description = "Back ${seekStepSeconds}s",
-                    onClick = onSeekBack,
-                    iconSize = 19.dp,
-                )
-                FlatCenterIcon(
-                    icon = seekForwardIcon(seekStepSeconds),
-                    description = "Forward ${seekStepSeconds}s",
-                    onClick = onSeekForward,
-                    iconSize = 19.dp,
-                )
-                FlatCenterIcon(
-                    icon = V3Icons.Subtitles,
-                    description = "Subtitles",
-                    onClick = onSubtitles,
-                    iconSize = 19.dp,
-                )
-                Spacer(Modifier.weight(1f))
-                // Which provider is playing right now. It re-reads on every
-                // failover, so a silent source swap is visible in the dock.
-                // Only on a wide row: a narrow phone has no room left beside
-                // the quality and audio chips, and the top line carries it there.
-                val shownSource = sourceLabel?.trim()?.takeIf { it.isNotEmpty() }
-                if (shownSource != null && wide) {
-                    ChromeTextButton(
-                        label = shownSource,
-                        onClick = onSources,
-                        maxWidth = 96.dp,
-                        description = "Source $shownSource",
+                    VjsTime(
+                        player = player,
+                        scrubbing = scrubbing,
+                        scrubValue = scrubValue,
+                        durationMs = durationMs,
+                        showRemaining = showRemaining,
+                        onToggle = { showRemaining = !showRemaining },
+                    )
+                    LiveTimeline(
+                        player = player,
+                        scrubbing = scrubbing,
+                        scrubValue = scrubValue,
+                        durationMs = durationMs,
+                        skipTimes = skipTimes,
+                        thumbnails = thumbnails,
+                        mediaUrl = mediaUrl,
+                        mediaHeaders = mediaHeaders,
+                        previewEngine = previewEngine,
+                        onScrub = onScrub,
+                        onScrubFinished = onScrubFinished,
+                        showClock = false,
+                        thinScrubber = false,
+                        vjsScrubber = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                    )
+                    VjsButton(
+                        icon = V3Icons.Subtitles,
+                        description = "Subtitles",
+                        onClick = onSubtitles,
+                    )
+                    // The text chips only fit on a wide row. A narrow phone
+                    // reaches speed, quality and audio through the overflow.
+                    if (wide) {
+                        val shownSource = sourceLabel?.trim()?.takeIf { it.isNotEmpty() }
+                        if (shownSource != null) {
+                            VjsTextButton(
+                                label = shownSource,
+                                onClick = onSources,
+                                description = "Source $shownSource",
+                                maxWidth = 96.dp,
+                            )
+                        }
+                        VjsTextButton(
+                            label = speedLabel.trim().ifBlank { "1×" },
+                            onClick = onSpeed,
+                            onLongClick = onSpeedReset,
+                            description = "Speed",
+                        )
+                        VjsTextButton(
+                            label = qualityLabel.trim().ifBlank { "Auto" },
+                            onClick = onQuality,
+                            description = "Quality",
+                        )
+                        audioChipLabel(audioPill)?.let { chip ->
+                            VjsTextButton(
+                                label = chip,
+                                onClick = onAudio ?: onSubtitles,
+                                description = "Audio $chip",
+                            )
+                        }
+                    }
+                    VjsButton(
+                        icon = Icons.Outlined.FullscreenExit,
+                        description = "Exit full screen",
+                        onClick = { onFullscreen?.invoke() },
                     )
                 }
-                ChromeTextButton(
-                    label = qualityLabel.trim().ifBlank { "Auto" },
-                    onClick = onQuality,
-                )
-                audioChipLabel(audioPill)?.let { chip ->
-                    ChromeTextButton(
-                        label = chip,
-                        onClick = onAudio ?: onSubtitles,
-                        description = "Audio $chip",
-                    )
-                }
-                FlatCenterIcon(
-                    icon = Icons.Outlined.FullscreenExit,
-                    description = "Exit full screen",
-                    onClick = { onFullscreen?.invoke() },
-                    iconSize = 19.dp,
-                )
             }
         }
     }
 }
 
-@Composable
-private fun FlatTopIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .spacePress(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = description, tint = Color(0xFFE8E8E8), modifier = Modifier.size(19.dp))
-    }
-}
-
 /**
- * The v3 centre play disc: 60dp, rgba(12,12,12,.55), 1dp white 25% ring and a
- * 24dp white glyph. Blurred when the stage exposes a haze source, and the
- * plate colour is painted explicitly so it stays correct without one.
+ * The video.js v10 control surface: a translucent plate with a hairline, a
+ * soft shadow and a backdrop blur. The blur is skipped on a reduced-
+ * transparency setting, and the plate still reads without a haze source.
  */
 @Composable
-private fun PlayerDiscButton(playing: Boolean, onClick: () -> Unit) {
-    val shape = CircleShape
+private fun Modifier.vjsSurface(shape: Shape): Modifier = this
+    .shadow(4.dp, shape, clip = false)
+    .stageFrosted(
+        shape = shape,
+        style = ChromeFrost,
+        stroke = Color.White.copy(alpha = 0.08f),
+        strokeWidth = 1.dp,
+        solidFill = Color(0xFF101010),
+    )
+    .background(Color.White.copy(alpha = 0.10f), shape)
+
+/** Text over the picture carries a soft shadow, the way the skin's title does. */
+private val ChromeTextShadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), blurRadius = 6f)
+
+/** A bar button: a 20dp glyph in a 40dp target, no plate of its own. */
+@Composable
+private fun VjsButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = Modifier
-            .size(60.dp)
-            .stageFrosted(
-                shape = shape,
-                style = ChromeFrost,
-                stroke = Color.Transparent,
-                strokeWidth = 0.dp,
-            )
-            .background(Color(0x8C0C0C0C), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.25f), shape)
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
             .spacePress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (playing) V3Icons.Pause else V3Icons.Play,
-            contentDescription = if (playing) "Pause" else "Play",
-            tint = Color.White,
-            modifier = Modifier.size(24.dp),
-        )
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 
-/** Plain white text button (no pill) for the bottom controls row. */
+/** A bar label: speed, quality, audio, source. */
 @Composable
-private fun ChromeTextButton(
+private fun VjsTextButton(
     label: String,
     onClick: () -> Unit,
-    /** Cap for long provider names so the row never overflows a narrow phone. */
-    maxWidth: Dp? = null,
     description: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    /** Cap for long provider names so the bar never overflows. */
+    maxWidth: Dp? = null,
 ) {
     Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
             .then(if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
-            .spacePress(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .spacePress(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             color = Color.White,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight(650),
+            fontSize = 13.sp,
+            fontWeight = FontWeight(500),
             fontFamily = KittySans,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -685,9 +649,33 @@ private fun ChromeTextButton(
     }
 }
 
-/** "12:04 / 23:40" — one line, 10.5sp/600 in #C9C9C9, tap swaps to remaining. */
+/** Centre play / pause / seek: a solid white pill with a black glyph. */
 @Composable
-private fun ChromeTimeLine(
+private fun VjsCenterButton(
+    icon: ImageVector,
+    description: String,
+    size: Dp,
+    iconSize: Dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color.White)
+            .spacePress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.Black, modifier = Modifier.size(iconSize))
+    }
+}
+
+/**
+ * The elapsed time alone, the way the skin shows it. A tap brings up the
+ * time left beside it.
+ */
+@Composable
+private fun VjsTime(
     player: Player?,
     scrubbing: Boolean,
     scrubValue: Float,
@@ -707,56 +695,31 @@ private fun ChromeTimeLine(
         }
     }
     val shown = if (scrubbing) (scrubValue * durationMs).toLong() else liveMs
-    val total = if (showRemaining) (durationMs - shown).coerceAtLeast(0L) else durationMs
+    val remaining = (durationMs - shown).coerceAtLeast(0L)
     Text(
-        text = "${formatPlayerClock(shown)} / ${if (showRemaining) "-" else ""}${formatPlayerClock(total)}",
-        color = Color(0xFFC9C9C9),
-        fontSize = 10.5.sp,
-        fontWeight = FontWeight(600),
+        text = if (showRemaining) {
+            "${formatPlayerClock(shown)} / -${formatPlayerClock(remaining)}"
+        } else {
+            formatPlayerClock(shown)
+        },
+        color = Color.White,
+        fontSize = 13.sp,
+        fontWeight = FontWeight(500),
         fontFamily = KittySans,
         maxLines = 1,
+        style = TextStyle(fontFeatureSettings = "tnum"),
         modifier = Modifier
+            .defaultMinSize(minWidth = 40.dp)
+            .heightIn(min = 40.dp)
             .spacePress(onClick = onToggle)
             .semantics {
                 contentDescription = if (showRemaining) {
-                    "${playbackClockDescription(shown, durationMs)}, ${formatPlayerClock(total)} left"
+                    "${playbackClockDescription(shown, durationMs)}, ${formatPlayerClock(remaining)} left"
                 } else {
                     playbackClockDescription(shown, durationMs)
                 }
             },
     )
-}
-
-@Composable
-private fun FlatCenterIcon(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    iconSize: Dp,
-    modifier: Modifier = Modifier,
-    /** The play button sits inside a thin white ring. */
-    ring: Boolean = false,
-) {
-    Box(
-        modifier = modifier
-            // 40dp wide keeps the glyphs grouped the way the render does (19dp
-            // glyphs, ~21dp apart); 48dp tall keeps the touch target.
-            .size(width = 40.dp, height = 48.dp)
-            .then(
-                if (ring) {
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
-                } else {
-                    Modifier
-                },
-            )
-            .spacePress(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(iconSize))
-    }
 }
 
 @Composable
@@ -1195,7 +1158,11 @@ private fun PlayerOverflowButton(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FlatTopIcon(Icons.Outlined.MoreVert, "More options", onClick = { open = true })
+        VjsButton(
+            icon = Icons.Outlined.MoreVert,
+            description = "More options",
+            onClick = { open = true },
+        )
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },

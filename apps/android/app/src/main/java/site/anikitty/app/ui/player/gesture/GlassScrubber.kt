@@ -37,7 +37,11 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Rect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -86,7 +90,8 @@ fun GlassScrubber(
     val thumbScale by animateFloatAsState(
         targetValue = if (scrubbing && !reduced) {
             when {
-                vjs -> 1.15f
+                // video.js v10 thumb: scale-90 while dragging.
+                vjs -> 0.9f
                 thin -> 1.14f
                 else -> 1.42f
             }
@@ -98,9 +103,8 @@ fun GlassScrubber(
     )
     val trackHeightDp by animateFloatAsState(
         targetValue = when {
-            // Video.js v10 Default seek track — thin, grows slightly while scrubbing
-            vjs && scrubbing -> 4f
-            vjs -> 2.5f
+            // Video.js v10 Default seek track: 4px, and it stays 4px while scrubbing.
+            vjs -> 4f
             thin && scrubbing -> 3.2f
             thin -> 2.4f
             scrubbing -> 6f
@@ -114,8 +118,8 @@ fun GlassScrubber(
     val density = LocalDensity.current
     val view = LocalView.current
     // Video.js v10 Default seek — translucent white rails (not classic v8 blue-gray).
-    val vjsRail = Color.White.copy(alpha = 0.28f)
-    val vjsLoad = Color.White.copy(alpha = 0.42f)
+    val vjsRail = Color.White.copy(alpha = 0.20f)
+    val vjsLoad = Color.White.copy(alpha = 0.30f)
     val trackIdle = remember(thin, vjs) {
         when {
             vjs -> vjsRail
@@ -130,7 +134,10 @@ fun GlassScrubber(
             else -> Color(0xFF707070)
         }
     }
-    val playhead = remember { site.anikitty.app.ui.theme.KittyGreen }
+    // The v10 fill is the primary colour, which is white in the default skin.
+    val playhead = remember(vjs) {
+        if (vjs) Color.White else site.anikitty.app.ui.theme.KittyGreen
+    }
     var focused by remember { mutableStateOf(false) }
     var latestFraction by remember { mutableFloatStateOf(clamped) }
     val markerEdges = remember(skipTimes, durationMs) {
@@ -195,7 +202,7 @@ fun GlassScrubber(
                 .fillMaxWidth()
                 .height(
                     when {
-                        vjs -> 28.dp
+                        vjs -> 40.dp
                         thin -> 44.dp
                         else -> 32.dp
                     },
@@ -281,121 +288,161 @@ fun GlassScrubber(
             val unplayed = trackIdle
             val bufferedColor = trackBuffered
             val played = playhead
+            val dur = durationMs.coerceAtLeast(1L).toFloat()
+            // v10 chapters are cuts in the line: a 1px gap at every chapter edge.
+            val chapterEdges = if (vjs && durationMs > 0 && !skipTimes.isEmpty) {
+                skipTimes.segments
+                    .flatMap { listOf(it.startMs / dur, it.endMs / dur) }
+                    .filter { it > 0f && it < 1f }
+                    .sorted()
+                    .distinct()
+            } else {
+                emptyList()
+            }
+            val gapPx = 1.dp.toPx()
 
-            drawRoundRect(
-                color = unplayed,
-                topLeft = Offset(0f, cy - trackH / 2f),
-                size = Size(size.width, trackH),
-                cornerRadius = radius,
-            )
+            drawIntoCanvas { canvas ->
+                if (chapterEdges.isNotEmpty()) {
+                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+                }
 
-            val bufferedW = size.width * buffered.coerceIn(0f, 1f)
-            if (bufferedW > 0f) {
-                // Flat grey buffered rail on every surface.
                 drawRoundRect(
-                    color = bufferedColor,
+                    color = unplayed,
                     topLeft = Offset(0f, cy - trackH / 2f),
-                    size = Size(bufferedW, trackH),
+                    size = Size(size.width, trackH),
                     cornerRadius = radius,
                 )
-            }
 
-            val progressW = size.width * animatedProgress
-            if (progressW > 0f) {
-                drawRoundRect(
-                    color = played,
-                    topLeft = Offset(0f, cy - trackH / 2f),
-                    size = Size(progressW, trackH),
-                    cornerRadius = radius,
-                )
-            }
-
-            if (durationMs > 0 && !skipTimes.isEmpty) {
-                val dur = durationMs.coerceAtLeast(1L).toFloat()
-                val tickH = trackH * 2.1f
-                skipTimes.segments.forEach { (kind, iv) ->
-                    val start = (iv.startMs / dur).coerceIn(0f, 1f)
-                    val end = (iv.endMs / dur).coerceIn(0f, 1f)
-                    val left = size.width * start
-                    val w = (size.width * (end - start)).coerceAtLeast(trackH)
-                    val marker = when (kind) {
-                        "intro" -> Color.White.copy(alpha = 0.55f)
-                        "credits" -> Color.White.copy(alpha = 0.32f)
-                        else -> Color.White.copy(alpha = 0.22f)
-                    }
-                    if (!thin) drawRoundRect(
-                        color = marker,
-                        topLeft = Offset(left, cy - trackH / 2f),
-                        size = Size(w, trackH),
+                val bufferedW = size.width * buffered.coerceIn(0f, 1f)
+                if (bufferedW > 0f) {
+                    // Flat grey buffered rail on every surface.
+                    drawRoundRect(
+                        color = bufferedColor,
+                        topLeft = Offset(0f, cy - trackH / 2f),
+                        size = Size(bufferedW, trackH),
                         cornerRadius = radius,
                     )
-                    // Edge ticks so intro/credits boundaries read as glass cuts.
-                    val tickAlpha = when (kind) {
-                        "intro" -> 0.78f
-                        "credits" -> 0.48f
-                        else -> 0.32f
-                    }
-                    listOf(start, end).forEach { edge ->
+                }
+
+                val progressW = size.width * animatedProgress
+                if (progressW > 0f) {
+                    drawRoundRect(
+                        color = played,
+                        topLeft = Offset(0f, cy - trackH / 2f),
+                        size = Size(progressW, trackH),
+                        cornerRadius = radius,
+                    )
+                }
+
+                if (chapterEdges.isNotEmpty()) {
+                    chapterEdges.forEach { edge ->
                         val x = size.width * edge
-                        if (thin) {
-                            // Spec notch: a 2dp cut through the line at each
-                            // chapter edge (page black shows through).
-                            if (edge > 0f && edge < 1f) {
-                                drawRect(
-                                    color = Color(0xFF080808),
-                                    topLeft = Offset(x - 1.dp.toPx(), cy - trackH),
-                                    size = Size(2.dp.toPx(), trackH * 2f),
-                                )
-                            }
-                            return@forEach
-                        }
-                        drawRoundRect(
-                            color = Color.White.copy(alpha = tickAlpha),
-                            topLeft = Offset(x - 0.75.dp.toPx(), cy - tickH / 2f),
-                            size = Size(1.5.dp.toPx(), tickH),
-                            cornerRadius = CornerRadius(0.75.dp.toPx(), 0.75.dp.toPx()),
+                        drawRect(
+                            color = Color.Transparent,
+                            topLeft = Offset(x - gapPx / 2f, 0f),
+                            size = Size(gapPx, size.height),
+                            blendMode = BlendMode.Clear,
                         )
                     }
+                    canvas.restore()
                 }
-            }
 
-            val thumbBase = when {
-                // video.js play-progress :before circle ≈ 0.9em at progress font-size
-                vjs && scrubbing -> 5.5.dp
-                vjs -> 4.5.dp
-                thin && scrubbing -> 7.dp
-                thin -> 6.dp
-                scrubbing -> 8.dp
-                else -> 7.dp
-            }
-            val thumbR = thumbBase.toPx() * thumbScale
-            val thumbX = progressW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
-            val thumbCenter = Offset(thumbX, cy)
-            if (vjs || thin) {
-                if (!vjs) {
+                if (!vjs && durationMs > 0 && !skipTimes.isEmpty) {
+                    val tickH = trackH * 2.1f
+                    skipTimes.segments.forEach { (kind, iv) ->
+                        val start = (iv.startMs / dur).coerceIn(0f, 1f)
+                        val end = (iv.endMs / dur).coerceIn(0f, 1f)
+                        val left = size.width * start
+                        val w = (size.width * (end - start)).coerceAtLeast(trackH)
+                        val marker = when (kind) {
+                            "intro" -> Color.White.copy(alpha = 0.55f)
+                            "credits" -> Color.White.copy(alpha = 0.32f)
+                            else -> Color.White.copy(alpha = 0.22f)
+                        }
+                        if (!thin) drawRoundRect(
+                            color = marker,
+                            topLeft = Offset(left, cy - trackH / 2f),
+                            size = Size(w, trackH),
+                            cornerRadius = radius,
+                        )
+                        // Edge ticks so intro/credits boundaries read as glass cuts.
+                        val tickAlpha = when (kind) {
+                            "intro" -> 0.78f
+                            "credits" -> 0.48f
+                            else -> 0.32f
+                        }
+                        listOf(start, end).forEach { edge ->
+                            val x = size.width * edge
+                            if (thin) {
+                                // Spec notch: a 2dp cut through the line at each
+                                // chapter edge (page black shows through).
+                                if (edge > 0f && edge < 1f) {
+                                    drawRect(
+                                        color = Color(0xFF080808),
+                                        topLeft = Offset(x - 1.dp.toPx(), cy - trackH),
+                                        size = Size(2.dp.toPx(), trackH * 2f),
+                                    )
+                                }
+                                return@forEach
+                            }
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = tickAlpha),
+                                topLeft = Offset(x - 0.75.dp.toPx(), cy - tickH / 2f),
+                                size = Size(1.5.dp.toPx(), tickH),
+                                cornerRadius = CornerRadius(0.75.dp.toPx(), 0.75.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+
+                val thumbBase = when {
+                    // v10 thumb is 12px; it only shows while the slider is in use.
+                    vjs -> 6.dp
+                    thin && scrubbing -> 7.dp
+                    thin -> 6.dp
+                    scrubbing -> 8.dp
+                    else -> 7.dp
+                }
+                val thumbR = thumbBase.toPx() * thumbScale
+                val thumbX = progressW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+                val thumbCenter = Offset(thumbX, cy)
+                if (vjs) {
+                    if (scrubbing) {
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.28f),
+                            radius = thumbR + 1.5.dp.toPx(),
+                            center = thumbCenter,
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = thumbR,
+                            center = thumbCenter,
+                        )
+                    }
+                } else if (thin) {
                     drawCircle(
                         color = Color.Black.copy(alpha = if (scrubbing) 0.35f else 0.22f),
                         radius = thumbR + 1.6.dp.toPx(),
                         center = thumbCenter,
                     )
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbR,
+                        center = thumbCenter,
+                    )
+                } else {
+                    // Flat white thumb with a soft black halo so it holds on bright art.
+                    drawCircle(
+                        color = Color.Black.copy(alpha = if (scrubbing) 0.40f else 0.28f),
+                        radius = thumbR + 2.dp.toPx(),
+                        center = thumbCenter,
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbR,
+                        center = thumbCenter,
+                    )
                 }
-                drawCircle(
-                    color = Color.White,
-                    radius = thumbR,
-                    center = thumbCenter,
-                )
-            } else {
-                // Flat white thumb with a soft black halo so it holds on bright art.
-                drawCircle(
-                    color = Color.Black.copy(alpha = if (scrubbing) 0.40f else 0.28f),
-                    radius = thumbR + 2.dp.toPx(),
-                    center = thumbCenter,
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = thumbR,
-                    center = thumbCenter,
-                )
             }
         }
     }
