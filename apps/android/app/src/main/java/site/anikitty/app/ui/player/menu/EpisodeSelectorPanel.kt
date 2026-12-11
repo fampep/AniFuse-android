@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -954,6 +955,20 @@ private fun PlayerEpisodeRow(
     // A finished episode stays marked while it plays — the row keeps its play
     // disc and outline, and the meta line gains "Watched".
     val watched = watchedThrough > 0 && number <= watchedThrough
+    if (thumbnails) {
+        PlayerEpisodeCard(
+            number = number,
+            slide = slide,
+            playing = playing,
+            watched = watched,
+            positionFraction = positionFraction,
+            filler = filler,
+            fallbackArt = fallbackArt,
+            onPick = onPick,
+            onToggleWatched = onToggleWatched,
+        )
+        return
+    }
     val shape = RoundedCornerShape(6.dp)
     val green = site.anikitty.app.ui.theme.KittyGreen
     Row(
@@ -1087,6 +1102,171 @@ private fun PlayerEpisodeRow(
             )
         }
     }
+}
+
+/**
+ * One episode as a card: the still with a play mark, "01. Title", the short
+ * description, then the chips and the date. The playing one is tinted and
+ * outlined in the accent.
+ */
+@Composable
+private fun PlayerEpisodeCard(
+    number: Int,
+    slide: EpisodeSlide?,
+    playing: Boolean,
+    watched: Boolean,
+    positionFraction: Float,
+    filler: Boolean,
+    fallbackArt: String?,
+    onPick: (Int) -> Unit,
+    onToggleWatched: ((Int) -> Unit)?,
+) {
+    val green = site.anikitty.app.ui.theme.KittyGreen
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(shape)
+            .background(if (playing) green.copy(alpha = 0.10f) else Color(0xFF101010))
+            .border(1.dp, if (playing) green.copy(alpha = 0.55f) else Color(0xFF292929), shape)
+            .clickable(role = Role.Button) { onPick(number) }
+            .padding(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(68.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF151515)),
+                contentAlignment = Alignment.Center,
+            ) {
+                site.anikitty.app.ui.components.KittyImage(
+                    url = slide?.imageUrl ?: fallbackArt,
+                    contentDescription = null,
+                    widthPx = 320,
+                    heightPx = 180,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.PlayArrow,
+                        contentDescription = null,
+                        tint = if (playing) green else Color.White.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            ) {
+                Text(
+                    text = "${number.toString().padStart(2, '0')}. ${playerEpisodeRowTitle(number, slide?.title)}",
+                    color = if (playing) green else PlayerChrome.Paper,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val overview = slide?.overview?.trim()?.takeIf { it.isNotEmpty() }
+                if (overview != null) {
+                    Text(
+                        overview,
+                        color = PlayerChrome.Faint,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (playing) PlayerEpisodeChip("NOW", active = true)
+            if (watched) PlayerEpisodeChip("WATCHED", active = false)
+            if (filler) PlayerEpisodeChip("FILLER", active = false)
+            Spacer(modifier = Modifier.weight(1f))
+            slide?.airLabel?.takeIf { it.isNotBlank() }?.let { label ->
+                Text(
+                    label.uppercase(),
+                    color = PlayerChrome.Faint,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight(600),
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                )
+            }
+            if (onToggleWatched != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Checkbox) { onToggleWatched(number) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.CheckCircle,
+                        contentDescription = if (watched) {
+                            "Mark episode $number unwatched"
+                        } else {
+                            "Mark episode $number watched"
+                        },
+                        tint = if (watched) Color.White.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.22f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        if (playing && positionFraction > 0.02f) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF292929)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(positionFraction.coerceIn(0f, 1f))
+                        .background(green),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerEpisodeChip(label: String, active: Boolean) {
+    Text(
+        label,
+        color = if (active) Color.Black else PlayerChrome.Paper,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.5.sp,
+        modifier = Modifier
+            .padding(end = 6.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+                if (active) site.anikitty.app.ui.theme.KittyGreen else Color.White.copy(alpha = 0.10f),
+            )
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
 }
 
 /** Rows / List / Grid show in the fullscreen sheet and on the watch page tab, never on TV. */

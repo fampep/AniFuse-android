@@ -10,7 +10,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,8 @@ import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -64,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -159,9 +164,12 @@ internal fun PlayerWatchBelow(
     }
     val composerHost = remember { CommentComposerHost() }
     val scroll = rememberScrollState()
+    val runtime = slides.firstOrNull { it.number == episode }?.runtimeMinutes?.takeIf { it > 0 }
+        ?: meta?.durationMinutes?.takeIf { it > 0 }
 
     val actions: @Composable () -> Unit = {
         WatchActionRow(
+            facts = watchFactsLine(isMovie, episode, totalEpisodes, runtime, minutesLeft),
             title = title,
             episode = episode,
             anilistId = anilistId,
@@ -206,18 +214,20 @@ internal fun PlayerWatchBelow(
             if (split) {
                 Box(Modifier.padding(top = 10.dp)) { actions() }
             } else {
-                WatchTitleBlock(
-                    title = title,
+                WatchNoticeStrip(Modifier.padding(horizontal = 16.dp, top = 12.dp))
+                Box(Modifier.padding(top = 8.dp)) { actions() }
+                WatchNowHeading(
                     episode = episode,
-                    totalEpisodes = totalEpisodes,
                     isMovie = isMovie,
-                    slides = slides,
-                    meta = meta,
-                    minutesLeft = minutesLeft,
-                    compact = false,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, top = 14.dp),
                 )
-                Box(Modifier.padding(top = 12.dp)) { actions() }
+                WatchServerRows(
+                    audioLabel = audioLabel,
+                    qualityLabel = qualityLabel,
+                    onQuality = onQuality,
+                    onAudio = onAudio,
+                    modifier = Modifier.padding(horizontal = 16.dp, top = 12.dp),
+                )
                 Spacer(Modifier.height(12.dp))
                 tabRow()
             }
@@ -258,6 +268,7 @@ internal fun PlayerWatchBelow(
                     composerHost = composerHost,
                 )
                 else -> WatchInfoTab(
+                    title = title,
                     episode = episode,
                     totalEpisodes = total,
                     isMovie = isMovie,
@@ -385,8 +396,151 @@ private fun WatchTitleBlock(
     }
 }
 
+/** Accent-tinted note under the video: what to do when a server will not play. */
+@Composable
+private fun WatchNoticeStrip(modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(KittyGreen.copy(alpha = 0.12f))
+            .border(1.dp, KittyGreen.copy(alpha = 0.28f), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Outlined.Flag,
+            contentDescription = null,
+            tint = KittyGreen,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "If this episode will not play, switch server below.",
+            color = Color.White,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+    }
+}
+
+/** "You are watching Episode 2", centred, with the number in the accent. */
+@Composable
+private fun WatchNowHeading(episode: Int, isMovie: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            buildAnnotatedString {
+                append("You are watching ")
+                withStyle(SpanStyle(color = KittyGreen)) {
+                    append(if (isMovie) "this movie" else "Episode $episode")
+                }
+            },
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight(700),
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            "If the current server is not working, try another one below.",
+            color = KittyMono.Silver,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+/** One row per audio: the playing server, or a switch to the other audio. */
+@Composable
+private fun WatchServerRows(
+    audioLabel: String,
+    qualityLabel: String,
+    onQuality: (() -> Unit)?,
+    onAudio: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val dubActive = audioLabel.equals("Dub", ignoreCase = true)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WatchServerRow(
+            icon = Icons.Outlined.ClosedCaption,
+            label = "SUB",
+            active = !dubActive,
+            buttonLabel = if (dubActive) "Switch to sub" else qualityLabel.ifBlank { "Auto" },
+            onClick = if (dubActive) onAudio else onQuality,
+        )
+        WatchServerRow(
+            icon = Icons.Outlined.Mic,
+            label = "DUB",
+            active = dubActive,
+            buttonLabel = if (dubActive) qualityLabel.ifBlank { "Auto" } else "Switch to dub",
+            onClick = if (dubActive) onQuality else onAudio,
+        )
+    }
+}
+
+@Composable
+private fun WatchServerRow(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    buttonLabel: String,
+    onClick: (() -> Unit)?,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = KittyMono.Silver, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            color = KittyMono.Silver,
+            fontSize = 13.sp,
+            fontWeight = FontWeight(700),
+            letterSpacing = 0.6.sp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp)
+                .clip(shape)
+                .then(
+                    if (active) {
+                        Modifier.background(KittyGreen)
+                    } else {
+                        Modifier.background(KittyMono.Coal).border(1.dp, KittyMono.Line, shape)
+                    },
+                )
+                .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                buttonLabel,
+                color = if (active) KittyMono.Black else Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight(700),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The facts on the left, the episode actions as icons on the right. */
 @Composable
 private fun WatchActionRow(
+    facts: String,
     title: String,
     episode: Int,
     anilistId: Int,
@@ -402,26 +556,44 @@ private fun WatchActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(KittyGreen),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            facts.uppercase(),
+            color = KittyMono.Silver,
+            fontSize = 11.sp,
+            fontWeight = FontWeight(700),
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         if (onDownload != null && !isMovie) {
-            WatchActionPill(Icons.Outlined.Download, downloadLabel ?: "Download", onDownload)
+            WatchIconButton(Icons.Outlined.Download, downloadLabel ?: "Download", onDownload)
         }
-        WatchActionPill(Icons.Outlined.Share, "Share", share)
+        WatchIconButton(Icons.Outlined.Share, "Share", share)
         if (reminder != null) {
-            WatchActionPill(
+            WatchIconButton(
                 icon = if (reminder.on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
-                label = if (reminder.on) "Reminding" else "Remind",
+                description = if (reminder.on) "Reminding" else "Remind",
                 onClick = { reminder.toggle() },
+                tint = if (reminder.on) KittyGreen else Color.White,
             )
         }
         if (onToggleWatched != null && !isMovie) {
-            WatchActionPill(
+            WatchIconButton(
                 icon = if (watched) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                label = if (watched) "Watched" else "Mark watched",
+                description = if (watched) "Watched" else "Mark watched",
                 onClick = { onToggleWatched(episode) },
+                tint = if (watched) KittyGreen else Color.White,
             )
         }
         if (anilistId > 0) {
@@ -430,11 +602,11 @@ private fun WatchActionRow(
             }
             var open by remember { mutableStateOf(false) }
             Box {
-                WatchActionPill(
+                WatchIconButton(
                     icon = if (stars > 0) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    label = if (stars > 0) "$stars / 5" else "Rate",
-                    onClick = { open = true },
                     description = "Rate ${if (isMovie) title else "episode $episode"}",
+                    onClick = { open = true },
+                    tint = if (stars > 0) KittyGreen else Color.White,
                 )
                 DropdownMenu(
                     expanded = open,
@@ -469,6 +641,25 @@ private fun WatchActionRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WatchIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color = Color.White,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .spacePress(onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -515,6 +706,7 @@ private fun WatchTabs(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WatchInfoTab(
+    title: String,
     episode: Int,
     totalEpisodes: Int,
     isMovie: Boolean,
@@ -540,6 +732,72 @@ private fun WatchInfoTab(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // The show card: poster, name, and the facts that are really known.
+        val cardShape = RoundedCornerShape(12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(KittyMono.Coal)
+                .border(1.dp, KittyMono.Line, cardShape)
+                .padding(12.dp),
+        ) {
+            AsyncImage(
+                model = meta?.coverUrl ?: fallbackArt,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(104.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(KittyMono.Graphite),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            ) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight(800),
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    if (!isMovie && totalEpisodes > 1) {
+                        WatchChip("$totalEpisodes eps")
+                    }
+                    meta?.status?.takeIf { it.isNotBlank() }?.let { WatchChip(it.uppercase()) }
+                    meta?.score?.let { score ->
+                        WatchChip("★ ${formatMalScore(score)}")
+                    }
+                }
+                meta?.let { details ->
+                    val line = listOfNotNull(
+                        details.studios.firstOrNull()?.takeIf { it.isNotBlank() },
+                        details.year?.toString(),
+                    ).joinToString(" · ")
+                    if (line.isNotEmpty()) {
+                        Text(
+                            line,
+                            color = KittyMono.Silver,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         InfoLabel(if (isMovie) "SYNOPSIS" else "THIS EPISODE")
         Text(
             slide?.overview?.trim()?.takeIf { it.isNotEmpty() } ?: "No synopsis for this episode yet.",
