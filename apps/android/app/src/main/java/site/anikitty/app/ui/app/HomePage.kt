@@ -333,6 +333,8 @@ internal fun HomeFeatured(
     resumeById: Map<Int, Int> = emptyMap(),
     logos: Map<Int, String> = emptyMap(),
     inset: Boolean = true,
+    /** Extra height at the top, so the bar can sit over a full-bleed hero. */
+    extraTop: androidx.compose.ui.unit.Dp = 0.dp,
     onViewAll: (() -> Unit)? = null,
     heading: String = "Today released",
     short: Boolean = false,
@@ -353,7 +355,8 @@ internal fun HomeFeatured(
         autoAdvanceMillis = if (heroAutoplay) 7_000L else 0L,
         showIndex = true,
         indexInset = 14.dp,
-        indexAlignment = Alignment.TopEnd,
+        // Full-bleed, the bar sits over the top, so the dots move down beside the actions.
+        indexAlignment = if (inset) Alignment.TopEnd else Alignment.BottomEnd,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
@@ -361,7 +364,7 @@ internal fun HomeFeatured(
                 top = if (inset) 2.dp else 0.dp,
                 end = if (inset) homeAdaptive.gutter else 0.dp,
             )
-            .height(heroHeight)
+            .height(heroHeight + extraTop)
             .clip(stageShape)
             .then(if (inset) Modifier.border(1.dp, Color(0xFF292929), stageShape) else Modifier),
     ) { page ->
@@ -498,37 +501,31 @@ internal fun HomeFeatured(
                             )
                         }
                     }
-                    // Details: the quiet plate, beside the primary pill.
-                    Row(
+                    // Details: a quiet square button beside the primary pill.
+                    Box(
                         modifier = Modifier
-                            .height(48.dp)
-                            .spacePress { onOpen(anime) },
-                        verticalAlignment = Alignment.CenterVertically,
+                            .size(48.dp)
+                            .spacePress { onOpen(anime) }
+                            .semantics { contentDescription = "Details for ${anime.title}" },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(KittyRadius.pill))
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(KittyRadius.sm))
                                 .background(Color(0xFF0A0A0A).copy(alpha = 0.55f))
                                 .border(
                                     1.dp,
                                     Color.White.copy(alpha = 0.22f),
-                                    RoundedCornerShape(KittyRadius.pill),
-                                )
-                                .padding(horizontal = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                    RoundedCornerShape(KittyRadius.sm),
+                                ),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 Icons.Outlined.Info,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "Details",
-                                color = Color.White,
-                                style = KittyType.button,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -800,6 +797,79 @@ internal fun HomeSectionHideButton(
     }
 }
 
+/** One section head for every row: a large title, the detail under it, then See all. */
+@Composable
+private fun HomeSectionHead(
+    title: String,
+    detail: String?,
+    onMore: (() -> Unit)?,
+    padded: Boolean = true,
+    hide: (@Composable () -> Unit)? = null,
+) {
+    val palette = LocalKittyPalette.current
+    val homeAdaptive = LocalHomeAdaptive.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(
+                start = if (padded) homeAdaptive.gutter else 0.dp,
+                end = if (padded) homeAdaptive.gutter - 4.dp else 0.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                color = palette.text,
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight(800),
+                letterSpacing = (-0.4).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.sectionHeading(),
+            )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    detail,
+                    color = palette.muted,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight(600),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onMore != null) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = "See all $title" }
+                    .spacePress(onMore)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "See all",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight(600),
+                )
+                Spacer(Modifier.width(3.dp))
+                Icon(
+                    V3Icons.ChevronRight,
+                    contentDescription = null,
+                    tint = palette.muted,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        hide?.invoke()
+    }
+}
+
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun HomeBlock(
@@ -811,75 +881,25 @@ internal fun HomeBlock(
     sectionId: String? = null,
     content: @Composable () -> Unit,
 ) {
-    // UI v3 section head: a 16/750 title and a silver "See all" with a 13dp
-    // chevron, 16dp above and 5dp to the row.
-    val palette = LocalKittyPalette.current
-    val homeAdaptive = LocalHomeAdaptive.current
-    Column(modifier = Modifier.padding(top = 12.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(start = homeAdaptive.gutter, end = homeAdaptive.gutter - 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    color = palette.text,
-                    style = KittyType.section,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.sectionHeading(),
-                )
-                val detail = listOfNotNull(
-                    subtitle?.trim()?.takeIf { it.isNotEmpty() },
-                    note?.trim()?.takeIf { it.isNotEmpty() },
-                ).joinToString(" ")
-                if (detail.isNotEmpty()) {
-                    Text(
-                        detail,
-                        color = palette.muted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight(600),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (onMore != null) {
-                Row(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics { contentDescription = "See all $title" }
-                        .spacePress(onMore)
-                        .wrapContentHeight(Alignment.CenterVertically)
-                        .padding(start = 16.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "See all",
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight(600),
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Icon(
-                        V3Icons.ChevronRight,
-                        contentDescription = null,
-                        tint = palette.muted,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
-            // Every catalogue row can be hidden from its own header; rows that are
-            // not catalogue rows (a network or collection name) offer nothing.
-            val hideId = sectionId ?: homeSectionIdForTitle(title)
-            if (hideId != null) {
-                HomeSectionHideButton(sectionId = hideId, title = title)
-            }
-        }
-        Spacer(modifier = Modifier.height(5.dp))
+    val detail = listOfNotNull(
+        subtitle?.trim()?.takeIf { it.isNotEmpty() },
+        note?.trim()?.takeIf { it.isNotEmpty() },
+    ).joinToString(" ")
+    // Every catalogue row can be hidden from its own header; rows that are
+    // not catalogue rows (a network or collection name) offer nothing.
+    val hideId = sectionId ?: homeSectionIdForTitle(title)
+    Column(modifier = Modifier.padding(top = 20.dp)) {
+        HomeSectionHead(
+            title = title,
+            detail = detail,
+            onMore = onMore,
+            hide = if (hideId != null) {
+                { HomeSectionHideButton(sectionId = hideId, title = title) }
+            } else {
+                null
+            },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         content()
     }
 }
@@ -2151,15 +2171,14 @@ internal fun HomeLatestEpisodes(
             .padding(top = KittySpace.lg)
             .stageArrive(),
     ) {
-        KittySectionHeading(
+        HomeSectionHead(
             title = "Latest Episodes",
-            subtitle = if (active.isNotEmpty()) "${active.size} just out" else null,
+            detail = if (active.isNotEmpty()) "${active.size} just out" else null,
             onMore = onSeeAll,
             padded = false,
-            mark = false,
-            moreBesideSubtitle = true,
+            hide = { HomeSectionHideButton(sectionId = "fresh", title = "Latest Episodes") },
         )
-        Spacer(modifier = Modifier.height(KittySpace.sm))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2181,8 +2200,6 @@ internal fun HomeLatestEpisodes(
                     audioPref = "dub"
                     prefs.edit().putString("audio", "dub").apply()
                 }
-                // "Latest Episodes" is the fresh row, hidden like any other.
-                HomeSectionHideButton(sectionId = "fresh", title = "Latest Episodes")
         }
         Spacer(modifier = Modifier.height(12.dp))
         if (providersDown && active.isNotEmpty()) {

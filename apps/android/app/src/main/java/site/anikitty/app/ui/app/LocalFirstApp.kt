@@ -48,6 +48,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -3621,29 +3623,32 @@ private fun HomeFeed(
                     val enabledIds = enabledSections.map { it.id }.toSet()
                     val showHero = "featured" in enabledIds && heroItems.isNotEmpty()
 
-                    // The brand bar, then the hero as an inset card under it
-                    // (not full-bleed behind the bar).
+                    // The hero runs under the bar, so the page opens on the art.
                     item(key = "hero", contentType = "hero") {
+                        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            HomeBar(
-                                onOpenAccount = onOpenAccount,
-                                avatarUrl = profileAvatarUrl,
-                            )
-                            // One-time: AniList sync ended, connect MyAnimeList.
-                            MalMovedNotice(Modifier.padding(top = 6.dp, bottom = 6.dp))
-                            if (showHero) {
-                                HomeFeatured(
-                                    items = heroItems,
-                                    onOpen = { openAt(it, null) },
-                                    onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
-                                    onAdd = ::addToPlan,
-                                    savedIds = savedIds,
-                                    resumeById = resumeById,
-                                    logos = heroLogos,
-                                    inset = true,
-                                    heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (showHero) {
+                                    HomeFeatured(
+                                        items = heroItems,
+                                        onOpen = { openAt(it, null) },
+                                        onWatch = { anime -> openAt(anime, watchEpisode(anime)) },
+                                        onAdd = ::addToPlan,
+                                        savedIds = savedIds,
+                                        resumeById = resumeById,
+                                        logos = heroLogos,
+                                        inset = false,
+                                        extraTop = statusTop + 48.dp,
+                                        heading = if (airingToday.isNotEmpty()) "Fresh today" else "Spotlight",
+                                    )
+                                }
+                                HomeBar(
+                                    onOpenAccount = onOpenAccount,
+                                    avatarUrl = profileAvatarUrl,
                                 )
                             }
+                            // One-time: AniList sync ended, connect MyAnimeList.
+                            MalMovedNotice(Modifier.padding(top = 6.dp, bottom = 6.dp))
                         }
                     }
                     if (!demo) {
