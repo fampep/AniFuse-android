@@ -888,6 +888,7 @@ internal fun PortraitStageDock(
         "${formatPlayerClock(positionMs)} / ${formatPlayerClock(durationMs)}"
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val dockWidth = maxWidth
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -897,7 +898,7 @@ internal fun PortraitStageDock(
         // v3 order: the clock, then the seek line, then the tools row. The row
         // is a left cluster and a right cluster around a spacer — not
         // SpaceBetween, which spread the buttons unevenly across the width.
-        val inlineClock = dockClockInline(compact, maxWidth.value)
+        val inlineClock = dockClockInline(compact, dockWidth.value)
         if (!inlineClock) {
             Text(
                 clock,
