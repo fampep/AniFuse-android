@@ -486,15 +486,6 @@ fun DiscoverFeed(
                 item(key = "search") {
                     DiscoverSearchField(onClick = onOpenSearch)
                 }
-                item(key = "surprise") {
-                    DiscoverDoor(
-                        icon = V3Icons.Sparkle,
-                        title = "Surprise me",
-                        subtitle = "A random title from what's loaded",
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                        onClick = { heroOverride = grid.randomOrNull() ?: pool.randomOrNull() },
-                    )
-                }
                 if (hero != null) {
                     item(key = "hero-${hero.id}") {
                         DiscoverHero(anime = hero, onOpen = { openTitle(hero) })
@@ -504,6 +495,15 @@ fun DiscoverFeed(
                             DiscoverRelatedRail(items = related, onOpen = { openTitle(it) })
                         }
                     }
+                }
+                item(key = "surprise") {
+                    DiscoverDoor(
+                        icon = V3Icons.Sparkle,
+                        title = "Surprise me",
+                        subtitle = "A random title from what's loaded",
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        onClick = { heroOverride = grid.randomOrNull() ?: pool.randomOrNull() },
+                    )
                 }
                 if (tenraiSeasonItems.isNotEmpty() || (airingSeen && airingRows.isNotEmpty())) {
                     item(key = "list-sort") {

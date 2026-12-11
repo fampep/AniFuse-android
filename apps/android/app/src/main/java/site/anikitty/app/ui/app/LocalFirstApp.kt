@@ -3620,6 +3620,7 @@ private fun HomeFeed(
                     val enabledSections = homeLayout.sections().filter { it.enabled }
                     val enabledIds = enabledSections.map { it.id }.toSet()
                     val showHero = "featured" in enabledIds && heroItems.isNotEmpty()
+                    val resumeFirst = "continue" in enabledIds && continueItems.isNotEmpty()
 
                     // home.jpg: the brand bar, then the hero as an inset card
                     // under it (not full-bleed behind the bar).
@@ -3641,6 +3642,16 @@ private fun HomeFeed(
                             )
                             // One-time: AniList sync ended, connect MyAnimeList.
                             MalMovedNotice(Modifier.padding(top = 6.dp, bottom = 6.dp))
+                            if (resumeFirst) {
+                                HomeBlock(
+                                    title = "Continue watching",
+                                    subtitle = "${continueItems.size}",
+                                    note = "in progress",
+                                    onMore = onSeeAllContinue,
+                                ) {
+                                    HomeContinueMixedRow(continueItems)
+                                }
+                            }
                             if (showHero) {
                                 HomeFeatured(
                                     items = heroItems,
@@ -3703,7 +3714,7 @@ private fun HomeFeed(
                                         }
                                     }
                                 }
-                                if (continueItems.isNotEmpty()) item(key = "continue", contentType = "continue") {
+                                if (!resumeFirst && continueItems.isNotEmpty()) item(key = "continue", contentType = "continue") {
                                     HomeBlock(
                                         title = "Continue watching",
                                         subtitle = "${continueItems.size}",

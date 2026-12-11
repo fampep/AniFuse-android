@@ -388,11 +388,10 @@ internal fun AniFusePlayerChrome(
             )
         }
 
-        // Centre transport: the 60dp play disc, dead centre on the video. The v3
-        // sheet parks it on the left third, which on a phone reads as a
-        // misplaced pause button — centring it is what people expect.
+        // The disc only covers the picture while it is paused. While it plays,
+        // pause lives in the dock so the frame stays clear.
         AnimatedVisibility(
-            visible = showCenterTransport && !scrubbing,
+            visible = showCenterTransport && !playing && !scrubbing,
             enter = KittyTransition.chromeIn(reduced) { it / 8 },
             exit = KittyTransition.chromeOut(reduced) { it / 8 },
             modifier = Modifier.align(Alignment.Center),
@@ -408,8 +407,12 @@ internal fun AniFusePlayerChrome(
                 .widthIn(max = dockMax)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
-                .graphicsLayer { alpha = barAlpha },
+                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                .graphicsLayer { alpha = barAlpha }
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (skipLabel != null && onSkip != null) {
@@ -545,14 +548,12 @@ internal fun AniFusePlayerChrome(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!showCenterTransport || scrubbing) {
-                    FlatCenterIcon(
-                        icon = if (playing) V3Icons.Pause else V3Icons.Play,
-                        description = if (playing) "Pause" else "Play",
-                        onClick = onPlayPause,
-                        iconSize = 19.dp,
-                    )
-                }
+                FlatCenterIcon(
+                    icon = if (playing) V3Icons.Pause else V3Icons.Play,
+                    description = if (playing) "Pause" else "Play",
+                    onClick = onPlayPause,
+                    iconSize = 22.dp,
+                )
                 FlatCenterIcon(
                     icon = seekBackIcon(seekStepSeconds),
                     description = "Back ${seekStepSeconds}s",
