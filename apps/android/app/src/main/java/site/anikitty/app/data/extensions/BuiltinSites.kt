@@ -116,6 +116,32 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         playsOnDevice = true,
     ),
     StoreListing(
+        id = ANIMETSU_ID,
+        name = "Animetsu",
+        description = "On-device animetsu.site resolve. The episode playlist plays on this phone.",
+        github = ANIMETSU_SITE,
+        author = "animetsu.site",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=animetsu.site&sz=128",
+        siteUrl = ANIMETSU_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
+    StoreListing(
+        id = PAHENIME_ID,
+        name = "Pahenime",
+        description = "On-device pahenime.com resolve. The episode playlist plays on this phone.",
+        github = PAHENIME_SITE,
+        author = "pahenime.com",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=pahenime.com&sz=128",
+        siteUrl = PAHENIME_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
+    StoreListing(
         id = ANILIGHT_ID,
         name = "AniLight",
         description = "On-device anilight.live resolve. The episode file plays on this phone.",
@@ -172,6 +198,10 @@ internal const val ANV_ID = "anv"
 internal const val ANV_SITE = "https://anv.to/"
 internal const val MEGUANIME_ID = "meguanime"
 internal const val MEGUANIME_SITE = "https://meguanime.com/"
+internal const val ANIMETSU_ID = "animetsu"
+internal const val ANIMETSU_SITE = "https://animetsu.site/"
+internal const val PAHENIME_ID = "pahenime"
+internal const val PAHENIME_SITE = "https://pahenime.com/"
 internal const val ANILIGHT_ID = "anilight"
 internal const val ANILIGHT_SITE = "https://anilight.live/"
 internal const val ANIMENEXUS_ID = "animenexus"

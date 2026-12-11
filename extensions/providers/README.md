@@ -25,6 +25,8 @@ Playback stays on the phone. This repository is where the extension version of e
 | [hinatatv](./hinatatv) | hinatatv.site → AnimePapa PNG HLS |
 | [mmani](./mmani) | mmani.com / AniBD AniList episodes → play.anien.top HLS |
 | [anilight](./anilight) | anilight.live title search → session MP4 on the named proxy |
+| [pahenime](./pahenime) | pahenime.com title search → AniList confirm → fMP4 playlist |
+| [animetsu](./animetsu) | animetsu.site title search → proxy playlist, first segment must answer |
 | [meguanime](./meguanime) | meguanime.com own library only (never MegaPlay or the other scrapers) |
 | [anv](./anv) | anv.to episode file |
 | [animenexus](./animenexus) | anime.nexus AniList shows → signed AV1 HLS + soft ASS |

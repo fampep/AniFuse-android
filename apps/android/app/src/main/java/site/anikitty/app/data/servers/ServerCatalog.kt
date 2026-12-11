@@ -112,6 +112,8 @@ class ServerCatalog(
         HinataTvServer(cache = resolveCache),
         MmaniServer(cache = resolveCache),
         AnilightServer(cache = resolveCache),
+        PahenimeServer(cache = resolveCache),
+        AnimetsuServer(cache = resolveCache),
         MeguanimeServer(cache = resolveCache),
         ZanixServer(),
         AnimePaheServer(

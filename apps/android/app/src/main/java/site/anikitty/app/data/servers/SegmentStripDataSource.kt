@@ -55,9 +55,24 @@ class SegmentStripDataSource(
         }
         val urlSaysStrip = shouldStrip(url)
 
-        // Peek a few bytes to detect a fake PNG container even on unknown hosts.
-        val peek = ByteArray(minOf(8, n))
+        // Peek enough to tell a short image disguise from MegaPlay's 252-byte
+        // PNG wrap. A playlist that starts 89 50 4E 47 then #EXTM3U is only
+        // 8 bytes of disguise; a JPEG APP0 in front of ftyp/styp is the
+        // segment wrap. Stripping the MegaPlay count from either corrupts it.
+        val peek = ByteArray(32)
         val got = readFullyInto(peek)
+        val disguise = imageDisguiseCut(peek, got)
+        if (disguise in 1..got) {
+            bytesSkipped = disguise
+            if (got > disguise) {
+                pushback = peek.copyOfRange(disguise, got)
+                pushbackPos = 0
+            }
+            return when {
+                opened == C.LENGTH_UNSET.toLong() -> C.LENGTH_UNSET.toLong()
+                else -> (opened - bytesSkipped).coerceAtLeast(0L)
+            }
+        }
         val looksPng = got >= 8 &&
             peek[0] == 0x89.toByte() &&
             peek[1] == 'P'.code.toByte() &&
@@ -190,3 +205,41 @@ internal fun segmentNeedsStrip(
     looksPng: Boolean,
     looksTs: Boolean,
 ): Boolean = !looksTs && (looksPng || urlSaysStrip)
+
+/**
+ * Bytes to drop when a playlist or fMP4 segment is wearing a short image
+ * header. 0 means this is not that disguise — MegaPlay's long PNG wrap stays
+ * on the fixed strip count.
+ */
+internal fun imageDisguiseCut(bytes: ByteArray, got: Int): Int {
+    if (got >= 12 &&
+        bytes[0] == 0x89.toByte() &&
+        bytes[1] == 'P'.code.toByte() &&
+        bytes[2] == 'N'.code.toByte() &&
+        bytes[3] == 'G'.code.toByte() &&
+        bytes[8] == '#'.code.toByte() &&
+        bytes[9] == 'E'.code.toByte() &&
+        bytes[10] == 'X'.code.toByte() &&
+        bytes[11] == 'T'.code.toByte()
+    ) {
+        return 8
+    }
+    if (got < 12 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return 0
+    var index = 2
+    while (index + 4 <= got && bytes[index] == 0xFF.toByte() && index < 64) {
+        val marker = bytes[index + 1].toInt() and 0xFF
+        if (marker == 0xDA || marker == 0xD9 || marker == 0xD8) return 0
+        val length = ((bytes[index + 2].toInt() and 0xFF) shl 8) or (bytes[index + 3].toInt() and 0xFF)
+        if (length < 2) return 0
+        val next = index + 2 + length
+        if (next + 8 <= got && fmp4Box(bytes, next)) return next
+        if (next >= got) return 0
+        index = next
+    }
+    return 0
+}
+
+private fun fmp4Box(bytes: ByteArray, at: Int): Boolean {
+    val type = String(bytes, at + 4, 4, Charsets.ISO_8859_1)
+    return type == "ftyp" || type == "styp"
+}

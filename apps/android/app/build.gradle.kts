@@ -177,6 +177,8 @@ android {
             java.srcDir("../../../extensions/providers/hinatatv")
             java.srcDir("../../../extensions/providers/mmani")
             java.srcDir("../../../extensions/providers/anilight")
+            java.srcDir("../../../extensions/providers/pahenime")
+            java.srcDir("../../../extensions/providers/animetsu")
             java.srcDir("../../../extensions/providers/meguanime")
             java.srcDir("../../../extensions/providers/anv")
             java.srcDir("../../../extensions/providers/animenexus")
