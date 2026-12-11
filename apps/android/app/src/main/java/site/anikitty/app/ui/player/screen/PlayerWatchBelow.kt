@@ -214,19 +214,19 @@ internal fun PlayerWatchBelow(
             if (split) {
                 Box(Modifier.padding(top = 10.dp)) { actions() }
             } else {
-                WatchNoticeStrip(Modifier.padding(horizontal = 16.dp, top = 12.dp))
+                WatchNoticeStrip(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
                 Box(Modifier.padding(top = 8.dp)) { actions() }
                 WatchNowHeading(
                     episode = episode,
                     isMovie = isMovie,
-                    modifier = Modifier.padding(horizontal = 16.dp, top = 14.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
                 )
                 WatchServerRows(
                     audioLabel = audioLabel,
                     qualityLabel = qualityLabel,
                     onQuality = onQuality,
                     onAudio = onAudio,
-                    modifier = Modifier.padding(horizontal = 16.dp, top = 12.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 )
                 Spacer(Modifier.height(12.dp))
                 tabRow()
