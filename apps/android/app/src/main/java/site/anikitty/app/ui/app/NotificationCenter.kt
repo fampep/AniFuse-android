@@ -317,7 +317,7 @@ internal fun NotificationCenter(
             }
             visible.isEmpty() -> {
                 KittyEmptyState(
-                    title = "You're all caught up",
+                    title = "No new notices",
                     body = "New episodes for shows you follow, finished downloads, and app updates show up here.",
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 36.dp),
                 )

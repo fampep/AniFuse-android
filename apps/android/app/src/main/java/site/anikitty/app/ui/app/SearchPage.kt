@@ -2023,12 +2023,12 @@ private fun OfflineBanner(saved: Boolean) {
         Column(Modifier.weight(1f)) {
             Text("You're offline", style = KittyType.cardTitle, color = KittyMono.White)
             Text(
-                if (saved) "Showing saved results. Search refreshes when you're back." else "Saved results still work. Search refreshes when you're back.",
+                if (saved) "Showing saved results. New searches wait until you're online." else "Saved results still work. New searches wait until you're online.",
                 style = KittyType.label,
                 color = KittyMono.Silver,
             )
         }
-        Icon(Icons.Outlined.Refresh, contentDescription = null, tint = KittyMono.Ash, modifier = Modifier.size(16.dp))
+
     }
 }
 

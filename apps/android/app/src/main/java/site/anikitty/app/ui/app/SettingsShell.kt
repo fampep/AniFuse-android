@@ -1907,7 +1907,7 @@ internal fun SettingsFeed(
                             ?.takeIf { it == "dub" } ?: "sub"
                         SpacePageHeader(
                             title = "Player",
-                            subtitle = "Defaults the video player uses. Changes apply the next time you play.",
+                            subtitle = "Speed, subtitles, and picture. A change applies the next time you play.",
                             onBack = { back() },
                             eyebrow = "PLAYBACK",
                             trailing = {

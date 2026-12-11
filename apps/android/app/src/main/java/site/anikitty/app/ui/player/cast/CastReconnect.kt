@@ -265,7 +265,7 @@ internal fun BoxScope.CastReconnectOffer(ctx: PlayerScreenContext) {
                                 connecting = false
                                 dismissed = true
                                 if (!started) {
-                                    castHint = "Couldn't reach $name — pick it from Cast"
+                                    castHint = "Couldn't reach $name. Open Cast and pick it."
                                 }
                             }
                         }

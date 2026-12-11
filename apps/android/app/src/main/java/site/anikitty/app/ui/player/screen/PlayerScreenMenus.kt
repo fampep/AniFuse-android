@@ -131,20 +131,20 @@ internal fun PlayerSettingsRoot(
         onClick = { menuActions.openPage(PlayerMenuPage.Volume) },
     )
     PlayerMenuRow(
-        label = "Auto-skip intros",
+        label = "Skip intros",
         icon = Icons.Outlined.FastForward,
         selected = autoSkip,
         onClick = { onAutoSkip(!autoSkip) },
     )
     PlayerMenuRow(
-        label = "Auto-skip credits",
+        label = "Skip credits",
         icon = Icons.Outlined.SkipNext,
         selected = autoSkipCredits,
         onClick = { onAutoSkipCredits(!autoSkipCredits) },
     )
     if (showEpisodes || showNext) {
         PlayerMenuRow(
-            label = "Autoplay next episode",
+            label = "Play the next episode",
             icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
             selected = autoNext,
             onClick = { onAutoNext(!autoNext) },
@@ -483,13 +483,15 @@ internal fun PlayerResizePage(
     resizeMode: Int,
     onSelect: (Int) -> Unit,
 ) {
+    PlayerMenuSectionLabel("How the video fills the screen")
     listOf(
-        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Fill",
-        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch",
-    ).forEach { (mode, label) ->
+        AspectRatioFrameLayout.RESIZE_MODE_FIT to ("Fit" to "Black bars"),
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to ("Fill" to "Crop the edges"),
+        AspectRatioFrameLayout.RESIZE_MODE_FILL to ("Stretch" to "May look wide or tall"),
+    ).forEach { (mode, pair) ->
         PlayerMenuRow(
-            label = label,
+            label = pair.first,
+            value = pair.second,
             selected = resizeMode == mode,
             onClick = { onSelect(mode) },
         )
@@ -547,7 +549,7 @@ internal fun PlayerSeekStepPage(
     seekStepSeconds: Int,
     onSelect: (Int) -> Unit,
 ) {
-    PlayerMenuSectionLabel("Double-tap and seek buttons")
+    PlayerMenuSectionLabel("How far a double-tap skips")
     PLAYER_SEEK_STEP_OPTIONS.forEach { seconds ->
         PlayerMenuRow(
             label = "$seconds seconds",
@@ -576,7 +578,7 @@ internal fun PlayerSwipeTravelPage(
             value = when (travel) {
                 PlayerSwipeTravel.Short -> "Half the screen"
                 PlayerSwipeTravel.Normal -> "Whole screen"
-                PlayerSwipeTravel.Long -> "One and a half"
+                PlayerSwipeTravel.Long -> "One and a half screens"
             },
             selected = travelId == travel.id,
             onClick = { onSelect(travel.id) },

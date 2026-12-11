@@ -1007,7 +1007,7 @@ fun MangaReaderScreen(
                                 } else {
                                     "Tap anywhere to hide or show the controls."
                                 },
-                                "Swipe sideways to change page.",
+                                "Swipe left for the next page, right for the previous.",
                                 "Pinch or double tap to zoom, then drag to move around the page.",
                                 "The rail on the right holds the chapter list, page size and settings.",
                                 "The chapter list shows which chapters are read and which are saved on this phone.",

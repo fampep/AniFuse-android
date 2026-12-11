@@ -2001,7 +2001,7 @@ internal fun HomeLatestEpisodes(
         Spacer(modifier = Modifier.height(12.dp))
         if (providersDown && active.isNotEmpty()) {
             Text(
-                "Providers are unreachable. Showing the airing schedule instead.",
+                "The episode sites didn't answer. This list is the airing schedule instead.",
                 color = palette.muted,
                 style = KittyType.meta,
                 modifier = Modifier.padding(vertical = 4.dp),
