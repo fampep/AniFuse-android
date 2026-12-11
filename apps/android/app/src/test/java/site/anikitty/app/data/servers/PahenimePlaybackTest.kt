@@ -41,11 +41,12 @@ class PahenimePlaybackTest {
         val show = pahenimeAnime(
             """
             {"series":{"uuid":"191bb093-4a96-4358-936c-c140321d5eac","anilist_id":1},
-             "episodes":[{"id":"0f6a9195c18dcbc8b3fc351011e13b556cb7da65db18f1e92523f7e7eddb400d","episode_number":1}]}
+             "episodes":[{"id":"0f6a9195c18dcbc8b3fc351011e13b556cb7da65db18f1e92523f7e7eddb400d","episode_number":1,"is_dual_audio":true}]}
             """.trimIndent(),
         )
         assertEquals(1, show?.anilistId)
         assertEquals(1, pahenimeEpisode(show!!.episodes, 1)?.number)
+        assertTrue(pahenimeEpisode(show.episodes, 1)?.dual == true)
         assertNull(pahenimeEpisode(show.episodes, 9))
     }
 
@@ -61,8 +62,12 @@ class PahenimePlaybackTest {
         assertEquals(0, pahenimeAudioIndex(meta!!.tracks, dub = false))
         assertEquals(1, pahenimeAudioIndex(meta.tracks, dub = true))
         assertNull(pahenimeAudioIndex(listOf(PahenimeTrack(0, "jpn")), dub = true))
+        assertEquals(1, pahenimeDubIndex(emptyList(), dub = true, dual = true))
+        assertNull(pahenimeDubIndex(listOf(PahenimeTrack(0, "jpn")), dub = true, dual = false))
         val id = "0f6a9195c18dcbc8b3fc351011e13b556cb7da65db18f1e92523f7e7eddb400d"
         val url = "https://black-box-2.iloveuwu.top/streams/$id/1080p_a1/index.png"
+        assertTrue(pahenimeMatchesAudio(url, 1))
+        assertFalse(pahenimeMatchesAudio(url.replace("_a1", "_a0"), 1))
         assertEquals(url, pahenimeStreamUrl("""{"streamUrl":"$url"}""", id))
         assertEquals("1080p", pahenimeQuality(url))
         assertNull(pahenimePlayUrl("https://evil.example/steal.m3u8", id))

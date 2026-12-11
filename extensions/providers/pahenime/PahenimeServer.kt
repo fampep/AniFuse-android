@@ -46,20 +46,30 @@ class PahenimeServer(
         val dub = audio.equals("dub", ignoreCase = true)
         val show = findShow(anilistId, titleHint) ?: error(MISSING)
         cache?.putShow(ID, anilistId, show.uuid, "$SITE/anime?id=${show.uuid}")
+        cache?.putEpisodes(
+            ID,
+            show.uuid,
+            show.episodes.map { row ->
+                ResolveCache.CachedEpisode(
+                    number = row.number,
+                    ids = row.id,
+                    hasSub = true,
+                    hasDub = row.dual,
+                )
+            },
+        )
         val row = pahenimeEpisode(show.episodes, episode) ?: error(MISSING)
         val details = episode(row.id)
         val meta = metadata(row.id)
-        val audioIndex = when {
-            meta == null || meta.tracks.isEmpty() -> if (dub) 1 else 0
-            else -> pahenimeAudioIndex(meta.tracks, dub) ?: error(if (dub) DUB else MISSING)
-        }
+        val audioIndex = pahenimeDubIndex(meta?.tracks.orEmpty(), dub, row.dual)
+            ?: error(if (dub) DUB else MISSING)
         val qualities = meta?.qualities?.takeIf { it.isNotEmpty() } ?: listOf("1080p", "720p")
         val files = ArrayList<PlayableSource>()
         val seen = HashSet<String>()
         for (quality in qualities.take(3)) {
             val url = start(row.id, quality, audioIndex) ?: continue
             if (!seen.add(url)) continue
-            if (!url.contains("_a$audioIndex", ignoreCase = true)) continue
+            if (!pahenimeMatchesAudio(url, audioIndex)) continue
             val label = pahenimeQuality(url) ?: quality
             val fields = BuiltInSourceMeta.animegg(label, if (dub) "dub" else "sub")
             files += PlayableSource(
@@ -202,6 +212,7 @@ internal data class PahenimeHit(
 internal data class PahenimeEpisodeRow(
     val id: String,
     val number: Int,
+    val dual: Boolean = false,
 )
 
 internal data class PahenimeShow(
@@ -274,7 +285,11 @@ internal fun pahenimeAnime(json: String): PahenimeShow? {
         val id = row.optString("id").trim()
         val number = pahenimeJsonInt(row, "episode_number")
         if (!pahenimeEpisodeId(id) || number <= 0) continue
-        episodes += PahenimeEpisodeRow(id, number)
+        episodes += PahenimeEpisodeRow(
+            id = id,
+            number = number,
+            dual = row.optBoolean("is_dual_audio", false),
+        )
     }
     return PahenimeShow(uuid, anilistId, episodes)
 }
@@ -311,6 +326,23 @@ internal fun pahenimeAudioIndex(tracks: List<PahenimeTrack>, dub: Boolean): Int?
     tracks.firstOrNull { pahenimeLang(it.lang) in wanted }?.let { return it.index }
     if (dub) return null
     return tracks.firstOrNull()?.index
+}
+
+/** English index for a dub request. A dual-audio episode still has that track when the label is missing. */
+internal fun pahenimeDubIndex(tracks: List<PahenimeTrack>, dub: Boolean, dual: Boolean): Int? {
+    if (!dub) return pahenimeAudioIndex(tracks, dub = false) ?: 0
+    pahenimeAudioIndex(tracks, dub = true)?.let { return it }
+    return if (dual) tracks.firstOrNull { it.index > 0 }?.index ?: 1 else null
+}
+
+internal fun pahenimeMatchesAudio(url: String, audioIndex: Int): Boolean {
+    val marked = Regex("""_a(\d+)(?=/|$|\.)""", RegexOption.IGNORE_CASE)
+        .find(url)
+        ?.groupValues
+        ?.get(1)
+        ?.toIntOrNull()
+        ?: return true
+    return marked == audioIndex
 }
 
 internal fun pahenimeStreamUrl(json: String, episodeId: String): String? {
