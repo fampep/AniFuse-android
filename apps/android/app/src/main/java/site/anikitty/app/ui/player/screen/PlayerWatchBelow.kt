@@ -710,7 +710,13 @@ private fun WatchChip(label: String, icon: ImageVector? = null, onClick: (() -> 
             .clip(shape)
             .background(Color.White.copy(alpha = 0.02f))
             .border(1.dp, KittyMono.Line, shape)
-            .then(if (onClick != null) Modifier.spacePress(onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.defaultMinSize(minHeight = 48.dp).spacePress(onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

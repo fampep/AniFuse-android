@@ -1301,7 +1301,7 @@ private fun AiringWeekSection(
         }
         if (rows.isEmpty()) {
             Text(
-                "Nothing listed for this day.",
+                "Nothing listed for this day. Try another day.",
                 style = KittyType.meta,
                 color = palette.muted,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

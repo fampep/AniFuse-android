@@ -73,7 +73,7 @@ internal fun PlayerGestureHint(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "Tap the picture to show controls\nDouble-tap the sides to skip ${seekStepSeconds.coerceAtLeast(1)}s\nHold the centre for 2×, swipe the edges for light and volume\nPinch to zoom, drag sideways to seek",
+            "Tap the picture to show controls\nDouble-tap the sides to skip ${seekStepSeconds.coerceAtLeast(1)}s\nHold the centre for 2×, swipe the edges for light and volume\nPinch to zoom, drag sideways to seek\nTap the clock to see time left",
             color = Color.White.copy(alpha = 0.78f),
             fontSize = 13.sp,
             lineHeight = 20.sp,

@@ -212,7 +212,7 @@ internal fun HomeSecurityNote(
         )
         Spacer(Modifier.width(7.dp))
         Text(
-            "Updates install from this app",
+            "Open updates",
             color = palette.muted,
             fontSize = 12.sp,
         )

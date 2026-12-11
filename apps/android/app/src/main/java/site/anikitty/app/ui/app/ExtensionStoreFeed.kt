@@ -745,7 +745,7 @@ fun ExtensionStoreFeed(
                 KittyEmptyState(
                     title = if (mergedListings.isEmpty()) "Store empty or offline" else "No matches",
                     body = if (mergedListings.isEmpty()) {
-                        "Refresh the index, or expand Add from GitHub below."
+                        "The store list didn't load. Refresh, or add a repository below."
                     } else {
                         "Clear search or try another keyword."
                     },

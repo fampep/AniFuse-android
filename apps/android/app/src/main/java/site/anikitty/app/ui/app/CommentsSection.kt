@@ -532,7 +532,7 @@ internal fun CommentsSection(
             )
             comments.isEmpty() && status == null -> KittyEmptyState(
                 title = "No comments yet",
-                body = "Start the thread for this episode.",
+                body = "Be the first to comment on this episode.",
             )
         }
 

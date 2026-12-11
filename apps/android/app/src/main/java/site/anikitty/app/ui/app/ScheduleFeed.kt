@@ -275,7 +275,7 @@ fun ScheduleFeed(
                         maxLines = 1,
                     )
                     Text(
-                        if (dayCount > 0) "$dayCount" else "–",
+                        dayCount.toString(),
                         color = if (on) KittyMono.Black else KittyMono.Ash,
                         style = KittyType.meta,
                         maxLines = 1,

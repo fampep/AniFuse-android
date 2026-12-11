@@ -365,7 +365,7 @@ internal fun DownloadsManager(
                     color = Color.White,
                 )
                 Text(
-                    "Save an episode from a title page and it lands here.",
+                    "Save an episode from a title page or the player and it lands here.",
                     style = KittyType.meta,
                     color = KittyMono.Silver,
                 )

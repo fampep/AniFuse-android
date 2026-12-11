@@ -221,7 +221,7 @@ internal fun BrowsePage(
                 onAction = { reload++ },
                 modifier = Modifier.padding(16.dp),
             )
-            items.isEmpty() -> BrowseNotice("Nothing here yet.")
+            items.isEmpty() -> BrowseNotice("Nothing on this chart yet. Try another list.")
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 108.dp),
                 modifier = Modifier.fillMaxSize(),

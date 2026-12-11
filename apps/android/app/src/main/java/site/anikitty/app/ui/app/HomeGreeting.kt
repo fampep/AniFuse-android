@@ -60,7 +60,7 @@ internal fun homeGreetingLine(inProgress: Int, airingToday: Int): String {
         inProgress.takeIf { it > 0 }?.let { "$it in progress" },
         airingToday.takeIf { it > 0 }?.let { "$it airing today" },
     )
-    return if (parts.isEmpty()) "You're all caught up" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) "Pick something to watch" else parts.joinToString(" · ")
 }
 
 /**
@@ -203,7 +203,7 @@ private fun HomeGreetingRow(
             Spacer(Modifier.width(KittySpace.sm))
             Row(
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .clip(pill)
                     .border(1.dp, Color.White, pill)
                     .spacePress(onSurprise)

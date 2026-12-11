@@ -3676,7 +3676,7 @@ private fun HomeFeed(
                                                 ?: stale.episode
                                             ).coerceAtLeast(1)
                                         Text(
-                                            "You left ${stale.title} a while ago. Episode $episode is still here.",
+                                            "You left ${stale.title} a while ago. Tap to resume episode $episode.",
                                             color = LocalKittyPalette.current.muted,
                                             fontSize = 13.sp,
                                             modifier = Modifier

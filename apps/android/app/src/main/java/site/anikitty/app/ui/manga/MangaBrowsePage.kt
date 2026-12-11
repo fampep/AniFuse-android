@@ -471,7 +471,7 @@ error != null -> Column(
                 )
             }
             results.isEmpty() -> MangaEmpty(
-                text = if (query.isBlank()) "Nothing to show yet." else "No results for “$query”.",
+                text = if (query.isBlank()) "Nothing from this source yet. Try another source, or search." else "No results for “$query”.",
                 modifier = Modifier.fillMaxSize(),
             )
             else -> LazyVerticalGrid(

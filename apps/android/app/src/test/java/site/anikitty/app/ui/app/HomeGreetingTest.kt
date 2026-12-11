@@ -17,6 +17,6 @@ class HomeGreetingTest {
     fun lineSaysWhatIsWaiting() {
         assertEquals("2 in progress · 5 airing today", homeGreetingLine(2, 5))
         assertEquals("5 airing today", homeGreetingLine(0, 5))
-        assertEquals("You're all caught up", homeGreetingLine(0, 0))
+        assertEquals("Pick something to watch", homeGreetingLine(0, 0))
     }
 }

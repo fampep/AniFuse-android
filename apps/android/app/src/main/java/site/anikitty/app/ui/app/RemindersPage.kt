@@ -310,7 +310,11 @@ internal fun RemindersPage(
             item {
                 LibraryEmptyCard(
                     title = if (followedIds.isEmpty()) "No shows to remind you about yet" else "Nothing airs this week",
-                    body = "Shows you're watching, or that you rang the bell on, show up here when an episode is due.",
+                    body = if (followedIds.isEmpty()) {
+                        "Start a show, or tap the bell on a title, and the next episode shows up here."
+                    } else {
+                        "Nothing you follow airs in the next seven days."
+                    },
                 )
             }
         }

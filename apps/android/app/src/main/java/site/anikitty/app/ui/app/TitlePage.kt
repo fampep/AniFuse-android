@@ -1811,7 +1811,7 @@ internal fun TitleStage(
             ) {
                 titleItem(spine, key = "recs-empty", contentType = "note") {
                     Text(
-                        "No recommendations yet.",
+                        "Nothing similar is listed for this title yet.",
                         color = palette.muted,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = KittySpace.md, vertical = KittySpace.md),

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -124,7 +125,7 @@ internal fun PlayerErrorCard(
             ) {
                 Icon(
                     Icons.Outlined.ErrorOutline,
-                    contentDescription = null,
+                    contentDescription = "Playback failed",
                     tint = Color.White,
                     modifier = Modifier.size(30.dp),
                 )
@@ -144,10 +145,15 @@ internal fun PlayerErrorCard(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                if (otherServers > 0) {
-                    "The stream didn't start. Retry, or switch to another server."
-                } else {
-                    "The stream didn't start. Retry, or pick another source."
+                when {
+                    !serverName.isNullOrBlank() && otherServers > 0 ->
+                        "$serverName didn't start. Retry, or switch to another server."
+                    !serverName.isNullOrBlank() ->
+                        "$serverName didn't start. Retry, or pick another source."
+                    otherServers > 0 ->
+                        "The stream didn't start. Retry, or switch to another server."
+                    else ->
+                        "The stream didn't start. Retry, or pick another source."
                 },
                 color = KittyMono.Silver,
                 fontSize = 14.sp,
@@ -278,6 +284,7 @@ internal fun PlayerVolumeHint(
                 shape = RoundedCornerShape(999.dp),
                 elevation = 14.dp,
             )
+            .defaultMinSize(minHeight = 48.dp)
             .clickable(onClick = onTurnUp)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -317,6 +324,7 @@ internal fun PlayerNoAudioHint(
                 shape = RoundedCornerShape(999.dp),
                 elevation = 14.dp,
             )
+            .defaultMinSize(minHeight = 48.dp)
             .clickable(onClick = onChangeSource)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

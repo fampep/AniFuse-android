@@ -211,7 +211,7 @@ internal fun EpisodeEndScreen(
                             onClick = onPlayNow,
                         )
                         EndPill(
-                            label = "Stay",
+                            label = "Not now",
                             icon = Icons.Outlined.Pause,
                             filled = false,
                             enabled = true,
