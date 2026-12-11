@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -17,7 +18,11 @@ import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -25,6 +30,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -85,6 +91,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
@@ -96,12 +103,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -119,6 +133,7 @@ import site.anikitty.app.data.skip.SkipTimes
 import site.anikitty.app.ui.app.spacePress
 import site.anikitty.app.ui.components.stageFrosted
 import site.anikitty.app.ui.icons.V3Icons
+import site.anikitty.app.ui.theme.KittyHaptics
 import site.anikitty.app.ui.theme.KittySans
 import site.anikitty.app.ui.theme.KittyTransition
 import site.anikitty.app.ui.theme.kittyStateSpec
@@ -127,12 +142,12 @@ import site.anikitty.app.ui.theme.prefersReducedMotion
 /**
  * Phone theater chrome, drawn like the video.js v10 default skin.
  *
- * One translucent pill bar sits 8dp in from the edges: play, volume, the
- * elapsed time, the seek line, then subtitles and full screen. The centre
- * holds play or pause in a solid white pill with the two seek pills beside
- * it. The title is plain text top-left and the secondary controls float as a
- * small pill top-right. Scrims fall off smoothly above and below.
- * Engine remains Media3.
+ * One translucent pill bar sits 8dp in from the edges: play, volume with its
+ * slider, the elapsed time, the seek line, then subtitles and full screen.
+ * The centre holds play or pause in a solid white pill with the two seek
+ * pills beside it. The title is plain text top-left and the secondary
+ * controls float as a small pill top-right. Scrims fall off smoothly above
+ * and below. Engine remains Media3.
  */
 @Composable
 internal fun AniFusePlayerChrome(
@@ -491,15 +506,7 @@ internal fun AniFusePlayerChrome(
                         onClick = onPlayPause,
                     )
                     if (onMute != null) {
-                        VjsButton(
-                            icon = if (muted) {
-                                Icons.AutoMirrored.Outlined.VolumeOff
-                            } else {
-                                Icons.AutoMirrored.Outlined.VolumeUp
-                            },
-                            description = if (muted) "Unmute" else "Mute",
-                            onClick = onMute,
-                        )
+                        VjsVolume(muted = muted, onMute = onMute)
                     }
                     VjsTime(
                         player = player,
@@ -594,6 +601,159 @@ private fun Modifier.vjsSurface(shape: Shape): Modifier = this
 
 /** Text over the picture carries a soft shadow, the way the skin's title does. */
 private val ChromeTextShadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), blurRadius = 6f)
+
+/**
+ * Mute plus the video.js volume slider: a short white rail beside the button.
+ * Dragging it sets the music-stream volume the edge swipe already uses.
+ */
+@Composable
+private fun VjsVolume(
+    muted: Boolean,
+    onMute: () -> Unit,
+) {
+    val context = LocalContext.current
+    var level by remember { mutableFloatStateOf(volumeFraction(context)) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(dragging) {
+        if (dragging) return@LaunchedEffect
+        while (true) {
+            val next = volumeFraction(context)
+            if (next != level) level = next
+            delay(250)
+        }
+    }
+    val silent = muted || level <= 0.01f
+    VjsButton(
+        icon = if (silent) {
+            Icons.AutoMirrored.Outlined.VolumeOff
+        } else {
+            Icons.AutoMirrored.Outlined.VolumeUp
+        },
+        description = if (muted) "Unmute" else "Mute",
+        onClick = onMute,
+    )
+    VjsVolumeSlider(
+        level = level,
+        onChange = { next ->
+            level = next
+            applyVolumeFraction(context, next)
+        },
+        onDragging = { dragging = it },
+    )
+}
+
+/** The video.js volume rail: translucent track, white fill, drag or tap to set. */
+@Composable
+private fun VjsVolumeSlider(
+    level: Float,
+    onChange: (Float) -> Unit,
+    onDragging: (Boolean) -> Unit,
+) {
+    val view = LocalView.current
+    val shown = level.coerceIn(0f, 1f)
+    val change by rememberUpdatedState(onChange)
+    val dragging by rememberUpdatedState(onDragging)
+    Box(
+        modifier = Modifier
+            .width(48.dp)
+            .height(40.dp)
+            .semantics { contentDescription = "Volume ${(shown * 100).toInt()} percent" }
+            .pointerInput(Unit) {
+                val inset = 4.dp.toPx()
+                fun at(x: Float): Float {
+                    val travel = (size.width - inset * 2).coerceAtLeast(1f)
+                    return ((x - inset) / travel).coerceIn(0f, 1f)
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    dragging(true)
+                    KittyHaptics.perform(view, KittyHaptics.Kind.Tick)
+                    change(at(down.position.x))
+                    down.consume()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val move = event.changes.firstOrNull { it.id == down.id }
+                            if (move == null || !move.pressed) break
+                            move.consume()
+                            change(at(move.position.x))
+                        }
+                    } finally {
+                        dragging(false)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(horizontal = 4.dp),
+        ) {
+            val trackH = 4.dp.toPx()
+            val cy = size.height / 2f
+            val radius = CornerRadius(trackH / 2f, trackH / 2f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.20f),
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(size.width, trackH),
+                cornerRadius = radius,
+            )
+            val filled = size.width * shown
+            if (filled > 0f) {
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(filled, trackH),
+                    cornerRadius = radius,
+                )
+            }
+            val handle = 5.dp.toPx()
+            val handleX = filled.coerceIn(handle, (size.width - handle).coerceAtLeast(handle))
+            drawCircle(color = Color.White, radius = handle, center = Offset(handleX, cy))
+        }
+    }
+}
+
+/**
+ * The video.js loading mark: a dark ring with two white arcs chasing each
+ * other. A reduced-motion setting holds it still.
+ */
+@Composable
+internal fun VjsSpinner(
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+) {
+    val reduced = prefersReducedMotion()
+    val transition = rememberInfiniteTransition(label = "vjsSpinner")
+    val spinning by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1_100, easing = LinearEasing)),
+        label = "vjsSpinnerAngle",
+    )
+    val rotation = if (reduced) -90f else spinning - 90f
+    Canvas(modifier.size(size)) {
+        val stroke = (this.size.minDimension * 0.12f).coerceAtLeast(1.5f)
+        val style = Stroke(width = stroke, cap = StrokeCap.Round)
+        drawCircle(color = Color(0xB32B333F), style = style)
+        drawArc(
+            color = Color.White,
+            startAngle = rotation,
+            sweepAngle = 78f,
+            useCenter = false,
+            style = style,
+        )
+        drawArc(
+            color = Color.White.copy(alpha = 0.45f),
+            startAngle = rotation + 180f,
+            sweepAngle = 78f,
+            useCenter = false,
+            style = style,
+        )
+    }
+}
 
 /** A bar button: a 20dp glyph in a 40dp target, no plate of its own. */
 @Composable

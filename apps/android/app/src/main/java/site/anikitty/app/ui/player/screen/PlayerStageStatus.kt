@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,7 +148,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator(color = PlayerChrome.Accent)
+            VjsSpinner()
             if (recoveryNote != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -198,11 +197,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(
-                        color = Color.White.copy(alpha = 0.9f),
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    VjsSpinner(modifier = Modifier.size(16.dp), size = 16.dp)
                     val stallMs = if (isCasting) castTrickleStallAgeMs else phoneTrickleStallAgeMs
                     val note = playerBufferingGlassLabel(
                         PlayerBufferingGlassInput(
@@ -250,11 +245,7 @@ internal fun BoxScope.PlayerStageStatus(ctx: PlayerScreenContext) {
                     )
                 }
             } else {
-                CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.9f),
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(36.dp),
-                )
+                VjsSpinner(size = 36.dp)
                 if (recoveryNote != null) {
                     Text(
                         recoveryNote!!,

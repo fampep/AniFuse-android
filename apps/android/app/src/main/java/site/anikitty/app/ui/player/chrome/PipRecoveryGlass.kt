@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -138,11 +137,7 @@ internal fun PipRecoveryGlass(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(
-                color = Color.White.copy(alpha = 0.92f),
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(14.dp),
-            )
+            VjsSpinner(size = 14.dp)
             Text(
                 shown,
                 color = PlayerChrome.Paper,

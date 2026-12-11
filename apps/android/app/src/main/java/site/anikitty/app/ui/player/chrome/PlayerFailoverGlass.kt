@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,11 +58,7 @@ internal fun PlayerFailoverGlassPlate(
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator(
-                color = PlayerChrome.Paper,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
+            VjsSpinner(modifier = Modifier.padding(bottom = 10.dp))
             Text(
                 copy.title,
                 color = PlayerChrome.Paper,
