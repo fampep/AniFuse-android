@@ -114,6 +114,10 @@ class ServerCatalog(
         AnilightServer(cache = resolveCache),
         MeguanimeServer(cache = resolveCache),
         ZanixServer(),
+        AnimePaheServer(
+            cache = resolveCache,
+            cfClearance = AnipmWebCfBridge(context.applicationContext),
+        ),
         AnvServer(cache = resolveCache),
         LunarxServer(
             cache = resolveCache,

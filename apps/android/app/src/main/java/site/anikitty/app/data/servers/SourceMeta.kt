@@ -78,6 +78,13 @@ object BuiltInSourceMeta {
     /** novuscloud.buzz (zanix R-Cloud) states resolution on the master playlist. */
     fun zanix(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 
+    /** animepahe states the picture size on the play page button, not on the playlist. */
+    fun animepahe(resolution: Int, audioMode: String): SourceFields = SourceFields(
+        quality = resolution.takeIf { it > 0 }?.let { heightLabel(it) },
+        audio = modeWord(audioMode),
+        qualityRating = null,
+    )
+
     /** aniwaves.tv states resolution on the embed master playlist. */
     fun aniwaves(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 

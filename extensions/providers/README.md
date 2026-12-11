@@ -29,6 +29,7 @@ Playback stays on the phone. This repository is where the extension version of e
 | [anv](./anv) | anv.to episode file |
 | [animenexus](./animenexus) | anime.nexus AniList shows → signed AV1 HLS + soft ASS |
 | [zanix](./zanix) | zanix.tr R-Cloud playlist keyed by AniList id |
+| [animepahe](./animepahe) | animepahe.pw play page → kwik embed, Cloudflare clearance in a cookie jar |
 
 Each resolver sets optional `quality`, `audio`, and `qualityRating` on `PlayableSource` only from data it parsed (HLS `RESOLUTION` / `CODECS` / `CHANNELS`, or the site’s own label). A missing fact stays null.
 
