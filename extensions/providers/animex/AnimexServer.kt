@@ -41,6 +41,9 @@ class AnimexServer(
         siteUrl = ORIGIN,
     )
 
+    /** Titles the site did not have, held for a few minutes. */
+    private val searchMisses = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
     override suspend fun resolve(
         anilistId: Int,
         episode: Int,
@@ -59,24 +62,40 @@ class AnimexServer(
         cache?.getShow(ID, anilistId)?.siteId?.takeIf { it.isNotBlank() }?.let { id ->
             return AnimexShow(id, titleHint.orEmpty(), "", anilistId)
         }
-        val title = FlixCrypto.cleanTitle(titleHint)
-        if (title.isBlank()) error("animex needs a title to find this show.")
-        val body = post(
-            GQL,
-            JSONObject()
-                .put("query", SEARCH)
-                .put(
-                    "variables",
-                    JSONObject().put("query", title).put("limit", 24),
-                )
-                .toString(),
-        )
-        if (animexBlocked(body.code, body.text)) error(BLOCKED)
-        if (body.code == 404) error(MISSING)
-        if (body.code !in 200..299) error(BLOCKED)
-        val show = animexPickShow(body.text, anilistId, title) ?: error(MISSING)
-        cache?.putShow(ID, anilistId, show.id, "$ORIGIN/watch/${enc(show.id)}")
-        return show
+        val titles = animexTitleCandidates(titleHint)
+        if (titles.isEmpty()) error("animex needs a title to find this show.")
+        // A title the site does not index is re-searched on every warm, shadow
+        // and download probe otherwise, and the search endpoint allows 30
+        // requests a minute. One miss holds the answer for a few minutes.
+        val now = System.currentTimeMillis()
+        if (now < (searchMisses[anilistId] ?: 0L)) error(MISSING)
+        for (title in titles) {
+            val body = post(
+                GQL,
+                JSONObject()
+                    .put("query", SEARCH)
+                    .put(
+                        "variables",
+                        JSONObject().put("query", title).put("limit", 24),
+                    )
+                    .toString(),
+            )
+            if (body.code == 429) error(RATE_LIMITED)
+            if (animexBlocked(body.code, body.text)) error(BLOCKED)
+            if (body.code == 404) continue
+            if (body.code !in 200..299) error(BLOCKED)
+            val show = animexPickShow(body.text, anilistId, title) ?: continue
+            searchMisses.remove(anilistId)
+            cache?.putShow(ID, anilistId, show.id, "$ORIGIN/watch/${enc(show.id)}")
+            return show
+        }
+        rememberMiss(anilistId, now)
+        error(MISSING)
+    }
+
+    private fun rememberMiss(anilistId: Int, now: Long) {
+        if (searchMisses.size > MAX_MISSES) searchMisses.clear()
+        searchMisses[anilistId] = now + MISS_TTL_MS
     }
 
     private fun openEpisode(id: String, episode: Int, dub: Boolean): AnimexEpisode {
@@ -157,6 +176,7 @@ class AnimexServer(
         const val ID = "animex"
         const val MISSING = "animex does not have this episode."
         const val BLOCKED = "animex could not be reached."
+        const val RATE_LIMITED = "animex rate limit — try again in a minute."
         const val ORIGIN = "https://animex.one"
         private const val GQL = "https://graphql.animex.one/graphql"
         private const val API = "https://pp.animex.one/rest/api"
@@ -167,7 +187,24 @@ class AnimexServer(
             "query Search(\$query: String!, \$limit: Int) { " +
                 "searchAnime(query: \$query, limit: \$limit) { " +
                 "items { id anilistId titleRomaji titleEnglish } } }"
+        /** How long a title the site does not have stops being searched. */
+        private const val MISS_TTL_MS = 5 * 60 * 1000L
+        private const val MAX_MISSES = 256
     }
+}
+
+/**
+ * The names to search, in the order the hint lists them. AniList romaji comes
+ * first, but animex.one indexes some shows only under another name: "Kaijuu
+ * No. 8" finds nothing there while "Kaiju No. 8" finds the show.
+ */
+internal fun animexTitleCandidates(hint: String?): List<String> {
+    if (hint.isNullOrBlank()) return emptyList()
+    return hint.split("||")
+        .map { FlixCrypto.cleanTitle(it) }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(3)
 }
 
 internal data class AnimexShow(

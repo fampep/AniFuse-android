@@ -36,6 +36,17 @@ class AnimexPlaybackTest {
     }
 
     @Test
+    fun everyNameInTheHintIsSearched() {
+        assertEquals(
+            listOf("Kaijuu No. 8", "Kaiju No. 8", "怪獣8号"),
+            animexTitleCandidates("Kaijuu No. 8 || Kaiju No. 8 || 怪獣8号 || mal:153288"),
+        )
+        assertEquals(listOf("Monster"), animexTitleCandidates("Monster || mal:19"))
+        assertEquals(listOf("Monster"), animexTitleCandidates("Monster || Monster"))
+        assertEquals(emptyList<String>(), animexTitleCandidates(null))
+    }
+
+    @Test
     fun episodeReportsSubAndDub() {
         val payload = """
             [
