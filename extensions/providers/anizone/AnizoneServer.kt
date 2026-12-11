@@ -169,12 +169,21 @@ internal data class AnizoneOffer(
 
 internal fun anizoneSlug(value: String): Boolean = SLUG.matches(value)
 
+/**
+ * anizone.to keeps apostrophes as backticks ("Beyond Journey`s End") and
+ * searches its own titles as a plain substring, so a query carrying a real
+ * apostrophe comes back empty. Ask with the site's spelling first, then plain.
+ */
 internal fun anizoneQueries(title: String): List<String> {
     val full = title.trim()
     if (full.isEmpty()) return emptyList()
     val head = full.substringBefore(':').trim()
-    return listOf(full, head).filter { it.isNotEmpty() }.distinct()
+    return listOf(anizoneSiteSpelling(full), full, anizoneSiteSpelling(head), head)
+        .filter { it.isNotEmpty() }
+        .distinct()
 }
+
+private fun anizoneSiteSpelling(query: String): String = query.replace(APOSTROPHE, "`")
 
 internal fun anizoneSearchUrls(query: String): List<String> {
     val q = URLEncoder.encode(query, Charsets.UTF_8.name()).replace("+", "%20")
@@ -354,8 +363,7 @@ private fun anizoneHtml(raw: String): String =
 
 internal fun anizoneNormalize(raw: String): String =
     raw.lowercase()
-        .replace('’', '\'')
-        .replace("'", "")
+        .replace(APOSTROPHE, "")
         .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
         .trim()
 
@@ -403,6 +411,9 @@ private fun anizoneJsString(raw: String): String {
 }
 
 private val SLUG = Regex("""[a-z0-9]+""")
+
+/** Every apostrophe spelling, including the backtick anizone.to stores. */
+private val APOSTROPHE = Regex("['\u2018\u2019\u02BC\u00B4\u2032`]")
 
 /** The anime index / search list: `items: JSON.parse('[…]')` (Alpine x-data). */
 private val ITEMS_JSON = Regex("""items\s*:\s*JSON\.parse\(\s*'((?:\\.|[^'\\])*)'\s*\)""")

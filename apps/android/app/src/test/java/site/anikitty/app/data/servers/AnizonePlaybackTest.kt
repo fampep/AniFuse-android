@@ -120,7 +120,33 @@ class AnizonePlaybackTest {
             ),
             anizoneEpisodeUrls("siuvpqmq", 3),
         )
-        assertEquals(listOf("Frieren: Beyond Journey's End", "Frieren"), anizoneQueries("Frieren: Beyond Journey's End"))
+        assertEquals(
+            listOf(
+                "Frieren: Beyond Journey`s End",
+                "Frieren: Beyond Journey's End",
+                "Frieren",
+            ),
+            anizoneQueries("Frieren: Beyond Journey's End"),
+        )
+        assertEquals(listOf("One Piece"), anizoneQueries("One Piece"))
+    }
+
+    @Test
+    fun aBacktickTitleIsTheSameShow() {
+        // The site stores apostrophes as backticks, so its card never matches a
+        // plain AniList title unless both spellings normalize the same way.
+        val arr = JSONArray().put(
+            JSONObject()
+                .put("slug", "mdkytdqp")
+                .put("main_title", "Sousou no Frieren")
+                .put(
+                    "title_list",
+                    JSONObject().put("1", "Frieren: Beyond Journey`s End").put("2", "Frieren"),
+                ),
+        )
+        val hits = anizoneSearchHits(itemsPage(arr))
+        assertEquals("mdkytdqp", anizonePickShow(hits, "Frieren: Beyond Journey's End")?.slug)
+        assertEquals("mdkytdqp", anizonePickShow(hits, "Frieren")?.slug)
     }
 
     @Test
