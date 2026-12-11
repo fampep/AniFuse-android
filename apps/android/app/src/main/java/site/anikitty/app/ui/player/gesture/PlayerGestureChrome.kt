@@ -169,7 +169,7 @@ internal fun sleepChromeLabel(choice: Int, remainingMs: Long): String? = when {
 /** Settings row value for the sleep timer. */
 internal fun sleepMenuValue(choice: Int, remainingMs: Long): String = when {
     choice <= 0 -> "Off"
-    choice == -1 -> "End"
+    choice == -1 -> "End of episode"
     remainingMs > 0L -> sleepRemainingLabel(remainingMs)
     else -> sleepLabel(choice)
 }

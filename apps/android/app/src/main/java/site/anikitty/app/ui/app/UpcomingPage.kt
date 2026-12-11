@@ -141,7 +141,7 @@ fun UpcomingPage(
 
         when {
             items == null -> item(key = "upcoming-loading") {
-                UpcomingNote("Finding what is next…")
+                UpcomingNote("Checking what has been announced…")
             }
 
             groups.isEmpty() -> item(key = "upcoming-empty") {

@@ -1032,7 +1032,7 @@ internal fun TitleStage(
                             InfoStoryline(synopsis, maxLines = 4) { infoTab = TitleInfoTab.Details }
                         } else {
                             Text(
-                                "No synopsis yet.",
+                                "No synopsis yet. Details may still list the studio and the year.",
                                 style = KittyType.body,
                                 color = palette.muted,
                                 modifier = Modifier

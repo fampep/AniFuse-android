@@ -220,7 +220,7 @@ internal fun DevicePairingPage(
                         val tvs = withContext(Dispatchers.IO) { discoverTvs(context) }
                         found = tvs
                         finding = false
-                        note = if (tvs.isEmpty()) "No TV found. Same Wi-Fi, and the code has to be on screen." else null
+                        note = if (tvs.isEmpty()) "No TV found. Use the same Wi-Fi, and leave the code on the TV." else null
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -272,7 +272,7 @@ internal fun DevicePairingPage(
             }
             if (peers.isEmpty()) {
                 Text(
-                    "No TVs paired from this phone yet.",
+                    "No TV is paired yet. Find one on the same Wi-Fi.",
                     color = palette.muted,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 20.dp),

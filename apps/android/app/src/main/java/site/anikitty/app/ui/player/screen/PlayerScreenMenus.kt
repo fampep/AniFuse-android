@@ -96,7 +96,7 @@ internal fun PlayerSettingsRoot(
 ) {
     val speedValue = if (abs(playbackSpeed - 1f) < 0.01f) "Normal" else speedLabel(playbackSpeed)
     PlayerMenuRow(
-        label = "Play Speed",
+        label = "Speed",
         value = speedValue,
         icon = Icons.Outlined.Speed,
         showChevron = true,
@@ -117,7 +117,7 @@ internal fun PlayerSettingsRoot(
         onClick = onOpenQuality,
     )
     PlayerMenuRow(
-        label = "Audio Tracks",
+        label = "Audio",
         value = audioValue,
         icon = Icons.Outlined.Translate,
         showChevron = true,
@@ -158,7 +158,7 @@ internal fun PlayerSettingsRoot(
         onClick = { menuActions.openPage(PlayerMenuPage.Seek) },
     )
     PlayerMenuRow(
-        label = "Swipe distance",
+        label = "Edge swipe",
         value = swipeTravelLabel,
         icon = Icons.Outlined.SwapVert,
         showChevron = true,
@@ -191,7 +191,7 @@ internal fun PlayerSettingsRoot(
         )
     }
     PlayerMenuRow(
-        label = "Picture",
+        label = "Screen fit",
         value = resizeLabel(resizeMode),
         icon = Icons.Outlined.AspectRatio,
         showChevron = true,
@@ -217,7 +217,7 @@ internal fun PlayerSettingsRoot(
         onClick = { menuActions.openPage(PlayerMenuPage.Sleep) },
     )
     PlayerMenuRow(
-        label = "Lock controls",
+        label = "Lock the screen",
         icon = Icons.Outlined.Lock,
         showChevron = true,
         onClick = menuActions.lockControls,

@@ -135,7 +135,7 @@ internal fun AccountDevicesCard(
             val result = runCatchingCancellable { accountApi.revokeOtherSessions(token) }
             if (result.isSuccess) {
                 val n = result.getOrDefault(0L)
-                note = if (n == 0L) "No other devices were signed in." else "Signed out $n other device${if (n == 1L) "" else "s"}."
+                note = if (n == 0L) "This phone was the only one signed in." else "Signed out $n other device${if (n == 1L) "" else "s"}."
                 tick++
             } else {
                 note = result.exceptionOrNull()?.message ?: "Could not sign other devices out"

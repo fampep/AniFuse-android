@@ -1194,18 +1194,13 @@ private fun DiscoverSearchField(onClick: () -> Unit) {
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                "Search titles, genres, people",
+                "Search titles, manga, people",
                 color = Color(0xFF6F6F6F),
                 fontSize = 12.5.sp,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            Icon(
-                V3Icons.Mic,
-                contentDescription = null,
-                tint = Color(0xFF7A7A7A),
-                modifier = Modifier.size(16.dp),
-            )
+
         }
     }
 }

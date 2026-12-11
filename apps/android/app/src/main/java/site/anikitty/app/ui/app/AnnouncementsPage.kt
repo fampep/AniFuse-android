@@ -161,7 +161,7 @@ internal fun AnnouncementsFeed(
             list == null -> repeat(if (limit != null) 1 else 3) {
                 Box(Modifier.fillMaxWidth().height(96.dp).clip(NewsShape).background(KittyMono.Coal))
             }
-            list.isEmpty() -> Text("No team news yet.", style = KittyType.meta, color = KittyMono.Silver)
+            list.isEmpty() -> Text("No news yet.", style = KittyType.meta, color = KittyMono.Silver)
             else -> (if (limit != null) list.take(limit) else list).forEach { a ->
                 AnnouncementCard(
                     a = a,

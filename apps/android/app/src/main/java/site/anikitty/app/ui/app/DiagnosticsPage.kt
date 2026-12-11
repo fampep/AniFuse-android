@@ -261,7 +261,7 @@ fun DiagnosticsPage(
                 KittyEmptyState(
                     title = "Nothing logged yet",
                     body = if (filter == "All") {
-                        "Play an episode or check App builds, then come back."
+                        "Play something, or open Install, then come back. New events show up here."
                     } else {
                         "No $filter events since the app started."
                     },

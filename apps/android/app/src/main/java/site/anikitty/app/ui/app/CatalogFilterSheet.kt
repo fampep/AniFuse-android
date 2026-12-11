@@ -260,7 +260,7 @@ internal fun CatalogFilterSheet(
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
                 val label = when {
                     counting || total == null -> "Show results"
-                    total == 0 -> "No matches yet"
+                    total == 0 -> "No matches. Widen the filters."
                     total == 1 -> "Show 1 result"
                     else -> "Show ${"%,d".format(total)} results"
                 }

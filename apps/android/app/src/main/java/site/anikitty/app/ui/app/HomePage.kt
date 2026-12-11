@@ -2030,6 +2030,7 @@ internal fun HomeLatestEpisodes(
                     IconTextAction(
                         Icons.Outlined.Refresh,
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
                             .spacePress(onRetry)
                             .padding(vertical = 6.dp),
                         tint = palette.text,
@@ -2045,8 +2046,8 @@ internal fun HomeLatestEpisodes(
             }
         } else if (active.isEmpty()) {
             Text(
-                if (audio == "dub") "No dubbed episodes yet."
-                else "No recent episodes yet.",
+                if (audio == "dub") "No dubbed episodes yet. Sub may still have them."
+                else "No new episodes in this list yet.",
                 color = palette.muted,
                 style = KittyType.caption,
                 modifier = Modifier.padding(vertical = 8.dp),

@@ -92,7 +92,7 @@ fun WatchStatsPage(
                 item {
                     KittyEmptyState(
                         title = "No history yet",
-                        body = "Watch an episode and your hours, streak and top shows appear here.",
+                        body = "Watch an episode and your hours, streak, and top shows appear here.",
                     )
                 }
                 return@LazyColumn

@@ -158,7 +158,7 @@ private fun LastReport(last: CrashReportSummary?) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (last == null) {
-            Text("No report has been sent from this phone.", style = KittyType.meta, color = KittyMono.Silver)
+            Text("No crash report has been sent from this phone.", style = KittyType.meta, color = KittyMono.Silver)
         } else {
             Text(crashReportTime(last.atMillis), style = KittyType.meta, color = KittyMono.Silver)
             Text(last.type, style = KittyType.mono, color = KittyMono.White)

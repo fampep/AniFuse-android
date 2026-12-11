@@ -130,7 +130,7 @@ fun VaultSnapshotsPage(
                 revisions!!.isEmpty() -> item {
                     KittyEmptyState(
                         title = "No snapshots yet",
-                        body = "Play an episode while signed in and the first snapshot appears here.",
+                        body = "Sign in, play an episode, and a snapshot of your progress appears here.",
                     )
                 }
                 else -> items(revisions!!.distinctBy { it.id }, key = { it.id }) { revision ->
