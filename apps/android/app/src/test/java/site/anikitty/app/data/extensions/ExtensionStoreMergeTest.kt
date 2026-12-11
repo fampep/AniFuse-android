@@ -68,6 +68,7 @@ class ExtensionStoreMergeTest {
                 "anilight",
                 "animenexus",
                 "uniquestream",
+                "voe",
             ),
             merged.extensions.map { it.id },
         )
@@ -102,6 +103,7 @@ class ExtensionStoreMergeTest {
                 "anilight",
                 "animenexus",
                 "uniquestream",
+                "voe",
             ),
             merged.extensions.map { it.id },
         )

@@ -180,6 +180,19 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         protocol = "1.1",
         playsOnDevice = true,
     ),
+    StoreListing(
+        id = VOE_ID,
+        name = "VOE",
+        description = "On-device voe.sx resolve. The episode file plays on this phone.",
+        github = VOE_SITE,
+        author = "voe.sx",
+        featured = true,
+        iconUrl = "https://www.google.com/s2/favicons?domain=voe.sx&sz=128",
+        siteUrl = VOE_SITE,
+        version = BuildConfig.VERSION_NAME,
+        protocol = "1.1",
+        playsOnDevice = true,
+    ),
 )
 
 internal const val ANIREX_ID = "anirex"
@@ -208,6 +221,8 @@ internal const val ANIMENEXUS_ID = "animenexus"
 internal const val ANIMENEXUS_SITE = "https://anime.nexus/"
 internal const val UNIQUESTREAM_ID = "uniquestream"
 internal const val UNIQUESTREAM_SITE = "https://anime.uniquestream.net/"
+internal const val VOE_ID = "voe"
+internal const val VOE_SITE = "https://voe.sx/"
 
 internal fun isCatalogSite(listing: StoreListing): Boolean = !listing.playsOnDevice
 

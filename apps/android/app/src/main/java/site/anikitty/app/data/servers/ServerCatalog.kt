@@ -114,6 +114,7 @@ class ServerCatalog(
         AnilightServer(cache = resolveCache),
         PahenimeServer(cache = resolveCache),
         AnimetsuServer(cache = resolveCache),
+        VoeServer(cache = resolveCache),
         MeguanimeServer(cache = resolveCache),
         ZanixServer(),
         AnimePaheServer(

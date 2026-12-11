@@ -27,6 +27,7 @@ Playback stays on the phone. This repository is where the extension version of e
 | [anilight](./anilight) | anilight.live title search → session MP4 on the named proxy |
 | [pahenime](./pahenime) | pahenime.com title search → AniList confirm → fMP4 playlist |
 | [animetsu](./animetsu) | animetsu.site title search → proxy playlist, first segment must answer |
+| [voe](./voe) | voe.sx files from the anihq.cc episode embed. Script redirect, then the playlist and every fallback MP4 |
 | [meguanime](./meguanime) | meguanime.com own library only (never MegaPlay or the other scrapers) |
 | [anv](./anv) | anv.to episode file |
 | [animenexus](./animenexus) | anime.nexus AniList shows → signed AV1 HLS + soft ASS |
