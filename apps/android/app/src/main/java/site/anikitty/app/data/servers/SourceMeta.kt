@@ -75,6 +75,9 @@ object BuiltInSourceMeta {
     /** anizone.to states resolution on the episode master playlist. */
     fun anizone(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 
+    /** novuscloud.buzz (zanix R-Cloud) states resolution on the master playlist. */
+    fun zanix(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
+
     /** aniwaves.tv states resolution on the embed master playlist. */
     fun aniwaves(streamInf: String, audioMode: String): SourceFields = fromHls(streamInf, audioMode, null)
 

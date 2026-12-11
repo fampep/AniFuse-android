@@ -28,6 +28,7 @@ Playback stays on the phone. This repository is where the extension version of e
 | [meguanime](./meguanime) | meguanime.com own library only (never MegaPlay or the other scrapers) |
 | [anv](./anv) | anv.to episode file |
 | [animenexus](./animenexus) | anime.nexus AniList shows → signed AV1 HLS + soft ASS |
+| [zanix](./zanix) | zanix.tr R-Cloud playlist keyed by AniList id |
 
 Each resolver sets optional `quality`, `audio`, and `qualityRating` on `PlayableSource` only from data it parsed (HLS `RESOLUTION` / `CODECS` / `CHANNELS`, or the site’s own label). A missing fact stays null.
 

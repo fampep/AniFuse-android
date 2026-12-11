@@ -113,6 +113,7 @@ class ServerCatalog(
         MmaniServer(cache = resolveCache),
         AnilightServer(cache = resolveCache),
         MeguanimeServer(cache = resolveCache),
+        ZanixServer(),
         AnvServer(cache = resolveCache),
         LunarxServer(
             cache = resolveCache,
