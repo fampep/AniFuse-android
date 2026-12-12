@@ -92,7 +92,9 @@ import site.anikitty.app.data.extensions.ExtensionManifest
 import site.anikitty.app.data.extensions.ExtensionStoreClient
 import site.anikitty.app.data.extensions.StoreCardRole
 import site.anikitty.app.data.extensions.StoreListing
+import site.anikitty.app.data.extensions.ExtensionProtocol
 import site.anikitty.app.data.extensions.ProviderIcons
+import site.anikitty.app.data.extensions.storePlayLine
 import site.anikitty.app.data.extensions.builtinStoreListings
 import site.anikitty.app.data.extensions.explainInstallFailure
 import site.anikitty.app.data.extensions.isCatalogSite
@@ -924,11 +926,9 @@ fun ExtensionStoreFeed(
                                 }
                                 when {
                                     isBundled -> {
-                                        if (isNotEmpty()) append(" · ")
-                                        append("bundled")
+                                        appendHowItPlays(onDevice = true, protocol = null)
                                         if (listing.deprecated) append(" · deprecated")
                                         appendStoreVersion(listing.version)
-                                        appendProtocol(listing.protocol)
                                     }
                                     installed -> {
                                         if (isNotEmpty()) append(" · ")
@@ -937,11 +937,11 @@ fun ExtensionStoreFeed(
                                         // What the store offers, next to what is on the device.
                                         val available = availableVersion ?: newer
                                         if (available != null) append(" · available v$available")
-                                        appendProtocol(listing.protocol)
+                                        appendHowItPlays(onDevice = false, protocol = listing.protocol)
                                     }
                                     else -> {
                                         appendStoreVersion(listing.version)
-                                        appendProtocol(listing.protocol)
+                                        appendHowItPlays(onDevice = false, protocol = listing.protocol)
                                     }
                                 }
                             },
@@ -1331,11 +1331,9 @@ private fun StringBuilder.appendStoreVersion(version: String?) {
     append(v)
 }
 
-private fun StringBuilder.appendProtocol(protocol: String?) {
-    val p = protocol?.takeIf { it.isNotBlank() } ?: return
+private fun StringBuilder.appendHowItPlays(onDevice: Boolean, protocol: String?) {
     if (isNotEmpty()) append(" · ")
-    append("protocol ")
-    append(p)
+    append(storePlayLine(onDevice, protocol))
 }
 
 private fun StreamServer.toStoreListing(
@@ -1353,7 +1351,7 @@ private fun StreamServer.toStoreListing(
             iconUrl = iconUrl,
             siteUrl = siteUrl,
             version = bundledStoreVersion(),
-            protocol = "1.1",
+            protocol = null,
         )
     }
     val author = manifest?.author?.trim()?.takeIf { it.isNotEmpty() } ?: "community"
@@ -1373,7 +1371,7 @@ private fun StreamServer.toStoreListing(
         iconUrl = iconUrl ?: manifest?.iconUrl,
         siteUrl = siteUrl ?: manifest?.siteUrl,
         version = manifest?.version?.takeIf { it.isNotBlank() },
-        protocol = "1.1",
+        protocol = ExtensionProtocol.CURRENT,
     )
 }
 

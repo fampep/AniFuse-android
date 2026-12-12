@@ -21,7 +21,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=anirex.to&sz=128",
         siteUrl = ANIREX_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -34,7 +34,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=animeheaven.me&sz=128",
         siteUrl = ANIMEHEAVEN_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -47,7 +47,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=0neko.cc&sz=128",
         siteUrl = ONEKO_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -60,7 +60,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=2dhive.com&sz=128",
         siteUrl = TWODHIVE_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -73,7 +73,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=hinatatv.site&sz=128",
         siteUrl = HINATATV_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -86,7 +86,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=mmani.com&sz=128",
         siteUrl = MMANI_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -99,7 +99,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=anv.to&sz=128",
         siteUrl = ANV_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -112,7 +112,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=meguanime.com&sz=128",
         siteUrl = MEGUANIME_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -125,7 +125,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=animetsu.site&sz=128",
         siteUrl = ANIMETSU_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -138,7 +138,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=pahenime.com&sz=128",
         siteUrl = PAHENIME_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -151,7 +151,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=anilight.live&sz=128",
         siteUrl = ANILIGHT_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -164,7 +164,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=anime.nexus&sz=128",
         siteUrl = ANIMENEXUS_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -177,7 +177,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=anime.uniquestream.net&sz=128",
         siteUrl = UNIQUESTREAM_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
     StoreListing(
@@ -190,7 +190,7 @@ internal fun builtinStoreListings(): List<StoreListing> = listOf(
         iconUrl = "https://www.google.com/s2/favicons?domain=voe.sx&sz=128",
         siteUrl = VOE_SITE,
         version = BuildConfig.VERSION_NAME,
-        protocol = "1.1",
+        protocol = null,
         playsOnDevice = true,
     ),
 )

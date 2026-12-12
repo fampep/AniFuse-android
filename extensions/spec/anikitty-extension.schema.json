@@ -9,7 +9,7 @@
     "apiVersion": {
       "type": "integer",
       "const": 1,
-      "description": "Protocol version. Must be 1 for current AniFuse builds."
+      "description": "Manifest API. Must be 1. The phone speaks protocol document 1.4; unknown keys are ignored."
     },
     "id": {
       "type": "string",

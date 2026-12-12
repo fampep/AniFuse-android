@@ -469,6 +469,10 @@ class ServerCatalog(
             onAttempt?.invoke(resolver.server.name, index, ordered.size)
             val startedAt = android.os.SystemClock.elapsedRealtime()
             val sources = try {
+                if (coldHttpStillDown(resolver, down)) {
+                    errors += "${resolver.server.name}: still down"
+                    null
+                } else {
                 var attempt = resolver.resolve(anilistId, episode, audio, titleHint)
                 // One quiet retry for transient transport misses. A real
                 // "not on this site" stays a miss so the race can move on.
@@ -477,6 +481,7 @@ class ServerCatalog(
                     attempt = resolver.resolve(anilistId, episode, audio, titleHint)
                 }
                 attempt
+                }
             } catch (err: Exception) {
                 if (err is CancellationException) throw err
                 val retried = if (err !is IllegalStateException) {
@@ -874,6 +879,19 @@ class ServerCatalog(
             .filter { it.isNotEmpty() }
         if (keys.isEmpty()) return
         runCatching { providerHealth.clearMarks(keys) }
+    }
+
+    /**
+     * A community HTTP extension that already failed, and that declared a health
+     * probe, is not given another 30s resolve while that probe still says down.
+     * On-device resolvers and extensions with no health endpoint are unchanged.
+     */
+    private suspend fun coldHttpStillDown(resolver: StreamResolver, down: Set<String>): Boolean {
+        val http = resolver as? HttpExtensionResolver ?: return false
+        val id = http.server.id.lowercase()
+        val name = http.server.name.trim().lowercase()
+        if (id !in down && name !in down) return false
+        return http.probeHealth() == false
     }
 
     /** Soft-block providers that just hard-failed so the next race skips them first. */

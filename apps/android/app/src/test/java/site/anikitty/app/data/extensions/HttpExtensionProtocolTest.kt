@@ -88,6 +88,27 @@ class HttpExtensionProtocolTest {
     }
 
     @Test
+    fun namedAudioAndExpiryAreKeptAndADeadUrlIsDropped() {
+        val now = System.currentTimeMillis()
+        val body = """
+            {"ttlMs":60000,"sources":[
+              {"url":"https://cdn.example/dead.m3u8","expiresAtMs":1},
+              {"url":"https://cdn.example/dual.m3u8","audioLanguage":"en","namedAudio":true,"expiresAtMs":${now + 120_000}}
+            ]}
+        """.trimIndent()
+        val sources = resolver().parseSources(body)
+        assertEquals(1, sources.size)
+        assertEquals("https://cdn.example/dual.m3u8", sources.single().url)
+        assertEquals(true, sources.single().namedAudio)
+        assertEquals("en", sources.single().audioLanguage)
+        assertTrue(sources.single().expiresAtMs > now)
+        assertEquals("on this phone", storePlayLine(onDevice = true, protocol = "1.1"))
+        assertEquals("remote resolve · protocol 1.4", storePlayLine(onDevice = false, protocol = "1.1"))
+        assertEquals("1.4", ExtensionProtocol.spoken("1.3"))
+        assertEquals("2.0", ExtensionProtocol.spoken("2.0"))
+    }
+
+    @Test
     fun healthDefaultsToOffWhenCapabilitiesAbsent() {
         val m = ExtensionManifestParser.parse(
             """{"apiVersion":1,"id":"com.example.y","name":"Y","version":"1.0.0",

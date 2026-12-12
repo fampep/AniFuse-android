@@ -58,7 +58,7 @@ data class StoreListing(
     val siteUrl: String? = null,
     /** Extension semver from the store index. Manifest `version` is what an install updates to. */
     val version: String? = null,
-    /** Protocol document version, such as "1.1". Manifest `apiVersion` stays 1. */
+    /** Protocol document the index claimed. The phone speaks 1.4 and still accepts 1.x. */
     val protocol: String? = null,
     /**
      * Deprecated / retired listings stay visible for reference but leave

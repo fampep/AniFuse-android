@@ -18,6 +18,13 @@ object PlayableWarmCache {
 
     /** Signed CDN links rarely survive longer than this in practice. */
     internal const val TTL_MS = 12L * 60L * 1000L
+
+    /** A source that named its own expiry dies then, even inside [TTL_MS]. */
+    internal fun stale(entry: Entry, nowMs: Long): Boolean {
+        if (nowMs - entry.savedAtMs > TTL_MS) return true
+        val soonest = entry.sources.map { it.expiresAtMs }.filter { it > 0L }.minOrNull() ?: return false
+        return nowMs >= soonest
+    }
     private const val MAX = 24
 
     private val lock = Any()
@@ -53,7 +60,7 @@ object PlayableWarmCache {
         val key = key(anilistId, episode, audio, lane)
         synchronized(lock) {
             val entry = map[key] ?: return null
-            if (nowMs - entry.savedAtMs > TTL_MS) {
+            if (stale(entry, nowMs)) {
                 map.remove(key)
                 return null
             }
@@ -73,7 +80,7 @@ object PlayableWarmCache {
         val key = key(anilistId, episode, audio, lane)
         synchronized(lock) {
             val entry = map.remove(key) ?: return null
-            if (nowMs - entry.savedAtMs > TTL_MS) return null
+            if (stale(entry, nowMs)) return null
             return entry.sources
         }
     }

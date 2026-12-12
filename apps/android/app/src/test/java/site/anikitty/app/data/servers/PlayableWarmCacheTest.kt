@@ -34,6 +34,17 @@ class PlayableWarmCacheTest {
     }
 
     @Test
+    fun aNamedExpiryDiesBeforeTheCacheCap() {
+        val source = PlayableSource(
+            url = "https://cdn.example/signed.m3u8",
+            expiresAtMs = 5_000L,
+        )
+        PlayableWarmCache.put(4, 1, "sub", listOf(source), nowMs = 1_000L)
+        assertEquals(1, PlayableWarmCache.peek(4, 1, "sub", nowMs = 4_000L)?.size)
+        assertNull(PlayableWarmCache.peek(4, 1, "sub", nowMs = 5_000L))
+    }
+
+    @Test
     fun audioKeysAreIsolated() {
         PlayableWarmCache.put(
             3,

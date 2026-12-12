@@ -31,7 +31,7 @@ Maintainer notes: [public GitHub setup](https://github.com/fampep/AniFuse-androi
 | Doc | Purpose |
 |---|---|
 | [GUIDE.md](./GUIDE.md) | Author an extension |
-| [spec/PROTOCOL.md](./spec/PROTOCOL.md) | HTTP resolve protocol 1.2 (`apiVersion` stays 1) |
+| [spec/PROTOCOL.md](./spec/PROTOCOL.md) | HTTP resolve protocol 1.4 (`apiVersion` stays 1). On-device sources are not this protocol |
 | [spec/anikitty-extension.schema.json](./spec/anikitty-extension.schema.json) | Manifest schema |
 | [store](./store) | Links to the store in the extensions repository |
 | [examples/hello-http](./examples/hello-http) | Minimal template |

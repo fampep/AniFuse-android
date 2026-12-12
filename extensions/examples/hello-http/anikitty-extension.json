@@ -8,6 +8,8 @@
   "homepage": "https://github.com/fampep/anikitty",
   "baseUrl": "https://example.invalid",
   "resolvePath": "/v1/resolve",
+  "healthPath": "/v1/health",
+  "capabilities": ["health"],
   "iconUrl": "https://www.google.com/s2/favicons?domain=example.com&sz=128",
   "siteUrl": "https://example.com",
   "nsfw": false

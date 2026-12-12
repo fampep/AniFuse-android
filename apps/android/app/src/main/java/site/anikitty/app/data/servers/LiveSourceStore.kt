@@ -155,6 +155,7 @@ class LiveSourceStore(context: Context) {
                 .put("audio", source.audio)
                 .put("audioLanguage", source.audioLanguage)
                 .put("namedAudio", source.namedAudio)
+                .put("expiresAtMs", source.expiresAtMs)
                 .put("serverName", source.serverName)
                 .put("leadKey", source.leadKey)
                 .put("qualityRating", source.qualityRating)
@@ -230,6 +231,7 @@ class LiveSourceStore(context: Context) {
                 hls = obj.optBoolean("hls", false),
                 audioLanguage = obj.optString("audioLanguage").ifBlank { null },
                 namedAudio = obj.optBoolean("namedAudio", false),
+                expiresAtMs = obj.optLong("expiresAtMs", 0L),
                 serverName = obj.optString("serverName").ifBlank { null },
                 leadKey = obj.optString("leadKey").ifBlank { null },
             )

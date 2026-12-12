@@ -117,6 +117,11 @@ data class PlayableSource(
      * files stay false so the player does not silence them by language.
      */
     val namedAudio: Boolean = false,
+    /**
+     * Epoch ms after which this URL must not be replayed from cache.
+     * Zero means the resolver did not say, so the warm cache uses its own TTL.
+     */
+    val expiresAtMs: Long = 0,
     /** Provider that returned this file. Null until failover names it. */
     val serverName: String? = null,
     /** Optional lead key for a provider that remembers which mirror played. */

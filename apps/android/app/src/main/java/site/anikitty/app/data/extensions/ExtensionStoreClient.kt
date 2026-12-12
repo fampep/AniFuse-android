@@ -48,7 +48,7 @@ class ExtensionStoreClient(
 /** Store index JSON. Tests use this so CI does not depend on a live GitHub pin. */
 internal fun parseStoreIndex(raw: String, sourceUrl: String): StoreIndex {
     val o = JSONObject(raw)
-    val protocol = o.optString("protocol").takeIf { it.isNotBlank() } ?: "1.1"
+    val protocol = o.optString("protocol").takeIf { it.isNotBlank() } ?: ExtensionProtocol.CURRENT
     val arr = o.getJSONArray("extensions")
     val list = buildList {
         for (i in 0 until arr.length()) {

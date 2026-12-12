@@ -82,7 +82,7 @@ class HttpExtensionResolver(
                 JSONObject()
                     .put("name", "AniFuse")
                     .put("version", BuildConfig.VERSION_NAME)
-                    .put("protocol", PROTOCOL)
+                    .put("protocol", ExtensionProtocol.CURRENT)
                     .put("apiVersion", ExtensionManifest.SUPPORTED_API),
             )
             .toString()
@@ -90,8 +90,8 @@ class HttpExtensionResolver(
             .url(manifest.resolveEndpoint())
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
-            .header("User-Agent", "AniFuse-ExtensionClient/$PROTOCOL")
-            .header("X-AniFuse-Protocol", PROTOCOL)
+            .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
+            .header("X-AniFuse-Protocol", ExtensionProtocol.CURRENT)
             .header("X-AniFuse-Version", BuildConfig.VERSION_NAME)
             .post(payload.toRequestBody(JSON_MEDIA))
             .build()
@@ -108,16 +108,18 @@ class HttpExtensionResolver(
     }
 
     /**
-     * Protocol 1.3 readiness probe. True when the server answers 2xx and does
-     * not say `ok: false`. Callers probe a previously-down extension before
-     * spending a full resolve timeout on it.
+     * Protocol 1.4 readiness probe.
+     * Null when this server did not declare `health` — a missing probe is not
+     * a down mark. False when it declared one and the probe failed, so the
+     * race can skip a 30s resolve. True when `ok` is not false.
      */
-    suspend fun health(): Boolean = withContext(Dispatchers.IO) {
-        if (!manifest.supportsHealth()) return@withContext false
+    suspend fun probeHealth(): Boolean? = withContext(Dispatchers.IO) {
+        if (!manifest.supportsHealth()) return@withContext null
         val req = Request.Builder()
             .url(manifest.healthEndpoint())
             .header("Accept", "application/json")
-            .header("User-Agent", "AniFuse-ExtensionClient/$PROTOCOL")
+            .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
+            .header("X-AniFuse-Protocol", ExtensionProtocol.CURRENT)
             .get()
             .build()
         runCatching {
@@ -150,6 +152,8 @@ class HttpExtensionResolver(
     internal fun parseSources(body: String): List<PlayableSource> {
         val root = JSONObject(body)
         val arr = root.optJSONArray("sources") ?: JSONArray()
+        val now = System.currentTimeMillis()
+        val ttlMs = root.optLong("ttlMs", 0L).takeIf { it > 0L }
         val out = ArrayList<PlayableSource>()
         val priorities = HashMap<String, Int>()
         for (i in 0 until arr.length()) {
@@ -210,6 +214,10 @@ class HttpExtensionResolver(
                 .ifBlank { s.optString("language") }
                 .trim()
                 .takeIf { it.length in 2..8 && !it.contains(':') }
+            val statedExpiry = s.optLong("expiresAtMs", 0L).takeIf { it > 0L }
+            val ttlExpiry = ttlMs?.let { now + it }
+            val expiresAt = listOfNotNull(statedExpiry, ttlExpiry).minOrNull() ?: 0L
+            if (expiresAt > 0L && expiresAt <= now) continue
             out += PlayableSource(
                 url = url,
                 headers = headers,
@@ -227,6 +235,8 @@ class HttpExtensionResolver(
                 hls = s.optBoolean("hls", false),
                 serverName = serverName,
                 audioLanguage = lang,
+                namedAudio = s.optBoolean("namedAudio", false),
+                expiresAtMs = expiresAt,
             )
             val priority = s.optInt("priority", 0)
             if (priority != 0) priorities[url] = priority
@@ -254,8 +264,6 @@ class HttpExtensionResolver(
     }
 
     private companion object {
-        /** Resolve protocol document version; apiVersion stays 1. */
-        const val PROTOCOL = "1.3"
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }
