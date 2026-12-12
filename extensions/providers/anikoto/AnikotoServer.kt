@@ -98,8 +98,14 @@ class AnikotoServer(
         for (embed in embeds.take(8)) {
             runCatching { resolveEmbed(embed.url, referer) }
                 .onSuccess { resolved ->
-                    if (!probeMaster(resolved.file, resolved.origin)) {
+                    val playlist = probeMaster(resolved.file, resolved.origin)
+                    if (playlist == null) {
                         lastResolveError = "CDN refused ${resolved.file.take(64)}"
+                        return@onSuccess
+                    }
+                    val named = namedAudioLanguage(playlist, mode)
+                    if (mode == "dub" && hlsAudioLanguages(playlist).size > 1 && named == null) {
+                        lastResolveError = "No English audio track"
                         return@onSuccess
                     }
                     val strip = crypto.stripBytes(resolved.origin)
@@ -120,6 +126,8 @@ class AnikotoServer(
                             audio = fields.audio,
                             qualityRating = fields.qualityRating,
                             thumbnails = resolved.thumbnails,
+                            audioLanguage = named,
+                            namedAudio = named != null,
                         )
                     }
                 }
@@ -243,8 +251,11 @@ class AnikotoServer(
         found
     }
 
-    /** Cheap GET on the master playlist with MegaPlay referer — skip dead CDNs early. */
-    private fun probeMaster(masterUrl: String, origin: String): Boolean {
+    /**
+     * Cheap GET on the master playlist with MegaPlay referer — skip dead CDNs early.
+     * The body is kept so a shared sub/dub master can pick Japanese or English.
+     */
+    private fun probeMaster(masterUrl: String, origin: String): String? {
         return runCatching {
             val req = Request.Builder()
                 .url(masterUrl)
@@ -255,11 +266,11 @@ class AnikotoServer(
                 .get()
                 .build()
             http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return false
+                if (!res.isSuccessful) return null
                 val body = res.body?.string().orEmpty()
-                body.contains("#EXTM3U")
+                body.takeIf { it.contains("#EXTM3U") }
             }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 
     private data class KotoShow(val slug: String, val chapters: List<KotoChapter>)
@@ -513,7 +524,7 @@ class AnikotoServer(
         private const val ANIYAN_HOME = "https://aniyan.to/home"
         /** Official site favicon — shown in Extension Store / installed sources. */
         private const val SITE_ICON_URL =
-            "https://www.google.com/s2/favicons?domain=aniyan.to&sz=128"
+            "file:///android_asset/provider-icons/anikoto.png"
         private const val CHROME_UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 

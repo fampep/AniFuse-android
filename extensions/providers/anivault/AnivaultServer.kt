@@ -42,7 +42,7 @@ class AnivaultServer(
         id = ID,
         name = "Anivault",
         description = "On-device resolve through strm.cx, the player anivault uses. HLS with subtitle tracks.",
-        iconUrl = "https://www.google.com/s2/favicons?domain=anivault.bz&sz=128",
+        iconUrl = "file:///android_asset/provider-icons/anivault.png",
         siteUrl = ORIGIN,
     )
 

@@ -111,6 +111,28 @@ class PlaybackAudioTest {
     }
 
     @Test
+    fun aSharedMasterLocksEnglishForDubAndJapaneseForSub() {
+        val master = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Japanese",DEFAULT=YES,LANGUAGE="ja",URI="audio/ja/index.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="English",DEFAULT=NO,LANGUAGE="en",URI="audio/en/index.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="German",DEFAULT=NO,LANGUAGE="de",URI="audio/de/index.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=5500000,AUDIO="aac"
+            index-f1.m3u8
+        """.trimIndent()
+        assertEquals(setOf("ja", "en", "de"), hlsAudioLanguages(master))
+        assertEquals("en", namedAudioLanguage(master, "dub"))
+        assertEquals("ja", namedAudioLanguage(master, "sub"))
+        assertEquals(null, namedAudioLanguage("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.m3u8", "dub"))
+        val kept = playbackAudioLanguage(
+            listOf(PlayableSource(url = "https://cdn.example/master.m3u8", audioLanguage = "en", namedAudio = true)),
+            "dub",
+        ).single()
+        assertEquals(true, kept.namedAudio)
+        assertEquals("en", kept.audioLanguage)
+    }
+
+    @Test
     fun anExplicitLanguageStays() {
         val source = PlayableSource(
             url = "https://hls.example/master.m3u8",

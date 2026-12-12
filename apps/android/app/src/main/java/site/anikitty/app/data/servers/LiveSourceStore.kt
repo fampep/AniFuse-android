@@ -154,6 +154,7 @@ class LiveSourceStore(context: Context) {
                 .put("quality", source.quality)
                 .put("audio", source.audio)
                 .put("audioLanguage", source.audioLanguage)
+                .put("namedAudio", source.namedAudio)
                 .put("serverName", source.serverName)
                 .put("leadKey", source.leadKey)
                 .put("qualityRating", source.qualityRating)
@@ -228,6 +229,7 @@ class LiveSourceStore(context: Context) {
                 thumbnails = decodeThumb(obj.optJSONObject("thumbnails")),
                 hls = obj.optBoolean("hls", false),
                 audioLanguage = obj.optString("audioLanguage").ifBlank { null },
+                namedAudio = obj.optBoolean("namedAudio", false),
                 serverName = obj.optString("serverName").ifBlank { null },
                 leadKey = obj.optString("leadKey").ifBlank { null },
             )

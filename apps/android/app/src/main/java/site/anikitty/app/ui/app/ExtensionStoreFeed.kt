@@ -92,6 +92,7 @@ import site.anikitty.app.data.extensions.ExtensionManifest
 import site.anikitty.app.data.extensions.ExtensionStoreClient
 import site.anikitty.app.data.extensions.StoreCardRole
 import site.anikitty.app.data.extensions.StoreListing
+import site.anikitty.app.data.extensions.ProviderIcons
 import site.anikitty.app.data.extensions.builtinStoreListings
 import site.anikitty.app.data.extensions.explainInstallFailure
 import site.anikitty.app.data.extensions.isCatalogSite
@@ -337,7 +338,10 @@ fun ExtensionStoreFeed(
             if (isRetiredExtension(site.id, site.name, site.siteUrl)) continue
             if (byId[site.id] == null) byId[site.id] = site
         }
-        byId.values.toList()
+        byId.map { (id, listing) ->
+            val stored = ProviderIcons.url(id) ?: return@map listing
+            listing.copy(iconUrl = stored)
+        }
     }
 
     val installedCount = remember(mergedListings, installedExt, bundledIds) {
@@ -570,7 +574,7 @@ fun ExtensionStoreFeed(
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                             ) {
                                 V3ExtensionIcon(
-                                    iconUrl = server.iconUrl,
+                                    iconUrl = ProviderIcons.prefer(server.id, server.iconUrl),
                                     contentDescription = server.name,
                                     size = 22.dp,
                                 )
@@ -797,8 +801,11 @@ fun ExtensionStoreFeed(
             val selected = selectedId == listing.id
             val cold = listing.id.lowercase() in coldKeys ||
                 listing.name.trim().lowercase() in coldKeys
-            val icon = listing.iconUrl
-                ?: resolvers.firstOrNull { it.server.id == listing.id }?.server?.iconUrl
+            val icon = ProviderIcons.prefer(
+                listing.id,
+                listing.iconUrl
+                    ?: resolvers.firstOrNull { it.server.id == listing.id }?.server?.iconUrl,
+            )
             // TV: remember the card the remote left, and bring it back on return.
             val tvRow = rememberTvRowFocus(TV_STORE_LIST, storeRowKey(listing.id))
             var cardFocused by remember { mutableStateOf(false) }

@@ -1,0 +1,16 @@
+---
+description: Store every site icon in the app. Do not hotlink favicons.
+alwaysApply: true
+---
+
+## Provider icons
+
+Site icons are files in `apps/android/app/src/main/assets/provider-icons/`, named `{provider-id}.png` (or `.jpg` when the site has no PNG). The store, the source list and manga sources load `file:///android_asset/provider-icons/{file}` through `ProviderIcons`. A Google favicon URL is not an icon.
+
+When a provider is added or its site changes:
+
+1. Download the site's own favicon or apple-touch icon into that folder. Prefer a PNG at least 64px. Do not commit `.ico` files.
+2. Add the id and filename to `ProviderIcons.files`.
+3. Do not point `iconUrl` at `https://www.google.com/s2/favicons` for a bundled provider. `ProviderIcons.prefer` already replaces a remote URL when a file exists.
+
+Aniyan is `anikoto.png`. Anivault is `anivault.png`. The provider id is the filename, not the domain.

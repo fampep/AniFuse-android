@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import site.anikitty.app.data.extensions.ProviderIcons
 import site.anikitty.app.data.manga.MangaCatalog
 import site.anikitty.app.data.manga.MangaEntry
 import site.anikitty.app.data.net.runCatchingCancellable
@@ -165,7 +166,7 @@ fun MangaSourcesPage(
             ExtensionOrderRow(
                 id = entry.source.info.id,
                 name = entry.source.info.name,
-                iconUrl = entry.source.info.iconUrl,
+                iconUrl = ProviderIcons.prefer(entry.source.info.id, entry.source.info.iconUrl),
                 kind = "Manga source",
                 version = null,
                 position = entry.position,

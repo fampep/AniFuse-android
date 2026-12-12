@@ -1093,16 +1093,22 @@ fun PlayerScreen(
         subShiftMs = subShiftMs,
         onApplyTextSelection = ::applyTextSelection,
     )
-    // Provider lanes already choose the Sub or Dub source. Forcing the in-file
-    // audio language on top of that is what left untagged AAC (AniPm, Papa,
-    // Flix) with no selected track. Auto now clears both the language
-    // preference and any leftover override; explicit track picks still win
-    // through applyAudioSelection.
-    LaunchedEffect(trackSelector, audio, selectedAudioId, source?.url) {
+    // Separate Sub/Dub files are often untagged AAC. Forcing a language on those
+    // left AniPm, Papa and Flix with no selected track. A shared master (Aniyan
+    // Cowboy Bebop: Japanese default, English and German beside it) is the
+    // exception: Dub has to lock the named rendition or the Japanese default
+    // keeps playing.
+    LaunchedEffect(trackSelector, audio, selectedAudioId, source?.url, source?.namedAudio, source?.audioLanguage) {
         val selector = trackSelector ?: return@LaunchedEffect
+        val live = source
+        val prefer = if (live?.namedAudio == true && selectedAudioId == "auto") {
+            live.audioLanguage ?: requestedAudioLanguage(audio)
+        } else {
+            null
+        }
         val next = selector.buildUponParameters()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-            .setPreferredAudioLanguage(null)
+            .setPreferredAudioLanguage(prefer)
         if (selectedAudioId == "auto") {
             next.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
         }
@@ -1112,9 +1118,10 @@ fun PlayerScreen(
     // it too. If the only audio group still comes up unselected after a source
     // swap, pin its first track and keep audio enabled instead of going
     // video-only.
-    DisposableEffect(player, source?.url, trackSelector) {
+    DisposableEffect(player, source?.url, source?.namedAudio, trackSelector) {
         val p = player
         val selector = trackSelector
+        val named = source?.namedAudio == true
         if (p == null || selector == null) {
             onDispose { }
         } else {
@@ -1123,6 +1130,8 @@ fun PlayerScreen(
                 if (groups.isEmpty()) return
                 noAudioNotice = false
                 if (groups.any { it.isSelected }) return
+                // A multi-audio master must not get its first (Japanese) track pinned.
+                if (named) return
                 val group = groups.firstOrNull { it.length > 0 } ?: return
                 selector.parameters = selector.buildUponParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)

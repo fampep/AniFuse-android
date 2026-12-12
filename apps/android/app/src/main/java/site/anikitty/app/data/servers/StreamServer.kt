@@ -111,6 +111,12 @@ data class PlayableSource(
      * playlist default alone.
      */
     val audioLanguage: String? = null,
+    /**
+     * True when [url] is one master with several named audio renditions.
+     * Sub and Dub are track picks, not different files. Untagged single-track
+     * files stay false so the player does not silence them by language.
+     */
+    val namedAudio: Boolean = false,
     /** Provider that returned this file. Null until failover names it. */
     val serverName: String? = null,
     /** Optional lead key for a provider that remembers which mirror played. */
@@ -202,6 +208,35 @@ internal fun playbackAudioLanguage(sources: List<PlayableSource>, audio: String)
         if (!source.audioLanguage.isNullOrBlank()) source
         else source.copy(audioLanguage = language)
     }
+}
+
+/** Languages on `#EXT-X-MEDIA:TYPE=AUDIO` lines. Empty when the file has one untagged track. */
+internal fun hlsAudioLanguages(playlist: String): Set<String> {
+    val out = LinkedHashSet<String>()
+    for (line in playlist.lineSequence()) {
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("#EXT-X-MEDIA", ignoreCase = true)) continue
+        if (!trimmed.contains("TYPE=AUDIO", ignoreCase = true)) continue
+        val raw = Regex("""LANGUAGE="([^"]+)"""", RegexOption.IGNORE_CASE)
+            .find(trimmed)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?: continue
+        val code = raw.trim().lowercase().substringBefore('-').takeIf { it.length == 2 } ?: continue
+        out += code
+    }
+    return out
+}
+
+/**
+ * Language to lock when Sub/Dub share one master. Null for a single-track file,
+ * and null when the asked-for language is not in the playlist.
+ */
+internal fun namedAudioLanguage(playlist: String, audio: String): String? {
+    val languages = hlsAudioLanguages(playlist)
+    if (languages.size < 2) return null
+    val want = requestedAudioLanguage(audio)
+    return want.takeIf { it in languages }
 }
 
 /** Thumbnail VTT plus the headers its sprite sheets require. */

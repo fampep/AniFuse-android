@@ -188,6 +188,7 @@ import site.anikitty.app.data.anilist.anilistShouldStampSyncFailure
 import site.anikitty.app.data.servers.ServerCatalog
 import site.anikitty.app.data.servers.sourcesPageSubtitle
 import site.anikitty.app.data.extensions.HttpExtensionResolver
+import site.anikitty.app.data.extensions.ProviderIcons
 import site.anikitty.app.ui.components.ExtensionIcon
 import site.anikitty.app.ui.icons.FluentuiSystemIconsBookmarkOutline
 import site.anikitty.app.ui.icons.FluentuiSystemIconsHomeOutline
@@ -1805,7 +1806,7 @@ internal fun SettingsFeed(
                         ExtensionOrderRow(
                             id = id,
                             name = server.name,
-                            iconUrl = server.iconUrl,
+                            iconUrl = ProviderIcons.prefer(id, server.iconUrl),
                             kind = when {
                                 isBundled -> "Live site"
                                 manifest != null -> "Extension"
@@ -1850,7 +1851,10 @@ internal fun SettingsFeed(
                     }
                     if (fallbackRow != null) {
                         item(key = "ext-fallback") {
-                            ExtensionFallbackRow(name = fallbackRow.name, iconUrl = fallbackRow.iconUrl)
+                            ExtensionFallbackRow(
+                                name = fallbackRow.name,
+                                iconUrl = ProviderIcons.prefer(fallbackRow.id, fallbackRow.iconUrl),
+                            )
                         }
                     }
                     item(key = "ext-footer") {
