@@ -34,6 +34,8 @@ class SourceFailoverTest {
         )
         assertEquals(2, decision.nextIndex)
         assertEquals(8_000L, decision.resumeMs)
+        assertEquals(2, lowerRungIndex(sources, 0, emptySet()))
+        assertEquals(null, lowerRungIndex(sources, 0, setOf("cdn.example")))
     }
 
     @Test

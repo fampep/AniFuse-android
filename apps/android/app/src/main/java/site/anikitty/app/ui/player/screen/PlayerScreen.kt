@@ -2165,12 +2165,13 @@ fun PlayerScreen(
     }
 
     fun nextIndexSkippingDead(fromCast: Boolean): Int? {
-        val urls = if (fromCast) latestSources.map { it.url } else playlist.map { it.url }
+        val sources = if (fromCast) latestSources else playlist
         val index = if (fromCast) latestSourceIndex else sourceIndex
-        val host = urls.getOrNull(index)?.let(::playbackHost).orEmpty()
+        lowerRungIndex(sources, index, deadHosts)?.let { return it }
+        val host = playbackHost(sources.getOrNull(index)?.url.orEmpty())
         val blocked = if (host.isEmpty()) deadHosts else deadHosts + host
         if (host.isNotEmpty() && blocked != deadHosts) deadHosts = blocked
-        return nextHealthySource(urls, index, blocked) { candidate ->
+        return nextHealthySource(sources.map { it.url }, index, blocked) { candidate ->
             PlaybackHostHealth.score(candidate)
         }
     }

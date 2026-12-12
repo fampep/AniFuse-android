@@ -5,6 +5,8 @@ package site.anikitty.app.ui.player
 
 import site.anikitty.app.data.servers.PlayableSource
 import site.anikitty.app.data.servers.nextLadderIndex
+import site.anikitty.app.data.servers.qualityLabelHeight
+import site.anikitty.app.data.servers.samePlaybackLadder
 
 /**
  * What to do after the current URL fails.
@@ -198,6 +200,25 @@ internal fun playbackHost(url: String): String {
  * Equal scores keep the lower playlist index. Returns null once every
  * remaining host is in [deadHosts] so the player can force a fresh resolve.
  */
+/**
+ * Lower rung of the file that just failed, or null when that host is used up.
+ * Null means the caller should mark the host dead and pick a different mirror.
+ */
+internal fun lowerRungIndex(
+    sources: List<PlayableSource>,
+    index: Int,
+    deadHosts: Set<String>,
+): Int? {
+    val failed = sources.getOrNull(index) ?: return null
+    val failedHeight = qualityLabelHeight(failed.label)
+    return sources.indices.filter { i ->
+        i != index &&
+            samePlaybackLadder(failed, sources[i]) &&
+            qualityLabelHeight(sources[i].label) < failedHeight &&
+            playbackHost(sources[i].url) !in deadHosts
+    }.maxByOrNull { qualityLabelHeight(sources[it].label) }
+}
+
 internal fun nextHealthySource(
     urls: List<String>,
     fromIndex: Int,

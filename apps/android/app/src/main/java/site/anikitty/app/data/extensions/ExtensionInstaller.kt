@@ -33,7 +33,11 @@ class ExtensionInstaller(
                 async {
                     val remote = runCatching { fetchPublished(installed) }.getOrNull()
                         ?: return@async null
-                    if (remote.id == installed.id && isNewerVersion(remote.version, installed.version)) {
+                    val installable = extensionInstallBlock(remote, health = null, reachable = true) == null
+                    if (remote.id == installed.id &&
+                        installable &&
+                        isNewerVersion(remote.version, installed.version)
+                    ) {
                         installed.id to remote.version
                     } else {
                         null
