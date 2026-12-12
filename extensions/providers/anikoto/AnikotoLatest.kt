@@ -3,6 +3,8 @@
 
 package site.anikitty.app.data.servers
 
+import org.json.JSONObject
+
 /**
  * One card from Anikoto's home "Latest Episode" widgets
  * (`updated-all` / `updated-sub` / `updated-dub`).
@@ -65,6 +67,38 @@ object AnikotoLatestParser {
         """(?is)ep-status\s+dub["'][^>]*>\s*<span>\s*(\d+)\s*</span>""",
     )
     private val TAG = Regex("""<[^>]+>""")
+
+    /** Cards from aniyan.to `/data/home`. `is_sub` / `is_dub` are the hosted counts. */
+    fun parseHome(data: JSONObject, kind: String = "all"): List<AnikotoLatestItem> {
+        val arr = data.optJSONArray("anime") ?: return emptyList()
+        val wantDub = kind.equals("dub", ignoreCase = true)
+        val wantSub = kind.equals("sub", ignoreCase = true)
+        val out = ArrayList<AnikotoLatestItem>()
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val row = arr.optJSONObject(i) ?: continue
+            val slug = row.optString("slug").trim()
+            val title = row.optString("title").trim()
+            if (slug.isEmpty() || title.isEmpty() || !seen.add(slug)) continue
+            val sub = row.optInt("is_sub", 0).coerceAtLeast(0)
+            val dub = row.optInt("is_dub", 0).coerceAtLeast(0)
+            if (wantSub && sub <= 0) continue
+            if (wantDub && dub <= 0) continue
+            val latest = row.optInt("latest_ep", 0).takeIf { it > 0 }
+                ?: sub.coerceAtLeast(dub)
+            if (latest <= 0) continue
+            out += AnikotoLatestItem(
+                siteId = row.optInt("id", 0).takeIf { it > 0 }?.toString() ?: slug,
+                slug = slug,
+                title = title,
+                posterUrl = row.optString("poster").trim().ifBlank { null },
+                hrefEpisode = latest,
+                latestSub = sub,
+                latestDub = dub,
+            )
+        }
+        return out
+    }
 
     fun parseWidgetHtml(html: String): List<AnikotoLatestItem> {
         if (html.isBlank()) return emptyList()

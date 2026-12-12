@@ -28,6 +28,21 @@ class KotoplayFallbackTest {
     }
 
     @Test
+    fun aniyanReturnsTheShowUnderANumericKey() {
+        val anime = AnikotoServer.kotoAnimeObject(
+            JSONObject(
+                """
+                {"slug":"one-piece-odmau","anime":{"0":{"slug":"one-piece-odmau","ani_id":21,"chapters":[
+                  {"id":30298,"chapter_number":"1","is_sub":1,"is_dub":1,"mal_id":21}
+                ]},"1":{"slug":"other"}}}
+                """.trimIndent(),
+            ),
+        )
+        assertEquals("one-piece-odmau", anime?.optString("slug"))
+        assertEquals(30298, AnikotoServer.parseKotoChapters(anime!!).single().chapterId)
+    }
+
+    @Test
     fun chaptersAndServersKeepSubDubAndSkipTheEmptyWindow() {
         val anime = AnikotoServer.kotoAnimeObject(
             JSONObject(

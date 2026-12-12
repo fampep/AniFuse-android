@@ -37,10 +37,10 @@ class AnikotoServer(
 
     override val server = StreamServer(
         id = ID,
-        name = "Anikoto",
-        description = "Anikoto first, then kotoplay.to if Anikoto is down. Playback stays on this phone.",
+        name = "Aniyan",
+        description = "On-device aniyan.to resolve. The embed is MegaPlay. Playback stays on this phone.",
         iconUrl = SITE_ICON_URL,
-        siteUrl = ANIKOTO_BASE,
+        siteUrl = ANIYAN_HOME,
     )
 
     override suspend fun resolve(
@@ -52,73 +52,31 @@ class AnikotoServer(
         require(anilistId > 0) { "anilistId required" }
         require(episode > 0) { "episode required" }
         val mode = if (audio.equals("dub", ignoreCase = true)) "dub" else "sub"
-        val anikotoUp = hostAnswers(ANIKOTO_BASE)
-        val kotoUp = hostAnswers(KOTOPLAY_BASE)
-        if (anikotoUp) {
-            val primary = try {
-                resolveAnikoto(anilistId, episode, audio, titleHint)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (!primary.isNullOrEmpty()) return@withContext primary
-        }
-        if (kotoUp) {
-            val mirror = try {
-                resolveKotoplay(anilistId, episode, mode, titleHint)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (!mirror.isNullOrEmpty()) return@withContext mirror
-        }
-        if (!anikotoUp && !kotoUp) error(BLOCKED)
-        error(MISSING)
-    }
-
-    /** anikoto.cz watch page, episode list, and MegaPlay embeds. */
-    private suspend fun resolveAnikoto(
-        anilistId: Int,
-        episode: Int,
-        audio: String,
-        titleHint: String?,
-    ): List<PlayableSource> = withContext(Dispatchers.IO) {
-        val mode = if (audio.equals("dub", ignoreCase = true)) "dub" else "sub"
-        val (titles, malId) = hintParts(titleHint)
-        val mapped = mapWatchPage(anilistId, titles, malId)
-        val episodes = fetchEpisodes(mapped.siteId, mapped.watchUrl)
-        val ep = episodes.firstOrNull { it.number == episode }
-            ?: error("Episode $episode not found")
-        if (mode == "dub" && !ep.hasDub) error("Dub unavailable for episode $episode")
-        if (mode != "dub" && !ep.hasSub) error("Sub unavailable for episode $episode")
-        val referer = "${mapped.watchUrl.trimEnd('/')}/ep-$episode"
-        val embeds = prioritizeEmbeds(resolveServerEmbeds(ep.ids, mode, mapped.watchUrl))
-        collectPlayable(embeds, referer, mode, anilistId, episode)
+        if (!hostAnswers(ANIYAN_BASE)) error(BLOCKED)
+        return@withContext resolveAniyan(anilistId, episode, mode, titleHint)
     }
 
     /**
-     * kotoplay.to is the same MegaPlay catalog under another front end.
-     * Search and the episode list use the /data routes. The embed URL is still MegaPlay,
-     * so subtitles, qualities, and seek sprites come from the same player.
+     * aniyan.to serves the MegaPlay catalog from `/data/suggest`, `/data/anime`
+     * and `/data/servers`. The embed URL is still MegaPlay, so subtitles,
+     * qualities and seek sprites come from that player.
      */
-    private fun resolveKotoplay(
+    private fun resolveAniyan(
         anilistId: Int,
         episode: Int,
         mode: String,
         titleHint: String?,
     ): List<PlayableSource> {
         val (titles, malId) = hintParts(titleHint)
-        val show = mapKotoplay(anilistId, titles, malId)
+        val show = mapAniyan(anilistId, titles, malId)
         val ep = show.chapters.firstOrNull { it.number == episode }
             ?: error("Episode $episode not found")
         if (mode == "dub" && !ep.hasDub) error("Dub unavailable for episode $episode")
         if (mode != "dub" && !ep.hasSub) error("Sub unavailable for episode $episode")
-        val referer = "$KOTOPLAY_BASE/watch/${show.slug}/$episode"
-        val body = fetchJson("$KOTOPLAY_BASE/data/servers?chapter=${ep.chapterId}", referer)
+        val referer = "$ANIYAN_BASE/watch/${show.slug}"
+        val body = fetchJson("$ANIYAN_BASE/data/servers?chapter=${ep.chapterId}", referer)
         val links = parseKotoServerLinks(body, mode)
-        if (links.isEmpty()) error("Anikoto: no $mode servers on kotoplay")
+        if (links.isEmpty()) error("Aniyan does not have this $mode.")
         val embeds = prioritizeEmbeds(
             links.map { ServerEmbed(it.url, it.label, parseSkipData(it.skip)) },
         )
@@ -183,11 +141,11 @@ class AnikotoServer(
         http.newCall(req).execute().use { it.code < 500 }
     }.getOrDefault(false)
 
-    private fun mapKotoplay(anilistId: Int, titles: List<String>, malId: Int?): KotoShow {
+    private fun mapAniyan(anilistId: Int, titles: List<String>, malId: Int?): KotoShow {
         val hits = ArrayList<KotoHit>()
         for (q in titles.take(6)) {
             val data = runCatching {
-                fetchJson("$KOTOPLAY_BASE/data/suggest?q=${enc(q)}", "$KOTOPLAY_BASE/")
+                fetchJson("$ANIYAN_BASE/data/suggest?q=${enc(q)}", ANIYAN_HOME)
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
                 return@getOrElse null
@@ -199,8 +157,8 @@ class AnikotoServer(
         for (hit in ranked.take(8)) {
             val page = try {
                 fetchJson(
-                    "$KOTOPLAY_BASE/data/anime?slug=${enc(hit.slug)}",
-                    "$KOTOPLAY_BASE/anime/${hit.slug}",
+                    "$ANIYAN_BASE/data/anime?slug=${enc(hit.slug)}",
+                    "$ANIYAN_BASE/anime/${hit.slug}",
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -214,12 +172,12 @@ class AnikotoServer(
         error("No watch page for AniList $anilistId")
     }
 
-    private fun kotoplaySkip(anilistId: Int, episode: Int, titleHint: String?): SkipTimes {
+    private fun aniyanSkip(anilistId: Int, episode: Int, titleHint: String?): SkipTimes {
         val (titles, malId) = hintParts(titleHint)
-        val show = mapKotoplay(anilistId, titles, malId)
+        val show = mapAniyan(anilistId, titles, malId)
         val ep = show.chapters.firstOrNull { it.number == episode } ?: return SkipTimes()
-        val referer = "$KOTOPLAY_BASE/watch/${show.slug}/$episode"
-        val body = fetchJson("$KOTOPLAY_BASE/data/servers?chapter=${ep.chapterId}", referer)
+        val referer = "$ANIYAN_BASE/watch/${show.slug}"
+        val body = fetchJson("$ANIYAN_BASE/data/servers?chapter=${ep.chapterId}", referer)
         val links = parseKotoServerLinks(body, "sub").ifEmpty { parseKotoServerLinks(body, "dub") }
         for (link in links) {
             val skip = parseSkipData(link.skip)
@@ -234,22 +192,10 @@ class AnikotoServer(
      */
     suspend fun latestUpdates(kind: String = "all", page: Int = 1): List<AnikotoLatestItem> =
         withContext(Dispatchers.IO) {
-            if (!hostAnswers(ANIKOTO_BASE)) return@withContext emptyList()
-            val tab = when (kind.lowercase()) {
-                "sub" -> "updated-sub"
-                "dub" -> "updated-dub"
-                else -> "updated-all"
-            }
-            val safePage = page.coerceIn(1, 8)
+            if (!hostAnswers(ANIYAN_BASE)) return@withContext emptyList()
             runCatching {
-                val data = fetchJson(
-                    "$ANIKOTO_BASE/ajax/home/widget/$tab?page=$safePage",
-                    "$ANIKOTO_BASE/",
-                )
-                val statusOk = data.optInt("status", 0) == 200 ||
-                    data.optString("status") == "200"
-                if (!statusOk) return@runCatching emptyList()
-                AnikotoLatestParser.parseWidgetHtml(data.optString("result"))
+                val data = fetchJson("$ANIYAN_BASE/data/home", ANIYAN_HOME)
+                AnikotoLatestParser.parseHome(data, kind)
             }.getOrDefault(emptyList())
         }
 
@@ -261,13 +207,12 @@ class AnikotoServer(
         anilistId: Int,
         titleHint: String?,
     ): AnikotoAudioAvailability? = withContext(Dispatchers.IO) {
-        if (anilistId <= 0 || !hostAnswers(ANIKOTO_BASE)) return@withContext null
+        if (anilistId <= 0 || !hostAnswers(ANIYAN_BASE)) return@withContext null
         runCatching {
             val (titles, malId) = hintParts(titleHint)
-            val mapped = mapWatchPage(anilistId, titles, malId)
-            val eps = fetchEpisodes(mapped.siteId, mapped.watchUrl)
-            val sub = eps.filter { it.hasSub }.maxOfOrNull { it.number } ?: 0
-            val dub = eps.filter { it.hasDub }.maxOfOrNull { it.number } ?: 0
+            val show = mapAniyan(anilistId, titles, malId)
+            val sub = show.chapters.filter { it.hasSub }.maxOfOrNull { it.number } ?: 0
+            val dub = show.chapters.filter { it.hasDub }.maxOfOrNull { it.number } ?: 0
             if (sub <= 0 && dub <= 0) null
             else AnikotoAudioAvailability(latestSub = sub, latestDub = dub)
         }.getOrNull()
@@ -286,38 +231,16 @@ class AnikotoServer(
         if (anilistId <= 0 || episode <= 0) return@withContext SkipTimes()
         val key = skipKey(anilistId, episode)
         skipMemory[key]?.let { return@withContext it }
-        val found = if (!hostAnswers(ANIKOTO_BASE)) {
+        if (!hostAnswers(ANIYAN_BASE)) return@withContext SkipTimes()
+        val found = try {
+            aniyanSkip(anilistId, episode, titleHint)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             SkipTimes()
-        } else {
-            try {
-                val (titles, malId) = hintParts(titleHint)
-                val mapped = mapWatchPage(anilistId, titles, malId)
-                val ep = fetchEpisodes(mapped.siteId, mapped.watchUrl)
-                    .firstOrNull { it.number == episode }
-                if (ep == null) SkipTimes() else fetchSkipData(ep.ids, mapped.watchUrl)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                SkipTimes()
-            }
         }
-        if (!found.isEmpty) {
-            skipMemory[key] = found
-            return@withContext found
-        }
-        val mirror = if (!hostAnswers(KOTOPLAY_BASE)) {
-            SkipTimes()
-        } else {
-            try {
-                kotoplaySkip(anilistId, episode, titleHint)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                SkipTimes()
-            }
-        }
-        if (!mirror.isEmpty) skipMemory[key] = mirror
-        mirror
+        if (!found.isEmpty) skipMemory[key] = found
+        found
     }
 
     /** Cheap GET on the master playlist with MegaPlay referer — skip dead CDNs early. */
@@ -339,7 +262,6 @@ class AnikotoServer(
         }.getOrDefault(false)
     }
 
-    private data class MappedShow(val siteId: String, val watchUrl: String)
     private data class KotoShow(val slug: String, val chapters: List<KotoChapter>)
     private data class SiteEpisode(
         val number: Int,
@@ -355,138 +277,6 @@ class AnikotoServer(
         val subtitles: List<SubtitleTrack>,
         val thumbnails: ThumbnailTrack?,
     )
-
-    private fun mapWatchPage(anilistId: Int, titles: List<String>, malId: Int?): MappedShow {
-        cache?.getShow(ID, anilistId)?.let { hit ->
-            // A stored page is only reused when it still belongs to this AniList
-            // entry. A same-named film (2.0, The New Movie) used to stick forever.
-            val html = runCatching { fetchText(hit.watchUrl, ANIKOTO_BASE) }.getOrNull()
-            if (html != null &&
-                parseWatchId(html) == hit.siteId &&
-                pageMatchesAnilist(html, anilistId, titles) &&
-                malAgrees(hit.siteId, hit.watchUrl, malId)
-            ) {
-                return MappedShow(hit.siteId, hit.watchUrl)
-            }
-        }
-        val ranked = ArrayList<Pair<String, Int>>() // url to score
-        for (q in titles.take(8)) {
-            val slug = titleSlug(q)
-            if (slug.isNotEmpty()) ranked += "$ANIKOTO_BASE/watch/$slug" to 1
-            val searchUrl = "$ANIKOTO_BASE/ajax/anime/search?keyword=${enc(q)}"
-            runCatching {
-                val data = fetchJson(searchUrl, ANIKOTO_BASE)
-                val html = data.optJSONObject("result")?.optString("html")
-                    ?: data.optString("result")
-                parseSearchCandidates(html).forEach { (url, name) ->
-                    val score = when {
-                        titlesIdentifySameWork(name, titles) -> 100
-                        searchNameMatches(name, titles) -> 10
-                        else -> 2
-                    }
-                    ranked += url to score
-                }
-            }
-        }
-        val best = LinkedHashMap<String, Int>()
-        for ((url, score) in ranked.sortedByDescending { it.second }) {
-            if (url !in best) best[url] = score
-        }
-        for (url in best.keys.take(8)) {
-            val abs = absoluteUrl(url)
-            val html = runCatching { fetchText(abs, ANIKOTO_BASE) }.getOrNull() ?: continue
-            if (!pageMatchesAnilist(html, anilistId, titles)) continue
-            val siteId = parseWatchId(html) ?: continue
-            if (!malAgrees(siteId, abs, malId)) continue
-            val mapped = MappedShow(siteId, abs)
-            cache?.putShow(ID, anilistId, mapped.siteId, mapped.watchUrl)
-            return mapped
-        }
-        error("No watch page for AniList $anilistId")
-    }
-
-    /**
-     * Episode `data-mal` is the MyAnimeList id. When AniList gave us one, a page
-     * whose episodes belong to a different MAL id is a different work.
-     * A failed fetch does not reject the page.
-     */
-    private fun malAgrees(siteId: String, watchUrl: String, malId: Int?): Boolean {
-        if (malId == null || malId <= 0) return true
-        val found = runCatching { episodeMalIds(siteId, watchUrl) }.getOrNull() ?: return true
-        if (found.isEmpty()) return true
-        return malId in found
-    }
-
-    private fun episodeMalIds(siteId: String, watchUrl: String): Set<Int> {
-        val data = fetchJson("$ANIKOTO_BASE/ajax/episode/list/$siteId?style=multi", watchUrl)
-        val html = data.optString("result")
-        return DATA_MAL.findAll(html).mapNotNull { it.groupValues[1].toIntOrNull() }.toSet()
-    }
-
-    private fun fetchEpisodes(siteId: String, watchUrl: String): List<SiteEpisode> {
-        cache?.getEpisodes(ID, siteId)?.let { cached ->
-            return cached.map {
-                SiteEpisode(it.number, it.ids, it.hasSub, it.hasDub)
-            }
-        }
-        val data = fetchJson("$ANIKOTO_BASE/ajax/episode/list/$siteId?style=multi", watchUrl)
-        val html = data.optString("result")
-        val eps = parseEpisodes(html)
-        if (eps.isEmpty()) error("Empty episode list")
-        cache?.putEpisodes(
-            ID,
-            siteId,
-            eps.map {
-                ResolveCache.CachedEpisode(it.number, it.ids, it.hasSub, it.hasDub)
-            },
-        )
-        return eps
-    }
-
-    private fun resolveServerEmbeds(
-        episodeIds: String,
-        mode: String,
-        watchUrl: String,
-    ): List<ServerEmbed> {
-        val links = serverLinks(episodeIds, mode, watchUrl)
-        if (links.isEmpty()) error("Anikoto: no $mode servers")
-        val out = ArrayList<ServerEmbed>()
-        for ((linkId, label) in links.take(6)) {
-            val result = fetchServerResult(linkId, watchUrl) ?: continue
-            val url = result.optString("url").trim()
-            if (!url.startsWith("http")) continue
-            out += ServerEmbed(url, label, parseSkipData(result.optJSONObject("skip_data")))
-        }
-        if (out.isEmpty()) error("Anikoto: no embed URLs")
-        return out
-    }
-
-    /** Read intro/credits from the first Anikoto server that publishes them. */
-    private fun fetchSkipData(episodeIds: String, watchUrl: String): SkipTimes {
-        val links = serverLinks(episodeIds, "sub", watchUrl)
-            .ifEmpty { serverLinks(episodeIds, "dub", watchUrl) }
-        for ((linkId, _) in links.take(4)) {
-            val result = fetchServerResult(linkId, watchUrl) ?: continue
-            val skip = parseSkipData(result.optJSONObject("skip_data"))
-            if (!skip.isEmpty) return skip
-        }
-        return SkipTimes()
-    }
-
-    private fun serverLinks(episodeIds: String, mode: String, watchUrl: String): List<Pair<String, String>> {
-        val listUrl = "$ANIKOTO_BASE/ajax/server/list?servers=${enc(episodeIds)}"
-        val data = runCatching { fetchJson(listUrl, watchUrl) }.getOrNull() ?: return emptyList()
-        if (data.optInt("status") != 200) return emptyList()
-        return parseServerLinks(data.optString("result"), mode)
-    }
-
-    private fun fetchServerResult(linkId: String, watchUrl: String): JSONObject? {
-        val body = runCatching {
-            fetchJson("$ANIKOTO_BASE/ajax/server?get=${enc(linkId)}", watchUrl)
-        }.getOrNull() ?: return null
-        if (body.optInt("status") != 200) return null
-        return body.optJSONObject("result")
-    }
 
     private fun parseSkipData(raw: JSONObject?): SkipTimes = skipTimesFromJson(raw)
 
@@ -716,14 +506,14 @@ class AnikotoServer(
 
     companion object {
         const val ID = "anikoto"
-        const val MISSING = "Anikoto does not have this episode."
-        const val BLOCKED = "Anikoto could not be reached."
+        const val MISSING = "Aniyan does not have this episode."
+        const val BLOCKED = "Aniyan could not be reached."
 
-        private const val ANIKOTO_BASE = "https://anikoto.cz"
-        private const val KOTOPLAY_BASE = "https://kotoplay.to"
+        private const val ANIYAN_BASE = "https://aniyan.to"
+        private const val ANIYAN_HOME = "https://aniyan.to/home"
         /** Official site favicon — shown in Extension Store / installed sources. */
         private const val SITE_ICON_URL =
-            "https://www.google.com/s2/favicons?domain=anikoto.cz&sz=128"
+            "https://www.google.com/s2/favicons?domain=aniyan.to&sz=128"
         private const val CHROME_UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
@@ -989,9 +779,6 @@ class AnikotoServer(
             "https://megaplay.buzz"
         }
 
-        private fun absoluteUrl(url: String): String =
-            if (url.startsWith("http")) url else "$ANIKOTO_BASE$url"
-
         private fun streamHeaders(origin: String): Map<String, String> = mapOf(
             "Referer" to "$origin/",
             "Origin" to origin,
@@ -1052,7 +839,13 @@ class AnikotoServer(
 
         internal fun kotoAnimeObject(data: JSONObject): JSONObject? {
             return when (val anime = data.opt("anime")) {
-                is JSONObject -> anime
+                is JSONObject -> when {
+                    anime.has("chapters") || anime.has("slug") -> anime
+                    else -> anime.optJSONObject("0")
+                        ?: anime.keys().asSequence()
+                            .mapNotNull { anime.optJSONObject(it) }
+                            .firstOrNull { it.has("chapters") || it.has("slug") }
+                }
                 is JSONArray -> anime.optJSONObject(0)
                 else -> if (data.has("slug") || data.has("chapters")) data else null
             }

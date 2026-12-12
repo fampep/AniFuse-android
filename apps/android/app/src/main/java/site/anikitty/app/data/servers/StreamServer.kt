@@ -177,13 +177,13 @@ internal fun namedByServer(sources: List<PlayableSource>, serverName: String): L
 }
 
 /**
- * Sources page line. Anikoto keeps the kotoplay note. Every other name is
+ * Sources page line. The Anikoto slot is Aniyan now. Every other name is
  * the provider's own label, including ones added after the sentence was written.
  */
 internal fun sourcesPageSubtitle(names: List<String>): String {
     val shown = names.map { name ->
-        if (name.equals("Anikoto", ignoreCase = true)) {
-            "Anikoto (kotoplay.to if Anikoto is down)"
+        if (name.equals("Anikoto", ignoreCase = true) || name.equals("Aniyan", ignoreCase = true)) {
+            "Aniyan"
         } else {
             name.trim()
         }
