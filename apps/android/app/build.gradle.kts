@@ -168,6 +168,7 @@ android {
             java.srcDir("../../../extensions/providers/anizone")
             java.srcDir("../../../extensions/providers/aniwaves")
             java.srcDir("../../../extensions/providers/animegg")
+            java.srcDir("../../../extensions/providers/anisnatch")
             java.srcDir("../../../extensions/providers/anigato")
             java.srcDir("../../../extensions/providers/anihosts")
             java.srcDir("../../../extensions/providers/oneko")
