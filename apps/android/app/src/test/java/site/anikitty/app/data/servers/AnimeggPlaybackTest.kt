@@ -54,6 +54,50 @@ class AnimeggPlaybackTest {
     }
 
     @Test
+    fun aTvMarkerNamesTheSeriesAndNotASequel() {
+        val html = """
+            <a href="/series/jujutsu-kaisen-tv" class="mse">
+              <h2>Jujutsu Kaisen (TV)</h2>
+              <div>Alt Titles : Sorcery Fight</div>
+            </a>
+            <a href="/series/jujutsu-kaisen-0-movie" class="mse">
+              <h2>Jujutsu Kaisen 0 Movie</h2>
+            </a>
+            <a href="/series/jujutsu-kaisen-2nd-season" class="mse">
+              <h2>Jujutsu Kaisen 2nd Season</h2>
+            </a>
+        """.trimIndent()
+        val hits = animeggSearchHits(html)
+        assertEquals("jujutsu-kaisen-tv", animeggPickShow(hits, "Jujutsu Kaisen")?.slug)
+        assertEquals("jujutsu-kaisen-tv", animeggPickShow(hits, "Jujutsu Kaisen (TV)")?.slug)
+        assertEquals("jujutsu-kaisen-tv", animeggPickShow(hits, "Sorcery Fight")?.slug)
+        assertEquals(
+            "jujutsu-kaisen-2nd-season",
+            animeggPickShow(hits, "Jujutsu Kaisen 2nd Season")?.slug,
+        )
+        assertEquals(
+            "jujutsu-kaisen-0-movie",
+            animeggPickShow(hits, "Jujutsu Kaisen 0 Movie")?.slug,
+        )
+        assertNull(animeggPickShow(hits, "Jujutsu Kaisen 3rd Season"))
+    }
+
+    @Test
+    fun aPlainCardStillWinsOverItsTvDuplicate() {
+        val html = """
+            <a href="/series/black-clover" class="mse">
+              <h2>Black Clover</h2>
+            </a>
+            <a href="/series/black-clover-tv" class="mse">
+              <h2>Black Clover (TV)</h2>
+            </a>
+        """.trimIndent()
+        val hits = animeggSearchHits(html)
+        assertEquals("black-clover", animeggPickShow(hits, "Black Clover")?.slug)
+        assertEquals("black-clover", animeggPickShow(hits, "Black Clover (TV)")?.slug)
+    }
+
+    @Test
     fun seriesPageListsTheEpisodeAndItsLanguages() {
         val html = """
             <ul class="newmanga">

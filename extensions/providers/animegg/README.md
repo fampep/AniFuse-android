@@ -2,7 +2,7 @@
 
 Bundled resolver. The phone searches animegg.org and plays the episode file that site embeds. AniList stays the catalog. This resolver only matches a title.
 
-Search is `GET https://www.animegg.org/search/?q=`. A card matches when its title, or an alternate title on that same card, is the show. A movie or later season with a different title is left alone.
+Search is `GET https://www.animegg.org/search/?q=`. A card matches when its title, or an alternate title on that same card, is the show. A trailing `(TV)` on the site's title names that same TV series and is ignored; a movie or later season with a different title is left alone. A plain card still wins over a `(TV)` duplicate.
 
 The series page lists every episode under `ul.newmanga`. The episode page is `/{slug}-episode-{number}`. Sub, dub, and raw are tabs on that page. A sub request plays the subbed file, or the raw file when the page has no subbed tab. A dub request plays only the dubbed tab.
 

@@ -241,13 +241,25 @@ internal fun animeggSearchHits(html: String): List<AnimeggShow> {
 }
 
 internal fun animeggPickShow(hits: List<AnimeggShow>, titleHint: String?): AnimeggShow? {
-    val want = animeggNormalize(titleHint)
+    val want = animeggNormalize(animeggMatchTitle(titleHint.orEmpty()))
     if (want.isBlank()) return null
-    val primary = hits.filter { animeggNormalize(it.title) == want }
-    if (primary.isNotEmpty()) return primary.minByOrNull { animeggNormalize(it.title).length }
-    val alias = hits.filter { show -> show.aliases.any { animeggNormalize(it) == want } }
-    return alias.minByOrNull { animeggNormalize(it.title).length }
+    val primary = hits.filter { animeggNormalize(animeggMatchTitle(it.title)) == want }
+    if (primary.isNotEmpty()) {
+        return primary.minByOrNull { animeggNormalize(animeggMatchTitle(it.title)).length }
+    }
+    val alias = hits.filter { show ->
+        show.aliases.any { animeggNormalize(animeggMatchTitle(it)) == want }
+    }
+    return alias.minByOrNull { animeggNormalize(animeggMatchTitle(it.title)).length }
 }
+
+/**
+ * The site marks some TV series with a trailing "(TV)" — Jujutsu Kaisen (TV),
+ * Black Clover (TV). The marker names that same series, not a film or a later
+ * season, so title matching drops it. A plain card still wins over the marked
+ * duplicate because the match stays exact.
+ */
+internal fun animeggMatchTitle(title: String): String = title.replace(TV_MARK, "")
 
 internal fun animeggEpisodes(html: String): List<AnimeggEpisode> {
     val page = animeggHtml(html)
@@ -416,6 +428,8 @@ private val PLAY_PATH = Regex("""/play/\d+/video\.mp4""")
 private val EMBED_PATH = Regex("""/embed/\d+""")
 
 private val QUERY = Regex("""[A-Za-z0-9._~%=&-]+""")
+
+private val TV_MARK = Regex("""\s*\((?:TV|Uncensored)\)\s*$""", RegexOption.IGNORE_CASE)
 
 private val SEARCH_CARD = Regex(
     """<a\b([^>]*\bclass="mse(?:\s[^"]*)?"[^>]*)>([\s\S]*?)</a>""",
