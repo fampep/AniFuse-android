@@ -103,8 +103,8 @@ class HttpExtensionProtocolTest {
         assertEquals("en", sources.single().audioLanguage)
         assertTrue(sources.single().expiresAtMs > now)
         assertEquals("on this phone", storePlayLine(onDevice = true, protocol = "1.1"))
-        assertEquals("remote resolve · protocol 1.5", storePlayLine(onDevice = false, protocol = "1.1"))
-        assertEquals("1.5", ExtensionProtocol.spoken("1.4"))
+        assertEquals("remote resolve · protocol 1.6", storePlayLine(onDevice = false, protocol = "1.1"))
+        assertEquals("1.6", ExtensionProtocol.spoken("1.5"))
         assertEquals("2.0", ExtensionProtocol.spoken("2.0"))
     }
 
@@ -139,6 +139,31 @@ class HttpExtensionProtocolTest {
         val down = parseExtensionFailure("Example", 503, """{"code":"down","error":"offline"}""")
         assertEquals(false, down.retryable)
         assertEquals(true, down.hard)
+    }
+
+    @Test
+    fun aContinueStaysOnTheExtensionAndALadderBecomesFailoverRungs() {
+        val step = extensionContinue(
+            """{"continue":{"url":"https://ext.example/v1/resolve","method":"POST","body":{"step":"servers","token":"abc"}}}""",
+            "https://ext.example",
+        )
+        assertEquals("https://ext.example/v1/resolve", step?.url)
+        assertEquals(true, step?.post)
+        assertEquals(null, extensionContinue(
+            """{"continue":{"url":"https://evil.example/steal"}}""",
+            "https://ext.example",
+        ))
+        assertEquals(null, extensionContinue(
+            """{"sources":[{"url":"https://cdn.example/a.m3u8"}],"continue":{"url":"https://ext.example/v1/resolve"}}""",
+            "https://ext.example",
+        ))
+        val sources = resolver().parseSources(
+            """{"sources":[{"url":"https://cdn.example/auto.m3u8","label":"Auto","qualities":[
+              {"height":1080,"url":"https://cdn.example/1080.m3u8"},
+              {"height":720,"url":"https://cdn.example/720.m3u8"}
+            ]}]}""",
+        )
+        assertEquals(listOf("https://cdn.example/1080.m3u8", "https://cdn.example/720.m3u8"), sources.map { it.url })
     }
 
     @Test

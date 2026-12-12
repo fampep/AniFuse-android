@@ -1,10 +1,20 @@
-# AniFuse extension protocol — 1.5
+# AniFuse extension protocol — 1.6
 
-Manifest `apiVersion` stays **1**. Protocol 1.1 through 1.5 only add optional fields. A body with only `url` still plays. The phone speaks **1.5** and accepts every 1.x body. Unknown JSON keys are ignored.
+Manifest `apiVersion` stays **1**. Protocol 1.1 through 1.5 only add optional fields. A body with only `url` still plays. The phone speaks **1.6** and accepts every 1.x body. Unknown JSON keys are ignored.
 
 On-device resolvers are not an HTTP protocol version. The store says "on this phone" for those. A community extension says "remote resolve". Old store rows that still say `protocol: "1.1"` are accepted; the card shows the protocol the phone speaks.
 
 ## Changelog
+
+### 1.6
+
+This is the change that makes a remote extension able to work like an on-device resolver.
+
+- A resolve may return `continue` instead of `sources`. The phone performs that next request, up to 3 hops. Suggest → page → servers → embed no longer has to finish inside one 30s POST.
+- `continue.url` must be on the extension's own host. A URL on any other host is ignored. The phone is not an open proxy.
+- If `sources` is present, those play and `continue` is not followed.
+- `sources[].qualities` is a ladder (`height`, `url`, `label`). Each rung is its own playable file, so a dead 1080 does not throw away the 720.
+- The request `client.playback` says this phone plays HLS, named audio, PNG strip, and VTT/SRT/ASS. It does not play DASH. A server can omit what this phone will drop.
 
 ### 1.5
 
@@ -80,6 +90,36 @@ Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`,
 - Any non-2xx, or `{"ok": false}`, marks the extension down so the app can
   cheaply probe it before spending a full resolve timeout.
 - Declare `"health"` in `capabilities` when you implement it.
+
+## Continue (1.6)
+
+When the scrape has another step and no playable URL yet:
+
+```json
+{
+  "continue": {
+    "url": "https://your-extension.example/v1/resolve",
+    "method": "POST",
+    "body": { "step": "servers", "token": "abc" }
+  }
+}
+```
+
+The phone sends that request with the same protocol headers. `method` may be `GET`. The host must be your `baseUrl` host. Three hops is the limit. A body that already has `sources` is played and `continue` is ignored.
+
+## Ladder (1.6)
+
+```json
+{
+  "url": "https://cdn.example/auto.m3u8",
+  "qualities": [
+    { "height": 1080, "url": "https://cdn.example/1080.m3u8" },
+    { "height": 720, "url": "https://cdn.example/720.m3u8" }
+  ]
+}
+```
+
+Each rung is a separate file. The phone tries the highest first and keeps the others when that CDN refuses.
 
 ## Availability (1.5)
 

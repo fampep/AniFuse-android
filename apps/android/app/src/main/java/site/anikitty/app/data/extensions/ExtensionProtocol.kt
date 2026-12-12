@@ -12,7 +12,7 @@ package site.anikitty.app.data.extensions
  */
 internal object ExtensionProtocol {
     const val API = 1
-    const val CURRENT = "1.5"
+    const val CURRENT = "1.6"
 
     /**
      * What the store should print. Old index rows say 1.0–1.3. The phone still
@@ -25,7 +25,7 @@ internal object ExtensionProtocol {
         val major = raw.substringBefore('.').toIntOrNull() ?: return raw
         if (major != 1) return raw
         val minor = raw.substringAfter('.', "0").substringBefore('.').toIntOrNull() ?: 0
-        return if (minor < 5) CURRENT else raw
+        return if (minor < 6) CURRENT else raw
     }
 }
 

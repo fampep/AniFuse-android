@@ -76,21 +76,23 @@ class HttpExtensionResolver(
         require(anilistId > 0) { "anilistId required" }
         require(episode > 0) { "episode required" }
         val mode = if (audio.equals("dub", ignoreCase = true)) "dub" else "sub"
-        val payload = resolvePayload(anilistId, episode, mode, titleHint).toString()
-        val req = Request.Builder()
-            .url(manifest.resolveEndpoint())
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
-            .header("X-AniFuse-Protocol", ExtensionProtocol.CURRENT)
-            .header("X-AniFuse-Version", BuildConfig.VERSION_NAME)
-            .post(payload.toRequestBody(JSON_MEDIA))
-            .build()
-        val (code, body) = postOnce(req)
-        if (code !in 200..299) throw extensionFailure(manifest.name, code, body)
-        parseSources(body, mode).also {
-            if (it.isEmpty()) error("${manifest.name} returned no playable sources")
+        var endpoint = manifest.resolveEndpoint()
+        var payload = resolvePayload(anilistId, episode, mode, titleHint).toString()
+        var post = true
+        for (hop in 0 until MAX_HOPS) {
+            val req = if (post) jsonPost(endpoint, payload) else jsonGet(endpoint)
+            val (code, body) = postOnce(req)
+            if (code !in 200..299) throw extensionFailure(manifest.name, code, body)
+            val sources = parseSources(body, mode)
+            if (sources.isNotEmpty()) return@withContext sources
+            val next = extensionContinue(body, manifest.baseUrl)
+                ?: error("${manifest.name} returned no playable sources")
+            if (hop == MAX_HOPS - 1) error("${manifest.name} took too many steps")
+            endpoint = next.url
+            payload = next.body
+            post = next.post
         }
+        error("${manifest.name} returned no playable sources")
     }
 
     fun supportsAvailability(): Boolean = manifest.supportsAvailability()
@@ -207,8 +209,26 @@ class HttpExtensionResolver(
         .put("apiVersion", ExtensionManifest.SUPPORTED_API)
         .put(
             "capabilities",
-            JSONArray().put("availability").put("batch").put("errors").put("namedAudio"),
+            JSONArray().put("availability").put("batch").put("errors").put("namedAudio").put("continue").put("ladder"),
         )
+        .put(
+            "playback",
+            JSONObject()
+                .put("hls", true)
+                .put("dash", false)
+                .put("namedAudio", true)
+                .put("stripBytes", true)
+                .put("subtitles", JSONArray().put("vtt").put("srt").put("ass")),
+        )
+
+    private fun jsonGet(url: String): Request = Request.Builder()
+        .url(url)
+        .header("Accept", "application/json")
+        .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
+        .header("X-AniFuse-Protocol", ExtensionProtocol.CURRENT)
+        .header("X-AniFuse-Version", BuildConfig.VERSION_NAME)
+        .get()
+        .build()
 
     private fun jsonPost(url: String, payload: String): Request = Request.Builder()
         .url(url)
@@ -342,10 +362,13 @@ class HttpExtensionResolver(
             val ttlExpiry = ttlMs?.let { now + it }
             val expiresAt = listOfNotNull(statedExpiry, ttlExpiry).minOrNull() ?: 0L
             if (expiresAt > 0L && expiresAt <= now) continue
+            val label = s.optString("label", "Stream").ifBlank { "Stream" }
+            val rungs = extensionLadder(s).ifEmpty { listOf(url to label) }
+            for ((rungUrl, rungLabel) in rungs) {
             out += PlayableSource(
-                url = url,
+                url = rungUrl,
                 headers = headers,
-                label = s.optString("label", "Stream").ifBlank { "Stream" },
+                label = rungLabel,
                 stripBytes = s.optInt("stripBytes", 0).coerceAtLeast(0),
                 subtitles = subs,
                 quality = fields.quality,
@@ -363,7 +386,8 @@ class HttpExtensionResolver(
                 expiresAtMs = expiresAt,
             )
             val priority = s.optInt("priority", 0)
-            if (priority != 0) priorities[url] = priority
+            if (priority != 0) priorities[rungUrl] = priority
+            }
         }
         return out
             .distinctBy { it.url }
@@ -403,6 +427,7 @@ class HttpExtensionResolver(
     }
 
     private companion object {
+        const val MAX_HOPS = 3
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }
