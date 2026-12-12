@@ -246,7 +246,7 @@ class ServerCatalog(
      * Per-episode Sub/Dub map from the selected community extension, when it
      * declares `availability`. Null for on-device sources and for a failed call.
      */
-    suspend fun extensionEpisodeAvailability(
+    internal suspend fun extensionEpisodeAvailability(
         anilistId: Int,
         titleHint: String?,
     ): AnipmEpisodeAvailability? {

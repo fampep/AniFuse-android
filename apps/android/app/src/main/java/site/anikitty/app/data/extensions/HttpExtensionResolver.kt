@@ -103,7 +103,7 @@ class HttpExtensionResolver(
      * Episode map for the title page. Null when this server did not declare
      * `availability`, or the call failed. A miss must not block playback.
      */
-    suspend fun availability(
+    internal suspend fun availability(
         anilistId: Int,
         titleHint: String?,
     ): AnipmEpisodeAvailability? = withContext(Dispatchers.IO) {
