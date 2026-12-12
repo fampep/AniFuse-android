@@ -17,19 +17,17 @@ import java.util.concurrent.TimeUnit
 /**
  * On-device [AniSnatch](https://anisnatch.to/) resolve.
  *
- * The site keys its catalog by MyAnimeList id. The watch page is a JavaScript
- * app: it talks to an encrypted API and then puts the chosen server in a
- * `#video-player` iframe. The iframe page is a small AniPlayer page whose own
- * markup names the HLS master. None of those steps need this phone to solve the
- * site's API crypto: the hidden WebView lets the page do it, then the phone
- * follows the two public player pages with OkHttp.
+ * The site keys episodes by MyAnimeList id. The public embed page
+ * ` /embed/server-1/mal/{mal}/{episode}/{sub|dub}` is plain HTML and names a
+ * `/video/embed-1/` player. That player page names the `as.z0r0.top` file
+ * page, whose markup names the `c1.z0r0.top` HLS master. The phone follows
+ * those three pages with OkHttp. No WebView, and no site API crypto.
  *
- * The HLS host ([as.z0r0.top] and its `c1` media host) accepts the player page
- * as the referer, which is the only header the playlist needs.
+ * The playlist is requested with the player origin as `Referer`. That is the
+ * only header the media host asks for.
  */
 class AnisnatchServer(
     private val cache: ResolveCache? = null,
-    private val pages: AnisnatchPage = AnisnatchPage.Noop,
     private val http: OkHttpClient = ProviderHttp.base.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
@@ -41,7 +39,7 @@ class AnisnatchServer(
     override val server = StreamServer(
         id = ID,
         name = "AniSnatch",
-        description = "On-device anisnatch.to resolve. The site's own player page plays the episode.",
+        description = "On-device anisnatch.to resolve. The public embed page plays the episode.",
         iconUrl = "https://www.google.com/s2/favicons?domain=anisnatch.to&sz=128",
         siteUrl = ORIGIN,
     )
@@ -61,15 +59,24 @@ class AnisnatchServer(
         if (mal <= 0) error("AniSnatch needs a MAL id to find this show.")
         cache?.putShow(ID, anilistId, mal.toString(), "$ORIGIN/watch/$mal")
 
-        val watchUrl = anisnatchWatchUrl(mal, episode)
-        val frame = pages.playerFrame(watchUrl, dub)
+        val embedUrl = anisnatchEmbedUrl(mal, episode, dub)
+        val embed = open(embedUrl, "$ORIGIN/") ?: error(BLOCKED)
+        if (embed.code == 404) error(if (dub) DUB else MISSING)
+        if (embed.code !in 200..299 || anisnatchBlocked(embed.text)) error(BLOCKED)
+        val frame = anisnatchIframeSrc(embed.text, "player")
             ?: error(if (dub) DUB else MISSING)
-        val videoPage = read(frame, watchUrl) ?: error(BLOCKED)
-        val player = anisnatchIframeSrc(videoPage, "player") ?: error(MISSING)
-        val playerUrl = anisnatchAbsolute(player, frame) ?: error(MISSING)
-        val playerPage = read(playerUrl, frame) ?: error(BLOCKED)
+        val frameUrl = anisnatchAbsolute(frame, embedUrl) ?: error(MISSING)
+
+        val video = openReady(frameUrl, embedUrl)
+        val playerSrc = anisnatchIframeSrc(video, "player")
+        val playerUrl = playerSrc?.let { anisnatchAbsolute(it, frameUrl) }
+        val playerPage = if (playerUrl != null && playerUrl != frameUrl) {
+            openReady(playerUrl, frameUrl)
+        } else {
+            video
+        }
         val file = anisnatchPlaylist(playerPage) ?: error(MISSING)
-        val origin = anisnatchPlayerOrigin(playerUrl) ?: ORIGIN
+        val origin = anisnatchPlayerOrigin(playerUrl ?: frameUrl) ?: ORIGIN
         listOf(
             anisnatchPlayable(
                 url = file,
@@ -79,6 +86,20 @@ class AnisnatchServer(
                 userAgent = USER_AGENT,
             ),
         )
+    }
+
+    /** One quiet retry when the player page is the site's "wait a second" gate. */
+    private fun openReady(url: String, referer: String): String {
+        val first = open(url, referer) ?: error(BLOCKED)
+        val page = if (first.code in 200..299 && !anisnatchBlocked(first.text)) {
+            first
+        } else {
+            open(url, referer) ?: error(BLOCKED)
+        }
+        if (page.code == 404) error(MISSING)
+        if (page.code !in 200..299 || anisnatchBlocked(page.text)) error(BLOCKED)
+        if (page.text.isBlank()) error(MISSING)
+        return page.text
     }
 
     private fun cachedMal(anilistId: Int): Int? =
@@ -106,7 +127,7 @@ class AnisnatchServer(
         }.getOrDefault(0)
     }
 
-    private fun read(url: String, referer: String): String? {
+    private fun open(url: String, referer: String): Page? {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "text/html,application/xhtml+xml")
@@ -116,16 +137,12 @@ class AnisnatchServer(
             .build()
         return runCatching {
             http.newCall(request).execute().use { response ->
-                val text = response.body?.string().orEmpty()
-                when {
-                    response.code !in 200..299 -> null
-                    anisnatchBlocked(text) -> null
-                    text.isBlank() -> null
-                    else -> text
-                }
+                Page(response.code, response.body?.string().orEmpty())
             }
         }.getOrNull()
     }
+
+    private data class Page(val code: Int, val text: String)
 
     private companion object {
         const val ID = "anisnatch"
@@ -141,17 +158,10 @@ class AnisnatchServer(
     }
 }
 
-/** The watch page hands the chosen server to this iframe. */
-fun interface AnisnatchPage {
-    suspend fun playerFrame(watchUrl: String, dub: Boolean): String?
-
-    object Noop : AnisnatchPage {
-        override suspend fun playerFrame(watchUrl: String, dub: Boolean): String? = null
-    }
+internal fun anisnatchEmbedUrl(malId: Int, episode: Int, dub: Boolean): String {
+    val mode = if (dub) "dub" else "sub"
+    return "https://anisnatch.to/embed/server-1/mal/$malId/$episode/$mode"
 }
-
-internal fun anisnatchWatchUrl(malId: Int, episode: Int): String =
-    "https://anisnatch.to/watch/$malId?ep=$episode"
 
 internal fun anisnatchAbsolute(raw: String, base: String): String? {
     val text = raw.trim()
@@ -187,6 +197,7 @@ internal fun anisnatchPlayerOrigin(url: String): String? =
 internal fun anisnatchBlocked(html: String): Boolean {
     val head = html.take(5_000).lowercase()
     return "just a moment" in head ||
+        "wait a second" in head ||
         "cf-browser-verification" in head ||
         "challenge-platform" in head ||
         "attention required" in head

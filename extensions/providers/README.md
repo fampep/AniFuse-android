@@ -17,7 +17,7 @@ Playback stays on the phone. This repository is where the extension version of e
 | [anizone](./anizone) | anizone.to playlist |
 | [aniwaves](./aniwaves) | aniwaves.tv playlist |
 | [animegg](./animegg) | animegg.org episode file |
-| [anisnatch](./anisnatch) | anisnatch.to watch page → site player → `c1.z0r0.top` HLS |
+| [anisnatch](./anisnatch) | anisnatch.to embed page → player page → `c1.z0r0.top` HLS |
 | [anigato](./anigato) | anigato.lol playlist for the AniList id |
 | [oneko](./oneko) | beta.0neko.cc AniList-keyed playlist |
 | [anirex](./anirex) | anirex.to AniList watch API → FlixCloud |

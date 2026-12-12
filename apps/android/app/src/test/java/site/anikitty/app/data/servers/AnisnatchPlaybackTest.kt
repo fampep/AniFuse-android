@@ -11,36 +11,49 @@ import org.junit.Test
 
 class AnisnatchPlaybackTest {
     @Test
-    fun watchUrlKeepsTheMalIdAndEpisode() {
+    fun embedUrlUsesTheMalIdAndTheRequestedLanguage() {
         assertEquals(
-            "https://anisnatch.to/watch/21?ep=1",
-            anisnatchWatchUrl(21, 1),
+            "https://anisnatch.to/embed/server-1/mal/21/1/sub",
+            anisnatchEmbedUrl(21, 1, dub = false),
+        )
+        assertEquals(
+            "https://anisnatch.to/embed/server-1/mal/21/3/dub",
+            anisnatchEmbedUrl(21, 3, dub = true),
         )
     }
 
     @Test
-    fun theWatchPageNamesThePlayerIframeAndNotAnAd() {
+    fun theEmbedPageNamesThePlayerIframeAndNotAnAd() {
         val html = """
             <iframe id="ad-slot" src="https://ads.example/banner"></iframe>
-            <iframe id="video-player"
-                src="https://anisnatch.to/video/snatch/token/21-1-1~2~3~4~5-bn"
+            <iframe id="player"
+                src="/video/embed-1/token/21-1-1~2~3~4~5-ja"
                 frameborder="0"></iframe>
         """.trimIndent()
         assertEquals(
-            "https://anisnatch.to/video/snatch/token/21-1-1~2~3~4~5-bn",
-            anisnatchIframeSrc(html, "video-player"),
+            "/video/embed-1/token/21-1-1~2~3~4~5-ja",
+            anisnatchIframeSrc(html, "player"),
+        )
+        assertEquals(
+            "https://anisnatch.to/video/embed-1/token/21-1-1~2~3~4~5-ja",
+            anisnatchAbsolute(
+                "/video/embed-1/token/21-1-1~2~3~4~5-ja",
+                "https://anisnatch.to/embed/server-1/mal/21/1/sub",
+            ),
         )
     }
 
     @Test
     fun thePlayerPageNamesTheMasterPlaylist() {
         val html = """
+            <iframe id="player" src="https://as.z0r0.top/token"></iframe>
             <script>
-              var file = "https:\/\/c1.z0r0.top\/0d81fb1e6f19e45e6010400bb9a77c0d\/master.m3u8";
+              var file = "https:\/\/c1.z0r0.top\/abc\/master.m3u8";
             </script>
         """.trimIndent()
+        assertEquals("https://as.z0r0.top/token", anisnatchIframeSrc(html, "player"))
         assertEquals(
-            "https://c1.z0r0.top/0d81fb1e6f19e45e6010400bb9a77c0d/master.m3u8",
+            "https://c1.z0r0.top/abc/master.m3u8",
             anisnatchPlaylist(html),
         )
     }
@@ -77,20 +90,18 @@ class AnisnatchPlaybackTest {
 
     @Test
     fun pathsStayOnThePublicSite() {
-        assertEquals(
-            "https://anisnatch.to/video/snatch/token/21-1",
-            anisnatchAbsolute("/video/snatch/token/21-1", "https://anisnatch.to/watch/21"),
-        )
         assertEquals("https://as.z0r0.top", anisnatchPlayerOrigin("https://as.z0r0.top/token"))
         assertNull(anisnatchPlayerOrigin("not a url"))
         assertNull(anisnatchPlaylist("<html>no playlist</html>"))
+        assertNull(anisnatchIframeSrc("<iframe src=\"/ad\"></iframe>", "player"))
     }
 
     @Test
     fun aChallengePageIsBlocked() {
         assertTrue(anisnatchBlocked("<title>Just a moment...</title> challenge-platform"))
+        assertTrue(anisnatchBlocked("<title>Wait a second...</title>"))
         assertTrue(anisnatchBlocked("<title>Attention Required! | Cloudflare</title>"))
-        assertFalse(anisnatchBlocked("<iframe id=\"player\" src=\"/video/snatch/x\">"))
+        assertFalse(anisnatchBlocked("<iframe id=\"player\" src=\"/video/embed-1/x\">"))
     }
 }
 

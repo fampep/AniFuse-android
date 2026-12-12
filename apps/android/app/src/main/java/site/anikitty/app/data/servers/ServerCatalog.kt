@@ -103,10 +103,7 @@ class ServerCatalog(
         // AniNzServer card is gone so the Store / Race dock show one AniPM only.
         AniwavesServer(cache = resolveCache, crypto = megaPlayCrypto),
         AnimeggServer(cache = resolveCache),
-        AnisnatchServer(
-            cache = resolveCache,
-            pages = WebViewAnisnatchPage(context.applicationContext),
-        ),
+        AnisnatchServer(cache = resolveCache),
         AnigatoServer(cache = resolveCache),
         AniHostsServer(cache = resolveCache),
         OnekoServer(cache = resolveCache),
