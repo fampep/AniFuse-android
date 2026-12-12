@@ -2170,6 +2170,12 @@ fun LocalFirstApp(
                         )
                     }
                     val hint = current.anime.streamTitleHint()
+                    val batched = streamServers.resolvePinnedBatch(
+                        anilistId = current.anime.id,
+                        episode = episodeNumber,
+                        audio = playerAudio,
+                        titleHint = hint,
+                    )
                     val existing = site.anikitty.app.data.servers.PlayableWarmCache.peek(
                         anilistId = current.anime.id,
                         episode = episodeNumber,
@@ -2178,7 +2184,7 @@ fun LocalFirstApp(
                     val chosen = site.anikitty.app.data.servers.warmPlayable(
                         existing = existing,
                         resolve = {
-                            streamServers.resolveWithFailover(
+                            batched ?: streamServers.resolveWithFailover(
                                 anilistId = current.anime.id,
                                 episode = episodeNumber,
                                 audio = playerAudio,
@@ -4716,6 +4722,13 @@ private fun TitleDetailScreen(
         } else {
             { title ->
                 streamServers.anikotoAudioAvailability(title.id, title.streamTitleHint())
+            }
+        },
+        loadHostedAudio = if (sampleTitle) {
+            null
+        } else {
+            { title ->
+                streamServers.extensionEpisodeAvailability(title.id, title.streamTitleHint())
             }
         },
     )

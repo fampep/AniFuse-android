@@ -256,6 +256,7 @@ internal fun TitleStage(
     onOpenRelation: (AnimeRelation) -> Unit,
     onOpenGenre: (String) -> Unit,
     loadAudioAvailability: (suspend (AnimeSummary) -> site.anikitty.app.data.servers.AnikotoAudioAvailability?)? = null,
+    loadHostedAudio: (suspend (AnimeSummary) -> site.anikitty.app.data.servers.AnipmEpisodeAvailability?)? = null,
     accountStore: site.anikitty.app.data.account.AccountStore? = null,
     accountApi: site.anikitty.app.data.account.AccountApi? = null,
     accountSync: site.anikitty.app.data.account.AccountSync? = null,
@@ -461,8 +462,11 @@ internal fun TitleStage(
     var anipmAudio by remember(detail.id) {
         mutableStateOf<AnipmEpisodeAvailability?>(null)
     }
-    LaunchedEffect(detail.id) {
-        anipmAudio = runCatchingCancellable { AnipmAvailability.load(detail.id) }.getOrNull()
+    LaunchedEffect(detail.id, detail.streamTitleHint(), loadHostedAudio) {
+        val hosted = loadHostedAudio?.let { loader ->
+            runCatchingCancellable { loader(detail) }.getOrNull()
+        }
+        anipmAudio = hosted ?: runCatchingCancellable { AnipmAvailability.load(detail.id) }.getOrNull()
     }
     // Which installed sources actually have the selected episode. Nothing is
     // resolved here: the row only reads what the last race, ani.pm's core JSON

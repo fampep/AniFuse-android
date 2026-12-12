@@ -99,7 +99,7 @@ Success `200` JSON:
 | `stripBytes` | number | no | `0` | leading bytes to drop on segments |
 | `subtitles` | array | no | none | `{ url, label, language?, mimeType? }` |
 
-`quality` is the size the stream or site stated. `qualityRating` is a grade the site stated. Do not derive one from the other. A response with only `url` is still protocol 1.0 and still plays. The phone speaks protocol 1.4. Send `namedAudio` plus `audioLanguage` when Sub and Dub are tracks in one file, and `expiresAtMs` when the URL will die. Leave both out when you do not know.
+`quality` is the size the stream or site stated. `qualityRating` is a grade the site stated. Do not derive one from the other. A response with only `url` is still protocol 1.0 and still plays. The phone speaks protocol 1.5. Send `namedAudio` plus `audioLanguage` when Sub and Dub are tracks in one file, and `expiresAtMs` when the URL will die. Leave both out when you do not know.
 
 Errors: non-2xx with `{ "error": "human message" }` (optional). AniFuse surfaces the message. An empty `sources` array is a failure. A dropped connection is tried once. An HTTP error is not retried.
 
@@ -130,7 +130,7 @@ Fork / PR into [`fampep/anikitty-extensions` → `store/index.json`](https://git
   "id": "com.example.hello",
   "name": "Hello HTTP",
   "version": "1.1.1",
-  "protocol": "1.4",
+  "protocol": "1.5",
   "description": "Minimal BYO resolve example",
   "github": "https://github.com/you/hello-anikitty-ext",
   "author": "you",

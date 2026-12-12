@@ -48,6 +48,18 @@
       "pattern": "^/.*",
       "default": "/v1/resolve"
     },
+    "availabilityPath": {
+      "type": "string",
+      "pattern": "^/.*",
+      "default": "/v1/availability",
+      "description": "POST path for the episode Sub/Dub map (protocol 1.5)."
+    },
+    "batchPath": {
+      "type": "string",
+      "pattern": "^/.*",
+      "default": "/v1/batch",
+      "description": "POST path that resolves several episodes in one call (protocol 1.5)."
+    },
     "healthPath": {
       "type": "string",
       "pattern": "^/.*",
@@ -58,7 +70,7 @@
       "type": "array",
       "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
       "uniqueItems": true,
-      "description": "Optional endpoints this server implements: health, batch, search."
+      "description": "Optional endpoints this server implements: health, availability, batch."
     },
     "iconUrl": {
       "type": "string",

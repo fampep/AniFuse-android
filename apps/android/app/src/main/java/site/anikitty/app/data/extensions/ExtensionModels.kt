@@ -28,20 +28,36 @@ data class ExtensionManifest(
     val manifestUrl: String? = null,
     /** GET health path for a cheap readiness probe (protocol 1.3). */
     val healthPath: String = DEFAULT_HEALTH_PATH,
-    /** Capabilities this server advertises: `health`, `batch`, `search`, … */
+    /** POST path for the episode map (protocol 1.5). */
+    val availabilityPath: String = DEFAULT_AVAILABILITY_PATH,
+    /** POST path that resolves several episodes in one call (protocol 1.5). */
+    val batchPath: String = DEFAULT_BATCH_PATH,
+    /** Capabilities this server advertises: `health`, `availability`, `batch`, … */
     val capabilities: Set<String> = emptySet(),
 ) {
     fun resolveEndpoint(): String = baseUrl.trimEnd('/') + "/" + resolvePath.trimStart('/')
 
     fun healthEndpoint(): String = baseUrl.trimEnd('/') + "/" + healthPath.trimStart('/')
 
+    fun availabilityEndpoint(): String = baseUrl.trimEnd('/') + "/" + availabilityPath.trimStart('/')
+
+    fun batchEndpoint(): String = baseUrl.trimEnd('/') + "/" + batchPath.trimStart('/')
+
     /** A 1.3 server that declares `"health"` can be probed cheaply before a resolve. */
     fun supportsHealth(): Boolean = "health" in capabilities
+
+    /** A 1.5 server that can say which episodes have Sub and Dub without a resolve. */
+    fun supportsAvailability(): Boolean = "availability" in capabilities
+
+    /** A 1.5 server that can resolve the playing episode and the next one together. */
+    fun supportsBatch(): Boolean = "batch" in capabilities
 
     companion object {
         const val SUPPORTED_API = 1
         const val DEFAULT_RESOLVE_PATH = "/v1/resolve"
         const val DEFAULT_HEALTH_PATH = "/v1/health"
+        const val DEFAULT_AVAILABILITY_PATH = "/v1/availability"
+        const val DEFAULT_BATCH_PATH = "/v1/batch"
     }
 }
 

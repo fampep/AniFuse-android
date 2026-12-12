@@ -103,9 +103,42 @@ class HttpExtensionProtocolTest {
         assertEquals("en", sources.single().audioLanguage)
         assertTrue(sources.single().expiresAtMs > now)
         assertEquals("on this phone", storePlayLine(onDevice = true, protocol = "1.1"))
-        assertEquals("remote resolve · protocol 1.4", storePlayLine(onDevice = false, protocol = "1.1"))
-        assertEquals("1.4", ExtensionProtocol.spoken("1.3"))
+        assertEquals("remote resolve · protocol 1.5", storePlayLine(onDevice = false, protocol = "1.1"))
+        assertEquals("1.5", ExtensionProtocol.spoken("1.4"))
         assertEquals("2.0", ExtensionProtocol.spoken("2.0"))
+    }
+
+    @Test
+    fun availabilityBatchAndErrorsAreFirstClass() {
+        val availability = resolver().parseAvailability(
+            """{"subCount":2,"dubCount":1,"episodes":[
+              {"number":1,"sub":true,"dub":true},
+              {"episode":2,"is_sub":1,"is_dub":0}
+            ]}""",
+        )
+        assertEquals(2, availability?.subCount)
+        assertEquals(true, availability?.hasDub(1))
+        assertEquals(false, availability?.hasDub(2))
+        val batch = resolver().parseBatch(
+            """{"results":[
+              {"episode":3,"sources":[{"url":"https://cdn.example/3.m3u8","audioTracks":[
+                {"language":"ja","label":"Japanese"},
+                {"language":"en","label":"English"}
+              ]}]},
+              {"episode":4,"error":"missing","code":"not_found"}
+            ]}""",
+            "dub",
+        )
+        assertEquals("en", batch[3]?.single()?.audioLanguage)
+        assertEquals(true, batch[3]?.single()?.namedAudio)
+        assertEquals(null, batch[4])
+        val miss = parseExtensionFailure("Example", 404, """{"error":"nope","code":"not_found"}""")
+        assertEquals(false, miss.retryable)
+        assertEquals(false, miss.hard)
+        assertTrue(miss.message.contains("does not have"))
+        val down = parseExtensionFailure("Example", 503, """{"code":"down","error":"offline"}""")
+        assertEquals(false, down.retryable)
+        assertEquals(true, down.hard)
     }
 
     @Test

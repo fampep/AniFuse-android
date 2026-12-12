@@ -1,10 +1,19 @@
-# AniFuse extension protocol — 1.4
+# AniFuse extension protocol — 1.5
 
-Manifest `apiVersion` stays **1**. Protocol 1.1 through 1.4 only add optional fields. A body with only `url` still plays. The phone speaks **1.4** and accepts every 1.x body. Unknown JSON keys are ignored.
+Manifest `apiVersion` stays **1**. Protocol 1.1 through 1.5 only add optional fields. A body with only `url` still plays. The phone speaks **1.5** and accepts every 1.x body. Unknown JSON keys are ignored.
 
 On-device resolvers are not an HTTP protocol version. The store says "on this phone" for those. A community extension says "remote resolve". Old store rows that still say `protocol: "1.1"` are accepted; the card shows the protocol the phone speaks.
 
 ## Changelog
+
+### 1.5
+
+- `malId` on the resolve request when the title hint carries `mal:<id>`. Servers no longer have to parse the hint string.
+- Structured errors: `{ "error", "code", "retryable" }`. `not_found` and `no_audio` are misses. `down` marks the extension down. `retry` is tried once. A 1.0 `{ "error" }` body still works; HTTP 404 is a miss.
+- `POST /v1/availability` when `capabilities` contains `"availability"`. The title page uses that episode map for Sub/Dub filters and falls back to its own lookup when the call is missing.
+- `POST /v1/batch` when `capabilities` contains `"batch"`. A pinned extension resolves the warmed episode and the one after it in one call. The next episode is cached.
+- `sources[].audioTracks` lists named renditions (`language`, `label`). When the asked-for language is in that list and another language is too, the phone locks it the same way `namedAudio` does.
+- The client object now includes `capabilities`: `availability`, `batch`, `errors`, `namedAudio`.
 
 ### 1.4
 
@@ -55,7 +64,7 @@ Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`,
 - `iconUrl` — HTTPS brand/favicon of the **site you scrape or front** (shown in the Extension Store).
 - `siteUrl` — recommended public origin of that site.
 - `healthPath` — GET path for a cheap readiness probe. Defaults to `/v1/health`.
-- `capabilities` — string array of optional endpoints this server implements. Recognized values: `"health"`, `"batch"`, `"search"`. Unknown values are ignored by older clients.
+- `capabilities` — string array of optional endpoints this server implements. Recognized values: `"health"`, `"availability"`, `"batch"`. Unknown values are ignored.
 
 `resolvePath` defaults to `/v1/resolve`.
 
@@ -72,6 +81,53 @@ Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`,
   cheaply probe it before spending a full resolve timeout.
 - Declare `"health"` in `capabilities` when you implement it.
 
+## Availability (1.5)
+
+`POST {baseUrl}/v1/availability` when `capabilities` contains `"availability"`.
+
+```ts
+{ anilistId: number; titleHint?: string | null; malId?: number }
+```
+
+```ts
+{
+  episodes: Array<{ number: number; sub?: boolean; dub?: boolean }>;
+  subCount?: number;
+  dubCount?: number;
+}
+```
+
+`is_sub` / `is_dub` as `1` or `0` are accepted. The phone uses this for the Sub/Dub filters. A failed call falls back to the phone's own lookup. Playback does not wait on it.
+
+## Batch (1.5)
+
+`POST {baseUrl}/v1/batch` when `capabilities` contains `"batch"`.
+
+```ts
+{ items: Array<{ anilistId: number; episode: number; audio: "sub" | "dub"; titleHint?: string | null; malId?: number }> }
+```
+
+```ts
+{ results: Array<{ episode: number; sources?: Source[]; error?: string; code?: string }> }
+```
+
+At most 8 items. A pinned extension uses this to warm the next episode in the same call as the one being prepared. Other sources still race when batch is absent.
+
+## Errors (1.5)
+
+```json
+{ "error": "Episode not found", "code": "not_found", "retryable": false }
+```
+
+| `code` | Meaning |
+|---|---|
+| `not_found` | This episode is not on the site. Not retried. Does not mark the extension down. |
+| `no_audio` | The other language exists; this one does not. Same as a miss. |
+| `down` | The extension is down. Not retried. The next race skips it until health says otherwise. |
+| `retry` | Try the request once more. |
+
+Omit `code` on a 1.0 server. HTTP 404 is `not_found`. Any other non-2xx is retried once when `retryable` is true or the status is 5xx.
+
 ## Resolve
 
 ### Request
@@ -85,6 +141,7 @@ Optional: `description`, `author`, `homepage`, `resolvePath`, `siteUrl`, `nsfw`,
   episode: number;     // > 0
   audio: "sub" | "dub";
   titleHint?: string | null;
+  malId?: number;      // MyAnimeList id when the phone knows one
 }
 ```
 

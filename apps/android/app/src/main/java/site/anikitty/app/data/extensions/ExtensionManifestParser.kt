@@ -57,6 +57,10 @@ object ExtensionManifestParser {
             manifestUrl = manifestUrl ?: o.optionalString("manifestUrl"),
             healthPath = o.optString("healthPath", ExtensionManifest.DEFAULT_HEALTH_PATH)
                 .ifBlank { ExtensionManifest.DEFAULT_HEALTH_PATH },
+            availabilityPath = o.optString("availabilityPath", ExtensionManifest.DEFAULT_AVAILABILITY_PATH)
+                .ifBlank { ExtensionManifest.DEFAULT_AVAILABILITY_PATH },
+            batchPath = o.optString("batchPath", ExtensionManifest.DEFAULT_BATCH_PATH)
+                .ifBlank { ExtensionManifest.DEFAULT_BATCH_PATH },
             capabilities = parseCapabilities(o.optJSONArray("capabilities")),
         )
     }
@@ -93,6 +97,8 @@ object ExtensionManifestParser {
         if (m.sourceGithub != null) o.put("sourceGithub", m.sourceGithub)
         if (m.manifestUrl != null) o.put("manifestUrl", m.manifestUrl)
         o.put("healthPath", m.healthPath)
+        o.put("availabilityPath", m.availabilityPath)
+        o.put("batchPath", m.batchPath)
         if (m.capabilities.isNotEmpty()) {
             val caps = org.json.JSONArray()
             m.capabilities.sorted().forEach { caps.put(it) }

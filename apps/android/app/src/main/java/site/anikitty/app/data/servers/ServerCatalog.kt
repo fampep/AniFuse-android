@@ -242,6 +242,45 @@ class ServerCatalog(
         return anikoto.latestUpdates(kind)
     }
 
+    /**
+     * Per-episode Sub/Dub map from the selected community extension, when it
+     * declares `availability`. Null for on-device sources and for a failed call.
+     */
+    suspend fun extensionEpisodeAvailability(
+        anilistId: Int,
+        titleHint: String?,
+    ): AnipmEpisodeAvailability? {
+        val http = runCatching { selectedResolver() }.getOrNull() as? HttpExtensionResolver
+            ?: return null
+        if (!http.supportsAvailability()) return null
+        return runCatching { http.availability(anilistId, titleHint) }.getOrNull()
+    }
+
+    /**
+     * When the pinned extension can resolve several episodes at once, fill the
+     * next episode's warm cache in the same call. Null means the caller should
+     * keep the normal race. An empty list is a real miss from that extension.
+     */
+    suspend fun resolvePinnedBatch(
+        anilistId: Int,
+        episode: Int,
+        audio: String,
+        titleHint: String?,
+    ): List<PlayableSource>? {
+        val http = runCatching { selectedResolver() }.getOrNull() as? HttpExtensionResolver
+            ?: return null
+        if (!http.supportsBatch()) return null
+        if (http.server.id != _selectedId.value) return null
+        val pages = runCatching {
+            http.resolveBatch(anilistId, listOf(episode, episode + 1), audio, titleHint)
+        }.getOrNull() ?: return null
+        val ahead = pages[episode + 1].orEmpty()
+        if (ahead.isNotEmpty()) {
+            PlayableWarmCache.put(anilistId, episode + 1, audio, ahead)
+        }
+        return pages[episode].orEmpty()
+    }
+
     /** True Sub/Dub episode counts hosted on Anikoto for one title. */
     suspend fun anikotoAudioAvailability(
         anilistId: Int,
