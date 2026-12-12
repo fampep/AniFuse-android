@@ -33,7 +33,7 @@ internal object ExtensionHttp {
             .cacheControl(CacheControl.FORCE_NETWORK)
             .header("Accept", "application/json, text/plain, */*")
             .header("Pragma", "no-cache")
-            .header("User-Agent", "AniFuse-ExtensionClient/1")
+            .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
             .get()
             .build()
         client.newCall(req).execute().use { resp ->

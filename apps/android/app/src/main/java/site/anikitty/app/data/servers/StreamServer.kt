@@ -179,6 +179,75 @@ internal fun withLibrarySubtitles(
 ): List<PlayableSource> = sources.map { source -> source.copy(subtitles = captions) }
 
 /** Keep a name a source already carries. Fill the rest from the provider that won. */
+/**
+ * Put lower rungs of the same file immediately after the one that failed.
+ * A 1080 and its 720 share host and headers. A different provider stays behind them.
+ */
+internal fun ladderFailoverOrder(sources: List<PlayableSource>): List<PlayableSource> {
+    if (sources.size < 2) return sources
+    val used = BooleanArray(sources.size)
+    val out = ArrayList<PlayableSource>(sources.size)
+    for (i in sources.indices) {
+        if (used[i]) continue
+        val head = sources[i]
+        used[i] = true
+        out += head
+        val siblings = sources.indices
+            .filter { j -> !used[j] && samePlaybackLadder(head, sources[j]) }
+            .sortedByDescending { qualityLabelHeight(sources[it].label) }
+        for (j in siblings) {
+            used[j] = true
+            out += sources[j]
+        }
+    }
+    return out
+}
+
+/** Same CDN file, different height. Referer and server name must agree when both sides have them. */
+internal fun samePlaybackLadder(a: PlayableSource, b: PlayableSource): Boolean {
+    if (a.url == b.url) return false
+    val hostA = playbackHostOf(a.url)
+    val hostB = playbackHostOf(b.url)
+    if (hostA.isEmpty() || hostA != hostB) return false
+    val refA = headerValue(a.headers, "Referer")
+    val refB = headerValue(b.headers, "Referer")
+    if (refA != null && refB != null && refA != refB) return false
+    val nameA = a.serverName?.trim()?.takeIf { it.isNotEmpty() }
+    val nameB = b.serverName?.trim()?.takeIf { it.isNotEmpty() }
+    if (nameA != null && nameB != null && !nameA.equals(nameB, ignoreCase = true)) return false
+    return true
+}
+
+/** Next file after [index]. A lower rung of the same stream wins over a different provider. */
+internal fun nextLadderIndex(sources: List<PlayableSource>, index: Int): Int? {
+    val failed = sources.getOrNull(index) ?: return (index + 1).takeIf { it in sources.indices }
+    val failedHeight = qualityLabelHeight(failed.label)
+    val sibling = sources.indices
+        .filter { it != index && samePlaybackLadder(failed, sources[it]) }
+        .filter { qualityLabelHeight(sources[it].label) < failedHeight }
+        .maxByOrNull { qualityLabelHeight(sources[it].label) }
+    return sibling ?: (index + 1).takeIf { it in sources.indices }
+}
+
+internal fun qualityLabelHeight(label: String): Int {
+    Regex("""(\d{3,4})\s*p""", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)
+        ?.toIntOrNull()?.let { return it }
+    return when {
+        label.contains("4k", true) || label.contains("2160", true) -> 2160
+        label.contains("1440", true) -> 1440
+        label.contains("1080", true) -> 1080
+        label.contains("720", true) -> 720
+        label.contains("480", true) -> 480
+        else -> 0
+    }
+}
+
+private fun playbackHostOf(url: String): String =
+    url.substringAfter("://", url).substringBefore("/").substringBefore("?").substringBefore(":").lowercase()
+
+private fun headerValue(headers: Map<String, String>, name: String): String? =
+    headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.takeIf { it.isNotBlank() }
+
 internal fun namedByServer(sources: List<PlayableSource>, serverName: String): List<PlayableSource> {
     val name = serverName.trim()
     if (name.isEmpty()) return sources

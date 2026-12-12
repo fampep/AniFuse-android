@@ -53,7 +53,10 @@ class ExtensionInstaller(
             error(explainInstallFailure(e))
         }
         require(remote.id == installed.id) { "Update published a different id" }
-        repository.upsert(remote)
+        require(isNewerVersion(remote.version, installed.version)) {
+            "Already on ${installed.version}"
+        }
+        acceptInstall(remote)
         remote
     }
 
@@ -104,7 +107,7 @@ class ExtensionInstaller(
                     sourceGithub = github,
                     manifestUrl = rawUrl,
                 )
-                repository.upsert(manifest)
+                acceptInstall(manifest)
                 manifest
             }
             if (result.isSuccess) return@withContext result.getOrThrow()
@@ -126,4 +129,39 @@ class ExtensionInstaller(
         )
         error(failure)
     }
+
+    /**
+     * A manifest is not an install. HTTPS (or a local lab), a live origin, and
+     * a declared health probe that says ready are required before it is saved.
+     */
+    private fun acceptInstall(manifest: ExtensionManifest) {
+        val health = if (manifest.supportsHealth()) probeReady(manifest.healthEndpoint()) else null
+        val reachable = health != null || originAnswers(manifest.baseUrl)
+        val block = extensionInstallBlock(manifest, health, reachable)
+        if (block != null) error(block)
+        repository.upsert(manifest)
+    }
+
+    private fun probeReady(url: String): Boolean = runCatching {
+        val req = okhttp3.Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
+            .get()
+            .build()
+        ExtensionHttp.client.newCall(req).execute().use { resp ->
+            if (resp.code !in 200..299) return false
+            val body = resp.body?.string().orEmpty()
+            runCatching { org.json.JSONObject(body).optBoolean("ok", true) }.getOrDefault(true)
+        }
+    }.getOrDefault(false)
+
+    private fun originAnswers(baseUrl: String): Boolean = runCatching {
+        val req = okhttp3.Request.Builder()
+            .url(baseUrl)
+            .header("User-Agent", "AniFuse-ExtensionClient/${ExtensionProtocol.CURRENT}")
+            .get()
+            .build()
+        ExtensionHttp.client.newCall(req).execute().use { true }
+    }.getOrDefault(false)
 }

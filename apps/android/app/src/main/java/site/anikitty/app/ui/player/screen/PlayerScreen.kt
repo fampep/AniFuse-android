@@ -2198,6 +2198,7 @@ fun PlayerScreen(
                     heldResumeMs = resumeAtMs,
                     historyMs = latestStartPositionMs,
                     allowHistory = latestAllowHistory,
+                    sources = latestSources,
                 )
                 promotePeekedShadow(decision.resumeMs)
                 return
@@ -2213,6 +2214,7 @@ fun PlayerScreen(
             heldResumeMs = resumeAtMs,
             historyMs = latestStartPositionMs,
             allowHistory = latestAllowHistory,
+            sources = latestSources,
         )
         // During refresh/settle do not walk or second recoverExhausted — and do
         // not stamp castFailUrl (settle's fresh first host must stay walkable).
@@ -2252,6 +2254,7 @@ fun PlayerScreen(
             heldResumeMs = resumeAtMs,
             historyMs = if (fromCast) latestStartPositionMs else startPositionMs,
             allowHistory = if (fromCast) latestAllowHistory else allowHistoryFallback,
+            sources = if (fromCast) latestSources else playlist,
         )
         val cause = e.cause?.message?.takeIf { it.isNotBlank() }
         val message = friendlyFailure(
@@ -3863,6 +3866,7 @@ fun PlayerScreen(
                             heldResumeMs = resumeAtMs,
                             historyMs = startPositionMs,
                             allowHistory = allowHistoryFallback,
+                            sources = latestSources,
                         )
                         // Race-score next may be earlier than playlist forward —
                         // never gate on decision.nextIndex (forward-only).
@@ -3974,6 +3978,7 @@ fun PlayerScreen(
                                         heldResumeMs = resumeAtMs,
                                         historyMs = latestStartPositionMs,
                                         allowHistory = latestAllowHistory,
+                                        sources = latestSources,
                                     )
                                     promotePeekedShadow(decision.resumeMs)
                                 }

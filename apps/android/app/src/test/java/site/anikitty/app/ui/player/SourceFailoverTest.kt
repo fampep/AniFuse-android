@@ -4,6 +4,8 @@
 package site.anikitty.app.ui.player
 
 import org.junit.Assert.assertEquals
+import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.data.servers.ladderFailoverOrder
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -11,6 +13,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceFailoverTest {
+    @Test
+    fun aDeadHighRungFallsToTheSameFileBeforeAnotherProvider() {
+        val headers = mapOf("Referer" to "https://watch.example/")
+        val sources = listOf(
+            PlayableSource(url = "https://cdn.example/1080.m3u8", label = "1080p", headers = headers, serverName = "HD"),
+            PlayableSource(url = "https://other.example/1080.m3u8", label = "1080p", serverName = "Other"),
+            PlayableSource(url = "https://cdn.example/720.m3u8", label = "720p", headers = headers, serverName = "HD"),
+        )
+        val ordered = ladderFailoverOrder(sources)
+        assertEquals("https://cdn.example/720.m3u8", ordered[1].url)
+        val decision = sourceFailover(
+            index = 0,
+            count = sources.size,
+            livePositionMs = 8_000L,
+            heldResumeMs = 0L,
+            historyMs = 0L,
+            allowHistory = false,
+            sources = sources,
+        )
+        assertEquals(2, decision.nextIndex)
+        assertEquals(8_000L, decision.resumeMs)
+    }
+
     @Test
     fun bufferedPlaybackKeepsTheLivePlayheadOnTheNextSource() {
         val decision = sourceFailover(

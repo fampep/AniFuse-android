@@ -3,6 +3,9 @@
 
 package site.anikitty.app.ui.player
 
+import site.anikitty.app.data.servers.PlayableSource
+import site.anikitty.app.data.servers.nextLadderIndex
+
 /**
  * What to do after the current URL fails.
  * [nextIndex] is null when every source has already been tried.
@@ -20,6 +23,7 @@ internal fun sourceFailover(
     heldResumeMs: Long,
     historyMs: Long,
     allowHistory: Boolean,
+    sources: List<PlayableSource> = emptyList(),
 ): SourceFailover {
     val live = livePositionMs.coerceAtLeast(0L)
     val held = heldResumeMs.coerceAtLeast(0L)
@@ -30,7 +34,11 @@ internal fun sourceFailover(
         allowHistory && history > 2_000L -> history
         else -> maxOf(live, held)
     }
-    val next = (index + 1).takeIf { count > 0 && it in 0 until count }
+    val next = if (sources.isNotEmpty()) {
+        nextLadderIndex(sources, index)
+    } else {
+        (index + 1).takeIf { count > 0 && it in 0 until count }
+    }
     return SourceFailover(next, resume)
 }
 

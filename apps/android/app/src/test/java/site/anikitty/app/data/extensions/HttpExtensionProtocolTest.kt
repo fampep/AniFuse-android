@@ -167,6 +167,30 @@ class HttpExtensionProtocolTest {
     }
 
     @Test
+    fun installRefusesCleartextAndADownHealthProbe() {
+        val remote = ExtensionManifest(
+            apiVersion = 1,
+            id = "com.example.x",
+            name = "X",
+            version = "1.0.0",
+            baseUrl = "http://evil.example",
+            iconUrl = "https://evil.example/i.png",
+        )
+        assertEquals("Extensions must use HTTPS.", extensionInstallBlock(remote, health = null, reachable = true))
+        val local = remote.copy(baseUrl = "http://127.0.0.1:8080")
+        assertEquals(null, extensionInstallBlock(local, health = null, reachable = true))
+        val down = remote.copy(baseUrl = "https://ext.example", capabilities = setOf("health"))
+        assertEquals(
+            "X is not ready. Try again in a moment.",
+            extensionInstallBlock(down, health = false, reachable = true),
+        )
+        assertEquals(
+            "Could not reach X.",
+            extensionInstallBlock(down.copy(capabilities = emptySet()), health = null, reachable = false),
+        )
+    }
+
+    @Test
     fun healthDefaultsToOffWhenCapabilitiesAbsent() {
         val m = ExtensionManifestParser.parse(
             """{"apiVersion":1,"id":"com.example.y","name":"Y","version":"1.0.0",

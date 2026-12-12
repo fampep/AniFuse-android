@@ -19,6 +19,32 @@ internal sealed class StoreInstall {
     data class Fetch(val urls: List<String>) : StoreInstall()
 }
 
+internal fun isLocalExtensionHost(baseUrl: String): Boolean {
+    val host = runCatching { java.net.URI(baseUrl).host?.lowercase() }.getOrNull() ?: return false
+    return host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2"
+}
+
+/**
+ * Why a parsed manifest must not be saved. Null means install it.
+ * [health] is null when the server did not declare a probe.
+ * [reachable] is true when the origin answered at all.
+ */
+internal fun extensionInstallBlock(
+    manifest: ExtensionManifest,
+    health: Boolean?,
+    reachable: Boolean,
+): String? {
+    if (manifest.apiVersion != ExtensionManifest.SUPPORTED_API) {
+        return "This extension needs a newer AniFuse."
+    }
+    if (!manifest.baseUrl.startsWith("https://") && !isLocalExtensionHost(manifest.baseUrl)) {
+        return "Extensions must use HTTPS."
+    }
+    if (health == false) return "${manifest.name} is not ready. Try again in a moment."
+    if (health == null && !reachable) return "Could not reach ${manifest.name}."
+    return null
+}
+
 internal fun prepareStoreInstall(
     listing: StoreListing,
     bundledIds: Set<String> = BUNDLED_EXTENSION_IDS,

@@ -586,7 +586,9 @@ class ServerCatalog(
                     null
                 }
                 else -> {
-                    val named = namedByServer(playbackAudioLanguage(sources, audio), resolver.server.name)
+                    val named = ladderFailoverOrder(
+                        namedByServer(playbackAudioLanguage(sources, audio), resolver.server.name),
+                    )
                     val accepted = sourcesAvoidingHost(named, avoidHost)
                     if (accepted.isEmpty()) {
                         errors += "${resolver.server.name}: same host"
